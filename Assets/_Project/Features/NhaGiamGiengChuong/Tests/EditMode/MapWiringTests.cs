@@ -181,6 +181,8 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Assets
             AssertZone(zones, "O1", new Vector2(78f, -16f), new Vector2(162f, -2f), "Enemy_Rat_O1", "Enemy_Rat_O2", "Enemy_Zombie_O1", "Enemy_Grenadier_O1");
             AssertZone(zones, "P1", new Vector2(166f, -16f), new Vector2(210f, -2f), "Enemy_Rat_P1", "Enemy_Shield_P1", "Enemy_Archer_P1");
             AssertZone(zones, "Q1", new Vector2(-100f, 16f), new Vector2(-32f, 23f), "Enemy_Zombie_Q1", "Enemy_Rat_Q1", "Enemy_Archer_Q1");
+            var q1Members = zones.Single(zone => zone.ZoneId == "Q1").Enemies;
+            CollectionAssert.AreEqual(new[] { "Zombie", "Rat", "Archer" }, q1Members.Select(member => member.Data.DcId));
             AssertZone(zones, "R1", new Vector2(-86f, 24f), new Vector2(-32f, 38f), "Enemy_Shield_R1", "Enemy_Grenadier_R1", "Enemy_Zombie_R1");
             AssertZone(zones, "T1", new Vector2(40f, 40f), new Vector2(138f, 62f), "Enemy_Zombie_T1", "Enemy_Archer_T1", "Enemy_Shield_T1", "Enemy_Grenadier_T1");
 
@@ -221,6 +223,13 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Assets
             var gates = Object.FindObjectsByType<EncounterGate>(FindObjectsInactive.Include);
             Assert.AreEqual(1, gates.Length, "[A07/I4.Unique] I4_EncounterGate must remain unique singleton.");
             var gate = gates[0];
+            CollectionAssert.DoesNotContain(q1Members, gate.FirstEnemy);
+            CollectionAssert.DoesNotContain(q1Members, gate.SecondEnemy);
+            foreach (var exitWithGuardians in Object.FindObjectsByType<SecondaryBiomeExitTrigger>(FindObjectsInactive.Include))
+            {
+                CollectionAssert.DoesNotContain(q1Members, exitWithGuardians.FirstGuardian);
+                CollectionAssert.DoesNotContain(q1Members, exitWithGuardians.SecondGuardian);
+            }
             Assert.IsNotNull(gate.FirstEnemy);
             Assert.IsNotNull(gate.SecondEnemy);
             Assert.AreNotEqual(gate.FirstEnemy, gate.SecondEnemy, "[A07/I4.DistinctEnemies]");

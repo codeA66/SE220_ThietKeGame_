@@ -382,7 +382,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Assert.IsFalse(gate2.IsOpen, $"[P07/{label}/Reset] I4 closed.");
             Assert.IsTrue(gate2.GateBarrierRoot.activeInHierarchy, $"[P07/{label}/Reset] I4 barrier active.");
 
-            var enemies2 = UnityEngine.Object.FindObjectsByType<EnemyController>();
+            var enemies2 = UnityEngine.Object.FindObjectsByType<EnemyController>(FindObjectsInactive.Include);
             Assert.AreEqual(34, enemies2.Length, $"[P07/{label}/Reset] All 34 enemies restored.");
             foreach (var e in enemies2)
             {

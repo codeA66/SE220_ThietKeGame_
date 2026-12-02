@@ -49,6 +49,9 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private PlayerInputReader _playerInput;
         [SerializeField] private ProjectileSpawner _projectileSpawner;
         [SerializeField] private HitStop _hitStop;
+        [Tooltip("Use the same formation seed each time this scene loads.")]
+        [SerializeField] private bool _useFixedFormationSeed;
+        [SerializeField] private int _fixedFormationSeed;
 
         private LevelPhase _phase = LevelPhase.Intro;
         private bool _hasOutcome;
@@ -79,6 +82,7 @@ namespace DeadCells.NhaGiamGiengChuong
         public bool HasOutcome => _hasOutcome;
         public LevelOutcome Outcome => _outcome;
         public bool ClockStarted => _clockStarted;
+        public int FormationSeed { get; private set; }
         public float RunStartTime => _runStartTime;
         public float ElapsedRunTime => _clockStarted ? Mathf.Max(0f, (_endTime >= 0f ? _endTime : Time.time) - _runStartTime) : 0f;
         public int ElapsedRunSeconds => Mathf.FloorToInt(ElapsedRunTime);
@@ -126,6 +130,7 @@ namespace DeadCells.NhaGiamGiengChuong
             Time.timeScale = 1f;
             DeadCells.Core.Wallet.Reset();
             DeadCells.Core.KillCounter.Reset();
+            FormationSeed = _useFixedFormationSeed ? _fixedFormationSeed : BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0);
             _initialized = true;
             if (_player != null)
             {
