@@ -20,6 +20,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
     public sealed class LevelRunTests
     {
         private readonly List<GameObject> _created = new();
+        private string _clearRecordKey;
 
         private sealed class DummyPlayState : IPlayerState
         {
@@ -38,6 +39,12 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                     Object.DestroyImmediate(_created[i]);
             }
             _created.Clear();
+            if (_clearRecordKey != null)
+            {
+                PlayerPrefs.DeleteKey(_clearRecordKey);
+                PlayerPrefs.Save();
+                _clearRecordKey = null;
+            }
             Wallet.Reset();
             KillCounter.Reset();
             Time.timeScale = 1f;
@@ -118,6 +125,92 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                 Assert.AreEqual(1, outcomes.Count);
                 Assert.AreEqual(LevelOutcome.Loss, outcomes[0]);
             }
+        }
+
+        [Test]
+        public void BestClearTime_SavesBeforeFinishedAndSurvivesReplay_OnlyFasterWholeSecondsReplaceIt()
+        {
+            var first = CreateTimedRun(125.75f);
+            var subtitle = AttachResultSubtitle(first);
+            int? recordedAtFinish = null;
+            first.Finished += _ => recordedAtFinish = first.BestClearSeconds;
+
+            Assert.IsNull(first.BestClearSeconds);
+            Assert.IsTrue(first.RequestWin(10));
+            Assert.IsFalse(first.ResolvePendingOutcome(10));
+            Assert.IsFalse(PlayerPrefs.HasKey(_clearRecordKey));
+            Assert.IsTrue(first.ResolvePendingOutcome(11));
+            Assert.AreEqual(125, recordedAtFinish);
+            Assert.AreEqual(125, PlayerPrefs.GetInt(_clearRecordKey));
+            Assert.AreEqual("Thời gian 02:05  •  Kỷ lục 02:05  •  Chơi lại [R]/Enter", subtitle.text);
+            Assert.IsTrue(first.TryReplay());
+
+            var slower = CreateTimedRun(200.25f);
+            Assert.AreEqual(125, slower.BestClearSeconds);
+            Assert.IsTrue(slower.RequestWin(20));
+            Assert.IsTrue(slower.ResolvePendingOutcome(21));
+            Assert.AreEqual(125, PlayerPrefs.GetInt(_clearRecordKey));
+
+            var faster = CreateTimedRun(61.75f);
+            Assert.IsTrue(faster.RequestWin(30));
+            Assert.IsTrue(faster.ResolvePendingOutcome(31));
+            Assert.AreEqual(61, PlayerPrefs.GetInt(_clearRecordKey));
+
+            var tied = CreateTimedRun(61.25f);
+            Assert.IsTrue(tied.RequestWin(40));
+            Assert.IsTrue(tied.ResolvePendingOutcome(41));
+            Assert.AreEqual(61, PlayerPrefs.GetInt(_clearRecordKey));
+        }
+
+        [Test]
+        public void BestClearTime_LeavesLossAndPauseRestartUnsaved_AndDisplaysZeroAsARecord()
+        {
+            var restart = CreateTimedRun(0.25f);
+            Assert.IsTrue(restart.RequestWin(10));
+            Assert.IsTrue(restart.TryRestartFromPause());
+            Assert.IsFalse(restart.ResolvePendingOutcome(11));
+            Assert.IsFalse(PlayerPrefs.HasKey(_clearRecordKey));
+
+            var sameFrameDeath = CreateTimedRun(0.25f);
+            var noRecordSubtitle = AttachResultSubtitle(sameFrameDeath);
+            Assert.IsTrue(sameFrameDeath.RequestWin(20));
+            Assert.IsTrue(sameFrameDeath.RequestLoss(20));
+            Assert.IsTrue(sameFrameDeath.ResolvePendingOutcome(21));
+            Assert.AreEqual(LevelOutcome.Loss, sameFrameDeath.Outcome);
+            Assert.IsFalse(PlayerPrefs.HasKey(_clearRecordKey));
+            Assert.AreEqual("Thời gian 00:00  •  Kỷ lục —  •  Chơi lại [R]/Enter", noRecordSubtitle.text);
+
+            var instantWin = CreateTimedRun(0.25f);
+            Assert.IsTrue(instantWin.RequestWin(30));
+            Assert.IsTrue(instantWin.ResolvePendingOutcome(31));
+            Assert.AreEqual(0, PlayerPrefs.GetInt(_clearRecordKey, -1));
+
+            var loss = CreateTimedRun(5.75f);
+            var withRecordSubtitle = AttachResultSubtitle(loss);
+            Assert.IsTrue(loss.RequestLoss(40));
+            Assert.IsTrue(loss.ResolvePendingOutcome(41));
+            Assert.AreEqual(0, PlayerPrefs.GetInt(_clearRecordKey, -1));
+            Assert.AreEqual("Thời gian 00:05  •  Kỷ lục 00:00  •  Chơi lại [R]/Enter", withRecordSubtitle.text);
+        }
+
+        private LevelRunController CreateTimedRun(float elapsedSeconds)
+        {
+            _clearRecordKey ??= $"SE220.Tests.BestClearSeconds.{System.Guid.NewGuid():N}";
+            var run = CreateRun(out _);
+            SetPrivateField(run, "_bestClearTimeKeyOverride", _clearRecordKey);
+            Assert.IsTrue(run.TickIntro(new DummyPlayState(), Time.time - elapsedSeconds));
+            return run;
+        }
+
+        private Text AttachResultSubtitle(LevelRunController run)
+        {
+            var panel = Track(new GameObject("ResultPanel")).AddComponent<ResultPanel>();
+            var root = Track(new GameObject("PanelRoot"));
+            var subtitle = Track(new GameObject("Subtitle", typeof(RectTransform))).AddComponent<Text>();
+            panel.Configure(run, root, null, null, subtitle);
+            if (!panel.isActiveAndEnabled)
+                InvokePrivateMethod(panel, "OnEnable");
+            return subtitle;
         }
 
         [Test]

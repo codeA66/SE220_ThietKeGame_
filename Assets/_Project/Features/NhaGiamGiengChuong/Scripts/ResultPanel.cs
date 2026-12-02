@@ -87,10 +87,9 @@ namespace DeadCells.NhaGiamGiengChuong
 
             if (_subtitleText != null)
             {
-                int totalSeconds = Mathf.FloorToInt(Mathf.Max(0f, _run != null ? _run.ElapsedRunTime : 0f));
-                int minutes = totalSeconds / 60;
-                int seconds = totalSeconds % 60;
-                _subtitleText.text = $"{minutes:00}:{seconds:00} — Nhấn [R] hoặc Enter để chơi lại";
+                string elapsed = FormatTime(_run != null ? _run.ElapsedRunSeconds : 0);
+                string best = _run != null && _run.BestClearSeconds is int bestSeconds ? FormatTime(bestSeconds) : "—";
+                _subtitleText.text = $"Thời gian {elapsed}  •  Kỷ lục {best}  •  Chơi lại [R]/Enter";
             }
 
             if (_panelRoot != null)
@@ -104,6 +103,8 @@ namespace DeadCells.NhaGiamGiengChuong
 
             PanelShown?.Invoke(outcome);
         }
+
+        private static string FormatTime(int totalSeconds) => $"{totalSeconds / 60:00}:{totalSeconds % 60:00}";
 
         private void OnReplayClicked()
         {

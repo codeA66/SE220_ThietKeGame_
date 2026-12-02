@@ -1,5 +1,6 @@
 using System;
 using DeadCells.Combat;
+using DeadCells.Core;
 using DeadCells.Enemies;
 using DeadCells.Player;
 using DeadCells.Player.StateMachine;
@@ -35,6 +36,9 @@ namespace DeadCells.NhaGiamGiengChuong
     [DisallowMultipleComponent]
     public sealed class LevelRunController : MonoBehaviour
     {
+        private const string BestClearTimeKey = "SE220.NhaGiamGiengChuong.BestClearSeconds.v1";
+        private const int MissingClearTime = -1;
+
         [SerializeField] private PlayerController _player;
         [SerializeField] private Health _playerHealth;
         [SerializeField] private PlayerInputReader _playerInput;
@@ -55,6 +59,9 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private Health _subscribedHealth;
         private bool _initialized;
+#if UNITY_EDITOR
+        private string _bestClearTimeKeyOverride = null;
+#endif
 
         public PlayerController Player => _player;
         public Health PlayerHealth => ResolvePlayerHealth();
@@ -66,6 +73,16 @@ namespace DeadCells.NhaGiamGiengChuong
         public bool ClockStarted => _clockStarted;
         public float RunStartTime => _runStartTime;
         public float ElapsedRunTime => _clockStarted ? Mathf.Max(0f, (_endTime >= 0f ? _endTime : Time.time) - _runStartTime) : 0f;
+        public int ElapsedRunSeconds => Mathf.FloorToInt(ElapsedRunTime);
+        public int? BestClearSeconds
+        {
+            get
+            {
+                string key = GetBestClearTimeKey();
+                int seconds = key != null ? PlayerPrefs.GetInt(key, MissingClearTime) : MissingClearTime;
+                return seconds >= 0 ? seconds : null;
+            }
+        }
         public bool GameplayLocked => _gameplayLocked;
 
         /// <summary>Optional frame provider override for deterministic EditMode unit tests.</summary>
@@ -252,8 +269,41 @@ namespace DeadCells.NhaGiamGiengChuong
             _hasOutcome = true;
             _outcome = finalOutcome;
             LockGameplay();
+            if (finalOutcome == LevelOutcome.Win)
+                TrySaveBestClearTime();
             Finished?.Invoke(finalOutcome);
             return true;
+        }
+
+        private string GetBestClearTimeKey()
+        {
+#if UNITY_EDITOR
+            // Tests can use a disposable key or pass an empty string to disable storage.
+            if (_bestClearTimeKeyOverride != null)
+                return _bestClearTimeKeyOverride.Length > 0 ? _bestClearTimeKeyOverride : null;
+#endif
+            return Application.isPlaying ? BestClearTimeKey : null;
+        }
+
+        private void TrySaveBestClearTime()
+        {
+            string key = GetBestClearTimeKey();
+            if (key == null)
+                return;
+
+            int elapsedSeconds = ElapsedRunSeconds;
+            if (BestClearSeconds is int bestSeconds && elapsedSeconds >= bestSeconds)
+                return;
+
+            try
+            {
+                PlayerPrefs.SetInt(key, elapsedSeconds);
+                PlayerPrefs.Save();
+            }
+            catch (PlayerPrefsException exception)
+            {
+                GameDebug.LogWarning($"Could not save the best clear time. {exception.Message}", LogTopic.Gameplay);
+            }
         }
 
         /// <summary>

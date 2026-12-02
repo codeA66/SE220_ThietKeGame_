@@ -5,6 +5,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 #if UNITY_EDITOR
+using System.Reflection;
 using UnityEditor.SceneManagement;
 #endif
 
@@ -38,6 +39,11 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
         public static IEnumerator WaitForPlaying(LevelRunController run, float timeoutSeconds = DefaultIntroTimeout)
         {
             Assert.IsNotNull(run, "LevelRunController missing.");
+#if UNITY_EDITOR
+            var recordKey = typeof(LevelRunController).GetField("_bestClearTimeKeyOverride", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(recordKey, "Missing best clear time key override for tests.");
+            recordKey.SetValue(run, string.Empty);
+#endif
             float deadline = Time.realtimeSinceStartup + timeoutSeconds;
             while (!run.IsPlaying)
             {
