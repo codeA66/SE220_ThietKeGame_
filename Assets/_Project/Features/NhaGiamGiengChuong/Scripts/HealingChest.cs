@@ -6,11 +6,12 @@ using DeadCells.Player;
 using DeadCells.VFX;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 namespace DeadCells.NhaGiamGiengChuong
 {
     /// <summary>
-    /// Single-use full-heal chest (I3) at Room G. Listens to Player/Interact.started on the Player's
+    /// Full-heal chest (I3) at Room G with one use, or two with the supply reserve. Listens to Player/Interact.started on the Player's
     /// InputActionAsset, re-validates all conditions at grant time, reports "Đầy máu" at full HP
     /// without consuming the reward, and guards against synchronous re-entrancy inside Health.Changed.
     /// </summary>
@@ -36,14 +37,18 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private VfxDefinition _healVfx;
 
         private InputAction _interactAction;
-        private bool _consumed;
+        private int _usesSpent;
         private bool _isGranting;
         private bool _promptVisible;
         private bool _glowVisible = true;
         private string _lastFeedbackMessage = string.Empty;
+        private Text _promptLabel;
+        private string _basePromptLabel;
 
-        public bool IsConsumed => _consumed;
-        public bool HasReward => !_consumed;
+        private bool HasSupplyReserve => _run != null && _run.HasSupplyReserve;
+        public int RemainingUses => Mathf.Max(0, (HasSupplyReserve ? 2 : 1) - _usesSpent);
+        public bool IsConsumed => RemainingUses == 0;
+        public bool HasReward => !IsConsumed;
         public bool PromptVisible => _promptVisible;
         public bool GlowVisible => _glowVisible;
         public string LastFeedbackMessage => _lastFeedbackMessage;
@@ -72,12 +77,16 @@ namespace DeadCells.NhaGiamGiengChuong
             _player = player;
             _triggerZone = triggerZone;
             _inputActions = inputActions;
-            _promptIndicator = promptIndicator;
+            if (_promptIndicator != promptIndicator)
+            {
+                _promptIndicator = promptIndicator;
+                CachePromptLabel();
+            }
             _glowHighlight = glowHighlight;
             _playerHealth = playerHealth;
             _playerCollider = playerCollider;
             _fullHealthFeedback = fullHealthFeedback;
-            _consumed = false;
+            _usesSpent = 0;
             _isGranting = false;
             _lastFeedbackMessage = string.Empty;
             if (isActiveAndEnabled)
@@ -89,6 +98,7 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             if (_triggerZone == null)
                 _triggerZone = GetComponent<BoxCollider2D>();
+            CachePromptLabel();
             RefreshVisualState();
         }
 
@@ -118,13 +128,15 @@ namespace DeadCells.NhaGiamGiengChuong
         /// </summary>
         public void RefreshVisualState()
         {
-            _glowVisible = !_consumed;
+            int remainingUses = RemainingUses;
+            bool hasReward = remainingUses > 0;
+            _glowVisible = hasReward;
 
             var health = ResolvePlayerHealth();
             var col = ResolvePlayerCollider();
             bool inTrigger = IsColliderInTrigger(col);
             bool inputBlocked = IsInputBlocked();
-            _promptVisible = !_consumed
+            _promptVisible = hasReward
                 && _run != null && _run.IsPlaying
                 && !inputBlocked
                 && health != null && health.IsAlive
@@ -132,17 +144,21 @@ namespace DeadCells.NhaGiamGiengChuong
                 && inTrigger;
 
             if (_fullHealthFeedback != null &&
-                (!inTrigger || _consumed || _run == null || !_run.IsPlaying || inputBlocked || health == null || !health.IsAlive || health.Current < health.Max))
+                (!inTrigger || !hasReward || _run == null || !_run.IsPlaying || inputBlocked || health == null || !health.IsAlive || health.Current < health.Max))
             {
                 _fullHealthFeedback.SetActive(false);
             }
 
+            if (_promptLabel != null && hasReward)
+                _promptLabel.text = HasSupplyReserve
+                    ? (remainingUses == 2 ? "[E] Hồi máu (còn 2)" : "[E] Hồi máu (còn 1)")
+                    : _basePromptLabel;
             if (_promptIndicator != null)
                 _promptIndicator.SetActive(_promptVisible);
             if (_glowHighlight != null)
                 _glowHighlight.SetActive(_glowVisible);
 
-            if (_consumed && _visualRenderer != null)
+            if (!hasReward && _visualRenderer != null)
             {
                 if (_openedSprite != null)
                     _visualRenderer.sprite = _openedSprite;
@@ -167,12 +183,12 @@ namespace DeadCells.NhaGiamGiengChuong
             () => TryInteract(actor, actorHealth, actorCollider);
 
         /// <summary>
-        /// Validates all conditions at grant time, reports "Đầy máu" if full HP, or restores full HP once.
+        /// Validates all conditions at grant time, reports "Đầy máu" if full HP, or uses one full heal.
         /// Guards against synchronous re-entrancy triggered from Health.Changed.
         /// </summary>
         public bool TryInteract(GameObject actor, Health actorHealth, Collider2D actorCollider)
         {
-            if (_consumed || _isGranting)
+            if (_isGranting || IsConsumed)
                 return false;
 
             if (_run == null || !_run.IsPlaying || IsInputBlocked())
@@ -207,8 +223,8 @@ namespace DeadCells.NhaGiamGiengChuong
             _isGranting = true;
             try
             {
+                _usesSpent++;
                 actorHealth.RestoreFull();
-                _consumed = true;
                 _lastFeedbackMessage = string.Empty;
                 if (_fullHealthFeedback != null)
                     _fullHealthFeedback.SetActive(false);
@@ -223,6 +239,16 @@ namespace DeadCells.NhaGiamGiengChuong
             {
                 _isGranting = false;
             }
+        }
+
+        private void CachePromptLabel()
+        {
+            var label = _promptIndicator != null ? _promptIndicator.GetComponentInChildren<Text>(true) : null;
+            if (_promptLabel == label)
+                return;
+
+            _promptLabel = label;
+            _basePromptLabel = label != null ? label.text : null;
         }
 
         public bool IsColliderInTrigger(Collider2D candidate)

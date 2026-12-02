@@ -10,6 +10,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
@@ -18,6 +19,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
     {
         private const string PlayerPrefabPath = "Assets/_Project/Features/Player/Prefabs/Player.prefab";
         private readonly List<GameObject> _created = new();
+        private readonly List<Sprite> _createdSprites = new();
         private string _previousScene;
 
         private sealed class DummyPlayState : IPlayerState
@@ -64,6 +66,9 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                     Object.DestroyImmediate(_created[i]);
             }
             _created.Clear();
+            foreach (var sprite in _createdSprites)
+                Object.DestroyImmediate(sprite);
+            _createdSprites.Clear();
             DamagePopup.ClearPoolForTests();
             foreach (var popup in Object.FindObjectsByType<DamagePopup>(FindObjectsInactive.Include))
             {
@@ -107,6 +112,67 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.IsFalse(f.Chest.TryInteract(), "[U04/AfterSecondDamage] expected=false");
             Assert.AreEqual(60, f.Health.Current, "[U04/AfterSecondDamage] HP expected=60");
             Assert.AreEqual(1, healEvents);
+        }
+
+        [Test]
+        public void SupplyReserve_AddsOneUsePerRun_AndKeepsPromptAndGlowUntilExhausted()
+        {
+            string prefix = $"SE220.Tests.HealingChest.{Guid.NewGuid():N}";
+            string reserveKey = $"{prefix}.SupplyReserve.v1";
+            PlayerPrefs.SetInt(reserveKey, 1);
+            try
+            {
+                var f = CreateFixture(prefix);
+                var label = f.PromptGo.GetComponentInChildren<Text>(true);
+                var (visual, closedSprite, openedSprite) = AttachChestVisual(f.Chest);
+                Assert.AreEqual(2, f.Chest.RemainingUses);
+                Assert.IsFalse(f.Chest.TryInteract());
+                Assert.AreEqual(HealingChest.FullHealthMessage, f.Chest.LastFeedbackMessage);
+                Assert.AreEqual(2, f.Chest.RemainingUses);
+
+                Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(35, 1, 0f, 0f, false, null)));
+                f.Chest.RefreshVisualState();
+                Assert.IsTrue(f.Chest.PromptVisible);
+                Assert.AreEqual("[E] Hồi máu (còn 2)", label.text);
+
+                int remainingDuringFirstHeal = -1;
+                bool reentered = false;
+                f.Health.Changed += (current, max) =>
+                {
+                    if (current != max || remainingDuringFirstHeal >= 0)
+                        return;
+                    remainingDuringFirstHeal = f.Chest.RemainingUses;
+                    Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(20, 1, 0f, 0f, false, null)));
+                    reentered = f.Chest.TryInteract();
+                };
+
+                Assert.IsTrue(f.Chest.TryInteract());
+                Assert.AreEqual(1, remainingDuringFirstHeal);
+                Assert.IsFalse(reentered);
+                Assert.AreEqual(1, f.Chest.RemainingUses);
+                Assert.IsFalse(f.Chest.IsConsumed);
+                Assert.IsTrue(f.Chest.GlowVisible);
+                Assert.IsTrue(f.Chest.PromptVisible);
+                Assert.AreEqual("[E] Hồi máu (còn 1)", label.text);
+                Assert.AreSame(closedSprite, visual.sprite);
+                Assert.AreEqual(Color.white, visual.color);
+
+                Assert.IsTrue(f.Chest.TryInteract());
+                Assert.AreEqual(f.Health.Max, f.Health.Current);
+                Assert.IsTrue(f.Chest.IsConsumed);
+                Assert.IsFalse(f.Chest.GlowVisible);
+                Assert.IsFalse(f.Chest.PromptVisible);
+                Assert.AreSame(openedSprite, visual.sprite);
+                Assert.AreNotEqual(Color.white, visual.color);
+                Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(20, 1, 0f, 0f, false, null)));
+                Assert.IsFalse(f.Chest.TryInteract());
+                Assert.AreEqual(2, CreateFixture(prefix).Chest.RemainingUses);
+            }
+            finally
+            {
+                PlayerPrefs.DeleteKey(reserveKey);
+                PlayerPrefs.Save();
+            }
         }
 
         [Test]
@@ -273,20 +339,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
         public void TryInteract_WhenHealed_SwapsVisualSpriteAndTint()
         {
             var f = CreateFixture();
-            var visualGo = Track(new GameObject("Visual"));
-            visualGo.transform.SetParent(f.Chest.transform, false);
-            var visualSr = visualGo.AddComponent<SpriteRenderer>();
-            var closedSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0f), 24f);
-            var openedSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0f), 24f);
-            visualSr.sprite = closedSprite;
-            visualSr.color = Color.white;
-
-            var so = new SerializedObject(f.Chest);
-            var visualProp = so.FindProperty("_visualRenderer");
-            var openedProp = so.FindProperty("_openedSprite");
-            if (visualProp != null) visualProp.objectReferenceValue = visualSr;
-            if (openedProp != null) openedProp.objectReferenceValue = openedSprite;
-            so.ApplyModifiedPropertiesWithoutUndo();
+            var (visualSr, _, openedSprite) = AttachChestVisual(f.Chest);
 
             Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(35, 1, 0f, 0f, false, null)));
             Assert.IsTrue(f.Chest.TryInteract(), "[T1.5/ChestHeal]");
@@ -297,6 +350,25 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.AreEqual(expectedTint.g, visualSr.color.g, 1e-3f, "[T1.5/ChestTintG]");
             Assert.AreEqual(expectedTint.b, visualSr.color.b, 1e-3f, "[T1.5/ChestTintB]");
             Assert.AreEqual(expectedTint.a, visualSr.color.a, 1e-3f, "[T1.5/ChestTintA]");
+        }
+
+        private (SpriteRenderer Visual, Sprite Closed, Sprite Opened) AttachChestVisual(HealingChest chest)
+        {
+            var visualGo = Track(new GameObject("Visual"));
+            visualGo.transform.SetParent(chest.transform, false);
+            var visualSr = visualGo.AddComponent<SpriteRenderer>();
+            var closedSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0f), 24f);
+            var openedSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0f), 24f);
+            _createdSprites.Add(closedSprite);
+            _createdSprites.Add(openedSprite);
+            visualSr.sprite = closedSprite;
+            visualSr.color = Color.white;
+
+            var so = new SerializedObject(chest);
+            so.FindProperty("_visualRenderer").objectReferenceValue = visualSr;
+            so.FindProperty("_openedSprite").objectReferenceValue = openedSprite;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return (visualSr, closedSprite, openedSprite);
         }
 
         [Test]
@@ -645,7 +717,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             method.Invoke(target, null);
         }
 
-        private (LevelRunController Run, GameObject PlayerGo, BoxCollider2D PlayerCol, Health Health, HealingChest Chest, GameObject PromptGo, GameObject GlowGo) CreateFixture()
+        private (LevelRunController Run, GameObject PlayerGo, BoxCollider2D PlayerCol, Health Health, HealingChest Chest, GameObject PromptGo, GameObject GlowGo) CreateFixture(string profilePrefix = null)
         {
             var playerGo = Track(new GameObject("Player"));
             playerGo.transform.position = new Vector3(72f, 0f, 0f);
@@ -658,6 +730,12 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             var runGo = Track(new GameObject("Run"));
             var run = runGo.AddComponent<LevelRunController>();
             run.Configure(null, health);
+            if (profilePrefix != null)
+            {
+                var overrideProfile = typeof(LevelRunController).GetMethod("OverrideProfileKeyPrefix", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.IsNotNull(overrideProfile);
+                overrideProfile.Invoke(run, new object[] { profilePrefix });
+            }
             run.TickIntro(new DummyPlayState(), 0f);
 
             var chestGo = Track(new GameObject("I3_HealingChest"));
@@ -669,6 +747,9 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
 
             var promptGo = Track(new GameObject("Prompt"));
             promptGo.transform.SetParent(chestGo.transform, false);
+            var labelGo = Track(new GameObject("Label", typeof(RectTransform)));
+            labelGo.transform.SetParent(promptGo.transform, false);
+            labelGo.AddComponent<Text>().text = "[E] Hồi đầy máu";
             var glowGo = Track(new GameObject("Glow"));
             glowGo.transform.SetParent(chestGo.transform, false);
 

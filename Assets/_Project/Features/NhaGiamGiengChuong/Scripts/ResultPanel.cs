@@ -89,7 +89,10 @@ namespace DeadCells.NhaGiamGiengChuong
             {
                 string elapsed = FormatTime(_run != null ? _run.ElapsedRunSeconds : 0);
                 string best = _run != null && _run.BestClearSeconds is int bestSeconds ? FormatTime(bestSeconds) : "—";
-                _subtitleText.text = $"Thời gian {elapsed}  •  Kỷ lục {best}  •  Chơi lại [R]/Enter";
+                string details = $"Thời gian {elapsed}  •  Kỷ lục {best}  •  Chơi lại [R]/Enter";
+                _subtitleText.text = _run != null && _run.UnlockedSupplyReserveThisRun
+                    ? $"<size=21>{details}\nĐã mở Dự trữ tiếp tế. Rương hồi máu thêm 1 lượt từ lần sau.</size>"
+                    : details;
             }
 
             if (_panelRoot != null)

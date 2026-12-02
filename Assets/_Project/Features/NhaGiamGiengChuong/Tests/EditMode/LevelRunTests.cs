@@ -19,8 +19,12 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
 {
     public sealed class LevelRunTests
     {
+        private const string SewerExitId = "I15_SewerExitTrigger";
+        private const string PromenadeExitId = "I18_PromenadeExitTrigger";
         private readonly List<GameObject> _created = new();
-        private string _clearRecordKey;
+        private string _profileKeyPrefix;
+        private string ClearRecordKey => $"{_profileKeyPrefix}.BestClearSeconds.v1";
+        private string SupplyReserveKey => $"{_profileKeyPrefix}.SupplyReserve.v1";
 
         private sealed class DummyPlayState : IPlayerState
         {
@@ -39,11 +43,12 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                     Object.DestroyImmediate(_created[i]);
             }
             _created.Clear();
-            if (_clearRecordKey != null)
+            if (_profileKeyPrefix != null)
             {
-                PlayerPrefs.DeleteKey(_clearRecordKey);
+                PlayerPrefs.DeleteKey(ClearRecordKey);
+                PlayerPrefs.DeleteKey(SupplyReserveKey);
                 PlayerPrefs.Save();
-                _clearRecordKey = null;
+                _profileKeyPrefix = null;
             }
             Wallet.Reset();
             KillCounter.Reset();
@@ -138,10 +143,10 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.IsNull(first.BestClearSeconds);
             Assert.IsTrue(first.RequestWin(10));
             Assert.IsFalse(first.ResolvePendingOutcome(10));
-            Assert.IsFalse(PlayerPrefs.HasKey(_clearRecordKey));
+            Assert.IsFalse(PlayerPrefs.HasKey(ClearRecordKey));
             Assert.IsTrue(first.ResolvePendingOutcome(11));
             Assert.AreEqual(125, recordedAtFinish);
-            Assert.AreEqual(125, PlayerPrefs.GetInt(_clearRecordKey));
+            Assert.AreEqual(125, PlayerPrefs.GetInt(ClearRecordKey));
             Assert.AreEqual("Thời gian 02:05  •  Kỷ lục 02:05  •  Chơi lại [R]/Enter", subtitle.text);
             Assert.IsTrue(first.TryReplay());
 
@@ -149,17 +154,17 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.AreEqual(125, slower.BestClearSeconds);
             Assert.IsTrue(slower.RequestWin(20));
             Assert.IsTrue(slower.ResolvePendingOutcome(21));
-            Assert.AreEqual(125, PlayerPrefs.GetInt(_clearRecordKey));
+            Assert.AreEqual(125, PlayerPrefs.GetInt(ClearRecordKey));
 
             var faster = CreateTimedRun(61.75f);
             Assert.IsTrue(faster.RequestWin(30));
             Assert.IsTrue(faster.ResolvePendingOutcome(31));
-            Assert.AreEqual(61, PlayerPrefs.GetInt(_clearRecordKey));
+            Assert.AreEqual(61, PlayerPrefs.GetInt(ClearRecordKey));
 
             var tied = CreateTimedRun(61.25f);
             Assert.IsTrue(tied.RequestWin(40));
             Assert.IsTrue(tied.ResolvePendingOutcome(41));
-            Assert.AreEqual(61, PlayerPrefs.GetInt(_clearRecordKey));
+            Assert.AreEqual(61, PlayerPrefs.GetInt(ClearRecordKey));
         }
 
         [Test]
@@ -169,7 +174,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.IsTrue(restart.RequestWin(10));
             Assert.IsTrue(restart.TryRestartFromPause());
             Assert.IsFalse(restart.ResolvePendingOutcome(11));
-            Assert.IsFalse(PlayerPrefs.HasKey(_clearRecordKey));
+            Assert.IsFalse(PlayerPrefs.HasKey(ClearRecordKey));
 
             var sameFrameDeath = CreateTimedRun(0.25f);
             var noRecordSubtitle = AttachResultSubtitle(sameFrameDeath);
@@ -177,27 +182,99 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.IsTrue(sameFrameDeath.RequestLoss(20));
             Assert.IsTrue(sameFrameDeath.ResolvePendingOutcome(21));
             Assert.AreEqual(LevelOutcome.Loss, sameFrameDeath.Outcome);
-            Assert.IsFalse(PlayerPrefs.HasKey(_clearRecordKey));
+            Assert.IsFalse(PlayerPrefs.HasKey(ClearRecordKey));
             Assert.AreEqual("Thời gian 00:00  •  Kỷ lục —  •  Chơi lại [R]/Enter", noRecordSubtitle.text);
 
             var instantWin = CreateTimedRun(0.25f);
             Assert.IsTrue(instantWin.RequestWin(30));
             Assert.IsTrue(instantWin.ResolvePendingOutcome(31));
-            Assert.AreEqual(0, PlayerPrefs.GetInt(_clearRecordKey, -1));
+            Assert.AreEqual(0, PlayerPrefs.GetInt(ClearRecordKey, -1));
 
             var loss = CreateTimedRun(5.75f);
             var withRecordSubtitle = AttachResultSubtitle(loss);
             Assert.IsTrue(loss.RequestLoss(40));
             Assert.IsTrue(loss.ResolvePendingOutcome(41));
-            Assert.AreEqual(0, PlayerPrefs.GetInt(_clearRecordKey, -1));
+            Assert.AreEqual(0, PlayerPrefs.GetInt(ClearRecordKey, -1));
             Assert.AreEqual("Thời gian 00:05  •  Kỷ lục 00:00  •  Chơi lại [R]/Enter", withRecordSubtitle.text);
+        }
+
+        [Test]
+        public void SupplyReserve_FinalI15WinUnlocksBeforeFinished_AndAppliesOnTheNextRun()
+        {
+            var first = CreateTimedRun(90.25f);
+            var subtitle = AttachResultSubtitle(first);
+            int reserveAtFinish = 0;
+            first.Finished += _ => reserveAtFinish = PlayerPrefs.GetInt(SupplyReserveKey);
+            var health = first.PlayerHealth;
+            var playerCollider = health.gameObject.AddComponent<BoxCollider2D>();
+            var exit = Track(new GameObject("I15")).AddComponent<SecondaryBiomeExitTrigger>();
+            exit.Configure(SewerExitId, "Toxic Sewers", first, null, null, null, null, health, playerCollider);
+
+            Assert.IsFalse(first.HasSupplyReserve);
+            Assert.IsTrue(exit.TrySubmitForCollider(playerCollider, 10));
+            Assert.IsTrue(first.RequestWin(10, PromenadeExitId));
+            Assert.IsFalse(first.ResolvePendingOutcome(10));
+            Assert.IsFalse(PlayerPrefs.HasKey(SupplyReserveKey));
+            Assert.IsTrue(first.ResolvePendingOutcome(11));
+            Assert.AreEqual(1, reserveAtFinish);
+            Assert.IsTrue(first.UnlockedSupplyReserveThisRun);
+            Assert.IsFalse(first.HasSupplyReserve);
+            StringAssert.Contains("Thời gian 01:30", subtitle.text);
+            StringAssert.Contains("Kỷ lục 01:30", subtitle.text);
+            StringAssert.Contains("[R]/Enter", subtitle.text);
+            StringAssert.Contains("Đã mở Dự trữ tiếp tế. Rương hồi máu thêm 1 lượt từ lần sau.", subtitle.text);
+            Assert.IsTrue(first.TryReplay());
+
+            var replay = CreateTimedRun(80.25f);
+            var replaySubtitle = AttachResultSubtitle(replay);
+            Assert.IsTrue(replay.HasSupplyReserve);
+            Assert.IsTrue(replay.RequestWin(20, SewerExitId));
+            Assert.IsTrue(replay.ResolvePendingOutcome(21));
+            Assert.IsFalse(replay.UnlockedSupplyReserveThisRun);
+            StringAssert.DoesNotContain("Dự trữ tiếp tế", replaySubtitle.text);
+        }
+
+        [Test]
+        public void SupplyReserve_RespectsFirstWinningRoute_EarlierFrameAndDeathArbitration()
+        {
+            var ordinary = CreateTimedRun(90.25f);
+            Assert.IsTrue(ordinary.RequestWin(10));
+            Assert.IsTrue(ordinary.RequestWin(10, SewerExitId));
+            Assert.IsFalse(ordinary.RequestWin(11, SewerExitId));
+            Assert.IsTrue(ordinary.ResolvePendingOutcome(11));
+            Assert.AreEqual(LevelOutcome.Win, ordinary.Outcome);
+            Assert.IsFalse(PlayerPrefs.HasKey(SupplyReserveKey));
+
+            var promenade = CreateTimedRun(90.25f);
+            Assert.IsTrue(promenade.RequestWin(10, PromenadeExitId));
+            Assert.IsTrue(promenade.ResolvePendingOutcome(11));
+            Assert.IsFalse(PlayerPrefs.HasKey(SupplyReserveKey));
+
+            var death = CreateTimedRun(90.25f);
+            Assert.IsTrue(death.RequestWin(10, SewerExitId));
+            Assert.IsTrue(death.RequestLoss(10));
+            Assert.IsTrue(death.ResolvePendingOutcome(11));
+            Assert.AreEqual(LevelOutcome.Loss, death.Outcome);
+            Assert.IsFalse(PlayerPrefs.HasKey(SupplyReserveKey));
+
+            var restart = CreateTimedRun(90.25f);
+            Assert.IsTrue(restart.RequestWin(10, SewerExitId));
+            Assert.IsTrue(restart.TryRestartFromPause());
+            Assert.IsFalse(restart.ResolvePendingOutcome(11));
+            Assert.IsFalse(PlayerPrefs.HasKey(SupplyReserveKey));
+
+            var earlierSewerExit = CreateTimedRun(90.25f);
+            Assert.IsTrue(earlierSewerExit.RequestWin(11, PromenadeExitId));
+            Assert.IsTrue(earlierSewerExit.RequestWin(10, SewerExitId));
+            Assert.IsTrue(earlierSewerExit.ResolvePendingOutcome(11));
+            Assert.AreEqual(1, PlayerPrefs.GetInt(SupplyReserveKey));
         }
 
         private LevelRunController CreateTimedRun(float elapsedSeconds)
         {
-            _clearRecordKey ??= $"SE220.Tests.BestClearSeconds.{System.Guid.NewGuid():N}";
+            _profileKeyPrefix ??= $"SE220.Tests.{System.Guid.NewGuid():N}";
             var run = CreateRun(out _);
-            SetPrivateField(run, "_bestClearTimeKeyOverride", _clearRecordKey);
+            InvokePrivateMethod(run, "OverrideProfileKeyPrefix", _profileKeyPrefix);
             Assert.IsTrue(run.TickIntro(new DummyPlayState(), Time.time - elapsedSeconds));
             return run;
         }
