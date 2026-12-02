@@ -4,6 +4,7 @@
     "references": [
         "Combat",
         "Core",
+        "Player",
         "UnityEngine.UI"
     ],
     "autoReferenced": true

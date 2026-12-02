@@ -7,6 +7,20 @@ namespace DeadCells.Player
     /// <summary>Owns the two starter slots and their current selection.</summary>
     public sealed class PlayerWeaponLoadout
     {
+        public readonly struct Progress
+        {
+            public readonly bool HasSword;
+            public readonly bool HasBow;
+            public readonly PlayerWeaponSlot Equipped;
+
+            public Progress(bool hasSword, bool hasBow, PlayerWeaponSlot equipped)
+            {
+                HasSword = hasSword;
+                HasBow = hasBow;
+                Equipped = equipped;
+            }
+        }
+
         private bool _hasSword;
         private bool _hasBow;
 
@@ -26,6 +40,16 @@ namespace DeadCells.Player
             PlayerWeaponSlot.Bow => _hasBow,
             _ => false
         };
+
+        public Progress CaptureProgress() => new Progress(_hasSword, _hasBow, Equipped);
+
+        public void RestoreProgress(Progress progress)
+        {
+            _hasSword = progress.HasSword;
+            _hasBow = progress.HasBow;
+            Equipped = Owns(progress.Equipped) ? progress.Equipped : PlayerWeaponSlot.None;
+            Changed?.Invoke(Equipped);
+        }
 
         public bool TryAcquire(PlayerWeaponSlot slot)
         {

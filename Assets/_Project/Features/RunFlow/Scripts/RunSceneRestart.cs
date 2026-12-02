@@ -31,7 +31,7 @@ namespace DeadCells.RunFlow
             if (_restarting)
                 return;
 
-            int sceneIndex = gameObject.scene.buildIndex;
+            int sceneIndex = GetRestartSceneIndex();
             if (sceneIndex < 0 || !Application.CanStreamedLevelBeLoaded(sceneIndex))
             {
                 GameDebug.LogError("Add the run scene to the build scene list before playing.", LogTopic.Gameplay);
@@ -46,6 +46,14 @@ namespace DeadCells.RunFlow
                 _screen.SetRetryAvailable(true);
                 GameDebug.LogError("Could not start reloading the run scene.", LogTopic.Gameplay);
             }
+        }
+
+        private int GetRestartSceneIndex()
+        {
+            if (TryGetComponent<RunSession>(out var run) && run.ContinuedFromFirstStage)
+                return SceneUtility.GetBuildIndexByScenePath(run.RestartScenePath);
+
+            return gameObject.scene.buildIndex;
         }
     }
 }

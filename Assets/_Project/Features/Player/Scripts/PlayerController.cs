@@ -52,6 +52,31 @@ namespace DeadCells.Player
         public PlayerRunStats RunStats { get; private set; }
         public event System.Action<int> Staggered;
 
+        public readonly struct RunProgress
+        {
+            public readonly PlayerRunStats.Progress Stats;
+            public readonly PlayerWeaponLoadout.Progress Weapons;
+
+            public RunProgress(PlayerRunStats.Progress stats, PlayerWeaponLoadout.Progress weapons)
+            {
+                Stats = stats;
+                Weapons = weapons;
+            }
+        }
+
+        public RunProgress CaptureRunProgress() => new RunProgress(RunStats.CaptureProgress(), Weapons.CaptureProgress());
+
+        public void RestoreRunProgress(RunProgress progress)
+        {
+            RunStats.RestoreProgress(progress.Stats);
+            Weapons.RestoreProgress(progress.Weapons);
+            foreach (var pickup in _starterWeaponPickups)
+            {
+                if (pickup != null && Weapons.Owns(pickup.Slot))
+                    pickup.gameObject.SetActive(false);
+            }
+        }
+
         private void Awake()
         {
             _body = GetComponent<Rigidbody2D>();
