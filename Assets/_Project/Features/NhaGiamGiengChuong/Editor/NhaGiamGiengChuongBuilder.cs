@@ -2841,8 +2841,12 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
 
                 var soPlayer = new SerializedObject(playerCtrl);
                 soPlayer.FindProperty("_powerScrolls").objectReferenceValue = scrollInteraction;
-                var sideSword = CreateWestImpactSword(mainLevelScene, targetScene);
-                soPlayer.FindProperty("_sideSwordPickup").objectReferenceValue = sideSword;
+                var variantPickups = new[]
+                {
+                    CreateWestImpactSword(mainLevelScene, targetScene),
+                    CreateUpperKShortstringBow(mainLevelScene, targetScene)
+                };
+                AssignVariantPickups(soPlayer.FindProperty("_variantWeaponPickups"), variantPickups);
                 soPlayer.ApplyModifiedPropertiesWithoutUndo();
 
                 // 2. Clone Scroll cinematic + attach dedicated AudioSource + promote any Default-layer renderers to VFX
@@ -3003,9 +3007,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 soPickup.FindProperty("_audio").objectReferenceValue = feedbackAudio;
                 soPickup.FindProperty("_goldSound").objectReferenceValue = soSrcPickup.FindProperty("_goldSound").objectReferenceValue;
                 soPickup.FindProperty("_weaponSound").objectReferenceValue = soSrcPickup.FindProperty("_weaponSound").objectReferenceValue;
-                var weaponsProp = soPickup.FindProperty("_weapons");
-                weaponsProp.arraySize = 1;
-                weaponsProp.GetArrayElementAtIndex(0).objectReferenceValue = sideSword;
+                AssignVariantPickups(soPickup.FindProperty("_weapons"), variantPickups);
                 soPickup.ApplyModifiedPropertiesWithoutUndo();
 
                 int enemyBarVfxLayerId = SortingLayerSetup.GetSortingLayerId("VFX");
@@ -3062,29 +3064,61 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
 
         private static StarterWeaponPickup CreateWestImpactSword(Scene sourceScene, Scene targetScene)
         {
-            var source = FindInSceneByName(sourceScene, "Starter Sword");
-            var interactions = FindInSceneByName(targetScene, "Interactions");
-            if (source == null || interactions == null)
-                throw new InvalidOperationException("Missing the sword pickup template or Interactions root.");
-
-            var clone = UnityEngine.Object.Instantiate(source);
-            clone.name = "I26_ImpactSword_WestCatacombs";
-            clone.transform.SetParent(null, true);
-            SceneManager.MoveGameObjectToScene(clone, targetScene);
-            clone.transform.SetParent(interactions.transform, true);
-            clone.transform.position = new Vector3(-90f, 16f, 0f);
-
-            var pickup = clone.GetComponent<StarterWeaponPickup>();
+            var pickup = CloneVariantPickup(sourceScene, targetScene, "Starter Sword",
+                "I26_ImpactSword_WestCatacombs", new Vector3(-90f, 16f, 0f), new Color(0.55f, 0.9f, 1f, 1f),
+                "Kiếm Chấn\n[E/△/Y] Đổi kiếm\n-20% sát thương · +50% đẩy lùi");
             var settings = new SerializedObject(pickup);
             settings.FindProperty("_swordVariant").intValue = (int)DeadCells.Combat.MeleeVariant.Impact;
             settings.ApplyModifiedPropertiesWithoutUndo();
+            return pickup;
+        }
+
+        private static StarterWeaponPickup CreateUpperKShortstringBow(Scene sourceScene, Scene targetScene)
+        {
+            var tint = new Color(1f, 0.72f, 0.9f, 1f);
+            var pickup = CloneVariantPickup(sourceScene, targetScene, "Starter Bow",
+                "I28_ShortstringBow_UpperK", new Vector3(-20f, 24f, 0f), tint,
+                "Cung Dây Ngắn\n[E/△/Y] Đổi cung\n-30% thời gian kéo · -28% sát thương");
+            var settings = new SerializedObject(pickup);
+            settings.FindProperty("_bowVariant").intValue = (int)DeadCells.Combat.RangedVariant.Shortstring;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+
+            var light = (Light2D)settings.FindProperty("_light").objectReferenceValue;
+            light.color = tint;
+            return pickup;
+        }
+
+        private static StarterWeaponPickup CloneVariantPickup(Scene sourceScene, Scene targetScene,
+            string sourceName, string instanceName, Vector3 position, Color tint, string prompt)
+        {
+            var source = FindInSceneByName(sourceScene, sourceName);
+            var interactions = FindInSceneByName(targetScene, "Interactions");
+            if (source == null || interactions == null)
+                throw new InvalidOperationException($"Missing the '{sourceName}' weapon pickup template or Interactions root.");
+
+            var clone = UnityEngine.Object.Instantiate(source);
+            clone.name = instanceName;
+            clone.transform.SetParent(null, true);
+            SceneManager.MoveGameObjectToScene(clone, targetScene);
+            clone.transform.SetParent(interactions.transform, true);
+            clone.transform.position = position;
+
+            var pickup = clone.GetComponent<StarterWeaponPickup>();
+            var settings = new SerializedObject(pickup);
             var icon = (SpriteRenderer)settings.FindProperty("_icon").objectReferenceValue;
-            icon.color = new Color(0.55f, 0.9f, 1f, 1f);
+            icon.color = tint;
             var label = ((GameObject)settings.FindProperty("_prompt").objectReferenceValue).GetComponentInChildren<TextMesh>(true);
-            label.text = "Kiếm Chấn\n[E/△/Y] Đổi kiếm\n-20% sát thương · +50% đẩy lùi";
+            label.text = prompt;
             foreach (var renderer in clone.GetComponentsInChildren<Renderer>(true))
                 renderer.sortingLayerID = SortingLayerSetup.GetSortingLayerId("VFX");
             return pickup;
+        }
+
+        private static void AssignVariantPickups(SerializedProperty property, StarterWeaponPickup[] pickups)
+        {
+            property.arraySize = pickups.Length;
+            for (int i = 0; i < pickups.Length; i++)
+                property.GetArrayElementAtIndex(i).objectReferenceValue = pickups[i];
         }
 
         private static PowerScrollPickup CloneAndConfigureScroll(

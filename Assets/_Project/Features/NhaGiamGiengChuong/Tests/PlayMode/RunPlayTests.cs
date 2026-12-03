@@ -60,6 +60,45 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
         }
 
         [UnityTest]
+        public IEnumerator UpperKBow_EquipsTheVariantWithoutRefillingAmmo()
+        {
+            yield return PlayModeTestHelper.LoadLevelScene();
+            var run = UnityEngine.Object.FindAnyObjectByType<LevelRunController>();
+            yield return PlayModeTestHelper.WaitForPlaying(run);
+            var player = run.Player;
+            var bow = player.GetComponent<PlayerBow>();
+            var pickup = UnityEngine.Object.FindObjectsByType<StarterWeaponPickup>().Single(candidate => candidate.IsShortstringBow);
+            PlayModeTestHelper.PositionPlayerAtFeet(player, pickup.transform.position);
+            var prompt = pickup.GetComponentInChildren<TextMesh>(true);
+            yield return PlayModeTestHelper.WaitUntil(() => prompt.gameObject.activeInHierarchy, 3f, "The upper K bow prompt did not open.");
+            Assert.AreEqual(RangedVariant.Standard, player.Weapons.BowVariant);
+            Assert.IsTrue(bow.TryFire(player.transform.position, -1, false, bow.GetNextShot()));
+            Assert.AreEqual(5, bow.Ammo);
+
+            Press(_keyboard.eKey);
+            yield return null;
+            Release(_keyboard.eKey);
+            yield return null;
+            Assert.AreEqual(PlayerWeaponSlot.Bow, player.Weapons.Equipped);
+            Assert.AreEqual(RangedVariant.Shortstring, player.Weapons.BowVariant);
+            Assert.AreEqual(MeleeVariant.Standard, player.Weapons.SwordVariant);
+            Assert.AreEqual(5, bow.Ammo);
+            Assert.IsFalse(prompt.gameObject.activeInHierarchy);
+
+            Press(_keyboard.digit1Key);
+            yield return null;
+            Release(_keyboard.digit1Key);
+            yield return null;
+            Assert.AreEqual(PlayerWeaponSlot.Sword, player.Weapons.Equipped);
+            Press(_keyboard.digit2Key);
+            yield return null;
+            Release(_keyboard.digit2Key);
+            yield return null;
+            Assert.AreEqual(PlayerWeaponSlot.Bow, player.Weapons.Equipped);
+            Assert.AreEqual(RangedVariant.Shortstring, player.Weapons.BowVariant);
+        }
+
+        [UnityTest]
         public IEnumerator CisternCache_RequiresAllO1Enemies_AndPaysOnlyOnce()
         {
             yield return PlayModeTestHelper.LoadLevelScene();
@@ -369,7 +408,8 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             PlayModeTestHelper.PositionPlayerAtFeet(player, new Vector2(5f, 32.25f));
 
             player.RunStats.RestoreProgress(new PlayerRunStats.Progress(2, 1, 3, 58));
-            player.Weapons.RestoreProgress(new PlayerWeaponLoadout.Progress(false, true, PlayerWeaponSlot.Bow));
+            player.Weapons.RestoreProgress(new PlayerWeaponLoadout.Progress(false, true, PlayerWeaponSlot.Bow,
+                bowVariant: RangedVariant.Shortstring));
             Wallet.Reset();
             Wallet.AddGold(37);
             Wallet.AddGems(5);
@@ -405,6 +445,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Assert.IsTrue(continuedPlayer.Weapons.Owns(PlayerWeaponSlot.Bow));
             Assert.IsFalse(continuedPlayer.Weapons.Owns(PlayerWeaponSlot.Sword));
             Assert.AreEqual(PlayerWeaponSlot.Bow, continuedPlayer.Weapons.Equipped);
+            Assert.AreEqual(RangedVariant.Shortstring, continuedPlayer.Weapons.BowVariant);
             var pickups = UnityEngine.Object.FindObjectsByType<StarterWeaponPickup>(FindObjectsInactive.Include);
             Assert.IsFalse(pickups.Single(pickup => pickup.Slot == PlayerWeaponSlot.Bow).gameObject.activeSelf);
             Assert.IsTrue(pickups.Single(pickup => pickup.Slot == PlayerWeaponSlot.Sword).gameObject.activeSelf);
@@ -416,6 +457,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 15f, "Retry did not return to the first stage.");
             var fresh = UnityEngine.Object.FindAnyObjectByType<LevelRunController>();
             yield return PlayModeTestHelper.WaitForPlaying(fresh);
+            Assert.AreEqual(RangedVariant.Standard, fresh.Player.Weapons.BowVariant);
             Assert.AreEqual(fresh.Player.Health.Max, fresh.Player.Health.Current);
             Assert.AreEqual(1, fresh.Player.RunStats.Level(CombatStat.Brutality));
             Assert.AreEqual(1, fresh.Player.RunStats.Level(CombatStat.Tactics));

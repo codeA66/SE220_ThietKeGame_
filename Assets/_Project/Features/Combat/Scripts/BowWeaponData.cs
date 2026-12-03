@@ -4,6 +4,8 @@ using UnityEngine.Serialization;
 
 namespace DeadCells.Combat
 {
+    public enum RangedVariant { Standard, Shortstring }
+
     /// <summary>Bow balance and release positions. Gameplay reads this asset without changing it.</summary>
     [CreateAssetMenu(fileName = "Bow_", menuName = "DeadCells/Combat/Bow")]
     public class BowWeaponData : ScriptableObject
@@ -42,6 +44,8 @@ namespace DeadCells.Combat
         [SerializeField] private Vector2 _standingMuzzleOffset;
         [SerializeField] private Vector2 _crouchingMuzzleOffset;
         [SerializeField] private Shot[] _shots;
+        [SerializeField, Range(0.1f, 1f)] private float _shortstringDamageScale = 1f;
+        [SerializeField, Range(0.1f, 1f)] private float _shortstringChargeScale = 1f;
 
         public CombatStat ScalingStat => _scalingStat;
         public int AmmoCapacity => _ammoCapacity;
@@ -52,6 +56,17 @@ namespace DeadCells.Combat
         public int ShotCount => _shots.Length;
 
         public Shot GetShot(int index) => _shots[index];
+
+        public Shot GetShot(int index, RangedVariant variant)
+        {
+            var shot = GetShot(index);
+            if (variant != RangedVariant.Shortstring)
+                return shot;
+
+            int damage = Mathf.Max(1, Mathf.RoundToInt(shot.Damage * _shortstringDamageScale));
+            float chargeTime = Mathf.Max(0.01f, shot.ChargeTime * _shortstringChargeScale);
+            return new Shot(damage, chargeTime, shot.RecoveryTime, shot.Cooldown, shot.AnimationSpeed);
+        }
 
         public Vector2 GetMuzzleOffset(bool crouching) =>
             crouching ? _crouchingMuzzleOffset : _standingMuzzleOffset;

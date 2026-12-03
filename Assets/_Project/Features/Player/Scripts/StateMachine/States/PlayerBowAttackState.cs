@@ -33,7 +33,7 @@ namespace DeadCells.Player.StateMachine.States
 
         private void BeginDraw()
         {
-            _shot = Ctx.Bow.GetNextShot();
+            _shot = Ctx.Bow.GetNextShot(Ctx.Weapons?.BowVariant ?? RangedVariant.Standard);
             _timer = 0f;
             _released = false;
             Ctx.FaceInput();

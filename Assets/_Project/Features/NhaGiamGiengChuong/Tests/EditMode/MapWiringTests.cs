@@ -1115,7 +1115,15 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Assets
             Assert.AreEqual(new Vector3(-90f, 16f, 0f), impactSword.transform.position);
             Assert.IsEmpty(impactSword.GetComponentsInChildren<Collider2D>(true));
             var playerSetup = new SerializedObject(player);
-            Assert.AreEqual(impactSword, playerSetup.FindProperty("_sideSwordPickup").objectReferenceValue);
+            var shortstringBow = Object.FindObjectsByType<StarterWeaponPickup>(FindObjectsInactive.Include)
+                .Single(pickup => pickup.IsShortstringBow);
+            Assert.AreEqual("I28_ShortstringBow_UpperK", shortstringBow.name);
+            Assert.AreEqual(new Vector3(-20f, 24f, 0f), shortstringBow.transform.position);
+            Assert.IsEmpty(shortstringBow.GetComponentsInChildren<Collider2D>(true));
+            var variants = playerSetup.FindProperty("_variantWeaponPickups");
+            Assert.AreEqual(2, variants.arraySize);
+            Assert.AreEqual(impactSword, variants.GetArrayElementAtIndex(0).objectReferenceValue);
+            Assert.AreEqual(shortstringBow, variants.GetArrayElementAtIndex(1).objectReferenceValue);
             Assert.AreEqual(0, playerSetup.FindProperty("_starterWeaponPickups").arraySize);
             Assert.AreEqual(highBastionScroll, registeredScrolls.GetArrayElementAtIndex(2).objectReferenceValue, "[A13/ScrollRegisteredI17]");
             Assert.AreEqual(scrolls.Single(s => s.name == "I20_Scroll_VaultA1"), registeredScrolls.GetArrayElementAtIndex(3).objectReferenceValue, "[A13/ScrollRegisteredI20]");

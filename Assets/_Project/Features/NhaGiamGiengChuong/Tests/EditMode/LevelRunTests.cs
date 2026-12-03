@@ -701,6 +701,39 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
         }
 
         [Test]
+        public void ShortstringBow_TradesDamageForChargeTime_AndPersistsIndependentlyOfSword()
+        {
+            var bow = AssetDatabase.LoadAssetAtPath<BowWeaponData>("Assets/_Project/Features/Combat/Data/Bow_StartBow.asset");
+            var damage = new[] { 25, 29, 43 };
+            var chargeTimes = new[] { 0.175f, 0.175f, 0.28f };
+            Assert.AreEqual(6, bow.AmmoCapacity);
+            for (int i = 0; i < bow.ShotCount; ++i)
+            {
+                var standard = bow.GetShot(i);
+                var shortstring = bow.GetShot(i, RangedVariant.Shortstring);
+                Assert.AreEqual(damage[i], shortstring.Damage);
+                Assert.AreEqual(chargeTimes[i], shortstring.ChargeTime, 0.0001f);
+                Assert.AreEqual(standard.RecoveryTime, shortstring.RecoveryTime);
+                Assert.AreEqual(standard.Cooldown, shortstring.Cooldown);
+                Assert.AreEqual(standard.AnimationSpeed, shortstring.AnimationSpeed);
+            }
+
+            var source = new PlayerWeaponLoadout(true);
+            Assert.IsTrue(source.TryEquipImpactSword());
+            Assert.IsTrue(source.TryEquipShortstringBow());
+            Assert.IsFalse(source.TryEquipShortstringBow());
+            Assert.AreEqual(PlayerWeaponSlot.Bow, source.Equipped);
+            source.Equip(PlayerWeaponSlot.Sword);
+
+            var destination = new PlayerWeaponLoadout(false);
+            destination.RestoreProgress(source.CaptureProgress());
+            Assert.AreEqual(PlayerWeaponSlot.Sword, destination.Equipped);
+            Assert.AreEqual(MeleeVariant.Impact, destination.SwordVariant);
+            Assert.AreEqual(RangedVariant.Shortstring, destination.BowVariant);
+            Assert.AreEqual(RangedVariant.Standard, new PlayerWeaponLoadout(true).BowVariant);
+        }
+
+        [Test]
         public void PaidScroll_OnlyDebitsOnConfirmation_AndCanReopenAfterCancel()
         {
             Wallet.Reset();

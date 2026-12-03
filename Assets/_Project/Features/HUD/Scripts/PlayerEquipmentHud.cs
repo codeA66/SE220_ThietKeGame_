@@ -9,6 +9,7 @@ namespace DeadCells.HUD
     public sealed class PlayerEquipmentHud : MonoBehaviour
     {
         private static readonly Color ImpactSwordTint = new Color(0.55f, 0.9f, 1f, 1f);
+        private static readonly Color ShortstringBowTint = new Color(1f, 0.72f, 0.9f, 1f);
 
         [SerializeField] private PlayerController _player;
         [SerializeField] private PlayerBow _bow;
@@ -61,6 +62,7 @@ namespace DeadCells.HUD
             _swordSlot.Render(_weapons.Owns(PlayerWeaponSlot.Sword), _weapons.Equipped == PlayerWeaponSlot.Sword);
             _swordSlot.SetIconTint(_weapons.SwordVariant == MeleeVariant.Impact ? ImpactSwordTint : null);
             _bowSlot.Render(_weapons.Owns(PlayerWeaponSlot.Bow), _weapons.Equipped == PlayerWeaponSlot.Bow);
+            _bowSlot.SetIconTint(_weapons.BowVariant == RangedVariant.Shortstring ? ShortstringBowTint : null);
             RenderAmmo(_bow.Ammo, _bow.Data.AmmoCapacity);
         }
 

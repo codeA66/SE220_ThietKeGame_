@@ -26,7 +26,7 @@ namespace DeadCells.Player
         [SerializeField] private WeaponData _weapon;
         [SerializeField] private PlayerBow _bow;
         [SerializeField] private StarterWeaponPickup[] _starterWeaponPickups = System.Array.Empty<StarterWeaponPickup>();
-        [SerializeField] private StarterWeaponPickup _sideSwordPickup;
+        [SerializeField] private StarterWeaponPickup[] _variantWeaponPickups = System.Array.Empty<StarterWeaponPickup>();
         [Tooltip("Layers the player's attacks can hit.")]
         [SerializeField] private LayerMask _attackTargets;
         [Tooltip("Respawn at the start position without resetting the scene.")]
@@ -212,17 +212,9 @@ namespace DeadCells.Player
             if (_health.IsAlive && _machine.Current != _machine.Spawn && _machine.Current != _machine.Hurt)
             {
                 Vector2 position = _body.position;
-                foreach (var pickup in _starterWeaponPickups)
-                {
-                    if (pickup == null || !pickup.TryGetDistance(position, out float distance) || distance >= bestDistance)
-                        continue;
-                    nearest = pickup;
-                    bestDistance = distance;
-                }
-
-                if (CanReadScroll() && _sideSwordPickup != null &&
-                    _sideSwordPickup.TryGetDistance(position, out float variantDistance) && variantDistance < bestDistance)
-                    nearest = _sideSwordPickup;
+                nearest = FindNearestPickup(_starterWeaponPickups, position, ref bestDistance);
+                if (CanReadScroll())
+                    nearest = FindNearestPickup(_variantWeaponPickups, position, ref bestDistance) ?? nearest;
             }
 
             if (nearest != _focusedPickup)
@@ -236,10 +228,23 @@ namespace DeadCells.Player
 
             if (_input.InteractPressed && _focusedPickup != null && _focusedPickup.TryCollect(Weapons))
             {
-                if (_focusedPickup.IsImpactSword)
+                if (_focusedPickup.IsVariant)
                     _context.ClearComboCarry();
                 _focusedPickup = null;
             }
+        }
+
+        private static StarterWeaponPickup FindNearestPickup(StarterWeaponPickup[] pickups, Vector2 position, ref float bestDistance)
+        {
+            StarterWeaponPickup nearest = null;
+            foreach (var pickup in pickups)
+            {
+                if (pickup == null || !pickup.TryGetDistance(position, out float distance) || distance >= bestDistance)
+                    continue;
+                nearest = pickup;
+                bestDistance = distance;
+            }
+            return nearest;
         }
 
         private void UpdateWeaponSelection()
