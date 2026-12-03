@@ -87,6 +87,8 @@ namespace DeadCells.Core.Tests
                 new(new Vector2(5.5f, 6.5f), MinimapMarkerKind.TeleportLocked),
                 new(new Vector2(8.5f, 6.5f), MinimapMarkerKind.Teleport),
                 new(new Vector2(24.5f, 8.5f), MinimapMarkerKind.TeleportLocked),
+                new(new Vector2(3.5f, 7.5f), MinimapMarkerKind.ExitLocked),
+                new(new Vector2(24.5f, 2.5f), MinimapMarkerKind.ExitLocked),
             };
 
             const int width = 26;
@@ -107,7 +109,7 @@ namespace DeadCells.Core.Tests
 
             // Explored interior room air gets slate-blue room fill; ceiling-adjacent air gets room shade.
             Assert.AreEqual(MinimapMapData.ColorRoomFill, At(2, 6), "Explored room interior should render Dead Cells slate blue.");
-            Assert.AreEqual(MinimapMapData.ColorRoomShade, At(2, 8), "Air directly beneath solid ceiling should use subtle room shade.");
+            Assert.AreEqual(MinimapMapData.ColorRoomShade, At(7, 8), "Air directly beneath solid ceiling should use subtle room shade.");
 
             // One-way platform and climbable chain use their distinct Dead Cells colors.
             Assert.AreEqual(MinimapMapData.ColorOneWay, At(7, 5), "One-way platform should render ice-teal.");
@@ -127,6 +129,8 @@ namespace DeadCells.Core.Tests
             Assert.AreEqual(MinimapMapData.ColorRoomFill, At(5, 6), "Locked portal should have a hollow center.");
             Assert.AreEqual(MinimapMapData.ColorPlayerCore, At(8, 6), "Ready portal should have a lit center.");
             Assert.AreEqual(MinimapMapData.ColorVoid, At(24, 9), "Portal under fog must stay hidden.");
+            Assert.AreEqual(MinimapMapData.ColorExitLocked, At(3, 8), "Locked exit should have a crossbar.");
+            Assert.AreEqual(MinimapMapData.ColorVoid, At(24, 3), "Exit under fog must stay hidden.");
         }
 
         [Test]

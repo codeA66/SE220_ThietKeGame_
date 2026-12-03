@@ -306,7 +306,7 @@ namespace DeadCells.HUD
 
             var layout = legend.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
             layout.padding = new RectOffset(22, 22, 8, 8);
-            layout.spacing = 16f;
+            layout.spacing = 10f;
             layout.childAlignment = TextAnchor.MiddleCenter;
             layout.childControlWidth = false;
             layout.childControlHeight = false;
@@ -320,7 +320,8 @@ namespace DeadCells.HUD
             AddLegendItem(legend, MinimapMapData.ColorChest, "Chest");
             AddLegendItem(legend, MinimapMapData.ColorClimbable, "Chain");
             AddLegendItem(legend, MinimapMapData.ColorOneWay, "Platform");
-            AddLegendItem(legend, MinimapMapData.ColorExit, "Exit");
+            AddLegendItem(legend, MinimapMapData.ColorExit, "Exit open");
+            AddLegendItem(legend, MinimapMapData.ColorExitLocked, "Exit locked");
             AddLegendItem(legend, MinimapMapData.ColorTeleport, "Portal ready");
             AddLegendItem(legend, MinimapMapData.ColorTeleportLocked, "Portal locked");
 
@@ -333,7 +334,7 @@ namespace DeadCells.HUD
         private static void AddLegendItem(Transform parent, Color32 swatchColor, string label)
         {
             RectTransform item = CreateRect($"Legend_{label}", parent);
-            item.sizeDelta = new Vector2(116f, 24f);
+            item.sizeDelta = new Vector2(108f, 24f);
             var hlg = item.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
             hlg.spacing = 8f;
             hlg.childAlignment = TextAnchor.MiddleLeft;
@@ -347,7 +348,7 @@ namespace DeadCells.HUD
             AddImage(swatch.gameObject, swatchColor);
 
             RectTransform textRect = CreateRect("Label", item);
-            textRect.sizeDelta = new Vector2(92f, 22f);
+            textRect.sizeDelta = new Vector2(86f, 22f);
             AddText(textRect.gameObject, label, 14, TextPrimary, TextAnchor.MiddleLeft);
         }
 

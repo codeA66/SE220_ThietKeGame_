@@ -414,6 +414,11 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             var result = UnityEngine.Object.FindAnyObjectByType<ResultPanel>();
             yield return PlayModeTestHelper.WaitForPlaying(source);
 
+            var scanner = new MinimapWorldScanner(0.5f);
+            var markers = new List<MinimapMarker>();
+            scanner.ScanStaticLandmarks();
+            scanner.CollectMarkers(player, markers, 1f);
+            Assert.AreEqual(3, markers.Count(marker => marker.Kind == MinimapMarkerKind.ExitLocked));
             var enemies = UnityEngine.Object.FindObjectsByType<EnemyController>();
             PlayModeTestHelper.PositionPlayerAtFeet(player, new Vector2(-13.5f, 24f));
             yield return new WaitForFixedUpdate();
@@ -424,6 +429,9 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 .TakeDamage(new DamageInfo(9999, 1, 0f, 0f, false, player.gameObject)));
             yield return null;
             Assert.IsTrue(exit.Gate.IsOpen);
+            scanner.CollectMarkers(player, markers, 1f);
+            Assert.AreEqual((Vector2)exit.transform.position,
+                markers.Single(marker => marker.Kind == MinimapMarkerKind.Exit).WorldPosition);
             PlayModeTestHelper.PositionPlayerAtFeet(player, new Vector2(5f, 32.25f));
 
             player.RunStats.RestoreProgress(new PlayerRunStats.Progress(2, 1, 3, 58));
@@ -453,6 +461,11 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             }, 15f, "Main_Level did not restore the stage handoff.");
             Assert.AreEqual(RunSession.SecondStagePath, SceneManager.GetActiveScene().path);
             var continuedPlayer = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            var terminalExit = UnityEngine.Object.FindAnyObjectByType<LevelExitTrigger>();
+            scanner.ScanStaticLandmarks();
+            scanner.CollectMarkers(continuedPlayer, markers, 2f);
+            Assert.AreEqual((Vector2)terminalExit.transform.position,
+                markers.Single(marker => marker.Kind == MinimapMarkerKind.Exit).WorldPosition);
             Assert.AreEqual(58, continuedPlayer.Health.Current);
             Assert.AreEqual(stageOneMaxHealth, continuedPlayer.Health.Max);
             Assert.AreEqual(3, continuedPlayer.RunStats.Level(CombatStat.Brutality));

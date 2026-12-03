@@ -55,6 +55,8 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Assert.IsFalse(markers.Any(marker => marker.Kind == MinimapMarkerKind.Teleport));
             AssertPortalMarker(tp0, MinimapMarkerKind.TeleportLocked);
             AssertPortalMarker(tp1, MinimapMarkerKind.TeleportLocked);
+            Assert.AreEqual(3, markers.Count(marker => marker.Kind == MinimapMarkerKind.ExitLocked));
+            Assert.IsFalse(markers.Any(marker => marker.Kind == MinimapMarkerKind.Exit));
 
             void AssertPortalMarker(TeleportGate gate, MinimapMarkerKind kind)
             {
@@ -155,6 +157,10 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             yield return null;
             Assert.IsTrue(sd2.TryInteract(), "[P08/OpenSD2]");
             Assert.IsTrue(sewerExit.IsUnlocked, "[P08/SewerExitUnlocked]");
+            scanner.CollectMarkers(player, markers, 1f);
+            Assert.AreEqual(2, markers.Count(marker => marker.Kind == MinimapMarkerKind.ExitLocked));
+            var openExit = markers.Single(marker => marker.Kind == MinimapMarkerKind.Exit);
+            Assert.AreEqual((Vector2)sewerExit.transform.position, openExit.WorldPosition);
 
             // Stand in front of unlocked Sewer exit: must show [E] prompt, NOT auto-win on touch, and win via real Keyboard [E] press
             PlayModeTestHelper.PositionPlayerAtFeet(player, new Vector2(224f, -16f));

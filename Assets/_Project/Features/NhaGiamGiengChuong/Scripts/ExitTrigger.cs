@@ -1,6 +1,7 @@
 using System;
 using DeadCells.Combat;
 using DeadCells.Core;
+using DeadCells.HUD;
 using DeadCells.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -13,7 +14,7 @@ namespace DeadCells.NhaGiamGiengChuong
     /// presses Interact inside the trigger during Playing and I4 is open (no accidental touch-to-exit).
     /// </summary>
     [RequireComponent(typeof(BoxCollider2D))]
-    public sealed class ExitTrigger : MonoBehaviour
+    public sealed class ExitTrigger : MonoBehaviour, IMinimapMarkerSource
     {
         [SerializeField] private LevelRunController _run;
         [SerializeField] private EncounterGate _gate;
@@ -31,11 +32,19 @@ namespace DeadCells.NhaGiamGiengChuong
 
         public LevelRunController Run => _run;
         public EncounterGate Gate => _gate;
+        public bool IsUnlocked => _gate != null && _gate.IsOpen;
         public PlayerController Player => _player;
         public bool PromptVisible => _promptVisible;
         public GameObject PromptIndicator => _promptIndicator;
 
         public event Action<int> WinCandidateSubmitted;
+
+        bool IMinimapMarkerSource.TryGetMarker(out MinimapMarker marker)
+        {
+            var kind = IsUnlocked ? MinimapMarkerKind.Exit : MinimapMarkerKind.ExitLocked;
+            marker = new MinimapMarker(transform.position, kind);
+            return true;
+        }
 
         public void Configure(
             LevelRunController run,
@@ -83,7 +92,7 @@ namespace DeadCells.NhaGiamGiengChuong
             bool alive = health != null && health.IsAlive;
             bool inTrigger = IsPlayerInTrigger();
             _promptVisible = _run != null && _run.IsPlaying
-                && _gate != null && _gate.IsOpen
+                && IsUnlocked
                 && alive
                 && !IsInputBlocked()
                 && inTrigger;
@@ -109,7 +118,7 @@ namespace DeadCells.NhaGiamGiengChuong
             if (_run == null || !_run.IsPlaying)
                 return false;
 
-            if (_gate == null || !_gate.IsOpen)
+            if (!IsUnlocked)
                 return false;
 
             var expectedCollider = ResolvePlayerCollider();
