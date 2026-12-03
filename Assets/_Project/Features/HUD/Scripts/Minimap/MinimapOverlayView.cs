@@ -316,6 +316,7 @@ namespace DeadCells.HUD
             AddLegendItem(legend, MinimapMapData.ColorPlayerCore, "You");
             AddLegendItem(legend, MinimapMapData.ColorEnemy, "Enemy");
             AddLegendItem(legend, MinimapMapData.ColorScroll, "Scroll");
+            AddLegendItem(legend, MinimapMapData.ColorWeapon, "Weapon");
             AddLegendItem(legend, MinimapMapData.ColorClimbable, "Chain");
             AddLegendItem(legend, MinimapMapData.ColorOneWay, "Platform");
             AddLegendItem(legend, MinimapMapData.ColorExit, "Exit");

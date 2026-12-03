@@ -9,7 +9,7 @@ namespace DeadCells.HUD
 {
     /// <summary>
     /// Samples Physics2D world geometry (Ground, OneWayPlatform, Climbable) into MinimapCellKind values
-    /// and gathers live/static level markers (Player, Enemies, Scrolls, Exits, Teleporters, Chests).
+    /// and gathers live/static level markers.
     /// </summary>
     public sealed class MinimapWorldScanner
     {
@@ -29,6 +29,7 @@ namespace DeadCells.HUD
         private readonly PropertyInfo _healingChestIsConsumedProp;
 
         private PowerScrollPickup[] _scrolls = Array.Empty<PowerScrollPickup>();
+        private StarterWeaponPickup[] _weaponPickups = Array.Empty<StarterWeaponPickup>();
         private UnityEngine.Object[] _healingChests = Array.Empty<UnityEngine.Object>();
         private float _nextDynamicScan = -1f;
 
@@ -120,6 +121,7 @@ namespace DeadCells.HUD
                 _nextDynamicScan = now + DynamicScanInterval;
                 RefreshEnemyHealthCache();
                 _scrolls = UnityEngine.Object.FindObjectsByType<PowerScrollPickup>();
+                _weaponPickups = UnityEngine.Object.FindObjectsByType<StarterWeaponPickup>();
                 _healingChests = _healingChestType != null
                     ? UnityEngine.Object.FindObjectsByType(_healingChestType, FindObjectsInactive.Exclude)
                     : Array.Empty<UnityEngine.Object>();
@@ -144,6 +146,14 @@ namespace DeadCells.HUD
                 if (scroll == null || !scroll.IsAvailable || !scroll.gameObject.activeInHierarchy)
                     continue;
                 output.Add(new MinimapMarker(scroll.IconPosition, MinimapMarkerKind.Scroll));
+            }
+
+            foreach (var weapon in _weaponPickups)
+            {
+                if (weapon == null || !weapon.IsVariant || !weapon.IsAvailable)
+                    continue;
+                Vector2 position = (Vector2)weapon.transform.position + Vector2.up * 0.6f;
+                output.Add(new MinimapMarker(position, MinimapMarkerKind.Weapon));
             }
 
             Health playerHealth = player != null ? player.Health : null;

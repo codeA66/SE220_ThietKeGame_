@@ -20,6 +20,7 @@ namespace DeadCells.HUD
         Exit = 3,
         Teleport = 4,
         Chest = 5,
+        Weapon = 6,
     }
 
     public readonly struct MinimapMarker
@@ -64,6 +65,7 @@ namespace DeadCells.HUD
         public static readonly Color32 ColorExitCore = new Color32(218, 255, 234, 255);
         public static readonly Color32 ColorTeleport = new Color32(66, 246, 255, 255);
         public static readonly Color32 ColorChest = new Color32(255, 204, 68, 255);
+        public static readonly Color32 ColorWeapon = new Color32(201, 249, 113, 255);
 
         private sealed class Chunk
         {
@@ -414,6 +416,16 @@ namespace DeadCells.HUD
                     PlotPixel(buffer, width, height, px - 1, py + 1, ColorPlayerCore);
                     PlotPixel(buffer, width, height, px, py + 1, ColorChest);
                     PlotPixel(buffer, width, height, px + 1, py + 1, ColorPlayerCore);
+                    break;
+
+                case MinimapMarkerKind.Weapon:
+                    PlotPixel(buffer, width, height, px - 2, py - 2, ColorWeapon);
+                    PlotPixel(buffer, width, height, px - 2, py, ColorWeapon);
+                    PlotPixel(buffer, width, height, px - 1, py - 1, ColorWeapon);
+                    PlotPixel(buffer, width, height, px, py - 2, ColorWeapon);
+                    PlotPixel(buffer, width, height, px, py, ColorWeapon);
+                    PlotPixel(buffer, width, height, px + 1, py + 1, ColorWeapon);
+                    PlotPixel(buffer, width, height, px + 2, py + 2, ColorWeapon);
                     break;
             }
         }
