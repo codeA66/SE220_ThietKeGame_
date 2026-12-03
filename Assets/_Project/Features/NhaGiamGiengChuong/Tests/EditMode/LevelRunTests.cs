@@ -666,6 +666,34 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
         }
 
         [Test]
+        public void WalletTrySpendGold_DebitsExactBalanceOnce_AndRejectsInvalidSpendsSilently()
+        {
+            Wallet.Reset();
+            Wallet.AddGold(25);
+            Wallet.AddGems(7);
+            var changes = new List<(int Gold, int Gems)>();
+            void OnWalletChanged(int gold, int gems) => changes.Add((gold, gems));
+            Wallet.Changed += OnWalletChanged;
+            try
+            {
+                Assert.IsFalse(Wallet.TrySpendGold(-1));
+                Assert.IsFalse(Wallet.TrySpendGold(0));
+                Assert.IsFalse(Wallet.TrySpendGold(26));
+                Assert.IsEmpty(changes);
+                Assert.AreEqual(25, Wallet.Gold);
+                Assert.IsTrue(Wallet.TrySpendGold(25));
+                Assert.IsFalse(Wallet.TrySpendGold(1));
+                CollectionAssert.AreEqual(new[] { (0, 7) }, changes);
+                Assert.AreEqual(0, Wallet.Gold);
+                Assert.AreEqual(7, Wallet.Gems);
+            }
+            finally
+            {
+                Wallet.Changed -= OnWalletChanged;
+            }
+        }
+
+        [Test]
         public void WalletAndKillCounter_ResetOnPlay_ZeroesValuesAndClearsStaleSubscribers()
         {
             int walletCallbacks = 0;

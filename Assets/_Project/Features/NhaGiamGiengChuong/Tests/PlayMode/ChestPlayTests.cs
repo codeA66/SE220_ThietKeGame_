@@ -1,12 +1,14 @@
 using System.Collections;
 using System.Linq;
 using DeadCells.Combat;
+using DeadCells.Core;
 using DeadCells.Enemies;
 using DeadCells.Player;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 namespace DeadCells.NhaGiamGiengChuong.Tests.Play
 {
@@ -48,6 +50,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             var ratG = UnityEngine.Object.FindObjectsByType<EnemyController>()
                 .Single(e => e.name == "Enemy_Rat_G");
             Assert.IsNotNull(chest, $"[P03/{label}] Missing I3 HealingChest.");
+            Assert.AreEqual(25, chest.PaidHealGoldCost);
 
             yield return PlayModeTestHelper.WaitForPlaying(run);
 
@@ -89,7 +92,8 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Assert.IsFalse(chest.GlowVisible);
             Assert.IsTrue(ratG.GetComponent<Health>().IsAlive, $"[P03/{label}/RatAlive] Rat still alive.");
 
-            // 4. Take damage again (after i-frames) and press Interact again -> stays damaged, no second heal
+            // 4. The paid option is visible after free stock runs out, but needs sufficient gold.
+            Wallet.Reset();
             yield return new WaitForSeconds(0.6f);
             Assert.IsTrue(player.Health.TakeDamage(new DamageInfo(25, 1, 0f, 0f, false, null)));
             int expectedDamagedHp = player.Health.Current;
@@ -98,6 +102,19 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             yield return TapInteract(useGamepad);
             Assert.AreEqual(expectedDamagedHp, player.Health.Current, $"[P03/{label}/SecondDamage] Must stay damaged.");
             Assert.AreEqual(1, heals);
+            var prompt = chest.PromptIndicator.GetComponentInChildren<Text>(true);
+            Assert.IsTrue(chest.PromptVisible);
+            Assert.AreEqual("Cần 25 vàng", prompt.text);
+
+            Wallet.AddGold(chest.PaidHealGoldCost);
+            yield return null;
+            Assert.AreEqual("[E] Hồi máu · 25 vàng", prompt.text);
+            yield return TapInteract(useGamepad);
+            Assert.AreEqual(player.Health.Max, player.Health.Current);
+            Assert.AreEqual(2, heals);
+            Assert.AreEqual(0, Wallet.Gold);
+            Assert.IsFalse(chest.HasPaidHeal);
+            Assert.IsFalse(chest.GlowVisible);
         }
 
         private IEnumerator TapInteract(bool useGamepad)

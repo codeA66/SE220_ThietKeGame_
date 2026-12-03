@@ -2311,6 +2311,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             soChest.FindProperty("_openedSprite").objectReferenceValue = LoadTileSprite("Props/StorageAndVessel_004");
             soChest.FindProperty("_vfx").objectReferenceValue = vfxSpawner;
             soChest.FindProperty("_healVfx").objectReferenceValue = collectedGlintVfx;
+            soChest.FindProperty("_paidHealGoldCost").intValue = 25;
             soChest.ApplyModifiedPropertiesWithoutUndo();
 
             // I4: Encounter Gate at E-L (x=22, y=24..28) — hingeSmallDoor_00 (1x3u) scaled (0.85, 4/3, 1) + compensated collider (0.5/0.85, 3) => world 0.5u x 4.0u

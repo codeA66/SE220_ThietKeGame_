@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using DeadCells.Combat;
+using DeadCells.Core;
 using DeadCells.Core.StateMachine;
 using DeadCells.Enemies;
 using DeadCells.Player;
@@ -53,6 +54,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
         [SetUp]
         public void SetUp()
         {
+            Wallet.Reset();
             _previousScene = Assets.GeometryAuditHelper.CaptureCurrentScenePath();
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         }
@@ -76,6 +78,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                     Object.DestroyImmediate(popup.gameObject);
             }
             Time.timeScale = 1f;
+            Wallet.Reset();
             Assets.GeometryAuditHelper.RestoreScene(_previousScene);
         }
 
@@ -83,6 +86,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
         public void U04_HealingChest_RestoresFullOnce_DisablesPromptAndGlow_AndIgnoresRepeatOrSecondLoss()
         {
             var f = CreateFixture();
+            Assert.AreEqual(0, f.Chest.PaidHealGoldCost);
             Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(35, 1, 0f, 0f, false, null)));
             Assert.AreEqual(65, f.Health.Current);
 
@@ -97,6 +101,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.AreEqual(f.Health.Max, f.Health.Current, "[U04/FirstPress] HP expected=Max");
             Assert.AreEqual(1, healEvents, "[U04/FirstPress] healEvents expected=1");
             Assert.IsTrue(f.Chest.IsConsumed);
+            Assert.IsFalse(f.Chest.HasPaidHeal);
             Assert.IsFalse(f.Chest.PromptVisible);
             Assert.IsFalse(f.Chest.GlowVisible);
             Assert.IsFalse(f.PromptGo.activeSelf);
@@ -112,6 +117,114 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.IsFalse(f.Chest.TryInteract(), "[U04/AfterSecondDamage] expected=false");
             Assert.AreEqual(60, f.Health.Current, "[U04/AfterSecondDamage] HP expected=60");
             Assert.AreEqual(1, healEvents);
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        public void PaidHeal_UnlocksAfterFreeStock_AndDebitsOnePurchaseDespiteCallbacks(int freeUses)
+        {
+            string prefix = freeUses == 2 ? $"SE220.Tests.PaidHeal.{Guid.NewGuid():N}" : null;
+            string reserveKey = prefix != null ? $"{prefix}.SupplyReserve.v1" : null;
+            if (reserveKey != null)
+                PlayerPrefs.SetInt(reserveKey, 1);
+
+            try
+            {
+                var f = CreateFixture(prefix, paidHealGoldCost: 25);
+                var label = f.PromptGo.GetComponentInChildren<Text>(true);
+                var (visual, _, openedSprite) = AttachChestVisual(f.Chest);
+                Wallet.AddGold(24);
+                Wallet.AddGems(7);
+
+                Assert.AreEqual(freeUses, f.Chest.RemainingUses);
+                for (int i = 0; i < freeUses; i++)
+                {
+                    Assert.IsFalse(f.Chest.HasPaidHeal);
+                    Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null)));
+                    Assert.IsTrue(f.Chest.TryInteract());
+                    Assert.AreEqual(24, Wallet.Gold);
+                }
+
+                Assert.IsTrue(f.Chest.IsConsumed);
+                Assert.IsTrue(f.Chest.HasPaidHeal);
+                Assert.IsFalse(f.Chest.GlowVisible);
+                Assert.AreSame(openedSprite, visual.sprite);
+                Assert.IsFalse(f.Chest.TryInteract(), "A full-health attempt must not charge gold.");
+                Assert.AreEqual(24, Wallet.Gold);
+
+                Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null)));
+                Assert.IsFalse(f.Chest.TryInteract());
+                Assert.IsTrue(f.Chest.PromptVisible);
+                Assert.AreEqual("Cần 25 vàng", label.text);
+                Assert.AreEqual(70, f.Health.Current);
+                Assert.AreEqual(24, Wallet.Gold);
+                Assert.IsTrue(f.Chest.HasPaidHeal);
+
+                Wallet.AddGold(26);
+                f.Chest.RefreshVisualState();
+                Assert.AreEqual("[E] Hồi máu · 25 vàng", label.text);
+                var otherHealth = Track(new GameObject("OtherHealth")).AddComponent<Health>();
+                otherHealth.Initialize(100, 0f);
+                Assert.IsTrue(otherHealth.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null)));
+                Assert.IsFalse(f.Chest.TryInteract(f.PlayerGo, otherHealth, f.PlayerCol));
+                f.PlayerGo.transform.position = new Vector3(75f, 0f, 0f);
+                Assert.IsFalse(f.Chest.TryInteract());
+                f.PlayerGo.transform.position = new Vector3(72f, 0f, 0f);
+                Assert.AreEqual(50, Wallet.Gold);
+
+                int walletEvents = 0;
+                int healEvents = 0;
+                int healthEvents = 0;
+                bool reenteredWallet = true;
+                bool reenteredHealth = true;
+                void OnWallet(int gold, int gems)
+                {
+                    walletEvents++;
+                    reenteredWallet = f.Chest.TryInteract();
+                }
+                void OnHealth(int current, int max)
+                {
+                    healthEvents++;
+                    reenteredHealth = f.Chest.TryInteract();
+                }
+                f.Chest.Healed += () => healEvents++;
+                Wallet.Changed += OnWallet;
+                f.Health.Changed += OnHealth;
+                try
+                {
+                    Assert.IsTrue(f.Chest.TryInteract());
+                }
+                finally
+                {
+                    Wallet.Changed -= OnWallet;
+                    f.Health.Changed -= OnHealth;
+                }
+
+                Assert.AreEqual(1, walletEvents);
+                Assert.AreEqual(1, healthEvents);
+                Assert.AreEqual(1, healEvents);
+                Assert.IsFalse(reenteredWallet);
+                Assert.IsFalse(reenteredHealth);
+                Assert.AreEqual(25, Wallet.Gold);
+                Assert.AreEqual(7, Wallet.Gems);
+                Assert.AreEqual(f.Health.Max, f.Health.Current);
+                Assert.IsFalse(f.Chest.HasPaidHeal);
+                Assert.IsFalse(f.Chest.GlowVisible);
+                Assert.AreSame(openedSprite, visual.sprite);
+                Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null)));
+                Assert.IsFalse(f.Chest.TryInteract());
+                f.Chest.RefreshVisualState();
+                Assert.IsFalse(f.Chest.PromptVisible);
+                Assert.AreEqual(25, Wallet.Gold);
+            }
+            finally
+            {
+                if (reserveKey != null)
+                {
+                    PlayerPrefs.DeleteKey(reserveKey);
+                    PlayerPrefs.Save();
+                }
+            }
         }
 
         [Test]
@@ -717,7 +830,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             method.Invoke(target, null);
         }
 
-        private (LevelRunController Run, GameObject PlayerGo, BoxCollider2D PlayerCol, Health Health, HealingChest Chest, GameObject PromptGo, GameObject GlowGo) CreateFixture(string profilePrefix = null)
+        private (LevelRunController Run, GameObject PlayerGo, BoxCollider2D PlayerCol, Health Health, HealingChest Chest, GameObject PromptGo, GameObject GlowGo) CreateFixture(string profilePrefix = null, int paidHealGoldCost = 0)
         {
             var playerGo = Track(new GameObject("Player"));
             playerGo.transform.position = new Vector3(72f, 0f, 0f);
@@ -754,6 +867,12 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             glowGo.transform.SetParent(chestGo.transform, false);
 
             var chest = chestGo.AddComponent<HealingChest>();
+            if (paidHealGoldCost > 0)
+            {
+                using var serializedChest = new SerializedObject(chest);
+                serializedChest.FindProperty("_paidHealGoldCost").intValue = paidHealGoldCost;
+                serializedChest.ApplyModifiedPropertiesWithoutUndo();
+            }
             chest.Configure(run, null, trigger, null, promptGo, glowGo, health, playerCol);
 
             return (run, playerGo, playerCol, health, chest, promptGo, glowGo);
