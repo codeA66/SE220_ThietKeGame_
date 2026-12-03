@@ -115,6 +115,14 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             var zone = UnityEngine.Object.FindObjectsByType<EncounterZone>().Single(candidate => candidate.HasClearReward);
             var cache = GameObject.Find("I27_CisternCache");
             var label = cache.GetComponentInChildren<Text>(true);
+            var scanner = new MinimapWorldScanner(0.5f);
+            scanner.ScanStaticLandmarks();
+            var markers = new List<MinimapMarker>();
+            Vector2 cacheMarker = (Vector2)cache.transform.position + Vector2.up * 0.6f;
+            scanner.CollectMarkers(player, markers, 1f);
+            Assert.IsTrue(markers.Any(marker => marker.Kind == MinimapMarkerKind.Chest
+                && marker.WorldPosition == cacheMarker));
+            Assert.IsTrue(markers.Any(marker => marker.Kind == MinimapMarkerKind.Chest && marker.WorldPosition.x == 72f));
             var sewerExit = UnityEngine.Object.FindObjectsByType<SecondaryBiomeExitTrigger>()
                 .Single(candidate => candidate.name == "I15_SewerExitTrigger");
             PlayModeTestHelper.PositionPlayerAtFeet(player, cache.transform.position);
@@ -151,6 +159,10 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Assert.IsTrue(zone.IsClearRewardClaimed);
             Assert.AreEqual(goldBeforeClaim + 25, Wallet.Gold);
             Assert.AreEqual("Đã nhận", label.text);
+            scanner.CollectMarkers(player, markers, 1f);
+            Assert.IsFalse(markers.Any(marker => marker.Kind == MinimapMarkerKind.Chest
+                && marker.WorldPosition == cacheMarker));
+            Assert.IsTrue(markers.Any(marker => marker.Kind == MinimapMarkerKind.Chest && marker.WorldPosition.x == 72f));
             Assert.IsFalse(sewerExit.FirstGuardian.IsDead);
             Assert.IsFalse(sewerExit.SecondGuardian.IsDead);
 
