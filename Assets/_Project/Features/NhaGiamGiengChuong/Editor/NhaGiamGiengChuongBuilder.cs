@@ -1718,8 +1718,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 var subtitleRect = subtitleGo.GetComponent<RectTransform>();
                 subtitleRect.anchorMin = new Vector2(0.5f, 0.5f);
                 subtitleRect.anchorMax = new Vector2(0.5f, 0.5f);
-                subtitleRect.sizeDelta = new Vector2(700f, 52f);
-                subtitleRect.anchoredPosition = new Vector2(0f, -12f);
+                subtitleRect.sizeDelta = new Vector2(700f, 84f);
+                subtitleRect.anchoredPosition = new Vector2(0f, -19f);
                 var subtitleText = subtitleGo.AddComponent<UnityEngine.UI.Text>();
                 subtitleText.font = font;
                 subtitleText.fontSize = 26;

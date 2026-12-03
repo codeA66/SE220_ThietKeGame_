@@ -198,6 +198,22 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.AreEqual("Thời gian 00:05  •  Kỷ lục 00:00  •  Chơi lại [R]/Enter", withRecordSubtitle.text);
         }
 
+        [TestCase(LevelRunController.MainExitId, "Lối chính", true)]
+        [TestCase(SewerExitId, "Toxic Sewers", false)]
+        [TestCase(PromenadeExitId, "Promenade of the Condemned", false)]
+        public void ResultNamesTheSettledExitAndKeepsItsAction(string exitId, string route, bool continues)
+        {
+            var run = CreateTimedRun(90.25f);
+            var subtitle = AttachResultSubtitle(run);
+            Assert.IsTrue(run.RequestWin(10, exitId));
+            Assert.IsNull(run.CompletedExitId);
+            Assert.IsTrue(run.ResolvePendingOutcome(11));
+            Assert.AreEqual(exitId, run.CompletedExitId);
+            Assert.AreEqual(continues, run.CanContinue);
+            StringAssert.Contains($"Lối ra · {route}", subtitle.text);
+            StringAssert.Contains(continues ? "Tiếp tục [R]/Enter" : "Chơi lại [R]/Enter", subtitle.text);
+        }
+
         [Test]
         public void SupplyReserve_FinalI15WinUnlocksBeforeFinished_AndAppliesOnTheNextRun()
         {
@@ -251,10 +267,13 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.IsFalse(PlayerPrefs.HasKey(SupplyReserveKey));
 
             var death = CreateTimedRun(90.25f);
+            var deathSubtitle = AttachResultSubtitle(death);
             Assert.IsTrue(death.RequestWin(10, SewerExitId));
             Assert.IsTrue(death.RequestLoss(10));
             Assert.IsTrue(death.ResolvePendingOutcome(11));
             Assert.AreEqual(LevelOutcome.Loss, death.Outcome);
+            Assert.IsNull(death.CompletedExitId);
+            StringAssert.DoesNotContain("Lối ra", deathSubtitle.text);
             Assert.IsFalse(PlayerPrefs.HasKey(SupplyReserveKey));
 
             var restart = CreateTimedRun(90.25f);
