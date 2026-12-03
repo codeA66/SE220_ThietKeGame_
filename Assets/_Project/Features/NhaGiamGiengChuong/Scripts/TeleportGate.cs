@@ -61,7 +61,9 @@ namespace DeadCells.NhaGiamGiengChuong
 
         bool IMinimapMarkerSource.TryGetMarker(out MinimapMarker marker)
         {
-            var kind = CanTeleport ? MinimapMarkerKind.Teleport : MinimapMarkerKind.TeleportLocked;
+            var kind = MinimapMarkerKind.TeleportUnvisited;
+            if (IsDiscovered)
+                kind = CanTeleport ? MinimapMarkerKind.Teleport : MinimapMarkerKind.TeleportLocked;
             marker = new MinimapMarker(transform.position, kind);
             return true;
         }

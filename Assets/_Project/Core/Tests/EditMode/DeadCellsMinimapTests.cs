@@ -89,6 +89,8 @@ namespace DeadCells.Core.Tests
                 new(new Vector2(24.5f, 8.5f), MinimapMarkerKind.TeleportLocked),
                 new(new Vector2(3.5f, 7.5f), MinimapMarkerKind.ExitLocked),
                 new(new Vector2(24.5f, 2.5f), MinimapMarkerKind.ExitLocked),
+                new(new Vector2(11.5f, 3.5f), MinimapMarkerKind.TeleportUnvisited),
+                new(new Vector2(21.5f, 8.5f), MinimapMarkerKind.TeleportUnvisited),
             };
 
             const int width = 26;
@@ -131,6 +133,8 @@ namespace DeadCells.Core.Tests
             Assert.AreEqual(MinimapMapData.ColorVoid, At(24, 9), "Portal under fog must stay hidden.");
             Assert.AreEqual(MinimapMapData.ColorExitLocked, At(3, 8), "Locked exit should have a crossbar.");
             Assert.AreEqual(MinimapMapData.ColorVoid, At(24, 3), "Exit under fog must stay hidden.");
+            Assert.AreEqual(MinimapMapData.ColorTeleportUnvisited, At(11, 3), "An explored but unvisited portal should use its own marker.");
+            Assert.AreEqual(MinimapMapData.ColorVoid, At(21, 8), "Unvisited portal under fog must stay hidden.");
         }
 
         [Test]

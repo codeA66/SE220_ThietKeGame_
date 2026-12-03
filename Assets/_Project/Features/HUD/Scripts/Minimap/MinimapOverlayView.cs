@@ -324,6 +324,7 @@ namespace DeadCells.HUD
             AddLegendItem(legend, MinimapMapData.ColorExitLocked, "Exit locked");
             AddLegendItem(legend, MinimapMapData.ColorTeleport, "Portal ready");
             AddLegendItem(legend, MinimapMapData.ColorTeleportLocked, "Portal locked");
+            AddLegendItem(legend, MinimapMapData.ColorTeleportUnvisited, "Portal unvisited");
 
             AddCornerDiamond(window, new Vector2(0f, 1f), 14f);
             AddCornerDiamond(window, new Vector2(1f, 1f), 14f);
@@ -334,9 +335,10 @@ namespace DeadCells.HUD
         private static void AddLegendItem(Transform parent, Color32 swatchColor, string label)
         {
             RectTransform item = CreateRect($"Legend_{label}", parent);
-            item.sizeDelta = new Vector2(108f, 24f);
+            const float swatchWidth = 14f;
+            const float labelGap = 8f;
             var hlg = item.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-            hlg.spacing = 8f;
+            hlg.spacing = labelGap;
             hlg.childAlignment = TextAnchor.MiddleLeft;
             hlg.childControlWidth = false;
             hlg.childControlHeight = false;
@@ -344,12 +346,14 @@ namespace DeadCells.HUD
             hlg.childForceExpandHeight = false;
 
             RectTransform swatch = CreateRect("Swatch", item);
-            swatch.sizeDelta = new Vector2(14f, 14f);
+            swatch.sizeDelta = new Vector2(swatchWidth, swatchWidth);
             AddImage(swatch.gameObject, swatchColor);
 
             RectTransform textRect = CreateRect("Label", item);
-            textRect.sizeDelta = new Vector2(86f, 22f);
-            AddText(textRect.gameObject, label, 14, TextPrimary, TextAnchor.MiddleLeft);
+            var text = AddText(textRect.gameObject, label, 14, TextPrimary, TextAnchor.MiddleLeft);
+            float textWidth = Mathf.Ceil(text.preferredWidth) + 2f;
+            textRect.sizeDelta = new Vector2(textWidth, 22f);
+            item.sizeDelta = new Vector2(swatchWidth + labelGap + textWidth, 24f);
         }
 
         private static bool HasBottomRightStatsStrip()
