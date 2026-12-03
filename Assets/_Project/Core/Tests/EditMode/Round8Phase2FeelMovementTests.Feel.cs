@@ -160,6 +160,7 @@ namespace DeadCells.Core.Tests
                 Assert.AreEqual(0f, Time.timeScale, 0.001f, "Light hit must trigger HitStop.");
                 Assert.GreaterOrEqual(lightDuration, 0.040f, "Light hit HitStop must be ~0.045s.");
                 Assert.Less(lightDuration, 0.060f, "Light hit HitStop must be shorter than Crit tier.");
+                Assert.AreEqual(-1f, FeelGetPrivateField<float>(hitStop, "_slowUntil"), "Light hit must not schedule slow motion.");
                 Assert.Greater(follow.CurrentPunchOffset.x, 0.08f, "Light hit facing +1 must kick camera right.");
 
                 // 3. Shield Stagger: hitStop ~0.055s, punch in stagger direction (-1), flash triggered
@@ -187,6 +188,9 @@ namespace DeadCells.Core.Tests
                 float critDuration = FeelGetHitStopRemaining(hitStop);
                 Assert.AreEqual(0f, Time.timeScale, 0.001f, "Critical hit must trigger HitStop.");
                 Assert.Greater(critDuration, lightDuration + 0.015f, "Crit HitStop (~0.075s) must exceed Light HitStop (~0.045s).");
+                float configuredCritSlow = FeelGetPrivateField<float>(feedback, "_critSlowDuration");
+                Assert.AreEqual(configuredCritSlow, FeelGetPostFreezeSlowDuration(hitStop), 0.001f,
+                    "Critical slowdown must last exactly the configured duration after the freeze.");
                 Assert.Greater(follow.CurrentPunchOffset.x, 0.16f, "Crit hit must produce stronger directional punch (~0.22).");
 
                 // 5. Fatal kill hit: hitStop ~0.095s, strongest punch ~0.26f
@@ -203,6 +207,8 @@ namespace DeadCells.Core.Tests
                 float killDuration = FeelGetHitStopRemaining(hitStop);
                 Assert.AreEqual(0f, Time.timeScale, 0.001f, "Fatal kill must trigger HitStop.");
                 Assert.Greater(killDuration, critDuration + 0.010f, "Fatal kill HitStop (~0.095s) must exceed Crit HitStop (~0.075s).");
+                Assert.AreEqual(configuredCritSlow, FeelGetPostFreezeSlowDuration(hitStop), 0.001f,
+                    "A fatal critical hit must retain the configured slowdown after its longer freeze.");
                 Assert.Greater(follow.CurrentPunchOffset.x, 0.20f, "Fatal kill must produce strongest directional punch (~0.26).");
             }
             finally
@@ -308,11 +314,15 @@ namespace DeadCells.Core.Tests
         private static void ResetHitStopProbe(HitStop hitStop)
         {
             FeelSetPrivateField(hitStop, "_resumeAt", -1f);
+            FeelSetPrivateField(hitStop, "_slowUntil", -1f);
             Time.timeScale = 1f;
         }
 
         private static float FeelGetHitStopRemaining(HitStop hitStop) =>
             FeelGetPrivateField<float>(hitStop, "_resumeAt") - Time.unscaledTime;
+
+        private static float FeelGetPostFreezeSlowDuration(HitStop hitStop) =>
+            FeelGetPrivateField<float>(hitStop, "_slowUntil") - FeelGetPrivateField<float>(hitStop, "_resumeAt");
 
         private static void FeelSetPrivateField(object target, string fieldName, object value)
         {
