@@ -227,11 +227,6 @@ namespace DeadCells.HUD
                     kind = MinimapMarkerKind.Exit;
                     return true;
                 }
-                if (typeName == "TeleportGate")
-                {
-                    kind = MinimapMarkerKind.Teleport;
-                    return true;
-                }
             }
 
             string name = go.name;

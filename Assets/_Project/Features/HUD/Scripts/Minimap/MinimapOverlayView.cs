@@ -306,7 +306,7 @@ namespace DeadCells.HUD
 
             var layout = legend.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
             layout.padding = new RectOffset(22, 22, 8, 8);
-            layout.spacing = 24f;
+            layout.spacing = 16f;
             layout.childAlignment = TextAnchor.MiddleCenter;
             layout.childControlWidth = false;
             layout.childControlHeight = false;
@@ -321,7 +321,8 @@ namespace DeadCells.HUD
             AddLegendItem(legend, MinimapMapData.ColorClimbable, "Chain");
             AddLegendItem(legend, MinimapMapData.ColorOneWay, "Platform");
             AddLegendItem(legend, MinimapMapData.ColorExit, "Exit");
-            AddLegendItem(legend, MinimapMapData.ColorTeleport, "Portal");
+            AddLegendItem(legend, MinimapMapData.ColorTeleport, "Portal ready");
+            AddLegendItem(legend, MinimapMapData.ColorTeleportLocked, "Portal locked");
 
             AddCornerDiamond(window, new Vector2(0f, 1f), 14f);
             AddCornerDiamond(window, new Vector2(1f, 1f), 14f);

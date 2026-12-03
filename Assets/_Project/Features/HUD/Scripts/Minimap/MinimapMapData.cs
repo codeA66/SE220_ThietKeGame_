@@ -21,6 +21,7 @@ namespace DeadCells.HUD
         Teleport = 4,
         Chest = 5,
         Weapon = 6,
+        TeleportLocked = 7,
     }
 
     public readonly struct MinimapMarker
@@ -64,6 +65,7 @@ namespace DeadCells.HUD
         public static readonly Color32 ColorExit = new Color32(58, 242, 136, 255);
         public static readonly Color32 ColorExitCore = new Color32(218, 255, 234, 255);
         public static readonly Color32 ColorTeleport = new Color32(66, 246, 255, 255);
+        public static readonly Color32 ColorTeleportLocked = new Color32(122, 149, 171, 255);
         public static readonly Color32 ColorChest = new Color32(255, 204, 68, 255);
         public static readonly Color32 ColorWeapon = new Color32(201, 249, 113, 255);
 
@@ -407,6 +409,13 @@ namespace DeadCells.HUD
                     PlotPixel(buffer, width, height, px - 1, py, ColorTeleport);
                     PlotPixel(buffer, width, height, px + 1, py, ColorTeleport);
                     PlotPixel(buffer, width, height, px, py, ColorPlayerCore);
+                    break;
+
+                case MinimapMarkerKind.TeleportLocked:
+                    PlotPixel(buffer, width, height, px, py - 1, ColorTeleportLocked);
+                    PlotPixel(buffer, width, height, px, py + 1, ColorTeleportLocked);
+                    PlotPixel(buffer, width, height, px - 1, py, ColorTeleportLocked);
+                    PlotPixel(buffer, width, height, px + 1, py, ColorTeleportLocked);
                     break;
 
                 case MinimapMarkerKind.Chest:

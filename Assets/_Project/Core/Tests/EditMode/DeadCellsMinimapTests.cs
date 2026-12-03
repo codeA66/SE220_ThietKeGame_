@@ -84,6 +84,9 @@ namespace DeadCells.Core.Tests
                 new(new Vector2(22.5f, 7.5f), MinimapMarkerKind.Weapon),   // weapon under fog
                 new(new Vector2(11.5f, 7.5f), MinimapMarkerKind.Chest),   // explored chest
                 new(new Vector2(24.5f, 5.5f), MinimapMarkerKind.Chest),   // chest under fog
+                new(new Vector2(5.5f, 6.5f), MinimapMarkerKind.TeleportLocked),
+                new(new Vector2(8.5f, 6.5f), MinimapMarkerKind.Teleport),
+                new(new Vector2(24.5f, 8.5f), MinimapMarkerKind.TeleportLocked),
             };
 
             const int width = 26;
@@ -120,6 +123,10 @@ namespace DeadCells.Core.Tests
             Assert.AreEqual(MinimapMapData.ColorVoid, At(22, 7), "Weapon under fog must stay hidden.");
             Assert.AreEqual(MinimapMapData.ColorChest, At(11, 7), "Chest in explored room should appear.");
             Assert.AreEqual(MinimapMapData.ColorVoid, At(24, 5), "Chest under fog must stay hidden.");
+            Assert.AreEqual(MinimapMapData.ColorTeleportLocked, At(5, 7), "Locked portal should have a muted rim.");
+            Assert.AreEqual(MinimapMapData.ColorRoomFill, At(5, 6), "Locked portal should have a hollow center.");
+            Assert.AreEqual(MinimapMapData.ColorPlayerCore, At(8, 6), "Ready portal should have a lit center.");
+            Assert.AreEqual(MinimapMapData.ColorVoid, At(24, 9), "Portal under fog must stay hidden.");
         }
 
         [Test]

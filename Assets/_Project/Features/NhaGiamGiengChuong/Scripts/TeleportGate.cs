@@ -3,6 +3,7 @@ using DeadCells.CameraSystem;
 using DeadCells.Combat;
 using DeadCells.Core;
 using DeadCells.Core.Audio;
+using DeadCells.HUD;
 using DeadCells.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -14,7 +15,7 @@ namespace DeadCells.NhaGiamGiengChuong
     /// discovered before teleporting, warps Player feet to the paired gate's arrival point, and
     /// enforces a shared cooldown across both gates to prevent bounce-back loops.
     /// </summary>
-    public sealed class TeleportGate : MonoBehaviour
+    public sealed class TeleportGate : MonoBehaviour, IMinimapMarkerSource
     {
         public const float TeleportCooldownSeconds = 0.25f;
 
@@ -57,6 +58,13 @@ namespace DeadCells.NhaGiamGiengChuong
         public GameObject PromptIndicator => _promptIndicator;
         public GameObject LockedHintIndicator => _lockedHintIndicator;
         public InputActionAsset InputActions => _inputActions;
+
+        bool IMinimapMarkerSource.TryGetMarker(out MinimapMarker marker)
+        {
+            var kind = CanTeleport ? MinimapMarkerKind.Teleport : MinimapMarkerKind.TeleportLocked;
+            marker = new MinimapMarker(transform.position, kind);
+            return true;
+        }
 
         public event Action<TeleportGate> Discovered;
         public event Action<TeleportGate, TeleportGate> Teleported;

@@ -1,8 +1,10 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using DeadCells.Combat;
 using DeadCells.Currency;
 using DeadCells.Enemies;
+using DeadCells.HUD;
 using DeadCells.Player;
 using NUnit.Framework;
 using UnityEngine;
@@ -45,6 +47,21 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Assert.IsTrue(tp0.IsDiscovered);
             Assert.IsFalse(tp1.IsDiscovered);
             Assert.IsFalse(tp0.TryTeleport(), "[P08/UndiscoveredReject] TP_0 must not warp to undiscovered TP_1.");
+            var scanner = new MinimapWorldScanner(0.5f);
+            var markers = new List<MinimapMarker>();
+            scanner.ScanStaticLandmarks();
+            scanner.CollectMarkers(player, markers, 1f);
+            Assert.AreEqual(6, markers.Count(marker => marker.Kind == MinimapMarkerKind.TeleportLocked));
+            Assert.IsFalse(markers.Any(marker => marker.Kind == MinimapMarkerKind.Teleport));
+            AssertPortalMarker(tp0, MinimapMarkerKind.TeleportLocked);
+            AssertPortalMarker(tp1, MinimapMarkerKind.TeleportLocked);
+
+            void AssertPortalMarker(TeleportGate gate, MinimapMarkerKind kind)
+            {
+                var marker = markers.Single(candidate => candidate.WorldPosition == (Vector2)gate.transform.position
+                    && (candidate.Kind == MinimapMarkerKind.Teleport || candidate.Kind == MinimapMarkerKind.TeleportLocked));
+                Assert.AreEqual(kind, marker.Kind, gate.GateId);
+            }
 
             // 1b. Room N treasure cache keeps its 4 coins resting at the authored height until the player comes close
             var staticCache = Object.FindObjectsByType<GoldPickup>(FindObjectsInactive.Include)
@@ -99,6 +116,10 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             yield return new WaitForFixedUpdate();
             yield return null;
             Assert.IsTrue(tp1.IsDiscovered, "[P08/DiscoverTP1]");
+            scanner.CollectMarkers(player, markers, 1f);
+            AssertPortalMarker(tp0, MinimapMarkerKind.Teleport);
+            AssertPortalMarker(tp1, MinimapMarkerKind.Teleport);
+            Assert.AreEqual(4, markers.Count(marker => marker.Kind == MinimapMarkerKind.TeleportLocked));
             Assert.IsTrue(tp1.TryTeleport(), "[P08/TeleportTP1ToTP0]");
             Assert.AreEqual(15.5f, PlayModeTestHelper.GetPlayerFeet(player).x, 0.25f);
 
