@@ -80,6 +80,8 @@ namespace DeadCells.Core.Tests
                 new(new Vector2(22.5f, 4.5f), MinimapMarkerKind.Enemy),     // far unexplored room
                 new(new Vector2(7.5f, 2.5f), MinimapMarkerKind.Scroll),     // explored scroll
                 new(new Vector2(16.2f, 2.5f), MinimapMarkerKind.Exit),      // explored exit against east wall
+                new(new Vector2(14.5f, 5.5f), MinimapMarkerKind.Weapon),   // explored weapon
+                new(new Vector2(22.5f, 7.5f), MinimapMarkerKind.Weapon),   // weapon under fog
             };
 
             const int width = 26;
@@ -112,6 +114,8 @@ namespace DeadCells.Core.Tests
             Assert.AreEqual(MinimapMapData.ColorVoid, At(22, 4), "Enemy in unexplored area must stay hidden.");
             Assert.AreEqual(MinimapMapData.ColorScrollCore, At(7, 2), "Scroll in explored room should appear.");
             Assert.AreEqual(MinimapMapData.ColorExitCore, At(16, 3), "Exit arch in explored room should appear.");
+            Assert.AreEqual(MinimapMapData.ColorWeapon, At(14, 5), "Weapon in explored room should appear.");
+            Assert.AreEqual(MinimapMapData.ColorVoid, At(22, 7), "Weapon under fog must stay hidden.");
         }
 
         [Test]

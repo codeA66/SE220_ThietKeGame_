@@ -68,6 +68,10 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             var player = run.Player;
             var bow = player.GetComponent<PlayerBow>();
             var pickup = UnityEngine.Object.FindObjectsByType<StarterWeaponPickup>().Single(candidate => candidate.IsShortstringBow);
+            var scanner = new MinimapWorldScanner(0.5f);
+            var markers = new List<MinimapMarker>();
+            scanner.CollectMarkers(player, markers, 1f);
+            Assert.AreEqual(2, markers.Count(marker => marker.Kind == MinimapMarkerKind.Weapon));
             PlayModeTestHelper.PositionPlayerAtFeet(player, pickup.transform.position);
             var prompt = pickup.GetComponentInChildren<TextMesh>(true);
             yield return PlayModeTestHelper.WaitUntil(() => prompt.gameObject.activeInHierarchy, 3f, "The upper K bow prompt did not open.");
@@ -84,6 +88,9 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Assert.AreEqual(MeleeVariant.Standard, player.Weapons.SwordVariant);
             Assert.AreEqual(5, bow.Ammo);
             Assert.IsFalse(prompt.gameObject.activeInHierarchy);
+            scanner.CollectMarkers(player, markers, 1f);
+            Assert.AreEqual(1, markers.Count(marker => marker.Kind == MinimapMarkerKind.Weapon));
+            Assert.IsTrue(markers.Any(marker => marker.Kind == MinimapMarkerKind.Weapon && marker.WorldPosition.x == -90f));
 
             Press(_keyboard.digit1Key);
             yield return null;

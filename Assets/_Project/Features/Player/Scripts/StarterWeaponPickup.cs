@@ -29,6 +29,7 @@ namespace DeadCells.Player
         public bool IsImpactSword => _slot == PlayerWeaponSlot.Sword && _swordVariant == MeleeVariant.Impact;
         public bool IsShortstringBow => _slot == PlayerWeaponSlot.Bow && _bowVariant == RangedVariant.Shortstring;
         public bool IsVariant => IsImpactSword || IsShortstringBow;
+        public bool IsAvailable => isActiveAndEnabled && !_collected;
         public event Action<Vector3> Collected;
 
         private void Awake()
@@ -43,14 +44,14 @@ namespace DeadCells.Player
         public bool TryGetDistance(Vector2 position, out float distanceSquared)
         {
             distanceSquared = ((Vector2)transform.position - position).sqrMagnitude;
-            return isActiveAndEnabled && !_collected && distanceSquared <= _range * _range;
+            return IsAvailable && distanceSquared <= _range * _range;
         }
 
         public void SetFocused(bool focused) => _prompt.SetActive(focused && !_collected);
 
         public bool TryCollect(PlayerWeaponLoadout loadout)
         {
-            if (_collected || !isActiveAndEnabled || loadout == null)
+            if (!IsAvailable || loadout == null)
                 return false;
             if (!TryEquip(loadout))
                 return false;
