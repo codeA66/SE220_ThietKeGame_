@@ -87,15 +87,9 @@ namespace DeadCells.NhaGiamGiengChuong
         public float RunStartTime => _runStartTime;
         public float ElapsedRunTime => _clockStarted ? Mathf.Max(0f, (_endTime >= 0f ? _endTime : Time.time) - _runStartTime) : 0f;
         public int ElapsedRunSeconds => Mathf.FloorToInt(ElapsedRunTime);
-        public int? BestClearSeconds
-        {
-            get
-            {
-                string key = GetProfileKey(BestClearTimeSetting);
-                int seconds = key != null ? PlayerPrefs.GetInt(key, MissingClearTime) : MissingClearTime;
-                return seconds >= 0 ? seconds : null;
-            }
-        }
+        public int? BestClearSeconds => ReadClearRecord(GetProfileKey(BestClearTimeSetting));
+
+        public int? BestClearSecondsForExit(string exitId) => ReadClearRecord(GetProfileKey(GetExitRecordSetting(exitId)));
         public bool HasSupplyReserve { get; private set; }
         public bool UnlockedSupplyReserveThisRun { get; private set; }
         public bool GameplayLocked => _gameplayLocked;
@@ -282,7 +276,9 @@ namespace DeadCells.NhaGiamGiengChuong
             LockGameplay();
             if (finalOutcome == LevelOutcome.Win)
             {
-                TrySaveBestClearTime();
+                int elapsedSeconds = ElapsedRunSeconds;
+                TrySaveBestClearTime(BestClearTimeSetting, elapsedSeconds);
+                TrySaveBestClearTime(GetExitRecordSetting(CompletedExitId), elapsedSeconds);
                 if (CompletedExitId == SewerExitId)
                     TryUnlockSupplyReserve();
             }
@@ -296,7 +292,7 @@ namespace DeadCells.NhaGiamGiengChuong
 #if UNITY_EDITOR
             prefix = _profileKeyPrefixOverride ?? prefix;
 #endif
-            return string.IsNullOrEmpty(prefix) ? null : $"{prefix}.{setting}";
+            return string.IsNullOrEmpty(prefix) || setting == null ? null : $"{prefix}.{setting}";
         }
 
 #if UNITY_EDITOR
@@ -309,14 +305,27 @@ namespace DeadCells.NhaGiamGiengChuong
         }
 #endif
 
-        private void TrySaveBestClearTime()
+        private static string GetExitRecordSetting(string exitId) => exitId switch
         {
-            string key = GetProfileKey(BestClearTimeSetting);
+            MainExitId => "BestExitClearSeconds.v1.Main",
+            SewerExitId => "BestExitClearSeconds.v1.Sewer",
+            PromenadeExitId => "BestExitClearSeconds.v1.Promenade",
+            _ => null
+        };
+
+        private static int? ReadClearRecord(string key)
+        {
+            int seconds = key != null ? PlayerPrefs.GetInt(key, MissingClearTime) : MissingClearTime;
+            return seconds >= 0 ? seconds : null;
+        }
+
+        private void TrySaveBestClearTime(string setting, int elapsedSeconds)
+        {
+            string key = GetProfileKey(setting);
             if (key == null)
                 return;
 
-            int elapsedSeconds = ElapsedRunSeconds;
-            if (BestClearSeconds is int bestSeconds && elapsedSeconds >= bestSeconds)
+            if (ReadClearRecord(key) is int bestSeconds && elapsedSeconds >= bestSeconds)
                 return;
 
             SaveProfileInt(key, elapsedSeconds);

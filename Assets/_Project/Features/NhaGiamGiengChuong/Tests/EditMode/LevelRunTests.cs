@@ -47,6 +47,9 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             {
                 PlayerPrefs.DeleteKey(ClearRecordKey);
                 PlayerPrefs.DeleteKey(SupplyReserveKey);
+                PlayerPrefs.DeleteKey($"{_profileKeyPrefix}.BestExitClearSeconds.v1.Main");
+                PlayerPrefs.DeleteKey($"{_profileKeyPrefix}.BestExitClearSeconds.v1.Sewer");
+                PlayerPrefs.DeleteKey($"{_profileKeyPrefix}.BestExitClearSeconds.v1.Promenade");
                 PlayerPrefs.Save();
                 _profileKeyPrefix = null;
             }
@@ -215,6 +218,53 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
         }
 
         [Test]
+        public void ExitRecords_TrackEachRouteIndependently_WithoutReassigningTheLegacyRecord()
+        {
+            var main = CreateTimedRun(90.25f);
+            PlayerPrefs.SetInt(ClearRecordKey, 40);
+            var mainSubtitle = AttachResultSubtitle(main);
+            int? timeAtFinish = null;
+            main.Finished += _ => timeAtFinish = main.BestClearSecondsForExit(LevelRunController.MainExitId);
+            Assert.IsNull(main.BestClearSecondsForExit(LevelRunController.MainExitId));
+            Assert.IsTrue(main.RequestWin(10, LevelRunController.MainExitId));
+            Assert.IsTrue(main.ResolvePendingOutcome(11));
+            Assert.AreEqual(90, timeAtFinish);
+            Assert.AreEqual(40, main.BestClearSeconds);
+            StringAssert.Contains("Kỷ lục tuyến 01:30", mainSubtitle.text);
+            Assert.IsNull(main.BestClearSecondsForExit(SewerExitId));
+
+            var sewer = CreateTimedRun(70.25f);
+            Assert.IsTrue(sewer.RequestWin(10, SewerExitId));
+            Assert.IsTrue(sewer.ResolvePendingOutcome(11));
+            Assert.AreEqual(70, sewer.BestClearSecondsForExit(SewerExitId));
+            Assert.AreEqual(90, sewer.BestClearSecondsForExit(LevelRunController.MainExitId));
+
+            var promenade = CreateTimedRun(0.25f);
+            Assert.IsTrue(promenade.RequestWin(10, PromenadeExitId));
+            Assert.IsTrue(promenade.ResolvePendingOutcome(11));
+            Assert.AreEqual(0, promenade.BestClearSecondsForExit(PromenadeExitId));
+
+            var slower = CreateTimedRun(100.25f);
+            Assert.IsTrue(slower.RequestWin(10, LevelRunController.MainExitId));
+            Assert.IsTrue(slower.ResolvePendingOutcome(11));
+            Assert.AreEqual(90, slower.BestClearSecondsForExit(LevelRunController.MainExitId));
+
+            var faster = CreateTimedRun(80.25f);
+            Assert.IsTrue(faster.RequestWin(10, LevelRunController.MainExitId));
+            Assert.IsTrue(faster.ResolvePendingOutcome(11));
+            Assert.AreEqual(80, faster.BestClearSecondsForExit(LevelRunController.MainExitId));
+            Assert.AreEqual(70, faster.BestClearSecondsForExit(SewerExitId));
+            Assert.AreEqual(0, faster.BestClearSecondsForExit(PromenadeExitId));
+
+            var diedAtExit = CreateTimedRun(5.25f);
+            Assert.IsTrue(diedAtExit.RequestWin(10, LevelRunController.MainExitId));
+            Assert.IsTrue(diedAtExit.RequestLoss(10));
+            Assert.IsTrue(diedAtExit.ResolvePendingOutcome(11));
+            Assert.AreEqual(80, diedAtExit.BestClearSecondsForExit(LevelRunController.MainExitId));
+            Assert.IsNull(diedAtExit.BestClearSecondsForExit("UnknownExit"));
+        }
+
+        [Test]
         public void SupplyReserve_FinalI15WinUnlocksBeforeFinished_AndAppliesOnTheNextRun()
         {
             var first = CreateTimedRun(90.25f);
@@ -236,7 +286,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.IsTrue(first.UnlockedSupplyReserveThisRun);
             Assert.IsFalse(first.HasSupplyReserve);
             StringAssert.Contains("Thời gian 01:30", subtitle.text);
-            StringAssert.Contains("Kỷ lục 01:30", subtitle.text);
+            StringAssert.Contains("Kỷ lục tuyến 01:30", subtitle.text);
             StringAssert.Contains("[R]/Enter", subtitle.text);
             StringAssert.Contains("Đã mở Dự trữ tiếp tế. Rương hồi máu thêm 1 lượt từ lần sau.", subtitle.text);
             Assert.IsTrue(first.TryReplay());
