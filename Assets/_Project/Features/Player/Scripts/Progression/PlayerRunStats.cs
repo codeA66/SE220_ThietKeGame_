@@ -6,6 +6,22 @@ namespace DeadCells.Player
 {
     public sealed class PlayerRunStats
     {
+        public readonly struct Progress
+        {
+            public readonly int Brutality;
+            public readonly int Tactics;
+            public readonly int Survival;
+            public readonly int CurrentHealth;
+
+            public Progress(int brutality, int tactics, int survival, int currentHealth)
+            {
+                Brutality = brutality;
+                Tactics = tactics;
+                Survival = survival;
+                CurrentHealth = currentHealth;
+            }
+        }
+
         public const float DamageGainPerLevel = 0.15f;
 
         private readonly Health _health;
@@ -35,6 +51,21 @@ namespace DeadCells.Player
         }
 
         public int PreviewMaxHealth(CombatStat stat) => CalculateMaxHealth(stat);
+
+        public Progress CaptureProgress() => new Progress(
+            _invested[(int)CombatStat.Brutality],
+            _invested[(int)CombatStat.Tactics],
+            _invested[(int)CombatStat.Survival],
+            _health.Current);
+
+        public void RestoreProgress(Progress progress)
+        {
+            _invested[(int)CombatStat.Brutality] = Mathf.Max(0, progress.Brutality);
+            _invested[(int)CombatStat.Tactics] = Mathf.Max(0, progress.Tactics);
+            _invested[(int)CombatStat.Survival] = Mathf.Max(0, progress.Survival);
+            _health.RestoreLivingHealth(CalculateMaxHealth(CombatStat.None), progress.CurrentHealth);
+            Changed?.Invoke();
+        }
 
         internal bool TryBeginChoice(PowerScrollPickup scroll)
         {

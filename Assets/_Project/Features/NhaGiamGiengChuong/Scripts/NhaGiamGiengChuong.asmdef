@@ -7,6 +7,7 @@
         "Enemies",
         "Player",
         "HUD",
+        "RunFlow",
         "CameraSystem",
         "VFX",
         "Unity.InputSystem",

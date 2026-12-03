@@ -40,9 +40,9 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
         {
             Assert.IsNotNull(run, "LevelRunController missing.");
 #if UNITY_EDITOR
-            var recordKey = typeof(LevelRunController).GetField("_bestClearTimeKeyOverride", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.IsNotNull(recordKey, "Missing best clear time key override for tests.");
-            recordKey.SetValue(run, string.Empty);
+            var overrideProfile = typeof(LevelRunController).GetMethod("OverrideProfileKeyPrefix", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(overrideProfile, "Missing profile key prefix override for tests.");
+            overrideProfile.Invoke(run, new object[] { string.Empty });
 #endif
             float deadline = Time.realtimeSinceStartup + timeoutSeconds;
             while (!run.IsPlaying)

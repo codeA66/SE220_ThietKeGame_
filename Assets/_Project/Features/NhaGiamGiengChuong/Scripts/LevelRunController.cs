@@ -5,6 +5,7 @@ using DeadCells.Enemies;
 using DeadCells.Player;
 using DeadCells.Player.StateMachine;
 using DeadCells.Player.StateMachine.States;
+using DeadCells.RunFlow;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -36,7 +37,11 @@ namespace DeadCells.NhaGiamGiengChuong
     [DisallowMultipleComponent]
     public sealed class LevelRunController : MonoBehaviour
     {
-        private const string BestClearTimeKey = "SE220.NhaGiamGiengChuong.BestClearSeconds.v1";
+        public const string MainExitId = "I5_ExitTrigger";
+        private const string ProfileKeyPrefix = "SE220.NhaGiamGiengChuong";
+        private const string BestClearTimeSetting = "BestClearSeconds.v1";
+        private const string SupplyReserveSetting = "SupplyReserve.v1";
+        private const string SupplyReserveExitId = "I15_SewerExitTrigger";
         private const int MissingClearTime = -1;
 
         [SerializeField] private PlayerController _player;
@@ -44,6 +49,9 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private PlayerInputReader _playerInput;
         [SerializeField] private ProjectileSpawner _projectileSpawner;
         [SerializeField] private HitStop _hitStop;
+        [Tooltip("Use the same formation seed each time this scene loads.")]
+        [SerializeField] private bool _useFixedFormationSeed;
+        [SerializeField] private int _fixedFormationSeed;
 
         private LevelPhase _phase = LevelPhase.Intro;
         private bool _hasOutcome;
@@ -52,15 +60,17 @@ namespace DeadCells.NhaGiamGiengChuong
         private float _runStartTime = -1f;
         private float _endTime = -1f;
         private bool _gameplayLocked;
+        private bool _completedMainExit;
 
         private bool _hasPendingCandidate;
         private int _pendingFrame;
         private bool _pendingHasLoss;
+        private string _pendingWinExitId;
 
         private Health _subscribedHealth;
         private bool _initialized;
 #if UNITY_EDITOR
-        private string _bestClearTimeKeyOverride = null;
+        private string _profileKeyPrefixOverride;
 #endif
 
         public PlayerController Player => _player;
@@ -68,9 +78,11 @@ namespace DeadCells.NhaGiamGiengChuong
         public LevelPhase Phase => _phase;
         public bool IsPlaying => _phase == LevelPhase.Playing;
         public bool IsEnded => _phase == LevelPhase.Ended || _phase == LevelPhase.Reloading;
+        public bool CanContinue => _phase == LevelPhase.Ended && _completedMainExit;
         public bool HasOutcome => _hasOutcome;
         public LevelOutcome Outcome => _outcome;
         public bool ClockStarted => _clockStarted;
+        public int FormationSeed { get; private set; }
         public float RunStartTime => _runStartTime;
         public float ElapsedRunTime => _clockStarted ? Mathf.Max(0f, (_endTime >= 0f ? _endTime : Time.time) - _runStartTime) : 0f;
         public int ElapsedRunSeconds => Mathf.FloorToInt(ElapsedRunTime);
@@ -78,11 +90,13 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             get
             {
-                string key = GetBestClearTimeKey();
+                string key = GetProfileKey(BestClearTimeSetting);
                 int seconds = key != null ? PlayerPrefs.GetInt(key, MissingClearTime) : MissingClearTime;
                 return seconds >= 0 ? seconds : null;
             }
         }
+        public bool HasSupplyReserve { get; private set; }
+        public bool UnlockedSupplyReserveThisRun { get; private set; }
         public bool GameplayLocked => _gameplayLocked;
 
         /// <summary>Optional frame provider override for deterministic EditMode unit tests.</summary>
@@ -116,6 +130,7 @@ namespace DeadCells.NhaGiamGiengChuong
             Time.timeScale = 1f;
             DeadCells.Core.Wallet.Reset();
             DeadCells.Core.KillCounter.Reset();
+            FormationSeed = _useFixedFormationSeed ? _fixedFormationSeed : BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0);
             _initialized = true;
             if (_player != null)
             {
@@ -158,7 +173,7 @@ namespace DeadCells.NhaGiamGiengChuong
 
             if (_phase == LevelPhase.Ended && Application.isPlaying && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
             {
-                TryReplay();
+                HandleRestartKeyPressed();
             }
         }
 
@@ -178,6 +193,7 @@ namespace DeadCells.NhaGiamGiengChuong
             {
                 _clockStarted = true;
                 _runStartTime = currentTime;
+                HasSupplyReserve = ReadSupplyReserve();
                 RunStarted?.Invoke();
             }
 
@@ -187,26 +203,23 @@ namespace DeadCells.NhaGiamGiengChuong
         /// <summary>
         /// Registers a Win candidate for the given frame. Ignored outside Playing or if an earlier frame is already pending.
         /// </summary>
-        public bool RequestWin(int frame)
+        public bool RequestWin(int frame) => RequestWin(frame, null);
+
+        public bool RequestWin(int frame, string exitId)
         {
             if (_phase != LevelPhase.Playing)
                 return false;
 
-            if (!_hasPendingCandidate)
+            if (!_hasPendingCandidate || frame < _pendingFrame)
             {
                 _hasPendingCandidate = true;
                 _pendingFrame = frame;
                 _pendingHasLoss = false;
+                _pendingWinExitId = exitId;
                 return true;
             }
 
-            if (frame < _pendingFrame)
-            {
-                _pendingFrame = frame;
-                _pendingHasLoss = false;
-                return true;
-            }
-
+            // A same-frame win is accepted without replacing the first winning route.
             if (frame == _pendingFrame)
             {
                 return true;
@@ -224,18 +237,12 @@ namespace DeadCells.NhaGiamGiengChuong
             if (_phase != LevelPhase.Playing)
                 return false;
 
-            if (!_hasPendingCandidate)
+            if (!_hasPendingCandidate || frame < _pendingFrame)
             {
                 _hasPendingCandidate = true;
                 _pendingFrame = frame;
                 _pendingHasLoss = true;
-                return true;
-            }
-
-            if (frame < _pendingFrame)
-            {
-                _pendingFrame = frame;
-                _pendingHasLoss = true;
+                _pendingWinExitId = null;
                 return true;
             }
 
@@ -261,33 +268,49 @@ namespace DeadCells.NhaGiamGiengChuong
                 return false;
 
             LevelOutcome finalOutcome = _pendingHasLoss ? LevelOutcome.Loss : LevelOutcome.Win;
+            string winningExitId = _pendingWinExitId;
             _hasPendingCandidate = false;
             _pendingHasLoss = false;
+            _pendingWinExitId = null;
 
             _phase = LevelPhase.Ended;
             _endTime = Time.time;
             _hasOutcome = true;
             _outcome = finalOutcome;
+            _completedMainExit = finalOutcome == LevelOutcome.Win && winningExitId == MainExitId;
             LockGameplay();
             if (finalOutcome == LevelOutcome.Win)
+            {
                 TrySaveBestClearTime();
+                if (winningExitId == SupplyReserveExitId)
+                    TryUnlockSupplyReserve();
+            }
             Finished?.Invoke(finalOutcome);
             return true;
         }
 
-        private string GetBestClearTimeKey()
+        private string GetProfileKey(string setting)
         {
+            string prefix = Application.isPlaying ? ProfileKeyPrefix : null;
 #if UNITY_EDITOR
-            // Tests can use a disposable key or pass an empty string to disable storage.
-            if (_bestClearTimeKeyOverride != null)
-                return _bestClearTimeKeyOverride.Length > 0 ? _bestClearTimeKeyOverride : null;
+            prefix = _profileKeyPrefixOverride ?? prefix;
 #endif
-            return Application.isPlaying ? BestClearTimeKey : null;
+            return string.IsNullOrEmpty(prefix) ? null : $"{prefix}.{setting}";
         }
+
+#if UNITY_EDITOR
+        // Fixtures can use a disposable prefix or disable storage with an empty string.
+        private void OverrideProfileKeyPrefix(string prefix)
+        {
+            _profileKeyPrefixOverride = prefix;
+            if (IsPlaying)
+                HasSupplyReserve = ReadSupplyReserve();
+        }
+#endif
 
         private void TrySaveBestClearTime()
         {
-            string key = GetBestClearTimeKey();
+            string key = GetProfileKey(BestClearTimeSetting);
             if (key == null)
                 return;
 
@@ -295,14 +318,34 @@ namespace DeadCells.NhaGiamGiengChuong
             if (BestClearSeconds is int bestSeconds && elapsedSeconds >= bestSeconds)
                 return;
 
+            SaveProfileInt(key, elapsedSeconds);
+        }
+
+        private bool ReadSupplyReserve()
+        {
+            string key = GetProfileKey(SupplyReserveSetting);
+            return key != null && PlayerPrefs.GetInt(key) == 1;
+        }
+
+        private void TryUnlockSupplyReserve()
+        {
+            string key = GetProfileKey(SupplyReserveSetting);
+            if (key != null && PlayerPrefs.GetInt(key) != 1)
+                UnlockedSupplyReserveThisRun = SaveProfileInt(key, 1);
+        }
+
+        private static bool SaveProfileInt(string key, int value)
+        {
             try
             {
-                PlayerPrefs.SetInt(key, elapsedSeconds);
+                PlayerPrefs.SetInt(key, value);
                 PlayerPrefs.Save();
+                return true;
             }
             catch (PlayerPrefsException exception)
             {
-                GameDebug.LogWarning($"Could not save the best clear time. {exception.Message}", LogTopic.Gameplay);
+                GameDebug.LogWarning($"Could not save profile setting '{key}'. {exception.Message}", LogTopic.Gameplay);
+                return false;
             }
         }
 
@@ -311,10 +354,49 @@ namespace DeadCells.NhaGiamGiengChuong
         /// </summary>
         public bool TryReplay()
         {
-            if (_phase != LevelPhase.Ended)
+            if (_phase != LevelPhase.Ended || CanContinue)
                 return false;
 
             return ExecuteSceneReload();
+        }
+
+        public bool TryResultAction() => CanContinue ? TryContinue() : TryReplay();
+
+        public bool TryContinue()
+        {
+            if (!CanContinue || !Application.isPlaying || _player == null ||
+                _player.RunStats == null || _player.Weapons == null)
+                return false;
+
+            int sceneIndex = SceneUtility.GetBuildIndexByScenePath(RunSession.SecondStagePath);
+            if (sceneIndex < 0 || !Application.CanStreamedLevelBeLoaded(sceneIndex))
+            {
+                GameDebug.LogWarning("Add the next stage to the build scene list before continuing.", LogTopic.Gameplay);
+                return false;
+            }
+
+            if (!RunSession.TryStageContinuation(gameObject.scene.path, _player.CaptureRunProgress()))
+                return false;
+
+            _phase = LevelPhase.Reloading;
+            try
+            {
+                if (SceneManager.LoadSceneAsync(sceneIndex, LoadSceneMode.Single) != null)
+                {
+                    Time.timeScale = 1f;
+                    return true;
+                }
+
+                GameDebug.LogWarning("Could not start loading the next stage.", LogTopic.Gameplay);
+            }
+            catch (Exception exception)
+            {
+                GameDebug.LogWarning($"Could not load the next stage. {exception.Message}", LogTopic.Gameplay);
+            }
+
+            RunSession.ClearContinuation();
+            _phase = LevelPhase.Ended;
+            return false;
         }
 
         /// <summary>
@@ -368,12 +450,7 @@ namespace DeadCells.NhaGiamGiengChuong
         /// <summary>
         /// Handles R-key shortcut decision explicitly (callable from unit tests without live keyboard).
         /// </summary>
-        public bool HandleRestartKeyPressed()
-        {
-            if (_phase != LevelPhase.Ended)
-                return false;
-            return TryReplay();
-        }
+        public bool HandleRestartKeyPressed() => TryResultAction();
 
         private void LockGameplay()
         {

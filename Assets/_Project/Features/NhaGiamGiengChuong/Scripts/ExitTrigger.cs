@@ -120,7 +120,7 @@ namespace DeadCells.NhaGiamGiengChuong
             if (health == null || !health.IsAlive)
                 return false;
 
-            if (!_run.RequestWin(frame))
+            if (!_run.RequestWin(frame, LevelRunController.MainExitId))
                 return false;
 
             WinCandidateSubmitted?.Invoke(frame);

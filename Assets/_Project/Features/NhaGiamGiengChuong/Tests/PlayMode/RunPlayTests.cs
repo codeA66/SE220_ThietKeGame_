@@ -2,12 +2,16 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using DeadCells.Combat;
+using DeadCells.Core;
 using DeadCells.Enemies;
 using DeadCells.Player;
+using DeadCells.RunFlow;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 namespace DeadCells.NhaGiamGiengChuong.Tests.Play
 {
@@ -24,6 +28,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
         public override void TearDown()
         {
             Time.timeScale = 1f;
+            RunSession.ClearContinuation();
             base.TearDown();
         }
 
@@ -129,6 +134,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             yield return null;
 
             Assert.AreEqual(LevelOutcome.Loss, run.Outcome, $"[P05/{label}] Loss must win same-frame tie.");
+            Assert.IsFalse(run.CanContinue);
             Assert.AreEqual(1, shownOutcomes.Count, $"[P05/{label}] Panel must show exactly once.");
             Assert.AreEqual(LevelOutcome.Loss, shownOutcomes[0]);
             Assert.IsTrue(panel.IsVisible);
@@ -220,6 +226,84 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             yield return RunReplayVariant(winFirstRun: false);
         }
 
+        [UnityTest]
+        public IEnumerator I5Continuation_CarriesPlayerStateAndWallet_ThenRestartsAtTheFirstStage()
+        {
+            yield return PlayModeTestHelper.LoadLevelScene();
+            var source = UnityEngine.Object.FindAnyObjectByType<LevelRunController>();
+            var player = source.Player;
+            var exit = UnityEngine.Object.FindAnyObjectByType<ExitTrigger>();
+            var result = UnityEngine.Object.FindAnyObjectByType<ResultPanel>();
+            yield return PlayModeTestHelper.WaitForPlaying(source);
+
+            var enemies = UnityEngine.Object.FindObjectsByType<EnemyController>();
+            PlayModeTestHelper.PositionPlayerAtFeet(player, new Vector2(-13.5f, 24f));
+            yield return new WaitForFixedUpdate();
+            yield return null;
+            Assert.IsTrue(enemies.Single(enemy => enemy.name == "Enemy_Zombie_E").GetComponent<Health>()
+                .TakeDamage(new DamageInfo(9999, 1, 0f, 0f, false, player.gameObject)));
+            Assert.IsTrue(enemies.Single(enemy => enemy.name == "Enemy_Archer_E").GetComponent<Health>()
+                .TakeDamage(new DamageInfo(9999, 1, 0f, 0f, false, player.gameObject)));
+            yield return null;
+            Assert.IsTrue(exit.Gate.IsOpen);
+            PlayModeTestHelper.PositionPlayerAtFeet(player, new Vector2(5f, 32.25f));
+
+            player.RunStats.RestoreProgress(new PlayerRunStats.Progress(2, 1, 3, 58));
+            player.Weapons.RestoreProgress(new PlayerWeaponLoadout.Progress(false, true, PlayerWeaponSlot.Bow));
+            Wallet.Reset();
+            Wallet.AddGold(37);
+            Wallet.AddGems(5);
+            KillCounter.AddKill();
+            int stageOneMaxHealth = player.Health.Max;
+
+            Assert.IsTrue(exit.TryInteract());
+            yield return PlayModeTestHelper.WaitUntil(() => result.IsVisible, 2f, "I5 result was not shown.");
+            Assert.AreEqual(LevelOutcome.Win, source.Outcome);
+            Assert.IsTrue(source.CanContinue);
+            Assert.AreEqual(ResultPanel.StageCompleteTitle, result.TitleText.text);
+            Assert.AreEqual(ResultPanel.ContinueLabel, result.ReplayButton.GetComponentInChildren<Text>(true).text);
+            result.ReplayButton.onClick.Invoke();
+            Assert.AreEqual(LevelPhase.Reloading, source.Phase);
+            Assert.IsFalse(source.TryResultAction());
+
+            RunSession stageTwo = null;
+            yield return PlayModeTestHelper.WaitUntil(() =>
+            {
+                stageTwo = UnityEngine.Object.FindAnyObjectByType<RunSession>();
+                return stageTwo != null && stageTwo.ContinuedFromFirstStage;
+            }, 15f, "Main_Level did not restore the stage handoff.");
+            Assert.AreEqual(RunSession.SecondStagePath, SceneManager.GetActiveScene().path);
+            var continuedPlayer = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            Assert.AreEqual(58, continuedPlayer.Health.Current);
+            Assert.AreEqual(stageOneMaxHealth, continuedPlayer.Health.Max);
+            Assert.AreEqual(3, continuedPlayer.RunStats.Level(CombatStat.Brutality));
+            Assert.AreEqual(2, continuedPlayer.RunStats.Level(CombatStat.Tactics));
+            Assert.AreEqual(4, continuedPlayer.RunStats.Level(CombatStat.Survival));
+            Assert.AreEqual(37, Wallet.Gold);
+            Assert.AreEqual(5, Wallet.Gems);
+            Assert.AreEqual(0, KillCounter.Kills);
+            Assert.IsTrue(continuedPlayer.Weapons.Owns(PlayerWeaponSlot.Bow));
+            Assert.IsFalse(continuedPlayer.Weapons.Owns(PlayerWeaponSlot.Sword));
+            Assert.AreEqual(PlayerWeaponSlot.Bow, continuedPlayer.Weapons.Equipped);
+            var pickups = UnityEngine.Object.FindObjectsByType<StarterWeaponPickup>(FindObjectsInactive.Include);
+            Assert.IsFalse(pickups.Single(pickup => pickup.Slot == PlayerWeaponSlot.Bow).gameObject.activeSelf);
+            Assert.IsTrue(pickups.Single(pickup => pickup.Slot == PlayerWeaponSlot.Sword).gameObject.activeSelf);
+
+            Assert.IsTrue(stageTwo.CompleteRun());
+            var terminalScreen = UnityEngine.Object.FindAnyObjectByType<DefeatScreen>();
+            terminalScreen.GetComponentInChildren<Button>(true).onClick.Invoke();
+            yield return PlayModeTestHelper.WaitUntil(() => SceneManager.GetActiveScene().path == RunSession.FirstStagePath,
+                15f, "Retry did not return to the first stage.");
+            var fresh = UnityEngine.Object.FindAnyObjectByType<LevelRunController>();
+            yield return PlayModeTestHelper.WaitForPlaying(fresh);
+            Assert.AreEqual(fresh.Player.Health.Max, fresh.Player.Health.Current);
+            Assert.AreEqual(1, fresh.Player.RunStats.Level(CombatStat.Brutality));
+            Assert.AreEqual(1, fresh.Player.RunStats.Level(CombatStat.Tactics));
+            Assert.AreEqual(1, fresh.Player.RunStats.Level(CombatStat.Survival));
+            Assert.AreEqual(0, Wallet.Gold);
+            Assert.AreEqual(0, Wallet.Gems);
+        }
+
         private IEnumerator RunReplayVariant(bool winFirstRun)
         {
             string label = winFirstRun ? "AfterWin" : "AfterLoss";
@@ -229,7 +313,6 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             var player1 = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
             var gate1 = UnityEngine.Object.FindAnyObjectByType<EncounterGate>();
             var chest1 = UnityEngine.Object.FindAnyObjectByType<HealingChest>();
-            var exit1 = UnityEngine.Object.FindAnyObjectByType<ExitTrigger>();
             var panel1 = UnityEngine.Object.FindAnyObjectByType<ResultPanel>();
             var spawner1 = UnityEngine.Object.FindAnyObjectByType<ProjectileSpawner>();
             yield return PlayModeTestHelper.WaitForPlaying(run1);
@@ -260,7 +343,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
 
             // Finish run 1
             if (winFirstRun)
-                exit1.TrySubmitForCollider(player1.GetComponent<BoxCollider2D>(), Time.frameCount);
+                Assert.IsTrue(run1.RequestWin(Time.frameCount, "I18_PromenadeExitTrigger"));
             else
                 player1.Health.TakeDamage(new DamageInfo(9999, 1, 0f, 0f, false, null));
 
@@ -299,7 +382,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Assert.IsFalse(gate2.IsOpen, $"[P07/{label}/Reset] I4 closed.");
             Assert.IsTrue(gate2.GateBarrierRoot.activeInHierarchy, $"[P07/{label}/Reset] I4 barrier active.");
 
-            var enemies2 = UnityEngine.Object.FindObjectsByType<EnemyController>();
+            var enemies2 = UnityEngine.Object.FindObjectsByType<EnemyController>(FindObjectsInactive.Include);
             Assert.AreEqual(34, enemies2.Length, $"[P07/{label}/Reset] All 34 enemies restored.");
             foreach (var e in enemies2)
             {
