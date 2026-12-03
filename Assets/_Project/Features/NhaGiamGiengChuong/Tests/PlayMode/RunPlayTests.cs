@@ -4,6 +4,7 @@ using System.Linq;
 using DeadCells.Combat;
 using DeadCells.Core;
 using DeadCells.Enemies;
+using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.RunFlow;
 using NUnit.Framework;
@@ -30,6 +31,125 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Time.timeScale = 1f;
             RunSession.ClearContinuation();
             base.TearDown();
+        }
+
+        [UnityTest]
+        public IEnumerator WestImpactSword_PicksUpInRoomQ_AndSurvivesSwitchingSlots()
+        {
+            yield return PlayModeTestHelper.LoadLevelScene();
+            var run = UnityEngine.Object.FindAnyObjectByType<LevelRunController>();
+            yield return PlayModeTestHelper.WaitForPlaying(run);
+            var player = run.Player;
+            var pickup = UnityEngine.Object.FindObjectsByType<StarterWeaponPickup>().Single(candidate => candidate.IsImpactSword);
+            Assert.AreEqual(MeleeVariant.Standard, player.Weapons.SwordVariant);
+            Assert.IsTrue(player.Weapons.Equip(PlayerWeaponSlot.Bow));
+            PlayModeTestHelper.PositionPlayerAtFeet(player, pickup.transform.position);
+            var prompt = pickup.GetComponentInChildren<TextMesh>(true);
+            yield return PlayModeTestHelper.WaitUntil(() => prompt.gameObject.activeInHierarchy, 3f, "The Room Q sword prompt did not open.");
+
+            Press(_keyboard.eKey);
+            yield return null;
+            Release(_keyboard.eKey);
+            yield return null;
+            Assert.AreEqual(MeleeVariant.Impact, player.Weapons.SwordVariant);
+            Assert.AreEqual(PlayerWeaponSlot.Sword, player.Weapons.Equipped);
+            Assert.IsFalse(prompt.gameObject.activeInHierarchy);
+            Assert.IsTrue(player.Weapons.Equip(PlayerWeaponSlot.Bow));
+            Assert.IsTrue(player.Weapons.Equip(PlayerWeaponSlot.Sword));
+            Assert.AreEqual(MeleeVariant.Impact, player.Weapons.SwordVariant);
+        }
+
+        [UnityTest]
+        public IEnumerator CisternCache_RequiresAllO1Enemies_AndPaysOnlyOnce()
+        {
+            yield return PlayModeTestHelper.LoadLevelScene();
+            var run = UnityEngine.Object.FindAnyObjectByType<LevelRunController>();
+            yield return PlayModeTestHelper.WaitForPlaying(run);
+            var player = run.Player;
+            var zone = UnityEngine.Object.FindObjectsByType<EncounterZone>().Single(candidate => candidate.HasClearReward);
+            var cache = GameObject.Find("I27_CisternCache");
+            var label = cache.GetComponentInChildren<Text>(true);
+            var sewerExit = UnityEngine.Object.FindObjectsByType<SecondaryBiomeExitTrigger>()
+                .Single(candidate => candidate.name == "I15_SewerExitTrigger");
+            PlayModeTestHelper.PositionPlayerAtFeet(player, cache.transform.position);
+            yield return PlayModeTestHelper.WaitUntil(() => zone.IsActivated && label.gameObject.activeInHierarchy,
+                3f, "The O1 cache prompt did not open.");
+            Assert.AreEqual("Dọn khu chứa · 0/4", label.text);
+
+            var strike = new DamageInfo(9999, 1, 0f, 0f, false, player.gameObject);
+            foreach (var enemy in zone.Enemies.Take(3))
+                Assert.IsTrue(enemy.GetComponent<Health>().TakeDamage(strike));
+            yield return null;
+            Assert.AreEqual("Dọn khu chứa · 3/4", label.text);
+            Press(_keyboard.eKey);
+            yield return null;
+            Release(_keyboard.eKey);
+            Assert.IsFalse(zone.IsClearRewardClaimed);
+
+            Assert.IsTrue(zone.Enemies[3].GetComponent<Health>().TakeDamage(strike));
+            var away = (Vector2)cache.transform.position + 3f * Vector2.right;
+            PlayModeTestHelper.PositionPlayerAtFeet(player, away);
+            yield return null;
+            Press(_keyboard.eKey);
+            yield return null;
+            Release(_keyboard.eKey);
+            Assert.IsFalse(zone.IsClearRewardClaimed);
+
+            PlayModeTestHelper.PositionPlayerAtFeet(player, cache.transform.position);
+            yield return PlayModeTestHelper.WaitUntil(() => label.gameObject.activeInHierarchy && label.text.Contains("25 vàng"),
+                3f, "The cache did not unlock after the fourth O1 kill.");
+            int goldBeforeClaim = Wallet.Gold;
+            Press(_keyboard.eKey);
+            yield return null;
+            Release(_keyboard.eKey);
+            Assert.IsTrue(zone.IsClearRewardClaimed);
+            Assert.AreEqual(goldBeforeClaim + 25, Wallet.Gold);
+            Assert.AreEqual("Đã nhận", label.text);
+            Assert.IsFalse(sewerExit.FirstGuardian.IsDead);
+            Assert.IsFalse(sewerExit.SecondGuardian.IsDead);
+
+            yield return null;
+            Press(_keyboard.eKey);
+            yield return null;
+            Release(_keyboard.eKey);
+            Assert.AreEqual(goldBeforeClaim + 25, Wallet.Gold);
+        }
+
+        [UnityTest]
+        public IEnumerator NorthGalleryUpgrade_CancelKeepsGoldAndConfirmationSpendsOnce()
+        {
+            yield return PlayModeTestHelper.LoadLevelScene();
+            var run = UnityEngine.Object.FindAnyObjectByType<LevelRunController>();
+            yield return PlayModeTestHelper.WaitForPlaying(run);
+            var station = GameObject.Find("I25_Upgrade_RoomN").GetComponent<PowerScrollPickup>();
+            var interaction = UnityEngine.Object.FindAnyObjectByType<PowerScrollInteraction>();
+            var menu = UnityEngine.Object.FindAnyObjectByType<ScrollUpgradeMenu>();
+            var hint = menu.GetComponentsInChildren<Text>(true).Single(t => t.name == "Instruction");
+            var pause = UnityEngine.Object.FindAnyObjectByType<PauseMenuController>();
+            var stats = run.Player.RunStats;
+            Wallet.AddGold(50);
+
+            Assert.IsTrue(interaction.Tick(station.transform.position, true, true, stats));
+            Assert.IsTrue(hint.gameObject.activeInHierarchy);
+            StringAssert.Contains("50 vàng", hint.text);
+            Assert.AreEqual(50, Wallet.Gold);
+
+            Press(_keyboard.escapeKey);
+            yield return null;
+            Release(_keyboard.escapeKey);
+            yield return null;
+            Assert.IsFalse(stats.IsChoosing);
+            Assert.IsFalse(hint.gameObject.activeInHierarchy);
+            Assert.IsFalse(pause.IsPaused);
+            Assert.IsTrue(station.IsAvailable);
+            Assert.AreEqual(50, Wallet.Gold);
+
+            Assert.IsTrue(interaction.Tick(station.transform.position, true, true, stats));
+            menu.ChooseBrutality();
+            Assert.AreEqual(0, Wallet.Gold);
+            Assert.AreEqual(2, stats.Level(CombatStat.Brutality));
+            Assert.IsFalse(station.IsAvailable);
+            Assert.IsFalse(hint.gameObject.activeInHierarchy);
         }
 
         [UnityTest]

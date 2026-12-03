@@ -113,6 +113,8 @@ namespace DeadCells.NhaGiamGiengChuong
                 return false;
             if (DeadCells.HUD.MinimapHud.LastEscapeCloseFrame == Time.frameCount)
                 return false;
+            if (_player != null && _player.RunStats?.BlocksGameplayInput == true)
+                return false;
             return TogglePause();
         }
 

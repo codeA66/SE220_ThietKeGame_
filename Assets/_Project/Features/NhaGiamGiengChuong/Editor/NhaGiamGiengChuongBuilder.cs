@@ -2242,7 +2242,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             CreateEncounterZone(zonesRoot.transform, "Zone_E1", "E1", new Vector2(-16f, 24f), new Vector2(22f, 31f), runController, playerCtrl, playerHealth, playerCol, new[] { zombieE, archerE, ratE2 });
             CreateEncounterZone(zonesRoot.transform, "Zone_M1", "M1", new Vector2(78f, 0f), new Vector2(148f, 6.8f), runController, playerCtrl, playerHealth, playerCol, new[] { zombieM1, grenadierM1, shieldM1, archerM1 });
             CreateEncounterZone(zonesRoot.transform, "Zone_N1", "N1", new Vector2(78f, 8f), new Vector2(160f, 22f), runController, playerCtrl, playerHealth, playerCol, new[] { zombieN1, archerN1, grenadierN1, shieldN1 });
-            CreateEncounterZone(zonesRoot.transform, "Zone_O1", "O1", new Vector2(78f, -16f), new Vector2(162f, -2f), runController, playerCtrl, playerHealth, playerCol, new[] { ratO1, ratO2, zombieO1, grenadierO1 });
+            var cisternZone = CreateEncounterZone(zonesRoot.transform, "Zone_O1", "O1", new Vector2(78f, -16f), new Vector2(162f, -2f), runController, playerCtrl, playerHealth, playerCol, new[] { ratO1, ratO2, zombieO1, grenadierO1 });
             CreateEncounterZone(zonesRoot.transform, "Zone_P1", "P1", new Vector2(166f, -16f), new Vector2(210f, -2f), runController, playerCtrl, playerHealth, playerCol, new[] { ratP1, shieldP1, archerP1 });
             CreateEncounterZone(zonesRoot.transform, "Zone_Q1", "Q1", new Vector2(-100f, 16f), new Vector2(-32f, 23f), runController, playerCtrl, playerHealth, playerCol, new[] { zombieQ1, ratQ1, archerQ1 });
             CreateEncounterZone(zonesRoot.transform, "Zone_R1", "R1", new Vector2(-86f, 24f), new Vector2(-32f, 38f), runController, playerCtrl, playerHealth, playerCol, new[] { shieldR1, grenadierR1, zombieR1 });
@@ -2313,6 +2313,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             soChest.FindProperty("_healVfx").objectReferenceValue = collectedGlintVfx;
             soChest.FindProperty("_paidHealGoldCost").intValue = 25;
             soChest.ApplyModifiedPropertiesWithoutUndo();
+            BuildCisternCache(interactionsRoot, cisternZone, chestVisualSr, glowLight, inputActions, vfxSpawner, collectedGlintVfx);
 
             // I4: Encounter Gate at E-L (x=22, y=24..28) — hingeSmallDoor_00 (1x3u) scaled (0.85, 4/3, 1) + compensated collider (0.5/0.85, 3) => world 0.5u x 4.0u
             var gateGo = CreateChild(interactionsRoot, "I4_EncounterGate");
@@ -2815,7 +2816,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
 
                 EditorSceneManager.SetActiveScene(targetScene);
 
-                // 1. Power Scrolls container + 3 cloned PowerScrollPickups with ScrollAura_R5_0/1/2 under _icon
+                // The North Gallery offer sits between the lore tablet and the gold cache.
                 var scrollsRoot = new GameObject("Power Scrolls");
                 SceneManager.MoveGameObjectToScene(scrollsRoot, targetScene);
                 var scrollInteraction = scrollsRoot.AddComponent<PowerScrollInteraction>();
@@ -2825,19 +2826,23 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 var scrollHighBastion = CloneAndConfigureScroll(srcScroll, targetScene, scrollsRoot.transform, "I17_Scroll_HighBastion", new Vector3(114f, 40f, 0f), 2, pal);
                 var scrollVaultA1 = CloneAndConfigureScroll(srcScroll, targetScene, scrollsRoot.transform, "I20_Scroll_VaultA1", new Vector3(199.6f, 29f, 0f), 3, pal, useCustomPlinth: true);
                 var scrollVaultA2 = CloneAndConfigureScroll(srcScroll, targetScene, scrollsRoot.transform, "I21_Scroll_VaultA2", new Vector3(202.3f, 29f, 0f), 4, pal, useCustomPlinth: true);
+                var roomNUpgrade = CloneAndConfigureScroll(srcScroll, targetScene, scrollsRoot.transform, "I25_Upgrade_RoomN", new Vector3(156.5f, 8f, 0f), 5, pal, goldCost: 50);
 
                 var soInteraction = new SerializedObject(scrollInteraction);
                 var scrollsProp = soInteraction.FindProperty("_scrolls");
-                scrollsProp.arraySize = 5;
+                scrollsProp.arraySize = 6;
                 scrollsProp.GetArrayElementAtIndex(0).objectReferenceValue = scrollEast;
                 scrollsProp.GetArrayElementAtIndex(1).objectReferenceValue = scrollWest;
                 scrollsProp.GetArrayElementAtIndex(2).objectReferenceValue = scrollHighBastion;
                 scrollsProp.GetArrayElementAtIndex(3).objectReferenceValue = scrollVaultA1;
                 scrollsProp.GetArrayElementAtIndex(4).objectReferenceValue = scrollVaultA2;
+                scrollsProp.GetArrayElementAtIndex(5).objectReferenceValue = roomNUpgrade;
                 soInteraction.ApplyModifiedPropertiesWithoutUndo();
 
                 var soPlayer = new SerializedObject(playerCtrl);
                 soPlayer.FindProperty("_powerScrolls").objectReferenceValue = scrollInteraction;
+                var sideSword = CreateWestImpactSword(mainLevelScene, targetScene);
+                soPlayer.FindProperty("_sideSwordPickup").objectReferenceValue = sideSword;
                 soPlayer.ApplyModifiedPropertiesWithoutUndo();
 
                 // 2. Clone Scroll cinematic + attach dedicated AudioSource + promote any Default-layer renderers to VFX
@@ -2873,6 +2878,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 soMenu.FindProperty("_player").objectReferenceValue = playerCtrl;
                 soMenu.FindProperty("_gameplayTime").objectReferenceValue = hitStop;
                 soMenu.FindProperty("_presentation").objectReferenceValue = clonedPres;
+                soMenu.FindProperty("_choiceHint").objectReferenceValue = clonedScrollHud
+                    .GetComponentsInChildren<UnityEngine.UI.Text>(true).Single(t => t.name == "Instruction");
                 soMenu.ApplyModifiedPropertiesWithoutUndo();
 
                 var playerSprite = new SerializedObject(playerCtrl).FindProperty("_sprite")?.objectReferenceValue as SpriteRenderer
@@ -2997,7 +3004,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 soPickup.FindProperty("_goldSound").objectReferenceValue = soSrcPickup.FindProperty("_goldSound").objectReferenceValue;
                 soPickup.FindProperty("_weaponSound").objectReferenceValue = soSrcPickup.FindProperty("_weaponSound").objectReferenceValue;
                 var weaponsProp = soPickup.FindProperty("_weapons");
-                weaponsProp.arraySize = 0;
+                weaponsProp.arraySize = 1;
+                weaponsProp.GetArrayElementAtIndex(0).objectReferenceValue = sideSword;
                 soPickup.ApplyModifiedPropertiesWithoutUndo();
 
                 int enemyBarVfxLayerId = SortingLayerSetup.GetSortingLayerId("VFX");
@@ -3052,6 +3060,33 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             }
         }
 
+        private static StarterWeaponPickup CreateWestImpactSword(Scene sourceScene, Scene targetScene)
+        {
+            var source = FindInSceneByName(sourceScene, "Starter Sword");
+            var interactions = FindInSceneByName(targetScene, "Interactions");
+            if (source == null || interactions == null)
+                throw new InvalidOperationException("Missing the sword pickup template or Interactions root.");
+
+            var clone = UnityEngine.Object.Instantiate(source);
+            clone.name = "I26_ImpactSword_WestCatacombs";
+            clone.transform.SetParent(null, true);
+            SceneManager.MoveGameObjectToScene(clone, targetScene);
+            clone.transform.SetParent(interactions.transform, true);
+            clone.transform.position = new Vector3(-90f, 16f, 0f);
+
+            var pickup = clone.GetComponent<StarterWeaponPickup>();
+            var settings = new SerializedObject(pickup);
+            settings.FindProperty("_swordVariant").intValue = (int)DeadCells.Combat.MeleeVariant.Impact;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            var icon = (SpriteRenderer)settings.FindProperty("_icon").objectReferenceValue;
+            icon.color = new Color(0.55f, 0.9f, 1f, 1f);
+            var label = ((GameObject)settings.FindProperty("_prompt").objectReferenceValue).GetComponentInChildren<TextMesh>(true);
+            label.text = "Kiếm Chấn\n[E/△/Y] Đổi kiếm\n-20% sát thương · +50% đẩy lùi";
+            foreach (var renderer in clone.GetComponentsInChildren<Renderer>(true))
+                renderer.sortingLayerID = SortingLayerSetup.GetSortingLayerId("VFX");
+            return pickup;
+        }
+
         private static PowerScrollPickup CloneAndConfigureScroll(
             GameObject srcScroll,
             Scene targetScene,
@@ -3060,7 +3095,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             Vector3 worldPos,
             int auraIndex,
             PrisonPalette pal,
-            bool useCustomPlinth = false)
+            bool useCustomPlinth = false,
+            int goldCost = 0)
         {
             var clone = UnityEngine.Object.Instantiate(srcScroll);
             clone.name = instanceName;
@@ -3087,6 +3123,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             var glowGo = soScroll.FindProperty("_glow").objectReferenceValue as GameObject;
             var promptGo = soScroll.FindProperty("_prompt")?.objectReferenceValue as GameObject;
             var vesselSr = soScroll.FindProperty("_vessel")?.objectReferenceValue as SpriteRenderer;
+            soScroll.FindProperty("_goldCost").intValue = goldCost;
+            soScroll.ApplyModifiedPropertiesWithoutUndo();
             if (iconTr == null)
                 throw new InvalidOperationException($"Cloned scroll '{instanceName}' is missing _icon Transform.");
             if (glowGo == null || glowGo.GetComponent<Light2D>() == null)
@@ -3116,6 +3154,12 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                         promptRend.sortingLayerID = vfxLayerId;
                         promptRend.sortingOrder = 25;
                     }
+                }
+                if (goldCost > 0)
+                {
+                    var label = promptGo.GetComponentInChildren<TextMesh>(true);
+                    if (label != null)
+                        label.text = $"Nâng cấp · {goldCost} vàng";
                 }
             }
 
@@ -3388,7 +3432,44 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             return ctrl;
         }
 
-        private static void CreateEncounterZone(
+        private static void BuildCisternCache(
+            GameObject interactions, EncounterZone zone, SpriteRenderer chestTemplate, Light2D glowTemplate,
+            InputActionAsset inputActions, VfxSpawner vfx, VfxDefinition collectedGlint)
+        {
+            var cache = CreateChild(interactions, "I27_CisternCache");
+            cache.transform.position = new Vector3(154f, -16f, 0f);
+            var visual = UnityEngine.Object.Instantiate(chestTemplate, cache.transform, false);
+            visual.name = "Visual";
+            visual.color = new Color(0.68f, 0.77f, 0.85f, 1f);
+            visual.sortingOrder = 0;
+
+            var prompt = CreateChild(cache, "PromptIndicator");
+            BuildWorldPromptBadge(prompt, "Dọn khu chứa · 0/4", new Color(1f, 0.88f, 0.42f, 1f), 320f);
+            prompt.transform.localPosition = new Vector3(0f, 2.4f, 0f);
+            prompt.SetActive(false);
+
+            var glow = UnityEngine.Object.Instantiate(glowTemplate, cache.transform, false);
+            glow.name = "GlowHighlight";
+            glow.color = new Color(1f, 0.8f, 0.4f, 1f);
+            glow.intensity = 0.95f;
+            glow.gameObject.SetActive(false);
+
+            var setup = new SerializedObject(zone);
+            var reward = setup.FindProperty("_clearReward");
+            reward.FindPropertyRelative("_gold").intValue = 25;
+            reward.FindPropertyRelative("_anchor").objectReferenceValue = cache.transform;
+            reward.FindPropertyRelative("_chest").objectReferenceValue = visual;
+            reward.FindPropertyRelative("_openedSprite").objectReferenceValue = LoadTileSprite("Props/StorageAndVessel_004");
+            reward.FindPropertyRelative("_prompt").objectReferenceValue = prompt;
+            reward.FindPropertyRelative("_label").objectReferenceValue = prompt.GetComponentInChildren<UnityEngine.UI.Text>(true);
+            reward.FindPropertyRelative("_readyGlow").objectReferenceValue = glow.gameObject;
+            reward.FindPropertyRelative("_inputActions").objectReferenceValue = inputActions;
+            reward.FindPropertyRelative("_vfx").objectReferenceValue = vfx;
+            reward.FindPropertyRelative("_claimVfx").objectReferenceValue = collectedGlint;
+            setup.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static EncounterZone CreateEncounterZone(
             Transform parent,
             string goName,
             string zoneId,
@@ -3417,6 +3498,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 enemiesProp.GetArrayElementAtIndex(i).objectReferenceValue = enemies[i];
             so.FindProperty("_sleepEnemiesOnStart").boolValue = true;
             so.ApplyModifiedPropertiesWithoutUndo();
+            return zone;
         }
 
         private static void EnsurePlayerWallClingAnimation()

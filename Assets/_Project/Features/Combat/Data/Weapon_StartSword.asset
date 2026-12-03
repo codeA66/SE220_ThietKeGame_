@@ -13,6 +13,8 @@ MonoBehaviour:
   m_Name: Weapon_StartSword
   m_EditorClassIdentifier: Combat::DeadCells.Combat.WeaponData
   _scalingStat: 1
+  _impactVariantDamageScale: 0.8
+  _impactVariantKnockbackScale: 1.5
   _combo:
   - AnimState: AttackA
     ClipName: Player_AttackA

@@ -5,6 +5,8 @@ using UnityEngine.Serialization;
 
 namespace DeadCells.Combat
 {
+    public enum MeleeVariant { Standard, Impact }
+
     /// <summary>
     /// A melee weapon's combo. Field meanings follow Dead Cells' weapon@strikeChain table (data.cdb).
     /// Ranges are entered in Dead Cells cells and converted with CellSize.
@@ -99,14 +101,32 @@ namespace DeadCells.Combat
             public float RangeWidth => _rangeWidthCells * CellSize;
             public float RangeHeight => _rangeHeightCells * CellSize;
             public Vector2 RangeOffset => _rangeOffsetCells * CellSize;
+
+            internal Strike ScaleImpact(float damage, float knockback)
+            {
+                var strike = this;
+                strike._damage = _damage > 0 ? Mathf.Max(1, Mathf.RoundToInt(_damage * damage)) : _damage;
+                strike._knockback *= knockback;
+                return strike;
+            }
         }
 
         [SerializeField] private CombatStat _scalingStat;
         [SerializeField] private Strike[] _combo;
+        [SerializeField, Min(0.1f)] private float _impactVariantDamageScale = 1f;
+        [SerializeField, Min(0f)] private float _impactVariantKnockbackScale = 1f;
 
         public CombatStat ScalingStat => _scalingStat;
         public int ComboLength => _combo.Length;
 
         public Strike GetStrike(int index) => _combo[Mathf.Clamp(index, 0, _combo.Length - 1)];
+
+        public Strike GetStrike(int index, MeleeVariant variant)
+        {
+            var strike = GetStrike(index);
+            return variant == MeleeVariant.Impact
+                ? strike.ScaleImpact(_impactVariantDamageScale, _impactVariantKnockbackScale)
+                : strike;
+        }
     }
 }

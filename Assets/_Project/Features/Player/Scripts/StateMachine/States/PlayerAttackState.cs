@@ -51,7 +51,7 @@ namespace DeadCells.Player.StateMachine.States
         public override void Enter()
         {
             _comboIndex = Mathf.Clamp(Ctx.PendingComboIndex, 1, Weapon.ComboLength);
-            _strike = Weapon.GetStrike(_comboIndex - 1);
+            _strike = Weapon.GetStrike(_comboIndex - 1, Ctx.Weapons?.SwordVariant ?? MeleeVariant.Standard);
             float speed = _strike.AnimSpeed > 0f ? _strike.AnimSpeed : 1f;
             _duration = Ctx.Animator.GetClipLength(_strike.ClipName) / speed;
             _hitTime = _strike.HitFrame / ClipFps / speed;

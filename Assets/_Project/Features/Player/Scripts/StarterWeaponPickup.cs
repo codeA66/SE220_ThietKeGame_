@@ -1,4 +1,5 @@
 using System;
+using DeadCells.Combat;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
@@ -14,6 +15,7 @@ namespace DeadCells.Player
         [SerializeField] private SpriteRenderer _icon;
         [SerializeField] private Light2D _light;
         [SerializeField] private GameObject _prompt;
+        [SerializeField] private MeleeVariant _swordVariant;
 
         private Vector3 _iconOrigin;
         private Vector3 _iconScale;
@@ -23,6 +25,7 @@ namespace DeadCells.Player
         private bool _collected;
 
         public PlayerWeaponSlot Slot => _slot;
+        public bool IsImpactSword => _slot == PlayerWeaponSlot.Sword && _swordVariant == MeleeVariant.Impact;
         public event Action<Vector3> Collected;
 
         private void Awake()
@@ -44,7 +47,9 @@ namespace DeadCells.Player
 
         public bool TryCollect(PlayerWeaponLoadout loadout)
         {
-            if (_collected || !loadout.TryAcquire(_slot))
+            if (_collected || !isActiveAndEnabled || loadout == null)
+                return false;
+            if (!(IsImpactSword ? loadout.TryEquipImpactSword() : loadout.TryAcquire(_slot)))
                 return false;
 
             _collected = true;
