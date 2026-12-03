@@ -92,15 +92,18 @@ namespace DeadCells.NhaGiamGiengChuong
             if (_subtitleText != null)
             {
                 string elapsed = FormatTime(_run != null ? _run.ElapsedRunSeconds : 0);
-                string best = _run != null && _run.BestClearSeconds is int bestSeconds ? FormatTime(bestSeconds) : "—";
-                string details = $"Thời gian {elapsed}  •  Kỷ lục {best}  •  {actionLabel} [R]/Enter";
-                string route = _run?.CompletedExitId switch
+                string exitId = _run?.CompletedExitId;
+                string route = exitId switch
                 {
                     LevelRunController.MainExitId => "Lối chính",
                     LevelRunController.SewerExitId => "Toxic Sewers",
                     LevelRunController.PromenadeExitId => "Promenade of the Condemned",
                     _ => null
                 };
+                int? bestSeconds = route != null ? _run.BestClearSecondsForExit(exitId) : _run?.BestClearSeconds;
+                string best = bestSeconds.HasValue ? FormatTime(bestSeconds.Value) : "—";
+                string recordLabel = route != null ? "Kỷ lục tuyến" : "Kỷ lục";
+                string details = $"Thời gian {elapsed}  •  {recordLabel} {best}  •  {actionLabel} [R]/Enter";
                 bool unlockedReserve = _run?.UnlockedSupplyReserveThisRun == true;
                 if (route != null)
                     details = $"Lối ra · {route}\n{details}";
