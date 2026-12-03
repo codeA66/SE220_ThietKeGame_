@@ -666,6 +666,67 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
         }
 
         [Test]
+        public void PaidScroll_OnlyDebitsOnConfirmation_AndCanReopenAfterCancel()
+        {
+            Wallet.Reset();
+            var actor = Track(new GameObject("TrainingPlayer"));
+            var health = actor.AddComponent<Health>();
+            health.Initialize(100, 0f);
+            var stats = new PlayerRunStats(health);
+            stats.ChoiceOpened += _ => { };
+            var station = Track(new GameObject("I25"));
+            var scroll = station.AddComponent<PowerScrollPickup>();
+            var prompt = Track(new GameObject("Prompt"));
+            prompt.SetActive(false);
+            var icon = Track(new GameObject("Icon"));
+            SetPrivateField(scroll, "_prompt", prompt);
+            SetPrivateField(scroll, "_icon", icon.transform);
+            SetPrivateField(scroll, "_goldCost", 50);
+            var interaction = actor.AddComponent<PowerScrollInteraction>();
+            SetPrivateField(interaction, "_scrolls", new[] { scroll });
+
+            Wallet.AddGold(49);
+            Wallet.AddGems(3);
+            Assert.IsTrue(interaction.Tick(Vector2.zero, true, true, stats));
+            Assert.IsFalse(stats.TryChoose(CombatStat.Tactics));
+            Assert.AreEqual(49, Wallet.Gold);
+            Assert.AreEqual(1, stats.Level(CombatStat.Tactics));
+            Assert.IsTrue(scroll.IsAvailable);
+            Assert.IsTrue(stats.CancelChoice());
+            Assert.IsFalse(stats.IsChoosing);
+            Assert.IsFalse(interaction.Tick(Vector2.zero, true, false, stats));
+            Assert.IsTrue(prompt.activeSelf);
+
+            Wallet.AddGold(51);
+            Assert.IsTrue(interaction.Tick(Vector2.zero, true, true, stats));
+            Assert.AreEqual(100, Wallet.Gold, "Preview is free.");
+            int events = 0;
+            void OnDebit(int gold, int gems)
+            {
+                events++;
+                Assert.IsFalse(stats.TryChoose(CombatStat.Brutality));
+                Assert.IsFalse(stats.CancelChoice());
+            }
+            Wallet.Changed += OnDebit;
+            try
+            {
+                Assert.IsTrue(stats.TryChoose(CombatStat.Tactics));
+            }
+            finally
+            {
+                Wallet.Changed -= OnDebit;
+            }
+
+            Assert.AreEqual(1, events);
+            Assert.AreEqual(50, Wallet.Gold);
+            Assert.AreEqual(3, Wallet.Gems);
+            Assert.AreEqual(2, stats.Level(CombatStat.Tactics));
+            Assert.AreEqual(115, stats.ScaleDamage(100, CombatStat.Tactics));
+            Assert.IsFalse(scroll.IsAvailable);
+            Assert.IsFalse(interaction.Tick(Vector2.zero, true, true, stats));
+        }
+
+        [Test]
         public void WalletTrySpendGold_DebitsExactBalanceOnce_AndRejectsInvalidSpendsSilently()
         {
             Wallet.Reset();

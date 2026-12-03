@@ -4,6 +4,7 @@ using System.Linq;
 using DeadCells.Combat;
 using DeadCells.Core;
 using DeadCells.Enemies;
+using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.RunFlow;
 using NUnit.Framework;
@@ -30,6 +31,43 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Time.timeScale = 1f;
             RunSession.ClearContinuation();
             base.TearDown();
+        }
+
+        [UnityTest]
+        public IEnumerator NorthGalleryUpgrade_CancelKeepsGoldAndConfirmationSpendsOnce()
+        {
+            yield return PlayModeTestHelper.LoadLevelScene();
+            var run = UnityEngine.Object.FindAnyObjectByType<LevelRunController>();
+            yield return PlayModeTestHelper.WaitForPlaying(run);
+            var station = GameObject.Find("I25_Upgrade_RoomN").GetComponent<PowerScrollPickup>();
+            var interaction = UnityEngine.Object.FindAnyObjectByType<PowerScrollInteraction>();
+            var menu = UnityEngine.Object.FindAnyObjectByType<ScrollUpgradeMenu>();
+            var hint = menu.GetComponentsInChildren<Text>(true).Single(t => t.name == "Instruction");
+            var pause = UnityEngine.Object.FindAnyObjectByType<PauseMenuController>();
+            var stats = run.Player.RunStats;
+            Wallet.AddGold(50);
+
+            Assert.IsTrue(interaction.Tick(station.transform.position, true, true, stats));
+            Assert.IsTrue(hint.gameObject.activeInHierarchy);
+            StringAssert.Contains("50 vàng", hint.text);
+            Assert.AreEqual(50, Wallet.Gold);
+
+            Press(_keyboard.escapeKey);
+            yield return null;
+            Release(_keyboard.escapeKey);
+            yield return null;
+            Assert.IsFalse(stats.IsChoosing);
+            Assert.IsFalse(hint.gameObject.activeInHierarchy);
+            Assert.IsFalse(pause.IsPaused);
+            Assert.IsTrue(station.IsAvailable);
+            Assert.AreEqual(50, Wallet.Gold);
+
+            Assert.IsTrue(interaction.Tick(station.transform.position, true, true, stats));
+            menu.ChooseBrutality();
+            Assert.AreEqual(0, Wallet.Gold);
+            Assert.AreEqual(2, stats.Level(CombatStat.Brutality));
+            Assert.IsFalse(station.IsAvailable);
+            Assert.IsFalse(hint.gameObject.activeInHierarchy);
         }
 
         [UnityTest]

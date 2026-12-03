@@ -2815,7 +2815,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
 
                 EditorSceneManager.SetActiveScene(targetScene);
 
-                // 1. Power Scrolls container + 3 cloned PowerScrollPickups with ScrollAura_R5_0/1/2 under _icon
+                // The North Gallery offer sits between the lore tablet and the gold cache.
                 var scrollsRoot = new GameObject("Power Scrolls");
                 SceneManager.MoveGameObjectToScene(scrollsRoot, targetScene);
                 var scrollInteraction = scrollsRoot.AddComponent<PowerScrollInteraction>();
@@ -2825,15 +2825,17 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 var scrollHighBastion = CloneAndConfigureScroll(srcScroll, targetScene, scrollsRoot.transform, "I17_Scroll_HighBastion", new Vector3(114f, 40f, 0f), 2, pal);
                 var scrollVaultA1 = CloneAndConfigureScroll(srcScroll, targetScene, scrollsRoot.transform, "I20_Scroll_VaultA1", new Vector3(199.6f, 29f, 0f), 3, pal, useCustomPlinth: true);
                 var scrollVaultA2 = CloneAndConfigureScroll(srcScroll, targetScene, scrollsRoot.transform, "I21_Scroll_VaultA2", new Vector3(202.3f, 29f, 0f), 4, pal, useCustomPlinth: true);
+                var roomNUpgrade = CloneAndConfigureScroll(srcScroll, targetScene, scrollsRoot.transform, "I25_Upgrade_RoomN", new Vector3(156.5f, 8f, 0f), 5, pal, goldCost: 50);
 
                 var soInteraction = new SerializedObject(scrollInteraction);
                 var scrollsProp = soInteraction.FindProperty("_scrolls");
-                scrollsProp.arraySize = 5;
+                scrollsProp.arraySize = 6;
                 scrollsProp.GetArrayElementAtIndex(0).objectReferenceValue = scrollEast;
                 scrollsProp.GetArrayElementAtIndex(1).objectReferenceValue = scrollWest;
                 scrollsProp.GetArrayElementAtIndex(2).objectReferenceValue = scrollHighBastion;
                 scrollsProp.GetArrayElementAtIndex(3).objectReferenceValue = scrollVaultA1;
                 scrollsProp.GetArrayElementAtIndex(4).objectReferenceValue = scrollVaultA2;
+                scrollsProp.GetArrayElementAtIndex(5).objectReferenceValue = roomNUpgrade;
                 soInteraction.ApplyModifiedPropertiesWithoutUndo();
 
                 var soPlayer = new SerializedObject(playerCtrl);
@@ -2873,6 +2875,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 soMenu.FindProperty("_player").objectReferenceValue = playerCtrl;
                 soMenu.FindProperty("_gameplayTime").objectReferenceValue = hitStop;
                 soMenu.FindProperty("_presentation").objectReferenceValue = clonedPres;
+                soMenu.FindProperty("_choiceHint").objectReferenceValue = clonedScrollHud
+                    .GetComponentsInChildren<UnityEngine.UI.Text>(true).Single(t => t.name == "Instruction");
                 soMenu.ApplyModifiedPropertiesWithoutUndo();
 
                 var playerSprite = new SerializedObject(playerCtrl).FindProperty("_sprite")?.objectReferenceValue as SpriteRenderer
@@ -3060,7 +3064,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             Vector3 worldPos,
             int auraIndex,
             PrisonPalette pal,
-            bool useCustomPlinth = false)
+            bool useCustomPlinth = false,
+            int goldCost = 0)
         {
             var clone = UnityEngine.Object.Instantiate(srcScroll);
             clone.name = instanceName;
@@ -3087,6 +3092,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             var glowGo = soScroll.FindProperty("_glow").objectReferenceValue as GameObject;
             var promptGo = soScroll.FindProperty("_prompt")?.objectReferenceValue as GameObject;
             var vesselSr = soScroll.FindProperty("_vessel")?.objectReferenceValue as SpriteRenderer;
+            soScroll.FindProperty("_goldCost").intValue = goldCost;
+            soScroll.ApplyModifiedPropertiesWithoutUndo();
             if (iconTr == null)
                 throw new InvalidOperationException($"Cloned scroll '{instanceName}' is missing _icon Transform.");
             if (glowGo == null || glowGo.GetComponent<Light2D>() == null)
@@ -3116,6 +3123,12 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                         promptRend.sortingLayerID = vfxLayerId;
                         promptRend.sortingOrder = 25;
                     }
+                }
+                if (goldCost > 0)
+                {
+                    var label = promptGo.GetComponentInChildren<TextMesh>(true);
+                    if (label != null)
+                        label.text = $"Nâng cấp · {goldCost} vàng";
                 }
             }
 

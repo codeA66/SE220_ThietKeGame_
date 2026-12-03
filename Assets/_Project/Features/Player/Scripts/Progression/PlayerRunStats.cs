@@ -1,5 +1,6 @@
 using System;
 using DeadCells.Combat;
+using DeadCells.Core;
 using UnityEngine;
 
 namespace DeadCells.Player
@@ -29,6 +30,7 @@ namespace DeadCells.Player
         private readonly int[] _invested = new int[4];
         private PowerScrollPickup _pendingScroll;
         private int _closedFrame = -1;
+        private bool _committingChoice;
 
         public PlayerRunStats(Health health)
         {
@@ -69,7 +71,7 @@ namespace DeadCells.Player
 
         internal bool TryBeginChoice(PowerScrollPickup scroll)
         {
-            if (_pendingScroll != null || !scroll.IsAvailable || ChoiceOpened == null)
+            if (_committingChoice || _pendingScroll != null || !scroll.IsAvailable || ChoiceOpened == null)
                 return false;
 
             _pendingScroll = scroll;
@@ -79,22 +81,37 @@ namespace DeadCells.Player
 
         public bool TryChoose(CombatStat stat)
         {
-            if (_pendingScroll == null || !_health.IsAlive ||
+            if (_committingChoice || _pendingScroll == null || !_pendingScroll.IsAvailable || !_health.IsAlive ||
                 stat < CombatStat.Brutality || stat > CombatStat.Survival)
                 return false;
 
-            _pendingScroll.Consume();
-            CloseChoice();
-            _invested[(int)stat]++;
-            _health.SetMaxPreservingHealthRatio(CalculateMaxHealth(CombatStat.None));
-            Changed?.Invoke();
-            return true;
+            _committingChoice = true;
+            try
+            {
+                int price = _pendingScroll.GoldCost;
+                if (price > 0 && !Wallet.TrySpendGold(price))
+                    return false;
+
+                _pendingScroll.Consume();
+                CloseChoice();
+                _invested[(int)stat]++;
+                _health.SetMaxPreservingHealthRatio(CalculateMaxHealth(CombatStat.None));
+                Changed?.Invoke();
+                return true;
+            }
+            finally
+            {
+                _committingChoice = false;
+            }
         }
 
-        public void CancelChoice()
+        public bool CancelChoice()
         {
-            if (_pendingScroll != null)
-                CloseChoice();
+            if (_pendingScroll == null || _committingChoice)
+                return false;
+
+            CloseChoice();
+            return true;
         }
 
         private void CloseChoice()
