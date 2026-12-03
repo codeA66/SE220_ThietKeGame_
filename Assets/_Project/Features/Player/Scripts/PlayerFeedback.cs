@@ -28,7 +28,8 @@ namespace DeadCells.Player
         private const float StaggerHitStop = 0.055f;
         private const float PerfectDodgeHitStop = 0.055f;
 
-        [Header("On Critical Hit (DC: one-frame freeze, then a slowdown of a few tenths of a second)")]
+        [Header("On Critical Hit")]
+        [Tooltip("Minimum freeze duration for a critical hit. Longer impact tiers take precedence.")]
         [SerializeField] private float _critFreeze = 0.035f;
         [SerializeField] private float _critSlowDuration = 0.25f;
         [Range(0.05f, 1f)]
@@ -108,6 +109,8 @@ namespace DeadCells.Player
         private void OnImpactDealt(int hits, bool critical, bool fatal, int direction)
         {
             float hitStop = fatal ? KillHitStop : critical ? CritHitStop : LightHitStop;
+            if (critical)
+                hitStop = Mathf.Max(_critFreeze, hitStop);
             float punchAmp = fatal ? 0.26f : critical ? 0.22f : 0.12f;
             float punchDur = fatal ? 0.13f : critical ? 0.11f : 0.08f;
             float shakeAmp = fatal ? 0.18f : critical ? 0.14f : 0.06f;
@@ -117,7 +120,7 @@ namespace DeadCells.Player
             TriggerCameraAndStop(hitStop, punchDir, punchAmp, punchDur, shakeAmp, shakeDur);
 
             if (critical && _hitStop != null)
-                _hitStop.Slow(Mathf.Max(_critFreeze, hitStop) + _critSlowDuration, _critSlowScale);
+                _hitStop.Slow(_critSlowDuration, _critSlowScale);
         }
 
         private void OnKill(int kills)
