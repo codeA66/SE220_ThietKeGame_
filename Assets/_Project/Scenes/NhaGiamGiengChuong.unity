@@ -32116,6 +32116,7 @@ MonoBehaviour:
   _openedTint: {r: 0.55, g: 0.58, b: 0.62, a: 1}
   _vfx: {fileID: 559249567}
   _healVfx: {fileID: 11400000, guid: 203fc54c849dbb1428d26989082a9078, type: 2}
+  _paidHealGoldCost: 25
 --- !u!61 &797925183
 BoxCollider2D:
   m_ObjectHideFlags: 0

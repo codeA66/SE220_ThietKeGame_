@@ -27,6 +27,8 @@ namespace DeadCells.NhaGiamGiengChuong
         private Func<DamageInfo, bool>[] _savedDamageFilters;
         private bool _asleep;
         private bool _activated;
+        private bool _formationSelected;
+        private EnemyController _excludedEnemy;
 
         public string ZoneId => _zoneId;
         public Vector2 MinBounds => _minBounds;
@@ -59,10 +61,13 @@ namespace DeadCells.NhaGiamGiengChuong
             _activated = false;
             _asleep = false;
             _savedDamageFilters = null;
+            _formationSelected = false;
+            _excludedEnemy = null;
         }
 
         private void Start()
         {
+            SelectFormation();
             if (_sleepEnemiesOnStart && !_activated)
                 PutEnemiesToSleep();
         }
@@ -88,31 +93,58 @@ namespace DeadCells.NhaGiamGiengChuong
             if (_activated || _asleep)
                 return;
 
+            SelectFormation();
             int count = _enemies != null ? _enemies.Length : 0;
             _savedDamageFilters = new Func<DamageInfo, bool>[count];
 
             for (int i = 0; i < count; i++)
             {
                 var enemy = _enemies[i];
-                if (enemy == null)
+                if (enemy == null || enemy == _excludedEnemy)
                     continue;
 
-                enemy.enabled = false;
-                if (enemy.TryGetComponent<Rigidbody2D>(out var body))
-                {
-                    body.linearVelocity = Vector2.zero;
-                    body.angularVelocity = 0f;
-                    body.simulated = false;
-                }
-
-                if (enemy.TryGetComponent<Health>(out var health))
-                {
-                    _savedDamageFilters[i] = health.DamageFilter;
-                    health.DamageFilter = static _ => false;
-                }
+                _savedDamageFilters[i] = PutEnemyToSleep(enemy);
             }
 
             _asleep = true;
+        }
+
+        private void SelectFormation()
+        {
+            if (_formationSelected)
+                return;
+            _formationSelected = true;
+
+            // Q1's authored order is Zombie, Rat, Archer. Leave the authored roster intact.
+            if (_zoneId != "Q1" || _run == null || _enemies == null || _enemies.Length != 3 ||
+                !HasEnemyKind(_enemies[0], "Zombie") || !HasEnemyKind(_enemies[1], "Rat") || !HasEnemyKind(_enemies[2], "Archer"))
+                return;
+
+            int excludedIndex = (_run.FormationSeed & 1) == 0 ? 2 : 1;
+            _excludedEnemy = _enemies[excludedIndex];
+            PutEnemyToSleep(_excludedEnemy);
+            _excludedEnemy.gameObject.SetActive(false);
+        }
+
+        private static bool HasEnemyKind(EnemyController enemy, string id) =>
+            enemy != null && enemy.Data != null && enemy.Data.DcId == id;
+
+        private static Func<DamageInfo, bool> PutEnemyToSleep(EnemyController enemy)
+        {
+            enemy.enabled = false;
+            if (enemy.TryGetComponent<Rigidbody2D>(out var body))
+            {
+                body.linearVelocity = Vector2.zero;
+                body.angularVelocity = 0f;
+                body.simulated = false;
+            }
+
+            if (!enemy.TryGetComponent<Health>(out var health))
+                return null;
+
+            var savedFilter = health.DamageFilter;
+            health.DamageFilter = static _ => false;
+            return savedFilter;
         }
 
         public bool ContainsPoint(Vector2 feet) =>
@@ -167,6 +199,7 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private void WakeEnemies()
         {
+            SelectFormation();
             // Mark opened BEFORE enabling any enemy (Plan §4 W1).
             _activated = true;
             _asleep = false;
@@ -175,7 +208,7 @@ namespace DeadCells.NhaGiamGiengChuong
             for (int i = 0; i < count; i++)
             {
                 var enemy = _enemies[i];
-                if (enemy == null)
+                if (enemy == null || enemy == _excludedEnemy)
                     continue;
 
                 if (enemy.TryGetComponent<Health>(out var health))

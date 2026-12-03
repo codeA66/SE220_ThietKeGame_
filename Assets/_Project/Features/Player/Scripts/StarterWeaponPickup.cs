@@ -22,6 +22,7 @@ namespace DeadCells.Player
         private float _collectedAt;
         private bool _collected;
 
+        public PlayerWeaponSlot Slot => _slot;
         public event Action<Vector3> Collected;
 
         private void Awake()
@@ -36,7 +37,7 @@ namespace DeadCells.Player
         public bool TryGetDistance(Vector2 position, out float distanceSquared)
         {
             distanceSquared = ((Vector2)transform.position - position).sqrMagnitude;
-            return !_collected && distanceSquared <= _range * _range;
+            return isActiveAndEnabled && !_collected && distanceSquared <= _range * _range;
         }
 
         public void SetFocused(bool focused) => _prompt.SetActive(focused && !_collected);

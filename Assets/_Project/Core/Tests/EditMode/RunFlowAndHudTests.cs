@@ -28,9 +28,70 @@ namespace DeadCells.Core.Tests
         [TearDown]
         public void TearDown()
         {
+            RunSession.ClearContinuation();
             Time.timeScale = _savedTimeScale;
             if (_root != null)
                 Object.DestroyImmediate(_root);
+        }
+
+        [Test]
+        public void Continuation_IsConsumedOnce_AndWrongSceneClearsIt()
+        {
+            var snapshot = new PlayerController.RunProgress(
+                new PlayerRunStats.Progress(2, 3, 4, 51),
+                new PlayerWeaponLoadout.Progress(true, false, PlayerWeaponSlot.Sword));
+            var take = typeof(RunSession).GetMethod("TakeContinuation", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(take);
+            Assert.IsFalse(RunSession.TryStageContinuation(RunSession.SecondStagePath, snapshot));
+            Assert.IsTrue(RunSession.TryStageContinuation(RunSession.FirstStagePath, snapshot));
+            Assert.IsFalse(RunSession.TryStageContinuation(RunSession.FirstStagePath, snapshot));
+
+            Assert.IsNull(take.Invoke(null, new object[] { RunSession.FirstStagePath }));
+            Assert.IsNull(take.Invoke(null, new object[] { RunSession.SecondStagePath }));
+
+            Assert.IsTrue(RunSession.TryStageContinuation(RunSession.FirstStagePath, snapshot));
+            var progress = (PlayerController.RunProgress)take.Invoke(null, new object[] { RunSession.SecondStagePath });
+            Assert.AreEqual(51, progress.Stats.CurrentHealth);
+            Assert.AreEqual(PlayerWeaponSlot.Sword, progress.Weapons.Equipped);
+            Assert.IsNull(take.Invoke(null, new object[] { RunSession.SecondStagePath }));
+
+            Assert.IsTrue(RunSession.TryStageContinuation(RunSession.FirstStagePath, snapshot));
+            RunSession.ClearContinuation();
+            Assert.IsNull(take.Invoke(null, new object[] { RunSession.SecondStagePath }));
+        }
+
+        [Test]
+        public void RestorePlayerProgress_UpdatesStatsAndEquipmentWithoutCombatOrPickupEvents()
+        {
+            var health = _root.AddComponent<Health>();
+            health.Initialize(100, 0f);
+            var stats = new PlayerRunStats(health);
+            var weapons = new PlayerWeaponLoadout(false);
+            int damageEvents = 0;
+            int acquireEvents = 0;
+            int statChanges = 0;
+            int equipmentChanges = 0;
+            health.Damaged += _ => damageEvents++;
+            health.Died += _ => damageEvents++;
+            stats.Changed += () => statChanges++;
+            weapons.Acquired += _ => acquireEvents++;
+            weapons.Changed += _ => equipmentChanges++;
+
+            stats.RestoreProgress(new PlayerRunStats.Progress(2, 1, 3, 58));
+            weapons.RestoreProgress(new PlayerWeaponLoadout.Progress(false, true, PlayerWeaponSlot.Bow));
+
+            Assert.AreEqual(58, health.Current);
+            Assert.Greater(health.Max, 100);
+            Assert.AreEqual(3, stats.Level(CombatStat.Brutality));
+            Assert.AreEqual(2, stats.Level(CombatStat.Tactics));
+            Assert.AreEqual(4, stats.Level(CombatStat.Survival));
+            Assert.IsTrue(weapons.Owns(PlayerWeaponSlot.Bow));
+            Assert.IsFalse(weapons.Owns(PlayerWeaponSlot.Sword));
+            Assert.AreEqual(PlayerWeaponSlot.Bow, weapons.Equipped);
+            Assert.AreEqual(0, damageEvents);
+            Assert.AreEqual(0, acquireEvents);
+            Assert.AreEqual(1, statChanges);
+            Assert.AreEqual(1, equipmentChanges);
         }
 
         [Test]

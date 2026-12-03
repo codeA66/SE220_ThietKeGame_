@@ -5,6 +5,7 @@ using DeadCells.Enemies;
 using DeadCells.Player;
 using DeadCells.Player.StateMachine;
 using DeadCells.Player.StateMachine.States;
+using DeadCells.RunFlow;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -36,6 +37,7 @@ namespace DeadCells.NhaGiamGiengChuong
     [DisallowMultipleComponent]
     public sealed class LevelRunController : MonoBehaviour
     {
+        public const string MainExitId = "I5_ExitTrigger";
         private const string ProfileKeyPrefix = "SE220.NhaGiamGiengChuong";
         private const string BestClearTimeSetting = "BestClearSeconds.v1";
         private const string SupplyReserveSetting = "SupplyReserve.v1";
@@ -47,6 +49,9 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private PlayerInputReader _playerInput;
         [SerializeField] private ProjectileSpawner _projectileSpawner;
         [SerializeField] private HitStop _hitStop;
+        [Tooltip("Use the same formation seed each time this scene loads.")]
+        [SerializeField] private bool _useFixedFormationSeed;
+        [SerializeField] private int _fixedFormationSeed;
 
         private LevelPhase _phase = LevelPhase.Intro;
         private bool _hasOutcome;
@@ -55,6 +60,7 @@ namespace DeadCells.NhaGiamGiengChuong
         private float _runStartTime = -1f;
         private float _endTime = -1f;
         private bool _gameplayLocked;
+        private bool _completedMainExit;
 
         private bool _hasPendingCandidate;
         private int _pendingFrame;
@@ -72,9 +78,11 @@ namespace DeadCells.NhaGiamGiengChuong
         public LevelPhase Phase => _phase;
         public bool IsPlaying => _phase == LevelPhase.Playing;
         public bool IsEnded => _phase == LevelPhase.Ended || _phase == LevelPhase.Reloading;
+        public bool CanContinue => _phase == LevelPhase.Ended && _completedMainExit;
         public bool HasOutcome => _hasOutcome;
         public LevelOutcome Outcome => _outcome;
         public bool ClockStarted => _clockStarted;
+        public int FormationSeed { get; private set; }
         public float RunStartTime => _runStartTime;
         public float ElapsedRunTime => _clockStarted ? Mathf.Max(0f, (_endTime >= 0f ? _endTime : Time.time) - _runStartTime) : 0f;
         public int ElapsedRunSeconds => Mathf.FloorToInt(ElapsedRunTime);
@@ -122,6 +130,7 @@ namespace DeadCells.NhaGiamGiengChuong
             Time.timeScale = 1f;
             DeadCells.Core.Wallet.Reset();
             DeadCells.Core.KillCounter.Reset();
+            FormationSeed = _useFixedFormationSeed ? _fixedFormationSeed : BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0);
             _initialized = true;
             if (_player != null)
             {
@@ -164,7 +173,7 @@ namespace DeadCells.NhaGiamGiengChuong
 
             if (_phase == LevelPhase.Ended && Application.isPlaying && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
             {
-                TryReplay();
+                HandleRestartKeyPressed();
             }
         }
 
@@ -268,6 +277,7 @@ namespace DeadCells.NhaGiamGiengChuong
             _endTime = Time.time;
             _hasOutcome = true;
             _outcome = finalOutcome;
+            _completedMainExit = finalOutcome == LevelOutcome.Win && winningExitId == MainExitId;
             LockGameplay();
             if (finalOutcome == LevelOutcome.Win)
             {
@@ -344,10 +354,49 @@ namespace DeadCells.NhaGiamGiengChuong
         /// </summary>
         public bool TryReplay()
         {
-            if (_phase != LevelPhase.Ended)
+            if (_phase != LevelPhase.Ended || CanContinue)
                 return false;
 
             return ExecuteSceneReload();
+        }
+
+        public bool TryResultAction() => CanContinue ? TryContinue() : TryReplay();
+
+        public bool TryContinue()
+        {
+            if (!CanContinue || !Application.isPlaying || _player == null ||
+                _player.RunStats == null || _player.Weapons == null)
+                return false;
+
+            int sceneIndex = SceneUtility.GetBuildIndexByScenePath(RunSession.SecondStagePath);
+            if (sceneIndex < 0 || !Application.CanStreamedLevelBeLoaded(sceneIndex))
+            {
+                GameDebug.LogWarning("Add the next stage to the build scene list before continuing.", LogTopic.Gameplay);
+                return false;
+            }
+
+            if (!RunSession.TryStageContinuation(gameObject.scene.path, _player.CaptureRunProgress()))
+                return false;
+
+            _phase = LevelPhase.Reloading;
+            try
+            {
+                if (SceneManager.LoadSceneAsync(sceneIndex, LoadSceneMode.Single) != null)
+                {
+                    Time.timeScale = 1f;
+                    return true;
+                }
+
+                GameDebug.LogWarning("Could not start loading the next stage.", LogTopic.Gameplay);
+            }
+            catch (Exception exception)
+            {
+                GameDebug.LogWarning($"Could not load the next stage. {exception.Message}", LogTopic.Gameplay);
+            }
+
+            RunSession.ClearContinuation();
+            _phase = LevelPhase.Ended;
+            return false;
         }
 
         /// <summary>
@@ -401,12 +450,7 @@ namespace DeadCells.NhaGiamGiengChuong
         /// <summary>
         /// Handles R-key shortcut decision explicitly (callable from unit tests without live keyboard).
         /// </summary>
-        public bool HandleRestartKeyPressed()
-        {
-            if (_phase != LevelPhase.Ended)
-                return false;
-            return TryReplay();
-        }
+        public bool HandleRestartKeyPressed() => TryResultAction();
 
         private void LockGameplay()
         {
