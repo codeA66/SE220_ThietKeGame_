@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using DeadCells.Combat;
 using DeadCells.Core;
 using DeadCells.Enemies;
+using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.VFX;
 using UnityEngine;
@@ -16,7 +17,7 @@ namespace DeadCells.NhaGiamGiengChuong
     /// Player's feet enter the inclusive [MinBounds, MaxBounds] rect during Playing phase.
     /// Opens at most once per run; preserves each enemy's original Health.DamageFilter (e.g. Shield).
     /// </summary>
-    public sealed class EncounterZone : MonoBehaviour
+    public sealed class EncounterZone : MonoBehaviour, IMinimapMarkerSource
     {
         [SerializeField] private string _zoneId;
         [SerializeField] private Vector2 _minBounds;
@@ -43,6 +44,16 @@ namespace DeadCells.NhaGiamGiengChuong
         public IReadOnlyList<EnemyController> Enemies => _enemies;
         public bool HasClearReward => _clearReward?.IsConfigured == true;
         public bool IsClearRewardClaimed => _clearReward?.IsClaimed == true;
+
+        bool IMinimapMarkerSource.TryGetMarker(out MinimapMarker marker)
+        {
+            marker = default;
+            if (!HasClearReward || IsClearRewardClaimed)
+                return false;
+
+            marker = new MinimapMarker(_clearReward.MarkerPosition, MinimapMarkerKind.Chest);
+            return true;
+        }
 
         public event Action<EncounterZone> ZoneActivated;
         public event Action<EnemyController> EnemyWoken;
@@ -303,6 +314,7 @@ namespace DeadCells.NhaGiamGiengChuong
 
         public bool IsConfigured => _gold > 0 && _anchor != null && _chest != null;
         public bool IsClaimed { get; private set; }
+        public Vector2 MarkerPosition => (Vector2)_anchor.position + Vector2.up * 0.6f;
 
         public bool IsNear(Vector2 feet)
         {

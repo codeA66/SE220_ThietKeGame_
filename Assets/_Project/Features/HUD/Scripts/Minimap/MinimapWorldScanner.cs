@@ -7,6 +7,11 @@ using UnityEngine;
 
 namespace DeadCells.HUD
 {
+    public interface IMinimapMarkerSource
+    {
+        bool TryGetMarker(out MinimapMarker marker);
+    }
+
     /// <summary>
     /// Samples Physics2D world geometry (Ground, OneWayPlatform, Climbable) into MinimapCellKind values
     /// and gathers live/static level markers.
@@ -23,6 +28,7 @@ namespace DeadCells.HUD
         private readonly ContactFilter2D _climbableFilter;
         private readonly Collider2D[] _hits = new Collider2D[12];
         private readonly List<MinimapMarker> _staticLandmarks = new();
+        private readonly List<(MonoBehaviour Owner, IMinimapMarkerSource Source)> _markerSources = new();
         private readonly List<Health> _enemyHealths = new();
         private readonly List<MonoBehaviour> _behaviourScratch = new();
         private readonly Type _healingChestType;
@@ -99,6 +105,7 @@ namespace DeadCells.HUD
         public void ScanStaticLandmarks()
         {
             _staticLandmarks.Clear();
+            _markerSources.Clear();
 
             Transform[] allTransforms = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None);
             for (int i = 0; i < allTransforms.Length; i++)
@@ -107,7 +114,13 @@ namespace DeadCells.HUD
                 if (t == null || !t.gameObject.activeInHierarchy)
                     continue;
 
-                if (TryClassifyLandmark(t.gameObject, out MinimapMarkerKind kind))
+                _behaviourScratch.Clear();
+                t.GetComponents(_behaviourScratch);
+                foreach (var behaviour in _behaviourScratch)
+                    if (behaviour is IMinimapMarkerSource source)
+                        _markerSources.Add((behaviour, source));
+
+                if (TryClassifyLandmark(t.gameObject, _behaviourScratch, out MinimapMarkerKind kind))
                     AddUniqueLandmark(t.position, kind);
             }
         }
@@ -129,6 +142,10 @@ namespace DeadCells.HUD
 
             for (int i = 0; i < _staticLandmarks.Count; i++)
                 output.Add(_staticLandmarks[i]);
+
+            foreach (var (owner, source) in _markerSources)
+                if (owner != null && owner.isActiveAndEnabled && source.TryGetMarker(out var marker))
+                    output.Add(marker);
 
             for (int i = 0; i < _healingChests.Length; i++)
             {
@@ -194,11 +211,10 @@ namespace DeadCells.HUD
             return false;
         }
 
-        private static bool TryClassifyLandmark(GameObject go, out MinimapMarkerKind kind)
+        private static bool TryClassifyLandmark(GameObject go, IReadOnlyList<MonoBehaviour> behaviours, out MinimapMarkerKind kind)
         {
             // Check component type names first for future/extended levels (e.g. NhaGiamGiengChuong).
-            MonoBehaviour[] behaviours = go.GetComponents<MonoBehaviour>();
-            for (int i = 0; i < behaviours.Length; i++)
+            for (int i = 0; i < behaviours.Count; i++)
             {
                 MonoBehaviour behaviour = behaviours[i];
                 if (behaviour == null)
