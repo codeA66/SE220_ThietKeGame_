@@ -2840,6 +2840,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
 
                 var soPlayer = new SerializedObject(playerCtrl);
                 soPlayer.FindProperty("_powerScrolls").objectReferenceValue = scrollInteraction;
+                var sideSword = CreateWestImpactSword(mainLevelScene, targetScene);
+                soPlayer.FindProperty("_sideSwordPickup").objectReferenceValue = sideSword;
                 soPlayer.ApplyModifiedPropertiesWithoutUndo();
 
                 // 2. Clone Scroll cinematic + attach dedicated AudioSource + promote any Default-layer renderers to VFX
@@ -3001,7 +3003,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 soPickup.FindProperty("_goldSound").objectReferenceValue = soSrcPickup.FindProperty("_goldSound").objectReferenceValue;
                 soPickup.FindProperty("_weaponSound").objectReferenceValue = soSrcPickup.FindProperty("_weaponSound").objectReferenceValue;
                 var weaponsProp = soPickup.FindProperty("_weapons");
-                weaponsProp.arraySize = 0;
+                weaponsProp.arraySize = 1;
+                weaponsProp.GetArrayElementAtIndex(0).objectReferenceValue = sideSword;
                 soPickup.ApplyModifiedPropertiesWithoutUndo();
 
                 int enemyBarVfxLayerId = SortingLayerSetup.GetSortingLayerId("VFX");
@@ -3054,6 +3057,33 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 if (disabledTargetGlobalLight != null)
                     disabledTargetGlobalLight.enabled = true;
             }
+        }
+
+        private static StarterWeaponPickup CreateWestImpactSword(Scene sourceScene, Scene targetScene)
+        {
+            var source = FindInSceneByName(sourceScene, "Starter Sword");
+            var interactions = FindInSceneByName(targetScene, "Interactions");
+            if (source == null || interactions == null)
+                throw new InvalidOperationException("Missing the sword pickup template or Interactions root.");
+
+            var clone = UnityEngine.Object.Instantiate(source);
+            clone.name = "I26_ImpactSword_WestCatacombs";
+            clone.transform.SetParent(null, true);
+            SceneManager.MoveGameObjectToScene(clone, targetScene);
+            clone.transform.SetParent(interactions.transform, true);
+            clone.transform.position = new Vector3(-90f, 16f, 0f);
+
+            var pickup = clone.GetComponent<StarterWeaponPickup>();
+            var settings = new SerializedObject(pickup);
+            settings.FindProperty("_swordVariant").intValue = (int)DeadCells.Combat.MeleeVariant.Impact;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            var icon = (SpriteRenderer)settings.FindProperty("_icon").objectReferenceValue;
+            icon.color = new Color(0.55f, 0.9f, 1f, 1f);
+            var label = ((GameObject)settings.FindProperty("_prompt").objectReferenceValue).GetComponentInChildren<TextMesh>(true);
+            label.text = "Kiếm Chấn\n[E/△/Y] Đổi kiếm\n-20% sát thương · +50% đẩy lùi";
+            foreach (var renderer in clone.GetComponentsInChildren<Renderer>(true))
+                renderer.sortingLayerID = SortingLayerSetup.GetSortingLayerId("VFX");
+            return pickup;
         }
 
         private static PowerScrollPickup CloneAndConfigureScroll(

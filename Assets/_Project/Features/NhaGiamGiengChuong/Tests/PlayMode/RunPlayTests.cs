@@ -34,6 +34,32 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
         }
 
         [UnityTest]
+        public IEnumerator WestImpactSword_PicksUpInRoomQ_AndSurvivesSwitchingSlots()
+        {
+            yield return PlayModeTestHelper.LoadLevelScene();
+            var run = UnityEngine.Object.FindAnyObjectByType<LevelRunController>();
+            yield return PlayModeTestHelper.WaitForPlaying(run);
+            var player = run.Player;
+            var pickup = UnityEngine.Object.FindObjectsByType<StarterWeaponPickup>().Single(candidate => candidate.IsImpactSword);
+            Assert.AreEqual(MeleeVariant.Standard, player.Weapons.SwordVariant);
+            Assert.IsTrue(player.Weapons.Equip(PlayerWeaponSlot.Bow));
+            PlayModeTestHelper.PositionPlayerAtFeet(player, pickup.transform.position);
+            var prompt = pickup.GetComponentInChildren<TextMesh>(true);
+            yield return PlayModeTestHelper.WaitUntil(() => prompt.gameObject.activeInHierarchy, 3f, "The Room Q sword prompt did not open.");
+
+            Press(_keyboard.eKey);
+            yield return null;
+            Release(_keyboard.eKey);
+            yield return null;
+            Assert.AreEqual(MeleeVariant.Impact, player.Weapons.SwordVariant);
+            Assert.AreEqual(PlayerWeaponSlot.Sword, player.Weapons.Equipped);
+            Assert.IsFalse(prompt.gameObject.activeInHierarchy);
+            Assert.IsTrue(player.Weapons.Equip(PlayerWeaponSlot.Bow));
+            Assert.IsTrue(player.Weapons.Equip(PlayerWeaponSlot.Sword));
+            Assert.AreEqual(MeleeVariant.Impact, player.Weapons.SwordVariant);
+        }
+
+        [UnityTest]
         public IEnumerator NorthGalleryUpgrade_CancelKeepsGoldAndConfirmationSpendsOnce()
         {
             yield return PlayModeTestHelper.LoadLevelScene();

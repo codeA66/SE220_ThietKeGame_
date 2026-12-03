@@ -26,6 +26,7 @@ namespace DeadCells.Player
         [SerializeField] private WeaponData _weapon;
         [SerializeField] private PlayerBow _bow;
         [SerializeField] private StarterWeaponPickup[] _starterWeaponPickups = System.Array.Empty<StarterWeaponPickup>();
+        [SerializeField] private StarterWeaponPickup _sideSwordPickup;
         [Tooltip("Layers the player's attacks can hit.")]
         [SerializeField] private LayerMask _attackTargets;
         [Tooltip("Respawn at the start position without resetting the scene.")]
@@ -193,7 +194,7 @@ namespace DeadCells.Player
             if (_powerScrolls != null && _powerScrolls.Tick(_body.position, CanReadScroll(), _input.InteractPressed, RunStats))
                 return;
 
-            UpdateStarterPickup();
+            UpdateWeaponPickup();
             UpdateWeaponSelection();
             _machine.Tick();
             _animator.SetLocomotion(Mathf.Abs(_body.linearVelocity.x), _context.IsGrounded, _body.linearVelocity.y);
@@ -204,7 +205,7 @@ namespace DeadCells.Player
         private bool CanReadScroll() => _health.IsAlive && _context.IsGrounded &&
             (_machine.Current == _machine.Idle || _machine.Current == _machine.Run || _machine.Current == _machine.Crouch);
 
-        private void UpdateStarterPickup()
+        private void UpdateWeaponPickup()
         {
             StarterWeaponPickup nearest = null;
             float bestDistance = float.PositiveInfinity;
@@ -218,6 +219,10 @@ namespace DeadCells.Player
                     nearest = pickup;
                     bestDistance = distance;
                 }
+
+                if (CanReadScroll() && _sideSwordPickup != null &&
+                    _sideSwordPickup.TryGetDistance(position, out float variantDistance) && variantDistance < bestDistance)
+                    nearest = _sideSwordPickup;
             }
 
             if (nearest != _focusedPickup)
@@ -230,7 +235,11 @@ namespace DeadCells.Player
             }
 
             if (_input.InteractPressed && _focusedPickup != null && _focusedPickup.TryCollect(Weapons))
+            {
+                if (_focusedPickup.IsImpactSword)
+                    _context.ClearComboCarry();
                 _focusedPickup = null;
+            }
         }
 
         private void UpdateWeaponSelection()

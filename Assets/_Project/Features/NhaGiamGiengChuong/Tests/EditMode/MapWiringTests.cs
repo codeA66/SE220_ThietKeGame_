@@ -1101,6 +1101,13 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Assets
             var registeredScrolls = soScrollInteraction.FindProperty("_scrolls");
             Assert.AreEqual(6, registeredScrolls.arraySize, "[A13/ScrollRegistered] All six items must be registered.");
             Assert.AreEqual(paidUpgrade, registeredScrolls.GetArrayElementAtIndex(5).objectReferenceValue);
+            var impactSword = Object.FindObjectsByType<StarterWeaponPickup>(FindObjectsInactive.Include).Single(pickup => pickup.IsImpactSword);
+            Assert.AreEqual("I26_ImpactSword_WestCatacombs", impactSword.name);
+            Assert.AreEqual(new Vector3(-90f, 16f, 0f), impactSword.transform.position);
+            Assert.IsEmpty(impactSword.GetComponentsInChildren<Collider2D>(true));
+            var playerSetup = new SerializedObject(player);
+            Assert.AreEqual(impactSword, playerSetup.FindProperty("_sideSwordPickup").objectReferenceValue);
+            Assert.AreEqual(0, playerSetup.FindProperty("_starterWeaponPickups").arraySize);
             Assert.AreEqual(highBastionScroll, registeredScrolls.GetArrayElementAtIndex(2).objectReferenceValue, "[A13/ScrollRegisteredI17]");
             Assert.AreEqual(scrolls.Single(s => s.name == "I20_Scroll_VaultA1"), registeredScrolls.GetArrayElementAtIndex(3).objectReferenceValue, "[A13/ScrollRegisteredI20]");
             Assert.AreEqual(scrolls.Single(s => s.name == "I21_Scroll_VaultA2"), registeredScrolls.GetArrayElementAtIndex(4).objectReferenceValue, "[A13/ScrollRegisteredI21]");

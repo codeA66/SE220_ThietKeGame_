@@ -666,6 +666,41 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
         }
 
         [Test]
+        public void ImpactSword_TradesDamageForKnockback_AndSurvivesRunHandoff()
+        {
+            var weapon = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/_Project/Features/Combat/Data/Weapon_StartSword.asset");
+            Assert.IsNotNull(weapon);
+            var source = new PlayerWeaponLoadout(startWithWeapons: true);
+            Assert.AreEqual(MeleeVariant.Standard, source.SwordVariant);
+            Assert.IsTrue(source.Equip(PlayerWeaponSlot.Bow));
+            Assert.IsTrue(source.TryEquipImpactSword());
+            Assert.AreEqual(PlayerWeaponSlot.Sword, source.Equipped);
+            Assert.IsFalse(source.TryEquipImpactSword());
+            Assert.IsTrue(source.Equip(PlayerWeaponSlot.Bow));
+
+            var destination = new PlayerWeaponLoadout(startWithWeapons: false);
+            destination.RestoreProgress(source.CaptureProgress());
+            Assert.AreEqual(PlayerWeaponSlot.Bow, destination.Equipped);
+            Assert.IsTrue(destination.Equip(PlayerWeaponSlot.Sword));
+            Assert.AreEqual(MeleeVariant.Impact, destination.SwordVariant);
+            Assert.IsFalse(new PlayerWeaponLoadout(false).TryEquipImpactSword());
+            Assert.AreEqual(MeleeVariant.Standard, new PlayerWeaponLoadout(true).SwordVariant);
+
+            int[] expectedDamage = { 20, 24, 36 };
+            for (int i = 0; i < weapon.ComboLength; i++)
+            {
+                var standard = weapon.GetStrike(i, MeleeVariant.Standard);
+                var impact = weapon.GetStrike(i, destination.SwordVariant);
+                Assert.AreEqual(expectedDamage[i], impact.Damage);
+                Assert.AreEqual(standard.Knockback * 1.5f, impact.Knockback, 0.001f);
+                Assert.AreEqual(standard.AnimState, impact.AnimState);
+                Assert.AreEqual(standard.HitFrame, impact.HitFrame);
+                Assert.AreEqual(standard.RangeWidth, impact.RangeWidth);
+                Assert.AreEqual(standard.Stun, impact.Stun);
+            }
+        }
+
+        [Test]
         public void PaidScroll_OnlyDebitsOnConfirmation_AndCanReopenAfterCancel()
         {
             Wallet.Reset();

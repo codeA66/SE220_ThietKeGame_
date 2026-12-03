@@ -1,4 +1,5 @@
 using System;
+using DeadCells.Combat;
 
 namespace DeadCells.Player
 {
@@ -12,12 +13,14 @@ namespace DeadCells.Player
             public readonly bool HasSword;
             public readonly bool HasBow;
             public readonly PlayerWeaponSlot Equipped;
+            public readonly MeleeVariant SwordVariant;
 
-            public Progress(bool hasSword, bool hasBow, PlayerWeaponSlot equipped)
+            public Progress(bool hasSword, bool hasBow, PlayerWeaponSlot equipped, MeleeVariant swordVariant = MeleeVariant.Standard)
             {
                 HasSword = hasSword;
                 HasBow = hasBow;
                 Equipped = equipped;
+                SwordVariant = swordVariant;
             }
         }
 
@@ -25,6 +28,7 @@ namespace DeadCells.Player
         private bool _hasBow;
 
         public PlayerWeaponSlot Equipped { get; private set; }
+        public MeleeVariant SwordVariant { get; private set; }
         public event Action<PlayerWeaponSlot> Acquired;
         public event Action<PlayerWeaponSlot> Changed;
 
@@ -41,14 +45,26 @@ namespace DeadCells.Player
             _ => false
         };
 
-        public Progress CaptureProgress() => new Progress(_hasSword, _hasBow, Equipped);
+        public Progress CaptureProgress() => new Progress(_hasSword, _hasBow, Equipped, SwordVariant);
 
         public void RestoreProgress(Progress progress)
         {
             _hasSword = progress.HasSword;
             _hasBow = progress.HasBow;
+            SwordVariant = _hasSword && progress.SwordVariant == MeleeVariant.Impact ? MeleeVariant.Impact : MeleeVariant.Standard;
             Equipped = Owns(progress.Equipped) ? progress.Equipped : PlayerWeaponSlot.None;
             Changed?.Invoke(Equipped);
+        }
+
+        public bool TryEquipImpactSword()
+        {
+            if (!_hasSword || SwordVariant == MeleeVariant.Impact)
+                return false;
+
+            SwordVariant = MeleeVariant.Impact;
+            Equipped = PlayerWeaponSlot.Sword;
+            Changed?.Invoke(Equipped);
+            return true;
         }
 
         public bool TryAcquire(PlayerWeaponSlot slot)
