@@ -1,10 +1,11 @@
 using System;
+using DeadCells.Combat;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
 namespace DeadCells.Player
 {
-    /// <summary>A placed starter item. Ownership lives in the player loadout.</summary>
+    /// <summary>A placed starter item or weapon variant. Ownership lives in the player loadout.</summary>
     public sealed class StarterWeaponPickup : MonoBehaviour
     {
         private const float CollectDuration = 0.32f;
@@ -14,6 +15,8 @@ namespace DeadCells.Player
         [SerializeField] private SpriteRenderer _icon;
         [SerializeField] private Light2D _light;
         [SerializeField] private GameObject _prompt;
+        [SerializeField] private MeleeVariant _swordVariant;
+        [SerializeField] private RangedVariant _bowVariant;
 
         private Vector3 _iconOrigin;
         private Vector3 _iconScale;
@@ -23,6 +26,9 @@ namespace DeadCells.Player
         private bool _collected;
 
         public PlayerWeaponSlot Slot => _slot;
+        public bool IsImpactSword => _slot == PlayerWeaponSlot.Sword && _swordVariant == MeleeVariant.Impact;
+        public bool IsShortstringBow => _slot == PlayerWeaponSlot.Bow && _bowVariant == RangedVariant.Shortstring;
+        public bool IsVariant => IsImpactSword || IsShortstringBow;
         public event Action<Vector3> Collected;
 
         private void Awake()
@@ -44,7 +50,9 @@ namespace DeadCells.Player
 
         public bool TryCollect(PlayerWeaponLoadout loadout)
         {
-            if (_collected || !loadout.TryAcquire(_slot))
+            if (_collected || !isActiveAndEnabled || loadout == null)
+                return false;
+            if (!TryEquip(loadout))
                 return false;
 
             _collected = true;
@@ -52,6 +60,15 @@ namespace DeadCells.Player
             SetFocused(false);
             Collected?.Invoke(_icon.transform.position);
             return true;
+        }
+
+        private bool TryEquip(PlayerWeaponLoadout loadout)
+        {
+            if (IsImpactSword)
+                return loadout.TryEquipImpactSword();
+            if (IsShortstringBow)
+                return loadout.TryEquipShortstringBow();
+            return loadout.TryAcquire(_slot);
         }
 
         private void Update()

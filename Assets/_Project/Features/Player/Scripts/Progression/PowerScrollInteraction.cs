@@ -22,7 +22,12 @@ namespace DeadCells.Player
                     _focused.SetFocused(true);
             }
 
-            return pressed && _focused != null && stats.TryBeginChoice(_focused);
+            if (!pressed || _focused == null || !stats.TryBeginChoice(_focused))
+                return false;
+
+            _focused.SetFocused(false);
+            _focused = null;
+            return true;
         }
 
         private PowerScrollPickup FindNearest(Vector2 position)

@@ -36,3 +36,5 @@ MonoBehaviour:
     RecoveryTime: 0.1
     Cooldown: 0
     AnimationSpeed: 2.5
+  _shortstringDamageScale: 0.72
+  _shortstringChargeScale: 0.7

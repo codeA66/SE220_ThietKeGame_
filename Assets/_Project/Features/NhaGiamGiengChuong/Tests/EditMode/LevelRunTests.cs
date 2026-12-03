@@ -666,6 +666,135 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
         }
 
         [Test]
+        public void ImpactSword_TradesDamageForKnockback_AndSurvivesRunHandoff()
+        {
+            var weapon = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/_Project/Features/Combat/Data/Weapon_StartSword.asset");
+            Assert.IsNotNull(weapon);
+            var source = new PlayerWeaponLoadout(startWithWeapons: true);
+            Assert.AreEqual(MeleeVariant.Standard, source.SwordVariant);
+            Assert.IsTrue(source.Equip(PlayerWeaponSlot.Bow));
+            Assert.IsTrue(source.TryEquipImpactSword());
+            Assert.AreEqual(PlayerWeaponSlot.Sword, source.Equipped);
+            Assert.IsFalse(source.TryEquipImpactSword());
+            Assert.IsTrue(source.Equip(PlayerWeaponSlot.Bow));
+
+            var destination = new PlayerWeaponLoadout(startWithWeapons: false);
+            destination.RestoreProgress(source.CaptureProgress());
+            Assert.AreEqual(PlayerWeaponSlot.Bow, destination.Equipped);
+            Assert.IsTrue(destination.Equip(PlayerWeaponSlot.Sword));
+            Assert.AreEqual(MeleeVariant.Impact, destination.SwordVariant);
+            Assert.IsFalse(new PlayerWeaponLoadout(false).TryEquipImpactSword());
+            Assert.AreEqual(MeleeVariant.Standard, new PlayerWeaponLoadout(true).SwordVariant);
+
+            int[] expectedDamage = { 20, 24, 36 };
+            for (int i = 0; i < weapon.ComboLength; i++)
+            {
+                var standard = weapon.GetStrike(i, MeleeVariant.Standard);
+                var impact = weapon.GetStrike(i, destination.SwordVariant);
+                Assert.AreEqual(expectedDamage[i], impact.Damage);
+                Assert.AreEqual(standard.Knockback * 1.5f, impact.Knockback, 0.001f);
+                Assert.AreEqual(standard.AnimState, impact.AnimState);
+                Assert.AreEqual(standard.HitFrame, impact.HitFrame);
+                Assert.AreEqual(standard.RangeWidth, impact.RangeWidth);
+                Assert.AreEqual(standard.Stun, impact.Stun);
+            }
+        }
+
+        [Test]
+        public void ShortstringBow_TradesDamageForChargeTime_AndPersistsIndependentlyOfSword()
+        {
+            var bow = AssetDatabase.LoadAssetAtPath<BowWeaponData>("Assets/_Project/Features/Combat/Data/Bow_StartBow.asset");
+            var damage = new[] { 25, 29, 43 };
+            var chargeTimes = new[] { 0.175f, 0.175f, 0.28f };
+            Assert.AreEqual(6, bow.AmmoCapacity);
+            for (int i = 0; i < bow.ShotCount; ++i)
+            {
+                var standard = bow.GetShot(i);
+                var shortstring = bow.GetShot(i, RangedVariant.Shortstring);
+                Assert.AreEqual(damage[i], shortstring.Damage);
+                Assert.AreEqual(chargeTimes[i], shortstring.ChargeTime, 0.0001f);
+                Assert.AreEqual(standard.RecoveryTime, shortstring.RecoveryTime);
+                Assert.AreEqual(standard.Cooldown, shortstring.Cooldown);
+                Assert.AreEqual(standard.AnimationSpeed, shortstring.AnimationSpeed);
+            }
+
+            var source = new PlayerWeaponLoadout(true);
+            Assert.IsTrue(source.TryEquipImpactSword());
+            Assert.IsTrue(source.TryEquipShortstringBow());
+            Assert.IsFalse(source.TryEquipShortstringBow());
+            Assert.AreEqual(PlayerWeaponSlot.Bow, source.Equipped);
+            source.Equip(PlayerWeaponSlot.Sword);
+
+            var destination = new PlayerWeaponLoadout(false);
+            destination.RestoreProgress(source.CaptureProgress());
+            Assert.AreEqual(PlayerWeaponSlot.Sword, destination.Equipped);
+            Assert.AreEqual(MeleeVariant.Impact, destination.SwordVariant);
+            Assert.AreEqual(RangedVariant.Shortstring, destination.BowVariant);
+            Assert.AreEqual(RangedVariant.Standard, new PlayerWeaponLoadout(true).BowVariant);
+        }
+
+        [Test]
+        public void PaidScroll_OnlyDebitsOnConfirmation_AndCanReopenAfterCancel()
+        {
+            Wallet.Reset();
+            var actor = Track(new GameObject("TrainingPlayer"));
+            var health = actor.AddComponent<Health>();
+            health.Initialize(100, 0f);
+            var stats = new PlayerRunStats(health);
+            stats.ChoiceOpened += _ => { };
+            var station = Track(new GameObject("I25"));
+            var scroll = station.AddComponent<PowerScrollPickup>();
+            var prompt = Track(new GameObject("Prompt"));
+            prompt.SetActive(false);
+            var icon = Track(new GameObject("Icon"));
+            SetPrivateField(scroll, "_prompt", prompt);
+            SetPrivateField(scroll, "_icon", icon.transform);
+            SetPrivateField(scroll, "_goldCost", 50);
+            var interaction = actor.AddComponent<PowerScrollInteraction>();
+            SetPrivateField(interaction, "_scrolls", new[] { scroll });
+
+            Wallet.AddGold(49);
+            Wallet.AddGems(3);
+            Assert.IsTrue(interaction.Tick(Vector2.zero, true, true, stats));
+            Assert.IsFalse(stats.TryChoose(CombatStat.Tactics));
+            Assert.AreEqual(49, Wallet.Gold);
+            Assert.AreEqual(1, stats.Level(CombatStat.Tactics));
+            Assert.IsTrue(scroll.IsAvailable);
+            Assert.IsTrue(stats.CancelChoice());
+            Assert.IsFalse(stats.IsChoosing);
+            Assert.IsFalse(interaction.Tick(Vector2.zero, true, false, stats));
+            Assert.IsTrue(prompt.activeSelf);
+
+            Wallet.AddGold(51);
+            Assert.IsTrue(interaction.Tick(Vector2.zero, true, true, stats));
+            Assert.AreEqual(100, Wallet.Gold, "Preview is free.");
+            int events = 0;
+            void OnDebit(int gold, int gems)
+            {
+                events++;
+                Assert.IsFalse(stats.TryChoose(CombatStat.Brutality));
+                Assert.IsFalse(stats.CancelChoice());
+            }
+            Wallet.Changed += OnDebit;
+            try
+            {
+                Assert.IsTrue(stats.TryChoose(CombatStat.Tactics));
+            }
+            finally
+            {
+                Wallet.Changed -= OnDebit;
+            }
+
+            Assert.AreEqual(1, events);
+            Assert.AreEqual(50, Wallet.Gold);
+            Assert.AreEqual(3, Wallet.Gems);
+            Assert.AreEqual(2, stats.Level(CombatStat.Tactics));
+            Assert.AreEqual(115, stats.ScaleDamage(100, CombatStat.Tactics));
+            Assert.IsFalse(scroll.IsAvailable);
+            Assert.IsFalse(interaction.Tick(Vector2.zero, true, true, stats));
+        }
+
+        [Test]
         public void WalletTrySpendGold_DebitsExactBalanceOnce_AndRejectsInvalidSpendsSilently()
         {
             Wallet.Reset();

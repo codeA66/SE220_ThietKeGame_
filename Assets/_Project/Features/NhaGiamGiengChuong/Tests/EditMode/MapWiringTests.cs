@@ -182,6 +182,15 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Assets
             AssertZone(zones, "P1", new Vector2(166f, -16f), new Vector2(210f, -2f), "Enemy_Rat_P1", "Enemy_Shield_P1", "Enemy_Archer_P1");
             AssertZone(zones, "Q1", new Vector2(-100f, 16f), new Vector2(-32f, 23f), "Enemy_Zombie_Q1", "Enemy_Rat_Q1", "Enemy_Archer_Q1");
             var q1Members = zones.Single(zone => zone.ZoneId == "Q1").Enemies;
+            var cacheZone = zones.Single(zone => zone.HasClearReward);
+            Assert.AreEqual("O1", cacheZone.ZoneId);
+            var cache = GameObject.Find("I27_CisternCache");
+            Assert.IsNotNull(cache);
+            Assert.AreEqual(new Vector3(154f, -16f, 0f), cache.transform.position);
+            Assert.IsEmpty(cache.GetComponentsInChildren<Collider2D>(true));
+            var cacheSetup = new SerializedObject(cacheZone).FindProperty("_clearReward");
+            Assert.AreEqual(cache.transform, cacheSetup.FindPropertyRelative("_anchor").objectReferenceValue);
+            Assert.AreEqual(25, cacheSetup.FindPropertyRelative("_gold").intValue);
             CollectionAssert.AreEqual(new[] { "Zombie", "Rat", "Archer" }, q1Members.Select(member => member.Data.DcId));
             AssertZone(zones, "R1", new Vector2(-86f, 24f), new Vector2(-32f, 38f), "Enemy_Shield_R1", "Enemy_Grenadier_R1", "Enemy_Zombie_R1");
             AssertZone(zones, "T1", new Vector2(40f, 40f), new Vector2(138f, 62f), "Enemy_Zombie_T1", "Enemy_Archer_T1", "Enemy_Shield_T1", "Enemy_Grenadier_T1");
@@ -1050,9 +1059,14 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Assets
             Assert.AreEqual(34, enemies.Length);
             Assert.AreEqual(5, enemies.Count(e => e.name.Contains("Grenadier")), "[A13/GrenadierCount] Expected 5 Enemy_Grenadier instances.");
 
-            // 1. 5 Scrolls of Power (3 main + 2 VaultA) + ScrollAura_R5_* under _icon + _glow pointing to Scroll glow + PowerScrollInteraction + ScrollUpgradeMenu + ScrollPickupPresentation
+            // 1. Five free scrolls and one paid North Gallery offer.
             var scrolls = Object.FindObjectsByType<PowerScrollPickup>(FindObjectsInactive.Include);
-            Assert.AreEqual(5, scrolls.Length, "[A13/ScrollCount] Expected 5 PowerScrollPickup instances.");
+            Assert.AreEqual(6, scrolls.Length, "[A13/ScrollCount] Expected five free scrolls and one paid offer.");
+            var paidUpgrade = scrolls.Single(s => s.GoldCost > 0);
+            Assert.AreEqual("I25_Upgrade_RoomN", paidUpgrade.name);
+            Assert.AreEqual(50, paidUpgrade.GoldCost);
+            Assert.AreEqual(new Vector3(156.5f, 8f, 0f), paidUpgrade.transform.position);
+            Assert.AreEqual("Nâng cấp · 50 vàng", paidUpgrade.GetComponentInChildren<TextMesh>(true).text);
             foreach (var scroll in scrolls)
             {
                 var soScroll = new SerializedObject(scroll);
@@ -1081,6 +1095,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Assets
             Assert.AreEqual(player, soMenu.FindProperty("_player").objectReferenceValue, "[A13/ScrollMenu.Player]");
             Assert.AreEqual(hitStop, soMenu.FindProperty("_gameplayTime").objectReferenceValue, "[A13/ScrollMenu.GameplayTime]");
             Assert.AreEqual(scrollPres, soMenu.FindProperty("_presentation").objectReferenceValue, "[A13/ScrollMenu.Presentation]");
+            Assert.AreEqual("Instruction", soMenu.FindProperty("_choiceHint").objectReferenceValue.name);
             var soPres = new SerializedObject(scrollPres);
             Assert.IsNotNull(soPres.FindProperty("_playerSprite").objectReferenceValue, "[A13/ScrollPres.PlayerSprite]");
             Assert.IsNotNull(soPres.FindProperty("_gameplayHud").objectReferenceValue, "[A13/ScrollPres.GameplayHud]");
@@ -1093,7 +1108,23 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Assets
             Assert.AreEqual(40f, highBastionScroll.transform.position.y, GeometryAuditHelper.Eps, "[A13/I17ScrollY]");
             var soScrollInteraction = new SerializedObject(scrollInteraction);
             var registeredScrolls = soScrollInteraction.FindProperty("_scrolls");
-            Assert.AreEqual(5, registeredScrolls.arraySize, "[A13/ScrollRegistered] PowerScrollInteraction._scrolls must register all 5 scrolls.");
+            Assert.AreEqual(6, registeredScrolls.arraySize, "[A13/ScrollRegistered] All six items must be registered.");
+            Assert.AreEqual(paidUpgrade, registeredScrolls.GetArrayElementAtIndex(5).objectReferenceValue);
+            var impactSword = Object.FindObjectsByType<StarterWeaponPickup>(FindObjectsInactive.Include).Single(pickup => pickup.IsImpactSword);
+            Assert.AreEqual("I26_ImpactSword_WestCatacombs", impactSword.name);
+            Assert.AreEqual(new Vector3(-90f, 16f, 0f), impactSword.transform.position);
+            Assert.IsEmpty(impactSword.GetComponentsInChildren<Collider2D>(true));
+            var playerSetup = new SerializedObject(player);
+            var shortstringBow = Object.FindObjectsByType<StarterWeaponPickup>(FindObjectsInactive.Include)
+                .Single(pickup => pickup.IsShortstringBow);
+            Assert.AreEqual("I28_ShortstringBow_UpperK", shortstringBow.name);
+            Assert.AreEqual(new Vector3(-20f, 24f, 0f), shortstringBow.transform.position);
+            Assert.IsEmpty(shortstringBow.GetComponentsInChildren<Collider2D>(true));
+            var variants = playerSetup.FindProperty("_variantWeaponPickups");
+            Assert.AreEqual(2, variants.arraySize);
+            Assert.AreEqual(impactSword, variants.GetArrayElementAtIndex(0).objectReferenceValue);
+            Assert.AreEqual(shortstringBow, variants.GetArrayElementAtIndex(1).objectReferenceValue);
+            Assert.AreEqual(0, playerSetup.FindProperty("_starterWeaponPickups").arraySize);
             Assert.AreEqual(highBastionScroll, registeredScrolls.GetArrayElementAtIndex(2).objectReferenceValue, "[A13/ScrollRegisteredI17]");
             Assert.AreEqual(scrolls.Single(s => s.name == "I20_Scroll_VaultA1"), registeredScrolls.GetArrayElementAtIndex(3).objectReferenceValue, "[A13/ScrollRegisteredI20]");
             Assert.AreEqual(scrolls.Single(s => s.name == "I21_Scroll_VaultA2"), registeredScrolls.GetArrayElementAtIndex(4).objectReferenceValue, "[A13/ScrollRegisteredI21]");

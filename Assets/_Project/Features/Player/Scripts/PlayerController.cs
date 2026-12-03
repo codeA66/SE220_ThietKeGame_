@@ -26,6 +26,7 @@ namespace DeadCells.Player
         [SerializeField] private WeaponData _weapon;
         [SerializeField] private PlayerBow _bow;
         [SerializeField] private StarterWeaponPickup[] _starterWeaponPickups = System.Array.Empty<StarterWeaponPickup>();
+        [SerializeField] private StarterWeaponPickup[] _variantWeaponPickups = System.Array.Empty<StarterWeaponPickup>();
         [Tooltip("Layers the player's attacks can hit.")]
         [SerializeField] private LayerMask _attackTargets;
         [Tooltip("Respawn at the start position without resetting the scene.")]
@@ -193,7 +194,7 @@ namespace DeadCells.Player
             if (_powerScrolls != null && _powerScrolls.Tick(_body.position, CanReadScroll(), _input.InteractPressed, RunStats))
                 return;
 
-            UpdateStarterPickup();
+            UpdateWeaponPickup();
             UpdateWeaponSelection();
             _machine.Tick();
             _animator.SetLocomotion(Mathf.Abs(_body.linearVelocity.x), _context.IsGrounded, _body.linearVelocity.y);
@@ -204,20 +205,16 @@ namespace DeadCells.Player
         private bool CanReadScroll() => _health.IsAlive && _context.IsGrounded &&
             (_machine.Current == _machine.Idle || _machine.Current == _machine.Run || _machine.Current == _machine.Crouch);
 
-        private void UpdateStarterPickup()
+        private void UpdateWeaponPickup()
         {
             StarterWeaponPickup nearest = null;
             float bestDistance = float.PositiveInfinity;
             if (_health.IsAlive && _machine.Current != _machine.Spawn && _machine.Current != _machine.Hurt)
             {
                 Vector2 position = _body.position;
-                foreach (var pickup in _starterWeaponPickups)
-                {
-                    if (pickup == null || !pickup.TryGetDistance(position, out float distance) || distance >= bestDistance)
-                        continue;
-                    nearest = pickup;
-                    bestDistance = distance;
-                }
+                nearest = FindNearestPickup(_starterWeaponPickups, position, ref bestDistance);
+                if (CanReadScroll())
+                    nearest = FindNearestPickup(_variantWeaponPickups, position, ref bestDistance) ?? nearest;
             }
 
             if (nearest != _focusedPickup)
@@ -230,7 +227,24 @@ namespace DeadCells.Player
             }
 
             if (_input.InteractPressed && _focusedPickup != null && _focusedPickup.TryCollect(Weapons))
+            {
+                if (_focusedPickup.IsVariant)
+                    _context.ClearComboCarry();
                 _focusedPickup = null;
+            }
+        }
+
+        private static StarterWeaponPickup FindNearestPickup(StarterWeaponPickup[] pickups, Vector2 position, ref float bestDistance)
+        {
+            StarterWeaponPickup nearest = null;
+            foreach (var pickup in pickups)
+            {
+                if (pickup == null || !pickup.TryGetDistance(position, out float distance) || distance >= bestDistance)
+                    continue;
+                nearest = pickup;
+                bestDistance = distance;
+            }
+            return nearest;
         }
 
         private void UpdateWeaponSelection()

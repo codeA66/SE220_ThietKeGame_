@@ -60,12 +60,12 @@ namespace DeadCells.Player
                 _pool.Release(arrow);
         }
 
-        public BowWeaponData.Shot GetNextShot()
+        public BowWeaponData.Shot GetNextShot(RangedVariant variant = RangedVariant.Standard)
         {
             if (Time.time > _comboExpiresAt)
                 _nextShot = 0;
             CombatAudioHub.Play(SfxId.BowDraw, 0.55f);
-            return _data.GetShot(_nextShot);
+            return _data.GetShot(_nextShot, variant);
         }
 
         public bool TryFire(Vector2 feet, int facing, bool crouching, BowWeaponData.Shot shot)

@@ -11,12 +11,15 @@ namespace DeadCells.Player
         [SerializeField] private SpriteRenderer _vessel;
         [SerializeField] private Sprite _emptyVessel;
         [SerializeField] private GameObject _glow;
+        [Tooltip("Gold paid on confirmation. Zero makes the scroll free.")]
+        [SerializeField, Min(0)] private int _goldCost;
 
         private Vector3 _iconOrigin;
         private Sprite _sealedVessel;
         private bool _consumed;
 
         public bool IsAvailable => isActiveAndEnabled && !_consumed;
+        public int GoldCost => Mathf.Max(0, _goldCost);
         public Vector3 IconPosition => _icon.position;
 
         private void Awake()
