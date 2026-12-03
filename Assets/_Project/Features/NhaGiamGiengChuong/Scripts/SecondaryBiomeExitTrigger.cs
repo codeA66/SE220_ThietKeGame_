@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using DeadCells.Combat;
 using DeadCells.Core;
 using DeadCells.Enemies;
+using DeadCells.HUD;
 using DeadCells.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -15,7 +16,7 @@ namespace DeadCells.NhaGiamGiengChuong
     /// candidate only when the living Player presses Interact inside the trigger during Playing.
     /// </summary>
     [RequireComponent(typeof(BoxCollider2D))]
-    public sealed class SecondaryBiomeExitTrigger : MonoBehaviour
+    public sealed class SecondaryBiomeExitTrigger : MonoBehaviour, IMinimapMarkerSource
     {
         [SerializeField] private string _exitId;
         [SerializeField] private string _biomeName = "Toxic Sewers";
@@ -55,6 +56,13 @@ namespace DeadCells.NhaGiamGiengChuong
         public GameObject PromptIndicator => _promptIndicator;
 
         public event Action<int> WinCandidateSubmitted;
+
+        bool IMinimapMarkerSource.TryGetMarker(out MinimapMarker marker)
+        {
+            var kind = IsUnlocked ? MinimapMarkerKind.Exit : MinimapMarkerKind.ExitLocked;
+            marker = new MinimapMarker(transform.position, kind);
+            return true;
+        }
 
         public void Configure(
             string exitId,

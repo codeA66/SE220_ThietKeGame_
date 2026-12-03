@@ -99,8 +99,7 @@ namespace DeadCells.HUD
         }
 
         /// <summary>
-        /// Scans the active scene once for static landmarks (Exit doors, Teleporters, Chests)
-        /// without requiring cross-feature assembly references or manual scene wiring.
+        /// Collects static landmarks and registers live marker sources in the active scene.
         /// </summary>
         public void ScanStaticLandmarks()
         {
@@ -219,10 +218,7 @@ namespace DeadCells.HUD
                 MonoBehaviour behaviour = behaviours[i];
                 if (behaviour == null)
                     continue;
-                string typeName = behaviour.GetType().Name;
-                if (typeName == "ExitTrigger"
-                    || typeName == "SecondaryBiomeExitTrigger"
-                    || typeName == "LevelExitTrigger")
+                if (behaviour.GetType().Name == "LevelExitTrigger")
                 {
                     kind = MinimapMarkerKind.Exit;
                     return true;

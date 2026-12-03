@@ -22,6 +22,7 @@ namespace DeadCells.HUD
         Chest = 5,
         Weapon = 6,
         TeleportLocked = 7,
+        ExitLocked = 8,
     }
 
     public readonly struct MinimapMarker
@@ -64,6 +65,7 @@ namespace DeadCells.HUD
         public static readonly Color32 ColorScrollCore = new Color32(255, 244, 184, 255);
         public static readonly Color32 ColorExit = new Color32(58, 242, 136, 255);
         public static readonly Color32 ColorExitCore = new Color32(218, 255, 234, 255);
+        public static readonly Color32 ColorExitLocked = new Color32(239, 149, 91, 255);
         public static readonly Color32 ColorTeleport = new Color32(66, 246, 255, 255);
         public static readonly Color32 ColorTeleportLocked = new Color32(122, 149, 171, 255);
         public static readonly Color32 ColorChest = new Color32(255, 204, 68, 255);
@@ -392,15 +394,19 @@ namespace DeadCells.HUD
                     break;
 
                 case MinimapMarkerKind.Exit:
+                case MinimapMarkerKind.ExitLocked:
+                    bool locked = marker.Kind == MinimapMarkerKind.ExitLocked;
+                    Color32 exitTint = locked ? ColorExitLocked : ColorExit;
                     for (int dy = 0; dy <= 3; dy++)
                     {
-                        PlotPixel(buffer, width, height, px - 1, py + dy, ColorExit);
-                        PlotPixel(buffer, width, height, px + 1, py + dy, ColorExit);
+                        PlotPixel(buffer, width, height, px - 1, py + dy, exitTint);
+                        PlotPixel(buffer, width, height, px + 1, py + dy, exitTint);
                     }
-                    PlotPixel(buffer, width, height, px, py + 3, ColorExit);
-                    PlotPixel(buffer, width, height, px, py + 2, ColorExitCore);
-                    PlotPixel(buffer, width, height, px, py + 1, ColorExitCore);
-                    PlotPixel(buffer, width, height, px, py, ColorExit);
+                    PlotPixel(buffer, width, height, px, py + 3, exitTint);
+                    if (!locked)
+                        PlotPixel(buffer, width, height, px, py + 2, ColorExitCore);
+                    PlotPixel(buffer, width, height, px, py + 1, locked ? ColorExitLocked : ColorExitCore);
+                    PlotPixel(buffer, width, height, px, py, exitTint);
                     break;
 
                 case MinimapMarkerKind.Teleport:

@@ -4,6 +4,7 @@ using System.Linq;
 using DeadCells.Combat;
 using DeadCells.Currency;
 using DeadCells.Enemies;
+using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.Player.StateMachine.States;
 using NUnit.Framework;
@@ -362,6 +363,9 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             yield return new WaitForFixedUpdate();
             yield return null;
             Assert.IsFalse(promenadeExit.IsUnlocked, "[P10/PromenadeLocked] Must stay locked while guardians live.");
+            var source = (IMinimapMarkerSource)promenadeExit;
+            Assert.IsTrue(source.TryGetMarker(out var lockedMarker));
+            Assert.AreEqual(MinimapMarkerKind.ExitLocked, lockedMarker.Kind);
             Assert.IsFalse(promenadeExit.TrySubmitForCollider(player.GetComponent<BoxCollider2D>(), Time.frameCount),
                 "[P10/PromenadeLockedSubmit] Locked exit must reject win submission.");
 
@@ -376,6 +380,8 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 "[P10/KillGrenadierT1]");
             yield return null;
             Assert.IsTrue(promenadeExit.IsUnlocked, "[P10/PromenadeUnlocked] Must unlock after both guardians die.");
+            Assert.IsTrue(source.TryGetMarker(out var openMarker));
+            Assert.AreEqual(MinimapMarkerKind.Exit, openMarker.Kind);
             Assert.IsFalse(run.IsEnded, "[P10/PromenadeNoAutoWin] Standing at unlocked Promenade exit must wait for [E].");
             Assert.IsTrue(promenadeExit.PromptVisible, "[P10/PromenadePromptVisible] Unlocked Promenade exit must show [E] prompt.");
 
