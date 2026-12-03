@@ -51,17 +51,18 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             var markers = new List<MinimapMarker>();
             scanner.ScanStaticLandmarks();
             scanner.CollectMarkers(player, markers, 1f);
-            Assert.AreEqual(6, markers.Count(marker => marker.Kind == MinimapMarkerKind.TeleportLocked));
+            Assert.AreEqual(2, markers.Count(marker => marker.Kind == MinimapMarkerKind.TeleportLocked));
+            Assert.AreEqual(4, markers.Count(marker => marker.Kind == MinimapMarkerKind.TeleportUnvisited));
             Assert.IsFalse(markers.Any(marker => marker.Kind == MinimapMarkerKind.Teleport));
             AssertPortalMarker(tp0, MinimapMarkerKind.TeleportLocked);
-            AssertPortalMarker(tp1, MinimapMarkerKind.TeleportLocked);
+            AssertPortalMarker(tp1, MinimapMarkerKind.TeleportUnvisited);
             Assert.AreEqual(3, markers.Count(marker => marker.Kind == MinimapMarkerKind.ExitLocked));
             Assert.IsFalse(markers.Any(marker => marker.Kind == MinimapMarkerKind.Exit));
 
             void AssertPortalMarker(TeleportGate gate, MinimapMarkerKind kind)
             {
                 var marker = markers.Single(candidate => candidate.WorldPosition == (Vector2)gate.transform.position
-                    && (candidate.Kind == MinimapMarkerKind.Teleport || candidate.Kind == MinimapMarkerKind.TeleportLocked));
+                    && candidate.Kind is MinimapMarkerKind.Teleport or MinimapMarkerKind.TeleportLocked or MinimapMarkerKind.TeleportUnvisited);
                 Assert.AreEqual(kind, marker.Kind, gate.GateId);
             }
 
@@ -121,7 +122,8 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             scanner.CollectMarkers(player, markers, 1f);
             AssertPortalMarker(tp0, MinimapMarkerKind.Teleport);
             AssertPortalMarker(tp1, MinimapMarkerKind.Teleport);
-            Assert.AreEqual(4, markers.Count(marker => marker.Kind == MinimapMarkerKind.TeleportLocked));
+            Assert.AreEqual(1, markers.Count(marker => marker.Kind == MinimapMarkerKind.TeleportLocked));
+            Assert.AreEqual(3, markers.Count(marker => marker.Kind == MinimapMarkerKind.TeleportUnvisited));
             Assert.IsTrue(tp1.TryTeleport(), "[P08/TeleportTP1ToTP0]");
             Assert.AreEqual(15.5f, PlayModeTestHelper.GetPlayerFeet(player).x, 0.25f);
 
