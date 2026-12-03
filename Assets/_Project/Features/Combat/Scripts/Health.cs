@@ -80,5 +80,13 @@ namespace DeadCells.Combat
             _invulnerableUntil = float.NegativeInfinity;
             Changed?.Invoke(Current, _maxHealth);
         }
+
+        public void RestoreLivingHealth(int max, int current)
+        {
+            _maxHealth = Mathf.Max(1, max);
+            Current = Mathf.Clamp(current, 1, _maxHealth);
+            _invulnerableUntil = float.NegativeInfinity;
+            Changed?.Invoke(Current, _maxHealth);
+        }
     }
 }

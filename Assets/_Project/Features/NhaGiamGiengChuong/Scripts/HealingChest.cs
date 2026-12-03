@@ -6,13 +6,13 @@ using DeadCells.Player;
 using DeadCells.VFX;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 namespace DeadCells.NhaGiamGiengChuong
 {
     /// <summary>
-    /// Single-use full-heal chest (I3) at Room G. Listens to Player/Interact.started on the Player's
-    /// InputActionAsset, re-validates all conditions at grant time, reports "Đầy máu" at full HP
-    /// without consuming the reward, and guards against synchronous re-entrancy inside Health.Changed.
+    /// Full-heal chest with one free use, or two with the supply reserve. A configured gold cost enables
+    /// one extra heal after the free stock is exhausted. Revalidates the interacting player at grant time.
     /// </summary>
     public sealed class HealingChest : MonoBehaviour
     {
@@ -34,16 +34,25 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private Color _openedTint = new Color(0.55f, 0.58f, 0.62f, 1f);
         [SerializeField] private VfxSpawner _vfx;
         [SerializeField] private VfxDefinition _healVfx;
+        [Tooltip("Gold price for one extra heal after free stock runs out. Zero disables the purchase.")]
+        [SerializeField, Min(0)] private int _paidHealGoldCost;
 
         private InputAction _interactAction;
-        private bool _consumed;
+        private int _usesSpent;
+        private bool _paidHealUsed;
         private bool _isGranting;
         private bool _promptVisible;
         private bool _glowVisible = true;
         private string _lastFeedbackMessage = string.Empty;
+        private Text _promptLabel;
+        private string _basePromptLabel;
 
-        public bool IsConsumed => _consumed;
-        public bool HasReward => !_consumed;
+        private bool HasSupplyReserve => _run != null && _run.HasSupplyReserve;
+        public int RemainingUses => Mathf.Max(0, (HasSupplyReserve ? 2 : 1) - _usesSpent);
+        public bool IsConsumed => RemainingUses == 0;
+        public bool HasReward => !IsConsumed;
+        public int PaidHealGoldCost => Mathf.Max(0, _paidHealGoldCost);
+        public bool HasPaidHeal => IsConsumed && !_paidHealUsed && PaidHealGoldCost > 0;
         public bool PromptVisible => _promptVisible;
         public bool GlowVisible => _glowVisible;
         public string LastFeedbackMessage => _lastFeedbackMessage;
@@ -72,12 +81,17 @@ namespace DeadCells.NhaGiamGiengChuong
             _player = player;
             _triggerZone = triggerZone;
             _inputActions = inputActions;
-            _promptIndicator = promptIndicator;
+            if (_promptIndicator != promptIndicator)
+            {
+                _promptIndicator = promptIndicator;
+                CachePromptLabel();
+            }
             _glowHighlight = glowHighlight;
             _playerHealth = playerHealth;
             _playerCollider = playerCollider;
             _fullHealthFeedback = fullHealthFeedback;
-            _consumed = false;
+            _usesSpent = 0;
+            _paidHealUsed = false;
             _isGranting = false;
             _lastFeedbackMessage = string.Empty;
             if (isActiveAndEnabled)
@@ -89,6 +103,7 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             if (_triggerZone == null)
                 _triggerZone = GetComponent<BoxCollider2D>();
+            CachePromptLabel();
             RefreshVisualState();
         }
 
@@ -118,31 +133,39 @@ namespace DeadCells.NhaGiamGiengChuong
         /// </summary>
         public void RefreshVisualState()
         {
-            _glowVisible = !_consumed;
+            int remainingUses = RemainingUses;
+            bool hasReward = remainingUses > 0;
+            _glowVisible = hasReward;
 
             var health = ResolvePlayerHealth();
             var col = ResolvePlayerCollider();
-            bool inTrigger = IsColliderInTrigger(col);
-            bool inputBlocked = IsInputBlocked();
-            _promptVisible = !_consumed
+            bool canInteract = (hasReward || HasPaidHeal)
                 && _run != null && _run.IsPlaying
-                && !inputBlocked
+                && !IsInputBlocked()
                 && health != null && health.IsAlive
-                && health.Current < health.Max
-                && inTrigger;
+                && IsColliderInTrigger(col);
+            _promptVisible = canInteract && health.Current < health.Max;
 
-            if (_fullHealthFeedback != null &&
-                (!inTrigger || _consumed || _run == null || !_run.IsPlaying || inputBlocked || health == null || !health.IsAlive || health.Current < health.Max))
+            if (_fullHealthFeedback != null && (!canInteract || _promptVisible))
             {
                 _fullHealthFeedback.SetActive(false);
             }
 
+            if (_promptLabel != null && hasReward)
+                _promptLabel.text = HasSupplyReserve
+                    ? (remainingUses == 2 ? "[E] Hồi máu (còn 2)" : "[E] Hồi máu (còn 1)")
+                    : _basePromptLabel;
+            else if (_promptLabel != null && _promptVisible)
+            {
+                int price = PaidHealGoldCost;
+                _promptLabel.text = Wallet.Gold >= price ? $"[E] Hồi máu · {price} vàng" : $"Cần {price} vàng";
+            }
             if (_promptIndicator != null)
                 _promptIndicator.SetActive(_promptVisible);
             if (_glowHighlight != null)
                 _glowHighlight.SetActive(_glowVisible);
 
-            if (_consumed && _visualRenderer != null)
+            if (!hasReward && _visualRenderer != null)
             {
                 if (_openedSprite != null)
                     _visualRenderer.sprite = _openedSprite;
@@ -167,12 +190,13 @@ namespace DeadCells.NhaGiamGiengChuong
             () => TryInteract(actor, actorHealth, actorCollider);
 
         /// <summary>
-        /// Validates all conditions at grant time, reports "Đầy máu" if full HP, or restores full HP once.
-        /// Guards against synchronous re-entrancy triggered from Health.Changed.
+        /// Validates all conditions at grant time, reports "Đầy máu" if full HP, or uses one full heal.
+        /// Guards against re-entrancy from the wallet, health and feedback callbacks.
         /// </summary>
         public bool TryInteract(GameObject actor, Health actorHealth, Collider2D actorCollider)
         {
-            if (_consumed || _isGranting)
+            bool useFreeHeal = HasReward;
+            if (_isGranting || (!useFreeHeal && !HasPaidHeal))
                 return false;
 
             if (_run == null || !_run.IsPlaying || IsInputBlocked())
@@ -183,32 +207,38 @@ namespace DeadCells.NhaGiamGiengChuong
             var expectedActor = expectedPlayer != null
                 ? expectedPlayer.gameObject
                 : (expectedCollider != null ? expectedCollider.gameObject : null);
-            if (expectedActor != null && actor != expectedActor)
+            var expectedHealth = ResolvePlayerHealth();
+            if (expectedActor == null || actor != expectedActor || expectedCollider == null || actorCollider != expectedCollider ||
+                expectedHealth == null || actorHealth != expectedHealth || !actorHealth.IsAlive || !IsColliderInTrigger(actorCollider))
                 return false;
-            if (expectedCollider != null && actorCollider != expectedCollider)
-                return false;
-
-            if (actorHealth == null || !actorHealth.IsAlive)
-                return false;
-
-            if (!IsColliderInTrigger(actorCollider))
-                return false;
-
-            if (actorHealth.Current >= actorHealth.Max)
-            {
-                _lastFeedbackMessage = FullHealthMessage;
-                if (_fullHealthFeedback != null)
-                    _fullHealthFeedback.SetActive(true);
-                FeedbackShown?.Invoke(FullHealthMessage);
-                RefreshVisualState();
-                return false;
-            }
 
             _isGranting = true;
             try
             {
+                if (actorHealth.Current >= actorHealth.Max)
+                {
+                    _lastFeedbackMessage = FullHealthMessage;
+                    if (_fullHealthFeedback != null)
+                        _fullHealthFeedback.SetActive(true);
+                    FeedbackShown?.Invoke(FullHealthMessage);
+                    RefreshVisualState();
+                    return false;
+                }
+
+                if (useFreeHeal)
+                    _usesSpent++;
+                else
+                {
+                    _paidHealUsed = true;
+                    if (!Wallet.TrySpendGold(PaidHealGoldCost))
+                    {
+                        _paidHealUsed = false;
+                        RefreshVisualState();
+                        return false;
+                    }
+                }
+
                 actorHealth.RestoreFull();
-                _consumed = true;
                 _lastFeedbackMessage = string.Empty;
                 if (_fullHealthFeedback != null)
                     _fullHealthFeedback.SetActive(false);
@@ -223,6 +253,16 @@ namespace DeadCells.NhaGiamGiengChuong
             {
                 _isGranting = false;
             }
+        }
+
+        private void CachePromptLabel()
+        {
+            var label = _promptIndicator != null ? _promptIndicator.GetComponentInChildren<Text>(true) : null;
+            if (_promptLabel == label)
+                return;
+
+            _promptLabel = label;
+            _basePromptLabel = label != null ? label.text : null;
         }
 
         public bool IsColliderInTrigger(Collider2D candidate)

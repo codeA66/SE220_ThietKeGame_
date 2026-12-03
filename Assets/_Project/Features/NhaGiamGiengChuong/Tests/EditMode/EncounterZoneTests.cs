@@ -60,6 +60,93 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Time.timeScale = 1f;
         }
 
+        [TestCase(100, 2)]
+        [TestCase(101, 1)]
+        [TestCase(int.MinValue, 2)]
+        public void Q1SeededFormation_HidesOneMemberAndWakesOnlyTheSelectedRoster(int seed, int excludedIndex)
+        {
+            for (int runIndex = 0; runIndex < 2; runIndex++)
+            {
+                var (run, zone, roster) = CreateFormationZone("Q1", seed, reverseAlternates: false);
+                Assert.AreEqual(seed, run.FormationSeed);
+                var omitted = roster[excludedIndex];
+                var included = roster[excludedIndex == 1 ? 2 : 1];
+                var omittedHealth = omitted.GetComponent<Health>();
+                var includedHealth = included.GetComponent<Health>();
+                includedHealth.DamageFilter = static _ => true;
+                var originalFilter = includedHealth.DamageFilter;
+                var woke = new List<EnemyController>();
+                zone.EnemyWoken += woke.Add;
+
+                zone.PutEnemiesToSleep();
+                CollectionAssert.AreEqual(roster, zone.Enemies);
+                Assert.IsTrue(roster[0].gameObject.activeSelf);
+                Assert.IsTrue(included.gameObject.activeSelf);
+                Assert.IsFalse(omitted.gameObject.activeSelf);
+                Assert.IsFalse(omitted.enabled);
+                Assert.IsFalse(omitted.GetComponent<Rigidbody2D>().simulated);
+                Assert.IsFalse(includedHealth.DamageFilter(default));
+                Assert.IsEmpty(woke);
+
+                Assert.IsTrue(zone.Evaluate());
+                Assert.IsFalse(zone.Evaluate());
+                CollectionAssert.AreEqual(new[] { roster[0], included }, woke);
+                Assert.AreSame(originalFilter, includedHealth.DamageFilter);
+                Assert.IsTrue(included.enabled);
+                Assert.IsTrue(included.GetComponent<Rigidbody2D>().simulated);
+                Assert.IsFalse(omitted.gameObject.activeSelf);
+                Assert.IsFalse(omitted.enabled);
+                Assert.IsFalse(omitted.GetComponent<Rigidbody2D>().simulated);
+                int kills = KillCounter.Kills;
+                Assert.IsFalse(omittedHealth.TakeDamage(new DamageInfo(99999, 1, 0f, 0f, false, null)));
+                Assert.AreEqual(kills, KillCounter.Kills);
+            }
+        }
+
+        [TestCase("Q1", true)]
+        [TestCase("E1", false)]
+        [TestCase("P1", false)]
+        [TestCase("T1", false)]
+        public void OtherZonesAndInvalidQ1Order_KeepAllAuthoredMembers(string zoneId, bool reverseAlternates)
+        {
+            var (_, zone, roster) = CreateFormationZone(zoneId, 101, reverseAlternates);
+            var woke = new List<EnemyController>();
+            zone.EnemyWoken += woke.Add;
+            zone.PutEnemiesToSleep();
+            foreach (var member in roster)
+                Assert.IsTrue(member.gameObject.activeSelf);
+
+            Assert.IsTrue(zone.Evaluate());
+            CollectionAssert.AreEqual(roster, woke);
+        }
+
+        private (LevelRunController Run, EncounterZone Zone, EnemyController[] Roster) CreateFormationZone(string zoneId, int seed, bool reverseAlternates)
+        {
+            var player = Track(new GameObject("FormationPlayer"));
+            var collider = player.AddComponent<BoxCollider2D>();
+            var health = player.AddComponent<Health>();
+            health.Initialize(100, 0f);
+
+            var run = Track(new GameObject("FormationRun")).AddComponent<LevelRunController>();
+            using (var serializedRun = new SerializedObject(run))
+            {
+                serializedRun.FindProperty("_useFixedFormationSeed").boolValue = true;
+                serializedRun.FindProperty("_fixedFormationSeed").intValue = seed;
+                serializedRun.ApplyModifiedPropertiesWithoutUndo();
+            }
+            typeof(LevelRunController).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(run, null);
+            run.Configure(null, health);
+            Assert.IsTrue(run.TickIntro(new DummyPlayState(), 0f));
+
+            var zombie = SpawnEnemy(ZombiePrefabPath, new Vector2(-45f, 16f));
+            var rat = SpawnEnemy(RatPrefabPath, new Vector2(-58f, 16f));
+            var archer = SpawnEnemy(ArcherPrefabPath, new Vector2(-82f, 19.5f));
+            var roster = reverseAlternates ? new[] { zombie, archer, rat } : new[] { zombie, rat, archer };
+            var zone = Track(new GameObject($"Zone_{zoneId}")).AddComponent<EncounterZone>();
+            zone.Configure(zoneId, new Vector2(-2f, -2f), new Vector2(2f, 2f), run, null, collider, roster, health);
+            return (run, zone, roster);
+        }
+
         [Test]
         public void U01_InclusiveZoneBounds_WakeExactAssignedEnemies_AndRejectOutsideByOneCentimeter()
         {

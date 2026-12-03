@@ -5,13 +5,15 @@ namespace DeadCells.NhaGiamGiengChuong
 {
     /// <summary>
     /// uGUI result overlay controller. Stays active on its root GameObject to receive LevelRunController.Finished,
-    /// toggles only its visual PanelRoot, displays "Thắng" or "Thua", and wires the single "Chơi lại" button to TryReplay.
+    /// toggles only its visual PanelRoot and offers the action for the final outcome and exit.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ResultPanel : MonoBehaviour
     {
         public const string WinTitle = "Thắng";
         public const string LossTitle = "Thua";
+        public const string StageCompleteTitle = "Xong chặng 1";
+        public const string ContinueLabel = "Tiếp tục";
         private static readonly Color WinTitleColor = new Color(1f, 0.86f, 0.35f, 1f);
         private static readonly Color LossTitleColor = new Color(0.95f, 0.28f, 0.28f, 1f);
 
@@ -78,19 +80,23 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             _showCount++;
             _displayedOutcome = outcome;
+            bool canContinue = _run != null && _run.CanContinue;
+            string actionLabel = canContinue ? ContinueLabel : "Chơi lại";
 
             if (_titleText != null)
             {
-                _titleText.text = outcome == LevelOutcome.Win ? WinTitle : LossTitle;
+                _titleText.text = canContinue ? StageCompleteTitle : outcome == LevelOutcome.Win ? WinTitle : LossTitle;
                 _titleText.color = outcome == LevelOutcome.Win ? WinTitleColor : LossTitleColor;
             }
 
             if (_subtitleText != null)
             {
-                int totalSeconds = Mathf.FloorToInt(Mathf.Max(0f, _run != null ? _run.ElapsedRunTime : 0f));
-                int minutes = totalSeconds / 60;
-                int seconds = totalSeconds % 60;
-                _subtitleText.text = $"{minutes:00}:{seconds:00} — Nhấn [R] hoặc Enter để chơi lại";
+                string elapsed = FormatTime(_run != null ? _run.ElapsedRunSeconds : 0);
+                string best = _run != null && _run.BestClearSeconds is int bestSeconds ? FormatTime(bestSeconds) : "—";
+                string details = $"Thời gian {elapsed}  •  Kỷ lục {best}  •  {actionLabel} [R]/Enter";
+                _subtitleText.text = _run != null && _run.UnlockedSupplyReserveThisRun
+                    ? $"<size=21>{details}\nĐã mở Dự trữ tiếp tế. Rương hồi máu thêm 1 lượt từ lần sau.</size>"
+                    : details;
             }
 
             if (_panelRoot != null)
@@ -98,6 +104,9 @@ namespace DeadCells.NhaGiamGiengChuong
 
             if (_replayButton != null)
             {
+                var label = _replayButton.GetComponentInChildren<UnityEngine.UI.Text>(true);
+                if (label != null)
+                    label.text = actionLabel;
                 _replayButton.interactable = true;
                 _replayButton.Select();
             }
@@ -105,9 +114,11 @@ namespace DeadCells.NhaGiamGiengChuong
             PanelShown?.Invoke(outcome);
         }
 
+        private static string FormatTime(int totalSeconds) => $"{totalSeconds / 60:00}:{totalSeconds % 60:00}";
+
         private void OnReplayClicked()
         {
-            if (_run != null && _run.TryReplay() && _replayButton != null)
+            if (_run != null && _run.TryResultAction() && _replayButton != null)
                 _replayButton.interactable = false;
         }
 

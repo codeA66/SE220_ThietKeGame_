@@ -5,6 +5,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 #if UNITY_EDITOR
+using System.Reflection;
 using UnityEditor.SceneManagement;
 #endif
 
@@ -38,6 +39,11 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
         public static IEnumerator WaitForPlaying(LevelRunController run, float timeoutSeconds = DefaultIntroTimeout)
         {
             Assert.IsNotNull(run, "LevelRunController missing.");
+#if UNITY_EDITOR
+            var overrideProfile = typeof(LevelRunController).GetMethod("OverrideProfileKeyPrefix", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(overrideProfile, "Missing profile key prefix override for tests.");
+            overrideProfile.Invoke(run, new object[] { string.Empty });
+#endif
             float deadline = Time.realtimeSinceStartup + timeoutSeconds;
             while (!run.IsPlaying)
             {
