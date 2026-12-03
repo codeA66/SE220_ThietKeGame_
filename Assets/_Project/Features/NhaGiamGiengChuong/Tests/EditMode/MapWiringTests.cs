@@ -182,6 +182,15 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Assets
             AssertZone(zones, "P1", new Vector2(166f, -16f), new Vector2(210f, -2f), "Enemy_Rat_P1", "Enemy_Shield_P1", "Enemy_Archer_P1");
             AssertZone(zones, "Q1", new Vector2(-100f, 16f), new Vector2(-32f, 23f), "Enemy_Zombie_Q1", "Enemy_Rat_Q1", "Enemy_Archer_Q1");
             var q1Members = zones.Single(zone => zone.ZoneId == "Q1").Enemies;
+            var cacheZone = zones.Single(zone => zone.HasClearReward);
+            Assert.AreEqual("O1", cacheZone.ZoneId);
+            var cache = GameObject.Find("I27_CisternCache");
+            Assert.IsNotNull(cache);
+            Assert.AreEqual(new Vector3(154f, -16f, 0f), cache.transform.position);
+            Assert.IsEmpty(cache.GetComponentsInChildren<Collider2D>(true));
+            var cacheSetup = new SerializedObject(cacheZone).FindProperty("_clearReward");
+            Assert.AreEqual(cache.transform, cacheSetup.FindPropertyRelative("_anchor").objectReferenceValue);
+            Assert.AreEqual(25, cacheSetup.FindPropertyRelative("_gold").intValue);
             CollectionAssert.AreEqual(new[] { "Zombie", "Rat", "Archer" }, q1Members.Select(member => member.Data.DcId));
             AssertZone(zones, "R1", new Vector2(-86f, 24f), new Vector2(-32f, 38f), "Enemy_Shield_R1", "Enemy_Grenadier_R1", "Enemy_Zombie_R1");
             AssertZone(zones, "T1", new Vector2(40f, 40f), new Vector2(138f, 62f), "Enemy_Zombie_T1", "Enemy_Archer_T1", "Enemy_Shield_T1", "Enemy_Grenadier_T1");

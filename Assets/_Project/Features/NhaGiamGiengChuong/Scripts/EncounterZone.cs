@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Generic;
 using DeadCells.Combat;
+using DeadCells.Core;
 using DeadCells.Enemies;
 using DeadCells.Player;
+using DeadCells.VFX;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 namespace DeadCells.NhaGiamGiengChuong
 {
@@ -23,6 +27,7 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private BoxCollider2D _playerCollider;
         [SerializeField] private EnemyController[] _enemies = Array.Empty<EnemyController>();
         [SerializeField] private bool _sleepEnemiesOnStart = true;
+        [SerializeField] private EncounterClearReward _clearReward;
 
         private Func<DamageInfo, bool>[] _savedDamageFilters;
         private bool _asleep;
@@ -36,6 +41,8 @@ namespace DeadCells.NhaGiamGiengChuong
         public bool IsActivated => _activated;
         public bool IsAsleep => _asleep;
         public IReadOnlyList<EnemyController> Enemies => _enemies;
+        public bool HasClearReward => _clearReward?.IsConfigured == true;
+        public bool IsClearRewardClaimed => _clearReward?.IsClaimed == true;
 
         public event Action<EncounterZone> ZoneActivated;
         public event Action<EnemyController> EnemyWoken;
@@ -76,7 +83,32 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             if (!_activated)
                 Evaluate();
+
+            if (HasClearReward)
+                UpdateClearReward();
         }
+
+        private void UpdateClearReward()
+        {
+            var player = ResolvePlayer();
+            var collider = ResolvePlayerCollider();
+            bool canInteract = _run != null && _run.IsPlaying && !_run.GameplayLocked &&
+                player != null && !player.IsInScriptedSequence && player.RunStats?.BlocksGameplayInput != true &&
+                collider != null && ResolvePlayerHealth()?.IsAlive == true;
+            bool nearby = canInteract && _clearReward.IsNear(GetColliderFeet(collider));
+            int required = _enemies.Length - (_excludedEnemy != null ? 1 : 0);
+            int defeated = 0;
+            if (_activated)
+            {
+                // Defeated enemies are deactivated, and their controller retains its Dead state.
+                foreach (var enemy in _enemies)
+                    if (enemy != null && enemy != _excludedEnemy && enemy.IsDead)
+                        defeated++;
+            }
+            _clearReward.Tick(nearby, defeated, required);
+        }
+
+        private void OnDisable() => _clearReward?.HidePrompt();
 
         private void FixedUpdate()
         {
@@ -248,6 +280,79 @@ namespace DeadCells.NhaGiamGiengChuong
             if (p != null)
                 return p.Health != null ? p.Health : p.GetComponent<Health>();
             return _run != null ? _run.PlayerHealth : null;
+        }
+    }
+
+    [Serializable]
+    internal sealed class EncounterClearReward
+    {
+        [SerializeField, Min(1)] private int _gold;
+        [SerializeField] private Transform _anchor;
+        [SerializeField] private SpriteRenderer _chest;
+        [SerializeField] private Sprite _openedSprite;
+        [SerializeField] private GameObject _prompt;
+        [SerializeField] private Text _label;
+        [SerializeField] private GameObject _readyGlow;
+        [SerializeField] private InputActionAsset _inputActions;
+        [SerializeField] private VfxSpawner _vfx;
+        [SerializeField] private VfxDefinition _claimVfx;
+
+        private InputAction _interact;
+        private int _displayedCount = -1;
+        private int _displayedRequired = -1;
+
+        public bool IsConfigured => _gold > 0 && _anchor != null && _chest != null;
+        public bool IsClaimed { get; private set; }
+
+        public bool IsNear(Vector2 feet)
+        {
+            Vector2 offset = feet - (Vector2)_anchor.position;
+            return Mathf.Abs(offset.x) <= 1.4f && Mathf.Abs(offset.y) <= 0.75f;
+        }
+
+        public void Tick(bool nearby, int defeated, int required)
+        {
+            bool ready = !IsClaimed && required > 0 && defeated == required;
+            if (_prompt != null && _prompt.activeSelf != nearby)
+                _prompt.SetActive(nearby);
+            if (_readyGlow != null && _readyGlow.activeSelf != ready)
+                _readyGlow.SetActive(ready);
+            if (!nearby || IsClaimed)
+                return;
+
+            if (_label != null && (_displayedCount != defeated || _displayedRequired != required))
+            {
+                _displayedCount = defeated;
+                _displayedRequired = required;
+                _label.text = ready ? $"[E/△/Y] Nhận {_gold} vàng" : $"Dọn khu chứa · {defeated}/{required}";
+            }
+
+            _interact ??= _inputActions?.FindActionMap("Player")?.FindAction("Interact");
+            if (ready && _interact != null && _interact.enabled && _interact.WasPressedThisFrame())
+                Claim();
+        }
+
+        public void HidePrompt()
+        {
+            if (_prompt != null)
+                _prompt.SetActive(false);
+            if (_readyGlow != null)
+                _readyGlow.SetActive(false);
+        }
+
+        private void Claim()
+        {
+            IsClaimed = true;
+            if (_openedSprite != null)
+                _chest.sprite = _openedSprite;
+            _chest.color = new Color(0.55f, 0.58f, 0.62f, 1f);
+            if (_readyGlow != null)
+                _readyGlow.SetActive(false);
+            if (_label != null)
+                _label.text = "Đã nhận";
+            Wallet.AddGold(_gold);
+            if (_vfx != null && _claimVfx != null)
+                _vfx.Play(_claimVfx, _chest.transform.position + Vector3.up * 0.65f);
         }
     }
 }
