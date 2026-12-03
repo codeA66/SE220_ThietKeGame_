@@ -14,6 +14,13 @@ namespace DeadCells.HUD
 
         private bool _owned;
         private bool _equipped;
+        private Color? _baseIconColor;
+
+        public void SetIconTint(Color? tint)
+        {
+            _baseIconColor ??= _icon.color;
+            _icon.color = tint ?? _baseIconColor.Value;
+        }
 
         public void ApplyPalette(Color empty, Color owned, Color selected)
         {

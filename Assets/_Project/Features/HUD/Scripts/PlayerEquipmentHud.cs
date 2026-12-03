@@ -1,4 +1,5 @@
 using DeadCells.Core;
+using DeadCells.Combat;
 using DeadCells.Player;
 using UnityEngine;
 
@@ -7,6 +8,8 @@ namespace DeadCells.HUD
     [DisallowMultipleComponent]
     public sealed class PlayerEquipmentHud : MonoBehaviour
     {
+        private static readonly Color ImpactSwordTint = new Color(0.55f, 0.9f, 1f, 1f);
+
         [SerializeField] private PlayerController _player;
         [SerializeField] private PlayerBow _bow;
         [SerializeField] private WeaponSlotView _swordSlot;
@@ -56,6 +59,7 @@ namespace DeadCells.HUD
         private void OnSlotUpdated(PlayerWeaponSlot slot)
         {
             _swordSlot.Render(_weapons.Owns(PlayerWeaponSlot.Sword), _weapons.Equipped == PlayerWeaponSlot.Sword);
+            _swordSlot.SetIconTint(_weapons.SwordVariant == MeleeVariant.Impact ? ImpactSwordTint : null);
             _bowSlot.Render(_weapons.Owns(PlayerWeaponSlot.Bow), _weapons.Equipped == PlayerWeaponSlot.Bow);
             RenderAmmo(_bow.Ammo, _bow.Data.AmmoCapacity);
         }
