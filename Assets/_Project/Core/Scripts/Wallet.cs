@@ -31,6 +31,16 @@ namespace DeadCells.Core
             Changed?.Invoke(Gold, Gems);
         }
 
+        public static bool TrySpendGold(int amount)
+        {
+            if (amount <= 0 || amount > Gold)
+                return false;
+
+            Gold -= amount;
+            Changed?.Invoke(Gold, Gems);
+            return true;
+        }
+
         public static void AddGems(int amount)
         {
             if (amount <= 0)

@@ -208,6 +208,8 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Assets
             var chests = Object.FindObjectsByType<HealingChest>(FindObjectsInactive.Include);
             Assert.AreEqual(1, chests.Length, "[A07/I3.Unique] I3_HealingChest must remain unique singleton.");
             var chest = chests[0];
+            Assert.AreEqual("I3_HealingChest", chest.gameObject.name);
+            Assert.AreEqual(25, chest.PaidHealGoldCost, "[A07/I3.PaidHeal] Room G lets the player buy one extra heal for 25 gold.");
             Assert.IsNotNull(chest.TriggerZone, "[A07/I3.Trigger]");
             var cb = GeometryAuditHelper.GetWorldBounds(chest.TriggerZone);
             Assert.AreEqual(72f, cb.center.x, GeometryAuditHelper.Eps, "[A07/I3.CenterX]");
