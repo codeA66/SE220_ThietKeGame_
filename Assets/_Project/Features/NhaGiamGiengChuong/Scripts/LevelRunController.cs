@@ -38,10 +38,11 @@ namespace DeadCells.NhaGiamGiengChuong
     public sealed class LevelRunController : MonoBehaviour
     {
         public const string MainExitId = "I5_ExitTrigger";
+        internal const string SewerExitId = "I15_SewerExitTrigger";
+        internal const string PromenadeExitId = "I18_PromenadeExitTrigger";
         private const string ProfileKeyPrefix = "SE220.NhaGiamGiengChuong";
         private const string BestClearTimeSetting = "BestClearSeconds.v1";
         private const string SupplyReserveSetting = "SupplyReserve.v1";
-        private const string SupplyReserveExitId = "I15_SewerExitTrigger";
         private const int MissingClearTime = -1;
 
         [SerializeField] private PlayerController _player;
@@ -60,7 +61,6 @@ namespace DeadCells.NhaGiamGiengChuong
         private float _runStartTime = -1f;
         private float _endTime = -1f;
         private bool _gameplayLocked;
-        private bool _completedMainExit;
 
         private bool _hasPendingCandidate;
         private int _pendingFrame;
@@ -78,7 +78,8 @@ namespace DeadCells.NhaGiamGiengChuong
         public LevelPhase Phase => _phase;
         public bool IsPlaying => _phase == LevelPhase.Playing;
         public bool IsEnded => _phase == LevelPhase.Ended || _phase == LevelPhase.Reloading;
-        public bool CanContinue => _phase == LevelPhase.Ended && _completedMainExit;
+        public string CompletedExitId { get; private set; }
+        public bool CanContinue => _phase == LevelPhase.Ended && CompletedExitId == MainExitId;
         public bool HasOutcome => _hasOutcome;
         public LevelOutcome Outcome => _outcome;
         public bool ClockStarted => _clockStarted;
@@ -277,12 +278,12 @@ namespace DeadCells.NhaGiamGiengChuong
             _endTime = Time.time;
             _hasOutcome = true;
             _outcome = finalOutcome;
-            _completedMainExit = finalOutcome == LevelOutcome.Win && winningExitId == MainExitId;
+            CompletedExitId = finalOutcome == LevelOutcome.Win ? winningExitId : null;
             LockGameplay();
             if (finalOutcome == LevelOutcome.Win)
             {
                 TrySaveBestClearTime();
-                if (winningExitId == SupplyReserveExitId)
+                if (CompletedExitId == SewerExitId)
                     TryUnlockSupplyReserve();
             }
             Finished?.Invoke(finalOutcome);
