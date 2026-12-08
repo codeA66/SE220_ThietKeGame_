@@ -43,7 +43,7 @@ engine:
   code_root: "Assets/_Project"
 
 commands:
-  build: "dotnet build d:/thietkegame/thietkegame.slnx --no-restore"
+  build: "dotnet build d:/thietkegame/thietkegame.slnx"
   test: "unity test d:/thietkegame --mode EditMode"
 
 mcp:
