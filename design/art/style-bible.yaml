@@ -12,7 +12,7 @@ palette:
   max_delta_e: 28
 
 typography:
-  display_font:  "Assets/_Project/Art/Fonts/cinzel_bold.ttf"
+  display_font:  "Assets/_Project/Art/Fonts/crimson_pro_bold.ttf"
   body_font:     "Assets/_Project/Art/Fonts/crimson_pro_regular.ttf"
   mono_font:     "Assets/_Project/Art/Fonts/jetbrains_mono_regular.ttf"
   fallback_fonts: ["Georgia", "Palatino Linotype", "Cambria"]
