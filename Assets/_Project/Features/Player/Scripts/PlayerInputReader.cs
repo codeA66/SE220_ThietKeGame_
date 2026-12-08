@@ -19,6 +19,7 @@ namespace DeadCells.Player
         private InputAction _equipSword;
         private InputAction _equipBow;
         private InputAction _crouch;
+        private InputAction _heal;
 
         public float MoveX { get; private set; }
         public float MoveY { get; private set; }
@@ -32,6 +33,7 @@ namespace DeadCells.Player
         public bool EquipSwordPressed { get; private set; }
         public bool EquipBowPressed { get; private set; }
         public bool CrouchHeld { get; private set; }
+        public bool HealPressed { get; private set; }
 
         private void Awake()
         {
@@ -44,6 +46,7 @@ namespace DeadCells.Player
             _equipSword = map.FindAction("EquipSword", throwIfNotFound: true);
             _equipBow = map.FindAction("EquipBow", throwIfNotFound: true);
             _crouch = map.FindAction("Crouch", throwIfNotFound: false);
+            _heal = map.FindAction("Heal", throwIfNotFound: false);
         }
 
         private void OnEnable()
@@ -59,7 +62,7 @@ namespace DeadCells.Player
             MoveX = 0f;
             MoveY = 0f;
             JumpPressed = JumpHeld = AttackPressed = AttackHeld = AttackReleased =
-                RollPressed = InteractPressed = EquipSwordPressed = EquipBowPressed = CrouchHeld = false;
+                RollPressed = InteractPressed = EquipSwordPressed = EquipBowPressed = CrouchHeld = HealPressed = false;
         }
 
         public void Poll()
@@ -77,6 +80,7 @@ namespace DeadCells.Player
             EquipSwordPressed = _equipSword.WasPressedThisFrame();
             EquipBowPressed = _equipBow.WasPressedThisFrame();
             CrouchHeld = _crouch != null && _crouch.IsPressed();
+            HealPressed = _heal != null && _heal.WasPressedThisFrame();
         }
     }
 }

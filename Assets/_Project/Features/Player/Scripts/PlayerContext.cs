@@ -137,6 +137,8 @@ namespace DeadCells.Player
         public PlayerMovementConfig Config { get; }
         public PlayerCombat Combat { get; set; }
         public PlayerBow Bow { get; set; }
+        public PlayerFlask Flask { get; set; }
+        public DeadCells.Combat.Health Health { get; set; }
         public PlayerWeaponLoadout Weapons { get; set; }
         public PlayerInputReader Input { get; }
         public PlayerAnimatorBridge Animator { get; }

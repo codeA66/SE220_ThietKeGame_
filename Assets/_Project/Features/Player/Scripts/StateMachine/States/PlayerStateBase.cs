@@ -24,7 +24,7 @@ namespace DeadCells.Player.StateMachine.States
         /// </summary>
         protected bool TryGroundedActions()
         {
-            if (TryRoll() || TryAttack())
+            if (TryRoll() || TryAttack() || TryDrink())
                 return true;
 
             if (Ctx.TryDropThrough())
@@ -74,6 +74,17 @@ namespace DeadCells.Player.StateMachine.States
         /// Idle, Run or Crouch depending on grounding/ceiling/input, or Fall when airborne.
         /// </summary>
         protected void ReturnToDefault() => Machine.ChangeState(Machine.ResolveDefaultState());
+
+        /// <summary>
+        /// Drink a flask when grounded, a charge is ready and life is not full.
+        /// </summary>
+        protected bool TryDrink()
+        {
+            var health = Ctx.Health;
+            return Ctx.Input.HealPressed && Ctx.IsGrounded && Ctx.Flask != null && Ctx.Flask.IsReady
+                && health != null && health.IsAlive && health.Current < health.Max
+                && Machine.ChangeState(Machine.Drink);
+        }
 
         protected bool TryRoll() => Ctx.Input.RollPressed && Ctx.CanRoll && Machine.ChangeState(Machine.Roll);
 

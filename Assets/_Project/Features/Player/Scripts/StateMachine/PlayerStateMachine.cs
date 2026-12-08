@@ -30,6 +30,7 @@ namespace DeadCells.Player.StateMachine
             WallCling = new PlayerWallClingState(context, this);
             Crouch = new PlayerCrouchState(context, this);
             Hurt = new PlayerHurtState(context, this);
+            Drink = new PlayerDrinkState(context, this);
             Dead = new PlayerDeadState(context, this);
             Spawn = new PlayerSpawnState(context, this);
             ScriptedWalk = new PlayerScriptedWalkState(context, this);
@@ -52,6 +53,7 @@ namespace DeadCells.Player.StateMachine
         public IPlayerState WallCling { get; }
         public IPlayerState Crouch { get; }
         public IPlayerState Hurt { get; }
+        public IPlayerState Drink { get; }
         public IPlayerState Dead { get; }
         public IPlayerState Spawn { get; }
         public PlayerScriptedWalkState ScriptedWalk { get; }

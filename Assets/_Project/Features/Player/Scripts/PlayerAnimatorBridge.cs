@@ -28,12 +28,14 @@ namespace DeadCells.Player
         private static readonly int BowReleaseSpeedHash = Animator.StringToHash("BowReleaseSpeed");
         private static readonly int SpawnPhaseHash = Animator.StringToHash("SpawnPhase");
         private static readonly int WallClingingHash = Animator.StringToHash("WallClinging");
+        private static readonly int DrinkingHash = Animator.StringToHash("Drinking");
 
         [SerializeField] private Animator _animator;
         private int _bowLayer;
         private float _bowReleaseLength;
         private float _bowCrouchReleaseLength;
         private bool _hasWallClingingParam;
+        private bool _hasDrinkingParam;
 
         public float RebirthLength { get; private set; }
 
@@ -49,13 +51,13 @@ namespace DeadCells.Player
                 throw new System.InvalidOperationException("Player Animator requires both bow release clips.");
 
             _hasWallClingingParam = false;
+            _hasDrinkingParam = false;
             foreach (var param in _animator.parameters)
             {
                 if (param.nameHash == WallClingingHash)
-                {
                     _hasWallClingingParam = true;
-                    break;
-                }
+                else if (param.nameHash == DrinkingHash)
+                    _hasDrinkingParam = true;
             }
         }
 
@@ -105,6 +107,13 @@ namespace DeadCells.Player
         public void SetCrouching(bool crouching) => _animator.SetBool(CrouchingHash, crouching);
 
         public void SetAttackAnimSpeed(float speed) => _animator.SetFloat(AttackAnimSpeedHash, speed);
+
+        /// <summary>No-op until the Animator has a "Drinking" bool (drink clip not imported yet).</summary>
+        public void SetDrinking(bool drinking)
+        {
+            if (_hasDrinkingParam)
+                _animator.SetBool(DrinkingHash, drinking);
+        }
 
         public void SetHurt(bool hurt) => _animator.SetBool(HurtHash, hurt);
 

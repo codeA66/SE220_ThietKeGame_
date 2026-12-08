@@ -144,7 +144,7 @@ namespace DeadCells.NhaGiamGiengChuong
                 && !IsInputBlocked()
                 && health != null && health.IsAlive
                 && IsColliderInTrigger(col);
-            _promptVisible = canInteract && health.Current < health.Max;
+            _promptVisible = canInteract && NeedsRestore(health);
 
             if (_fullHealthFeedback != null && (!canInteract || _promptVisible))
             {
@@ -215,7 +215,7 @@ namespace DeadCells.NhaGiamGiengChuong
             _isGranting = true;
             try
             {
-                if (actorHealth.Current >= actorHealth.Max)
+                if (!NeedsRestore(actorHealth))
                 {
                     _lastFeedbackMessage = FullHealthMessage;
                     if (_fullHealthFeedback != null)
@@ -239,6 +239,9 @@ namespace DeadCells.NhaGiamGiengChuong
                 }
 
                 actorHealth.RestoreFull();
+                var player = ResolvePlayer();
+                if (player != null && player.Flask != null)
+                    player.Flask.Refill();
                 _lastFeedbackMessage = string.Empty;
                 if (_fullHealthFeedback != null)
                     _fullHealthFeedback.SetActive(false);
@@ -253,6 +256,17 @@ namespace DeadCells.NhaGiamGiengChuong
             {
                 _isGranting = false;
             }
+        }
+
+        // A chest also refills flasks (DC: refills at the end-of-level fountain), so it is usable
+        // at full life while a flask charge is missing.
+        private bool NeedsRestore(Health health)
+        {
+            if (health.Current < health.Max)
+                return true;
+            var player = ResolvePlayer();
+            var flask = player != null ? player.Flask : null;
+            return flask != null && flask.Charges < flask.MaxCharges;
         }
 
         private void CachePromptLabel()

@@ -38,6 +38,7 @@ namespace DeadCells.Player
         [Header("Spawn Intro")]
         [Tooltip("Head that drops and crawls to the body on scene start. Leave empty to skip the intro.")]
         [SerializeField] private PlayerSpawnHead _spawnHead;
+        [SerializeField, Min(0)] private int _startFlaskCharges = 1;
 
         private Rigidbody2D _body;
         private PlayerContext _context;
@@ -51,6 +52,7 @@ namespace DeadCells.Player
         public Health Health => _health;
         public PlayerWeaponLoadout Weapons => _context?.Weapons;
         public PlayerRunStats RunStats { get; private set; }
+        public PlayerFlask Flask => _context?.Flask;
         public event System.Action<int> Staggered;
 
         public readonly struct RunProgress
@@ -89,6 +91,8 @@ namespace DeadCells.Player
                 throw new System.InvalidOperationException("PlayerController requires its PlayerBow reference.");
             _bow.Initialize(_attackTargets, _groundMask, RunStats);
             _context.Bow = _bow;
+            _context.Health = _health;
+            _context.Flask = new PlayerFlask(_startFlaskCharges);
             _context.Weapons = new PlayerWeaponLoadout(_starterWeaponPickups.Length == 0);
             _machine = new PlayerStateMachine(_context);
             _spawnPoint = _body.position;
@@ -302,6 +306,26 @@ namespace DeadCells.Player
             Staggered?.Invoke(direction);
         }
 
+        // DC: MobContactStunDuration 0.1 (hero stunned on direct contact with a mob). The re-trigger
+        // delay is by feel, so standing against an enemy does not lock the player permanently.
+        private const float ContactStunDuration = 0.1f;
+        private const float ContactStunRetriggerDelay = 0.6f;
+        private float _nextContactStunTime;
+
+        private void OnCollisionEnter2D(Collision2D collision)
+        {
+            if ((_rollPassThroughMask.value & (1 << collision.gameObject.layer)) == 0)
+                return;
+            if (Time.time < _nextContactStunTime || _machine.Current == _machine.Spawn || _machine.Current == _machine.Hurt)
+                return;
+            _nextContactStunTime = Time.time + ContactStunRetriggerDelay;
+            int direction = _body.position.x >= collision.transform.position.x ? 1 : -1;
+            if (!_health.IsAlive || _context.IsInvulnerable)
+                return;
+            _context.Combat.LastDamageTaken = new DamageInfo(0, direction, _config.HurtMinKnockback * 0.5f, ContactStunDuration, false, collision.gameObject);
+            _machine.ForceChangeState(_machine.Hurt);
+        }
+
         private void OnDied(DamageInfo info)
         {
             _context.Combat.LastDamageTaken = info;
@@ -318,6 +342,7 @@ namespace DeadCells.Player
             transform.position = new Vector3(_spawnPoint.x, _spawnPoint.y, transform.position.z);
             Physics2D.SyncTransforms();
             _health.RestoreFull();
+            _context.Flask.Refill();
             _bow.ResetShots();
             _context.ClearComboCarry();
             _context.SetCrouchCollider(false);
