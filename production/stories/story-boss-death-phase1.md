@@ -3,7 +3,8 @@
 - **Epic**: `boss-death-phase1` *(orchestrated via `.stackpowers/task-graph.json` `T01`–`T12`)*
 - **Layer**: `Feature`
 - **Type**: `Visual/Feel`
-- **Status**: `Ready` *(awaiting Checkpoint #1 explicit user approval before switching to `In Progress`; closed only by `ags-verify` at Checkpoint #2)*
+- **Status**: `In Progress`
+- **Story Approval**: `2026-12-08` *(Checkpoint #1 approved by user to unlock Wave 1 `T01`–`T04`)*
 - **Handoff Class**: `Player-facing`
 - **Estimate**: `L` *(12 DAG nodes across 7 waves in `.stackpowers/task-graph.json`)*
 - **Manifest Version**: `2026-12-08`
@@ -41,7 +42,7 @@
   - **Wave 5**: `T10` (`BossEncounterController` & 3 cinematic sequences).
   - **Wave 6 (Serial Unity lock)**: `T11` (8 prefabs, `DeathArena.unity` builder, `Main_Level` exit wiring, `EditorBuildSettings`).
   - **Wave 7 (Serial Unity lock)**: `T12` (Full 9-suite regression, dual T0 receipts, read-only Studio Panel, PO gate, Playtest Card).
-- **In-Scope Paths**: Strictly bounded by `.stackpowers/contract.json` `scope.allowed_paths` (`Assets/_Project/Features/BossDeath/**`, targeted hooks in `Combat`, `Player`, `RunFlow`, `HUD`, `Main_Level.unity`, `DeathArena.unity`, `EditorBuildSettings.asset`, `Tools/ExtractDeathAssets.ps1`).
+- **In-Scope Paths**: Strictly bounded by `.stackpowers/contract.json` `scope.allowed_paths` (`Assets/_Project/Features/BossDeath/**`, targeted hooks in `Combat`, `Player`, `RunFlow`, `HUD`, `Main_Level.unity`, `DeathArena.unity`, `EditorBuildSettings.asset`, `tools/ExtractDeathAssets.ps1`).
 - **Key Constraints**: 1 Dead Cells cell = `0.75u` (`32 PPU` Boss/VFX, `24 PPU` GothicDungeon tiles); 30 Hz boss motor physics + 60 Hz SoulOrb spiral; strict 9-assembly `BossDeath.asmdef` boundary; `Health._invulnerabilityAfterHit == 0f` on `Boss_Death`; `BypassDamageFilter`/`BypassInvulnerability` set `true` at strictly 1 callsite (SoulUltimate 90% MaxHP nuke).
 
 ## Out of Scope
