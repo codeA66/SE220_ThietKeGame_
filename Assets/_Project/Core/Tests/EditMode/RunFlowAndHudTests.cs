@@ -644,6 +644,509 @@ namespace DeadCells.Core.Tests
             Assert.AreEqual(2.5f, bow.GetShot(2).AnimationSpeed, 0.001f);
         }
 
+        [Test]
+        public void TryAdvanceStage_LinearThreeStageFlow_PreservesOriginAndArrivalCinematicId()
+        {
+            var snapshot = new PlayerController.RunProgress(
+                new PlayerRunStats.Progress(2, 3, 4, 64),
+                new PlayerWeaponLoadout.Progress(true, true, PlayerWeaponSlot.Bow));
+            var deadSnapshot = new PlayerController.RunProgress(
+                new PlayerRunStats.Progress(1, 1, 1, 0),
+                new PlayerWeaponLoadout.Progress(true, false, PlayerWeaponSlot.Sword));
+
+            Assert.IsTrue(RunSession.TryGetNextStage(RunSession.FirstStagePath, out string nextFromFirst));
+            Assert.AreEqual(RunSession.SecondStagePath, nextFromFirst);
+            Assert.IsTrue(RunSession.TryGetNextStage(RunSession.SecondStagePath, out string nextFromSecond));
+            Assert.AreEqual(RunSession.ThirdStagePath, nextFromSecond);
+            Assert.IsFalse(RunSession.TryGetNextStage(RunSession.ThirdStagePath, out string nextFromThird));
+            Assert.IsNull(nextFromThird);
+
+            // Stage 1 -> Stage 2
+            Assert.IsTrue(RunSession.TryAdvanceStage(RunSession.FirstStagePath, RunSession.FirstStagePath, snapshot));
+            Assert.IsFalse(RunSession.TryAdvanceStage(RunSession.FirstStagePath, RunSession.FirstStagePath, snapshot),
+                "Duplicate TryAdvanceStage while payload is pending must fail.");
+
+            RunSession.StageContinuationPayload? stageTwoPayload = RunSession.TakeContinuationPayload(RunSession.SecondStagePath);
+            Assert.IsTrue(stageTwoPayload.HasValue);
+            Assert.AreEqual(RunSession.FirstStagePath, stageTwoPayload.Value.OriginScenePath);
+            Assert.AreEqual(RunSession.SecondStagePath, stageTwoPayload.Value.TargetScenePath);
+            Assert.IsNull(stageTwoPayload.Value.ArrivalCinematicId);
+            Assert.AreEqual(64, stageTwoPayload.Value.Progress.Stats.CurrentHealth);
+            Assert.AreEqual(PlayerWeaponSlot.Bow, stageTwoPayload.Value.Progress.Weapons.Equipped);
+            Assert.IsFalse(RunSession.TakeContinuationPayload(RunSession.SecondStagePath).HasValue,
+                "Continuation payload must be consumed once.");
+
+            // Stage 2 -> Stage 3 preserving Stage 1 origin and arrival cinematic id
+            Assert.IsTrue(RunSession.TryAdvanceStage(
+                RunSession.SecondStagePath,
+                RunSession.FirstStagePath,
+                snapshot,
+                "EnterDeathArena"));
+            RunSession.StageContinuationPayload? stageThreePayload = RunSession.TakeContinuationPayload(RunSession.ThirdStagePath);
+            Assert.IsTrue(stageThreePayload.HasValue);
+            Assert.AreEqual(RunSession.FirstStagePath, stageThreePayload.Value.OriginScenePath);
+            Assert.AreEqual(RunSession.ThirdStagePath, stageThreePayload.Value.TargetScenePath);
+            Assert.AreEqual("EnterDeathArena", stageThreePayload.Value.ArrivalCinematicId);
+            Assert.AreEqual(64, stageThreePayload.Value.Progress.Stats.CurrentHealth);
+
+            // Stage 3 has no next stage; dead progress must also be rejected
+            Assert.IsFalse(RunSession.TryAdvanceStage(RunSession.ThirdStagePath, RunSession.FirstStagePath, snapshot, "EnterDeathArena"));
+            Assert.IsFalse(RunSession.TryAdvanceStage(RunSession.SecondStagePath, RunSession.SecondStagePath, deadSnapshot, "EnterDeathArena"));
+
+            // Wrong scene clears pending payload
+            Assert.IsTrue(RunSession.TryAdvanceStage(RunSession.SecondStagePath, RunSession.SecondStagePath, snapshot, "EnterDeathArena"));
+            Assert.IsFalse(RunSession.TakeContinuationPayload(RunSession.SecondStagePath).HasValue);
+            Assert.IsFalse(RunSession.TakeContinuationPayload(RunSession.ThirdStagePath).HasValue,
+                "Mismatched scene consumption must clear pending payload.");
+
+            // Explicit ClearContinuation clears cleanly
+            Assert.IsTrue(RunSession.TryAdvanceStage(RunSession.SecondStagePath, RunSession.SecondStagePath, snapshot, "EnterDeathArena"));
+            RunSession.ClearContinuation();
+            Assert.IsFalse(RunSession.TakeContinuationPayload(RunSession.ThirdStagePath).HasValue);
+        }
+
+        [Test]
+        public void RestartScenePath_FollowsRunOriginAcrossAllThreeRoutes()
+        {
+            var executionOrder = (DefaultExecutionOrder)Attribute.GetCustomAttribute(
+                typeof(RunSession),
+                typeof(DefaultExecutionOrder));
+            Assert.IsNotNull(executionOrder, "RunSession must declare [DefaultExecutionOrder(-50)].");
+            Assert.AreEqual(-50, executionOrder.order);
+
+            var snapshot = new PlayerController.RunProgress(
+                new PlayerRunStats.Progress(1, 2, 1, 72),
+                new PlayerWeaponLoadout.Progress(true, true, PlayerWeaponSlot.Sword));
+            var getRestartIndex = typeof(RunSceneRestart).GetMethod(
+                "GetRestartSceneIndex",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(getRestartIndex);
+
+            try
+            {
+                // Route 1: Stage 1 -> Stage 2 -> Stage 3 retries to Stage 1
+                Assert.IsTrue(RunSession.TryStageContinuation(RunSession.FirstStagePath, snapshot));
+                var stage2Go = new GameObject("Stage2From1");
+                stage2Go.transform.SetParent(_root.transform);
+                var stage2Run = stage2Go.AddComponent<RunSession>();
+                stage2Run.InitializeForScene(RunSession.SecondStagePath);
+                Assert.AreEqual(RunSession.FirstStagePath, stage2Run.RunOriginScenePath);
+                Assert.AreEqual(RunSession.FirstStagePath, stage2Run.RestartScenePath);
+                Assert.IsTrue(stage2Run.ContinuedFromFirstStage);
+                Assert.IsNull(stage2Run.IncomingArrivalCinematicId);
+
+                Assert.IsTrue(RunSession.TryAdvanceStage(
+                    RunSession.SecondStagePath,
+                    stage2Run.RestartScenePath,
+                    snapshot,
+                    "EnterDeathArena"));
+                var stage3From1Go = new GameObject("Stage3From1");
+                stage3From1Go.transform.SetParent(_root.transform);
+                var stage3From1Run = stage3From1Go.AddComponent<RunSession>();
+                var stage3From1Restart = stage3From1Go.AddComponent<RunSceneRestart>();
+                stage3From1Run.InitializeForScene(RunSession.ThirdStagePath);
+                Assert.AreEqual(RunSession.FirstStagePath, stage3From1Run.RunOriginScenePath);
+                Assert.AreEqual(RunSession.FirstStagePath, stage3From1Run.RestartScenePath);
+                Assert.IsTrue(stage3From1Run.ContinuedFromFirstStage);
+                Assert.AreEqual("EnterDeathArena", stage3From1Run.IncomingArrivalCinematicId);
+                Assert.AreEqual(
+                    UnityEngine.SceneManagement.SceneUtility.GetBuildIndexByScenePath(RunSession.FirstStagePath),
+                    (int)getRestartIndex.Invoke(stage3From1Restart, null));
+
+                // Route 2: Stage 2 -> Stage 3 retries to Stage 2
+                var directStage2Go = new GameObject("DirectStage2");
+                directStage2Go.transform.SetParent(_root.transform);
+                var directStage2Run = directStage2Go.AddComponent<RunSession>();
+                directStage2Run.InitializeForScene(RunSession.SecondStagePath);
+                Assert.AreEqual(RunSession.SecondStagePath, directStage2Run.RunOriginScenePath);
+                Assert.AreEqual(RunSession.SecondStagePath, directStage2Run.RestartScenePath);
+                Assert.IsFalse(directStage2Run.ContinuedFromFirstStage);
+
+                Assert.IsTrue(RunSession.TryAdvanceStage(
+                    RunSession.SecondStagePath,
+                    directStage2Run.RestartScenePath,
+                    snapshot,
+                    "EnterDeathArena"));
+                var stage3From2Go = new GameObject("Stage3From2");
+                stage3From2Go.transform.SetParent(_root.transform);
+                var stage3From2Run = stage3From2Go.AddComponent<RunSession>();
+                var stage3From2Restart = stage3From2Go.AddComponent<RunSceneRestart>();
+                stage3From2Run.InitializeForScene(RunSession.ThirdStagePath);
+                Assert.AreEqual(RunSession.SecondStagePath, stage3From2Run.RunOriginScenePath);
+                Assert.AreEqual(RunSession.SecondStagePath, stage3From2Run.RestartScenePath);
+                Assert.IsFalse(stage3From2Run.ContinuedFromFirstStage);
+                Assert.AreEqual("EnterDeathArena", stage3From2Run.IncomingArrivalCinematicId);
+                Assert.AreEqual(
+                    UnityEngine.SceneManagement.SceneUtility.GetBuildIndexByScenePath(RunSession.SecondStagePath),
+                    (int)getRestartIndex.Invoke(stage3From2Restart, null));
+
+                // Route 3: Direct DeathArena play skips arrival cinematic and retries to DeathArena
+                var directStage3Go = new GameObject("DirectStage3");
+                directStage3Go.transform.SetParent(_root.transform);
+                var directStage3Run = directStage3Go.AddComponent<RunSession>();
+                directStage3Run.InitializeForScene(RunSession.ThirdStagePath);
+                Assert.AreEqual(RunSession.ThirdStagePath, directStage3Run.RunOriginScenePath);
+                Assert.AreEqual(RunSession.ThirdStagePath, directStage3Run.RestartScenePath);
+                Assert.IsFalse(directStage3Run.ContinuedFromFirstStage);
+                Assert.IsNull(directStage3Run.IncomingArrivalCinematicId);
+
+                // Missing destination player during Start() resets origin, arrival cinematic, and Wallet
+                Wallet.Reset();
+                Wallet.AddGold(42);
+                Assert.IsTrue(RunSession.TryAdvanceStage(
+                    RunSession.SecondStagePath,
+                    RunSession.FirstStagePath,
+                    snapshot,
+                    "EnterDeathArena"));
+                var orphanGo = new GameObject("OrphanStage3");
+                orphanGo.transform.SetParent(_root.transform);
+                var orphanRun = orphanGo.AddComponent<RunSession>();
+                orphanRun.InitializeForScene(RunSession.ThirdStagePath);
+                Assert.AreEqual(42, Wallet.Gold);
+
+                InvokePrivateMethod(orphanRun, "Start");
+                Assert.AreEqual(RunSession.ThirdStagePath, orphanRun.RunOriginScenePath);
+                Assert.AreEqual(RunSession.ThirdStagePath, orphanRun.RestartScenePath);
+                Assert.IsNull(orphanRun.IncomingArrivalCinematicId);
+                Assert.IsFalse(orphanRun.ContinuedFromFirstStage);
+                Assert.AreEqual(0, Wallet.Gold);
+            }
+            finally
+            {
+                Wallet.Reset();
+            }
+        }
+
+        [Test]
+        public void LevelExitTrigger_CustomTransitionHandler_InterceptsOrFallsBackToCompleteRun()
+        {
+            var onTriggerEnter = typeof(LevelExitTrigger).GetMethod(
+                "OnTriggerEnter2D",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(onTriggerEnter);
+
+            var healthGo = new GameObject("ExitTestPlayerHealth");
+            healthGo.transform.SetParent(_root.transform);
+            var health = healthGo.AddComponent<Health>();
+            health.RestoreFull();
+
+            var runGo = new GameObject("ExitTestRunSession");
+            runGo.transform.SetParent(_root.transform);
+            var run = runGo.AddComponent<RunSession>();
+            SetPrivateField(run, "_playerHealth", health);
+            InvokePrivateMethod(run, "OnEnable");
+
+            var exitGo = new GameObject("ExitDoorTrigger");
+            exitGo.transform.SetParent(_root.transform);
+            var trigger = exitGo.AddComponent<LevelExitTrigger>();
+            trigger.Configure(run);
+
+            var nonPlayerGo = new GameObject("NonPlayerCollider");
+            nonPlayerGo.transform.SetParent(_root.transform);
+            nonPlayerGo.layer = 0;
+            var nonPlayerCol = nonPlayerGo.AddComponent<BoxCollider2D>();
+
+            var playerColGo = new GameObject("PlayerCollider");
+            playerColGo.transform.SetParent(_root.transform);
+            playerColGo.layer = 7;
+            var playerCol = playerColGo.AddComponent<BoxCollider2D>();
+
+            try
+            {
+                int interceptCalls = 0;
+                RunSession observedSession = null;
+                Func<RunSession, bool> interceptHandler = session =>
+                {
+                    interceptCalls++;
+                    observedSession = session;
+                    return true;
+                };
+
+                trigger.SetCustomTransitionHandler(interceptHandler);
+                Assert.AreSame(interceptHandler, trigger.CustomTransitionHandler);
+
+                // Non-player colliders must be ignored
+                onTriggerEnter.Invoke(trigger, new object[] { nonPlayerCol });
+                Assert.AreEqual(0, interceptCalls);
+                Assert.IsFalse(run.IsCompleted);
+
+                // Handler returning true intercepts without completing the run
+                onTriggerEnter.Invoke(trigger, new object[] { playerCol });
+                Assert.AreEqual(1, interceptCalls);
+                Assert.AreSame(run, observedSession);
+                Assert.IsFalse(run.IsCompleted, "Returning true from CustomTransitionHandler must intercept CompleteRun.");
+
+                // Handler returning false falls back to CompleteRun()
+                int fallbackCalls = 0;
+                trigger.SetCustomTransitionHandler(_ =>
+                {
+                    fallbackCalls++;
+                    return false;
+                });
+                onTriggerEnter.Invoke(trigger, new object[] { playerCol });
+                Assert.AreEqual(1, fallbackCalls);
+                Assert.IsTrue(run.IsCompleted, "Returning false from CustomTransitionHandler must fall back to CompleteRun.");
+
+                // Clearing handler restores default CompleteRun() behavior on a fresh session
+                var freshHealthGo = new GameObject("FreshExitHealth");
+                freshHealthGo.transform.SetParent(_root.transform);
+                var freshHealth = freshHealthGo.AddComponent<Health>();
+                freshHealth.RestoreFull();
+
+                var freshRunGo = new GameObject("FreshExitRun");
+                freshRunGo.transform.SetParent(_root.transform);
+                var freshRun = freshRunGo.AddComponent<RunSession>();
+                SetPrivateField(freshRun, "_playerHealth", freshHealth);
+                InvokePrivateMethod(freshRun, "OnEnable");
+
+                try
+                {
+                    trigger.Configure(freshRun);
+                    trigger.SetCustomTransitionHandler(null);
+                    Assert.IsNull(trigger.CustomTransitionHandler);
+                    onTriggerEnter.Invoke(trigger, new object[] { playerCol });
+                    Assert.IsTrue(freshRun.IsCompleted, "Null CustomTransitionHandler must invoke CompleteRun directly.");
+                }
+                finally
+                {
+                    InvokePrivateMethod(freshRun, "OnDisable");
+                }
+            }
+            finally
+            {
+                InvokePrivateMethod(run, "OnDisable");
+            }
+        }
+
+        [Test]
+        public void DefeatScreen_ConfigureVictoryCopy_OverridesVictoryOnlyAndPreservesDefaults()
+        {
+            Assert.AreEqual("Lượt chơi kết thúc", DefeatScreen.DefeatHeadingText);
+            Assert.AreEqual("Quay lại điểm xuất phát để bắt đầu lượt mới.", DefeatScreen.DefeatDescriptionText);
+            Assert.AreEqual("Hoàn thành màn!", DefeatScreen.VictoryHeadingText);
+            Assert.AreEqual(
+                "Bạn đã vượt qua khu giam giữ. Chọn Chơi lại để bắt đầu lượt mới.",
+                DefeatScreen.VictoryDescriptionText);
+
+            const string bossHeading = "Tử Thần gục ngã!";
+            const string bossDescription = "Bạn đã hạ gục Death (Phase 1). Chọn Chơi lại để bắt đầu lượt mới.";
+
+            // Victory path uses configured overrides
+            var victoryHealth = new GameObject("VictoryHealth").AddComponent<Health>();
+            victoryHealth.transform.SetParent(_root.transform);
+            victoryHealth.RestoreFull();
+            var victoryRun = new GameObject("VictoryRun").AddComponent<RunSession>();
+            victoryRun.transform.SetParent(_root.transform);
+            SetPrivateField(victoryRun, "_playerHealth", victoryHealth);
+            InvokePrivateMethod(victoryRun, "OnEnable");
+
+            var victoryPanel = new GameObject("VictoryPanel");
+            victoryPanel.transform.SetParent(_root.transform);
+            victoryPanel.SetActive(false);
+            var victoryHeading = new GameObject("Heading", typeof(RectTransform)).AddComponent<Text>();
+            victoryHeading.transform.SetParent(victoryPanel.transform);
+            var victoryDescription = new GameObject("Description", typeof(RectTransform)).AddComponent<Text>();
+            victoryDescription.transform.SetParent(victoryPanel.transform);
+            var victoryRetry = new GameObject("Retry", typeof(RectTransform)).AddComponent<Button>();
+            victoryRetry.transform.SetParent(victoryPanel.transform);
+
+            var victoryScreen = new GameObject("VictoryDefeatScreen").AddComponent<DefeatScreen>();
+            victoryScreen.transform.SetParent(_root.transform);
+            SetPrivateField(victoryScreen, "_run", victoryRun);
+            SetPrivateField(victoryScreen, "_panel", victoryPanel);
+            SetPrivateField(victoryScreen, "_retry", victoryRetry);
+            SetPrivateField(victoryScreen, "_heading", victoryHeading);
+            SetPrivateField(victoryScreen, "_description", victoryDescription);
+            SetPrivateField(victoryScreen, "_revealDelay", 0.2f);
+            victoryScreen.ConfigureVictoryCopy(bossHeading, bossDescription);
+            InvokePrivateMethod(victoryScreen, "OnEnable");
+
+            try
+            {
+                Assert.IsTrue(victoryRun.CompleteRun());
+                Assert.IsTrue(victoryPanel.activeSelf);
+                Assert.AreEqual(bossHeading, victoryHeading.text);
+                Assert.AreEqual(bossDescription, victoryDescription.text);
+            }
+            finally
+            {
+                InvokePrivateMethod(victoryScreen, "OnDisable");
+                InvokePrivateMethod(victoryRun, "OnDisable");
+            }
+
+            // Defeat path ignores victory overrides and uses default Defeat constants
+            var defeatHealth = new GameObject("DefeatHealth").AddComponent<Health>();
+            defeatHealth.transform.SetParent(_root.transform);
+            defeatHealth.RestoreFull();
+            var defeatRun = new GameObject("DefeatRun").AddComponent<RunSession>();
+            defeatRun.transform.SetParent(_root.transform);
+            SetPrivateField(defeatRun, "_playerHealth", defeatHealth);
+            InvokePrivateMethod(defeatRun, "OnEnable");
+
+            var defeatPanel = new GameObject("DefeatPanel");
+            defeatPanel.transform.SetParent(_root.transform);
+            defeatPanel.SetActive(false);
+            var defeatHeading = new GameObject("DefeatHeading", typeof(RectTransform)).AddComponent<Text>();
+            defeatHeading.transform.SetParent(defeatPanel.transform);
+            var defeatDescription = new GameObject("DefeatDescription", typeof(RectTransform)).AddComponent<Text>();
+            defeatDescription.transform.SetParent(defeatPanel.transform);
+            var defeatRetry = new GameObject("DefeatRetry", typeof(RectTransform)).AddComponent<Button>();
+            defeatRetry.transform.SetParent(defeatPanel.transform);
+
+            var defeatScreen = new GameObject("DefeatOnlyScreen").AddComponent<DefeatScreen>();
+            defeatScreen.transform.SetParent(_root.transform);
+            SetPrivateField(defeatScreen, "_run", defeatRun);
+            SetPrivateField(defeatScreen, "_panel", defeatPanel);
+            SetPrivateField(defeatScreen, "_retry", defeatRetry);
+            SetPrivateField(defeatScreen, "_heading", defeatHeading);
+            SetPrivateField(defeatScreen, "_description", defeatDescription);
+            SetPrivateField(defeatScreen, "_revealDelay", 0.2f);
+            defeatScreen.ConfigureVictoryCopy(bossHeading, bossDescription);
+            InvokePrivateMethod(defeatScreen, "OnEnable");
+
+            try
+            {
+                defeatHealth.TakeDamage(new DamageInfo(999, 1, 0f, 0f, false, _root));
+                defeatScreen.TickUnscaled(0.25f);
+                Assert.IsTrue(defeatPanel.activeSelf);
+                Assert.AreEqual(DefeatScreen.DefeatHeadingText, defeatHeading.text);
+                Assert.AreEqual(DefeatScreen.DefeatDescriptionText, defeatDescription.text);
+            }
+            finally
+            {
+                InvokePrivateMethod(defeatScreen, "OnDisable");
+                InvokePrivateMethod(defeatRun, "OnDisable");
+            }
+
+            // Null or whitespace overrides fall back to default Victory constants
+            var fallbackHealth = new GameObject("FallbackHealth").AddComponent<Health>();
+            fallbackHealth.transform.SetParent(_root.transform);
+            fallbackHealth.RestoreFull();
+            var fallbackRun = new GameObject("FallbackRun").AddComponent<RunSession>();
+            fallbackRun.transform.SetParent(_root.transform);
+            SetPrivateField(fallbackRun, "_playerHealth", fallbackHealth);
+            InvokePrivateMethod(fallbackRun, "OnEnable");
+
+            var fallbackPanel = new GameObject("FallbackPanel");
+            fallbackPanel.transform.SetParent(_root.transform);
+            fallbackPanel.SetActive(false);
+            var fallbackHeading = new GameObject("FallbackHeading", typeof(RectTransform)).AddComponent<Text>();
+            fallbackHeading.transform.SetParent(fallbackPanel.transform);
+            var fallbackDescription = new GameObject("FallbackDescription", typeof(RectTransform)).AddComponent<Text>();
+            fallbackDescription.transform.SetParent(fallbackPanel.transform);
+            var fallbackRetry = new GameObject("FallbackRetry", typeof(RectTransform)).AddComponent<Button>();
+            fallbackRetry.transform.SetParent(fallbackPanel.transform);
+
+            var fallbackScreen = new GameObject("FallbackScreen").AddComponent<DefeatScreen>();
+            fallbackScreen.transform.SetParent(_root.transform);
+            SetPrivateField(fallbackScreen, "_run", fallbackRun);
+            SetPrivateField(fallbackScreen, "_panel", fallbackPanel);
+            SetPrivateField(fallbackScreen, "_retry", fallbackRetry);
+            SetPrivateField(fallbackScreen, "_heading", fallbackHeading);
+            SetPrivateField(fallbackScreen, "_description", fallbackDescription);
+            fallbackScreen.ConfigureVictoryCopy(null, "   ");
+            InvokePrivateMethod(fallbackScreen, "OnEnable");
+
+            try
+            {
+                Assert.IsTrue(fallbackRun.CompleteRun());
+                Assert.AreEqual(DefeatScreen.VictoryHeadingText, fallbackHeading.text);
+                Assert.AreEqual(DefeatScreen.VictoryDescriptionText, fallbackDescription.text);
+            }
+            finally
+            {
+                InvokePrivateMethod(fallbackScreen, "OnDisable");
+                InvokePrivateMethod(fallbackRun, "OnDisable");
+            }
+        }
+
+        [Test]
+        public void DarkFantasyHud_SetVisible_TogglesPlayerHudCanvasGroupWithoutAffectingExternalCanvases()
+        {
+            var resetStatics = typeof(DarkFantasyHud).GetMethod("ResetStatics", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(resetStatics);
+            resetStatics.Invoke(null, null);
+
+            var playerHudCanvasGo = new GameObject("PlayerHUD", typeof(RectTransform), typeof(Canvas));
+            playerHudCanvasGo.transform.SetParent(_root.transform, false);
+
+            var healthRoot = new GameObject("Health", typeof(RectTransform));
+            healthRoot.transform.SetParent(playerHudCanvasGo.transform, false);
+            var trackGo = new GameObject("Track", typeof(RectTransform), typeof(Image));
+            trackGo.transform.SetParent(healthRoot.transform, false);
+            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fillGo.transform.SetParent(trackGo.transform, false);
+            var valueGo = new GameObject("Value", typeof(RectTransform), typeof(Text));
+            valueGo.transform.SetParent(healthRoot.transform, false);
+
+            var healthView = healthRoot.AddComponent<HealthBarView>();
+            SetPrivateField(healthView, "_fill", fillGo.GetComponent<RectTransform>());
+            SetPrivateField(healthView, "_value", valueGo.GetComponent<Text>());
+
+            var defeatCanvasGo = new GameObject("DefeatScreenCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
+            defeatCanvasGo.transform.SetParent(_root.transform, false);
+            var defeatGroup = defeatCanvasGo.GetComponent<CanvasGroup>();
+            defeatGroup.alpha = 1f;
+            defeatGroup.blocksRaycasts = true;
+            defeatGroup.interactable = true;
+
+            var externalCanvasGo = new GameObject("BossHealthBarCanvas", typeof(RectTransform), typeof(Canvas));
+            externalCanvasGo.transform.SetParent(_root.transform, false);
+
+            try
+            {
+                // Lazy CanvasGroup resolution works even before DarkFantasyHud.Start() creates s_instance
+                DarkFantasyHud.SetVisible(false);
+
+                Assert.IsTrue(playerHudCanvasGo.TryGetComponent(out CanvasGroup hudGroup),
+                    "DarkFantasyHud.SetVisible must lazily attach CanvasGroup to PlayerHUD root Canvas.");
+                Assert.AreEqual(0f, hudGroup.alpha, 0.0001f);
+                Assert.IsFalse(hudGroup.blocksRaycasts);
+                Assert.IsFalse(hudGroup.interactable);
+
+                Assert.AreEqual(1f, defeatGroup.alpha, 0.0001f, "External DefeatScreen CanvasGroup must remain visible.");
+                Assert.IsTrue(defeatGroup.blocksRaycasts);
+                Assert.IsTrue(defeatGroup.interactable);
+                Assert.IsNull(externalCanvasGo.GetComponent<CanvasGroup>(),
+                    "Unrelated external Canvases must not be modified by DarkFantasyHud.SetVisible.");
+
+                // Fresh Start() resets HUD visibility back to visible and assigns a non-null allowed serif font
+                var hudGo = new GameObject("DarkFantasyHud");
+                hudGo.transform.SetParent(_root.transform, false);
+                var hud = hudGo.AddComponent<DarkFantasyHud>();
+                InvokePrivateMethod(hud, "Start");
+
+                Assert.AreEqual(1f, hudGroup.alpha, 0.0001f, "DarkFantasyHud.Start must reset HUD visibility to visible.");
+                Assert.IsTrue(hudGroup.blocksRaycasts);
+                Assert.IsTrue(hudGroup.interactable);
+                Assert.IsNotNull(valueGo.GetComponent<Text>().font);
+
+                // Toggle off and back on with active s_instance
+                DarkFantasyHud.SetVisible(false);
+                Assert.AreEqual(0f, hudGroup.alpha, 0.0001f);
+                Assert.IsFalse(hudGroup.blocksRaycasts);
+                Assert.IsFalse(hudGroup.interactable);
+                Assert.AreEqual(1f, defeatGroup.alpha, 0.0001f);
+                Assert.IsTrue(defeatGroup.blocksRaycasts);
+                Assert.IsTrue(defeatGroup.interactable);
+
+                DarkFantasyHud.SetVisible(true);
+                Assert.AreEqual(1f, hudGroup.alpha, 0.0001f);
+                Assert.IsTrue(hudGroup.blocksRaycasts);
+                Assert.IsTrue(hudGroup.interactable);
+
+                // Null-safe when PlayerHUD and DarkFantasyHud are absent
+                Object.DestroyImmediate(hudGo);
+                Object.DestroyImmediate(playerHudCanvasGo);
+                resetStatics.Invoke(null, null);
+                Assert.DoesNotThrow(() => DarkFantasyHud.SetVisible(false));
+            }
+            finally
+            {
+                resetStatics.Invoke(null, null);
+            }
+        }
+
         private static void SetPrivateField(object target, string fieldName, object value)
         {
             var field = target.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
