@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace DeadCells.RunFlow
@@ -9,8 +10,11 @@ namespace DeadCells.RunFlow
         [SerializeField] private RunSession _session;
 
         public RunSession Session => _session;
+        public Func<RunSession, bool> CustomTransitionHandler { get; private set; }
 
         public void Configure(RunSession session) => _session = session;
+
+        public void SetCustomTransitionHandler(Func<RunSession, bool> handler) => CustomTransitionHandler = handler;
 
         private void Reset()
         {
@@ -21,12 +25,17 @@ namespace DeadCells.RunFlow
 
         private void OnTriggerEnter2D(Collider2D other)
         {
-            if (_session == null || _session.IsEnded)
+            if (other == null || _session == null || _session.IsEnded)
                 return;
 
             // Player layer is index 7
-            if (other.gameObject.layer == 7 || other.CompareTag("Player"))
-                _session.CompleteRun();
+            if (other.gameObject.layer != 7 && !other.CompareTag("Player"))
+                return;
+
+            if (CustomTransitionHandler != null && CustomTransitionHandler(_session))
+                return;
+
+            _session.CompleteRun();
         }
     }
 }
