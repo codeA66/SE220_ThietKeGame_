@@ -10,6 +10,10 @@ namespace DeadCells.Player
     /// <summary>Owns the bow's ammunition, shot sequence and pooled arrows. Charging lives in the FSM.</summary>
     public class PlayerBow : MonoBehaviour
     {
+        private const float UpwardAimRangeX = 9.6f;
+        private const float UpwardAimCeilingY = 6.0f;
+        private const float UpwardAimMaxAngleDeg = 50f;
+
         [SerializeField] private BowWeaponData _data;
         [SerializeField] private RecoverableArrow _arrowPrefab;
 
@@ -96,7 +100,7 @@ namespace DeadCells.Player
             return true;
         }
 
-        private Vector2 ResolveAimDirection(Vector2 origin, Vector2 feet, int facing, bool crouching)
+        public Vector2 ResolveAimDirection(Vector2 origin, Vector2 feet, int facing, bool crouching)
         {
             Vector2 straight = Vector2.right * facing;
             if (crouching)
@@ -143,6 +147,48 @@ namespace DeadCells.Player
 
             if (bestLowTarget != null)
                 return ((Vector2)bestLowTarget.bounds.center - origin).normalized;
+
+            int highCount = Physics2D.OverlapBox(
+                new Vector2(origin.x + facing * (UpwardAimRangeX * 0.5f), origin.y + UpwardAimCeilingY * 0.5f),
+                new Vector2(UpwardAimRangeX, UpwardAimCeilingY),
+                0f,
+                _aimFilter,
+                _aimResults);
+
+            Collider2D bestHighTarget = null;
+            float bestHighDistSq = float.PositiveInfinity;
+
+            for (int i = 0; i < highCount; i++)
+            {
+                var col = _aimResults[i];
+                if (col == null || !col.TryGetComponent<Hurtbox>(out var hurtbox) || hurtbox.Target == null || !hurtbox.Target.IsAlive)
+                    continue;
+
+                var bounds = col.bounds;
+                float dx = bounds.center.x - origin.x;
+                if (dx * facing <= 0.2f)
+                    continue;
+
+                if (bounds.center.y <= maxY || bounds.center.y > origin.y + UpwardAimCeilingY)
+                    continue;
+
+                float dy = bounds.center.y - origin.y;
+                if (Mathf.Atan2(dy, Mathf.Abs(dx)) * Mathf.Rad2Deg > UpwardAimMaxAngleDeg)
+                    continue;
+
+                if (Physics2D.Linecast(origin, bounds.center, _solidGround))
+                    continue;
+
+                float distSq = dx * dx + dy * dy;
+                if (distSq < bestHighDistSq)
+                {
+                    bestHighDistSq = distSq;
+                    bestHighTarget = col;
+                }
+            }
+
+            if (bestHighTarget != null)
+                return ((Vector2)bestHighTarget.bounds.center - origin).normalized;
 
             return straight;
         }
