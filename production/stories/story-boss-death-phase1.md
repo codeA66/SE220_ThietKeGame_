@@ -16,7 +16,7 @@
 - **Goal**: Replicate Dead Cells 0BC Boss Death (Adele) end-to-end as Encounter Phase 1 (boss AI, damage mechanics, 3-room `DeathArena`, `Main_Level` chain-pull exit, extracted `res.pak` assets/SFX, Boss HUD, 3-stage `RunFlow`) with a clean `IBossPhase` handoff so custom Encounter Phase 2 can plug in later without rewriting Phase 1.
 - **GDD / Spec**: `docs/superpowers/specs/2026-12-06-boss-death-phase1-design.md` *(reference spec)* + `docs/superpowers/plans/2026-12-06-boss-death-phase1.md` *(12-task execution plan)*
 - **Contract & DAG**: `.stackpowers/contract.json` (`id: boss-death-phase1`, rev `3`) | `.stackpowers/task-graph.json` (`graph_id: boss-death-phase1-dag`, nodes `T01`–`T12`, integration branch `plan/new-boss-death`) | `.stackpowers/feature-map.json`
-- **Art / Style Bible**: `design/art/style-bible.yaml` (2D dark fantasy gothic, `hd_hand_painted`, ACES tonemapper, 44.1 kHz PCM WAV audio, `Cinzel-Bold.ttf` display typography)
+- **Art / Style Bible**: `design/art/style-bible.yaml` (2D dark fantasy gothic, `hd_hand_painted`, ACES tonemapper, 44.1 kHz PCM WAV audio, `crimson_pro_bold.ttf` Vietnamese OFL serif display typography)
 - **Engine | Risk**: `Unity 6000.6.9f1 (URP 2D)` | `HIGH`
 - **Engine Notes**: Follow `docs/engine-reference/unity/VERSION.md` — Unity 6 URP 2D; zero `Awaitable.WaitForSecondsAsync` (use `BossUnscaledWait.WaitForUnscaledSecondsAsync` so HitStop `Time.timeScale == 0` and EditMode tests never deadlock); zero manual `.meta` edits outside Unity; all Unity CLI operations (`unity test`, asset import, scene/prefab building) run sequentially on root workspace `d:/thietkegame`.
 
@@ -29,7 +29,7 @@
 5. **[AC-4 / Full 0BC Boss Death & Ultimate]**: Intro shadow fly-by and arena wall lock, 4 escalation stages at `80% / 60% / 30%` HP, 7 combat skills, 6 orbiting soul orbs triggering 4 chains into choke lock (blocking stray hits) and `90%` MaxHP bypass detonation, full defeat sequence, and victory only at the unlocked `DeathArena` exit door with Boss Death victory copy.
 6. **[AC-5 / Interruption Recovery]**: Dying, aborting, skipping (`0.6s` Hold-to-Skip + `0.5s` unscaled exit grace), or reloading mid-choke or mid-dive restores player input, dynamic 2D physics (gravity `3.5`, default collision mask, standing collider), time scale `1.0`, follow camera snap, and Boss/Player HUD visibility with zero leaked sub-entities.
 7. **[AC-6 / 3-Stage RunFlow Retry Matrix]**: Stage `1 -> 2 -> 3` retries to stage 1 prison scene, stage `2 -> 3` retries to `Main_Level`, and direct `DeathArena` play skips arrival drop-in and retries to `DeathArena`, clearing static continuation state every time.
-8. **[AC-7 / Dual T0 Receipts & Studio Quality]**: Fresh SHA-bound Stackpowers receipt (`sp gate evaluate`) + clean AGS v4 `verify` (`FULL`) and `media check` receipts (0 FAIL on all Boss Death sprites/audio/fonts/shaders; `<= 3 Hz` flash guard; `Cinzel-Bold.ttf`, zero `LegacyRuntime.ttf`).
+8. **[AC-7 / Dual T0 Receipts & Studio Quality]**: Fresh SHA-bound Stackpowers receipt (`sp gate evaluate`) + clean AGS v4 `verify` (`FULL`) and `media check` receipts (0 FAIL on all Boss Death sprites/audio/fonts/shaders; `<= 3 Hz` flash guard; `crimson_pro_bold.ttf`, zero `LegacyRuntime.ttf`).
 
 ## Implementation Notes
 
@@ -61,7 +61,7 @@
 
 ## Test Evidence
 
-- **Verification Method**: `dotnet build d:/thietkegame/thietkegame.slnx --no-restore` + `unity test d:/thietkegame --mode EditMode` + `python d:/thietkegame/.ags/cli.py verify` + `python d:/thietkegame/.ags/cli.py media check` + Stackpowers independent verifier (`sp evidence create/validate` & `sp gate evaluate`) + Playtest & Game Feel Tuning Card at Checkpoint #2.
+- **Verification Method**: `dotnet build d:/thietkegame/thietkegame.slnx` + `unity test d:/thietkegame --mode EditMode` + `python d:/thietkegame/.ags/cli.py verify` + `python d:/thietkegame/.ags/cli.py media check` + Stackpowers independent verifier (`sp evidence create/validate` & `sp gate evaluate`) + Playtest & Game Feel Tuning Card at Checkpoint #2.
 - **Story Type**: `Visual/Feel`
 - **Required evidence**: `EditMode & PlayMode test logs + Stackpowers SHA receipt + .ags/state/receipt.json (FULL) + viewport PNG (>=320x180) + .ags/state/media-receipt.json + VC-VISUAL-QA/LF-LOOKDEV-JUICE + AU-SOUND-BIBLE + media_hash[:8]`
 - **Status**: `Pending`
@@ -74,5 +74,5 @@
 
 ## Dependencies
 
-- `T00` Workspace Hygiene & Studio Max-Quality Baseline (in progress / completing ahead of Checkpoint #1).
+- `T00` Workspace Hygiene & Studio Max-Quality Baseline (completed & verified on `plan/new-boss-death`).
 - `.stackpowers/contract.json` (`boss-death-phase1`, rev `3`) & `.stackpowers/task-graph.json` (`T01`–`T12`) — Checkpoint #1 user approval required before moving `Status` to `In Progress` and flipping `authority.allow_write: true`.
