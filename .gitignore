@@ -87,6 +87,8 @@ Thumbs.db
 
 # AI / Agent harnesses, session state, plans & generated scratch outputs
 /.superpowers/
+/.stackpowers/
+/.archify/
 /.ags/
 /.agents/
 /.codex/
@@ -112,6 +114,10 @@ Thumbs.db
 /.claude/worktrees/
 /.claude/plans/
 /.claude/todos/
+/.claude/agents/
+/.claude/rules/
+/production/session-state/
+/production/session-logs/
 /tools/caveman-posttooluse.patch
 /tools/fortress/
 /docs/superpowers/
