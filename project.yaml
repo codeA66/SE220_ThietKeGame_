@@ -1,0 +1,50 @@
+# Agents Game Studio (AGS v4) project configuration — single source of truth.
+# Local personal overrides belong in `project.local.yaml` (gitignored).
+# Run `python .ags/cli.py preflight ags-start` or `ags-settings` to inspect resolved config.
+
+schema_version: 3
+
+framework:
+  version: 4.0.0
+  last_upgraded: 2026-12-06
+
+project:
+  name: "SE220_ThietKeGame_"
+  stage: Production
+
+genres: [roguelike-arpg]
+
+creative:
+  dimension: "2d"
+  style_bible: "design/art/style-bible.yaml"
+  strict_visual_gate: true
+  allow_placeholders_in_stages: [concept, systems-design, technical-setup, pre-production]
+
+network:
+  topology: offline
+
+testing:
+  strict:
+    logic: true
+    integration: true
+    visual: true
+    ui: true
+    asset: true
+    audio: true
+    config: true
+
+modes:
+  rigor: full
+  automation: guided
+
+engine:
+  name: Unity
+  version: "6000.6.9f1"
+  code_root: "Assets/_Project"
+
+commands:
+  build: "dotnet build d:/thietkegame/thietkegame.slnx --no-restore"
+  test: "unity test d:/thietkegame --mode EditMode"
+
+mcp:
+  enabled: false
