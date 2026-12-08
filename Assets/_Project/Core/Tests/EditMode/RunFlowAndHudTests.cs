@@ -1061,7 +1061,7 @@ namespace DeadCells.Core.Tests
         }
 
         [Test]
-        public void DarkFantasyHud_SetVisible_TogglesPlayerHudCanvasGroupWithoutAffectingExternalCanvases()
+        public void DarkFantasyHud_SetVisible_TogglesPlayerHudCanvasGroupWithoutAffectingSiblingCanvases()
         {
             var resetStatics = typeof(DarkFantasyHud).GetMethod("ResetStatics", BindingFlags.Static | BindingFlags.NonPublic);
             Assert.IsNotNull(resetStatics);
@@ -1090,8 +1090,8 @@ namespace DeadCells.Core.Tests
             defeatGroup.blocksRaycasts = true;
             defeatGroup.interactable = true;
 
-            var externalCanvasGo = new GameObject("BossHealthBarCanvas", typeof(RectTransform), typeof(Canvas));
-            externalCanvasGo.transform.SetParent(_root.transform, false);
+            var siblingCanvasGo = new GameObject("BossHealthBarCanvas", typeof(RectTransform), typeof(Canvas));
+            siblingCanvasGo.transform.SetParent(_root.transform, false);
 
             try
             {
@@ -1104,11 +1104,11 @@ namespace DeadCells.Core.Tests
                 Assert.IsFalse(hudGroup.blocksRaycasts);
                 Assert.IsFalse(hudGroup.interactable);
 
-                Assert.AreEqual(1f, defeatGroup.alpha, 0.0001f, "External DefeatScreen CanvasGroup must remain visible.");
+                Assert.AreEqual(1f, defeatGroup.alpha, 0.0001f, "Sibling DefeatScreen CanvasGroup must remain visible.");
                 Assert.IsTrue(defeatGroup.blocksRaycasts);
                 Assert.IsTrue(defeatGroup.interactable);
-                Assert.IsNull(externalCanvasGo.GetComponent<CanvasGroup>(),
-                    "Unrelated external Canvases must not be modified by DarkFantasyHud.SetVisible.");
+                Assert.IsNull(siblingCanvasGo.GetComponent<CanvasGroup>(),
+                    "Unrelated sibling Canvases must not be modified by DarkFantasyHud.SetVisible.");
 
                 // Fresh Start() resets HUD visibility back to visible and assigns a non-null allowed serif font
                 var hudGo = new GameObject("DarkFantasyHud");
