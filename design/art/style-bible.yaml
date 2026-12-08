@@ -1,0 +1,63 @@
+style_bible_version: 1
+dimension: "2d"
+art_style: "dark fantasy gothic pixel-art dungeon with URP 2D normal-mapped dynamic lighting, HDR bloom accents, and palette-swapped characters (Dead Cells-inspired)"
+
+palette:
+  background: ["#080C12", "#070D11", "#0F1C1E", "#1B302C", "#1D2E42", "#2E4A42", "#182060", "#262030", "#382B28"]
+  midground:  ["#3B4C5A", "#4D5C54", "#63534A", "#6E7A85", "#8C7A68", "#85CCC2", "#4F6B50", "#7A5940", "#583078", "#2E5A88"]
+  foreground: ["#B8A894", "#E8DFD1", "#C9B38C", "#4B7B8C", "#5C8F52", "#9E785B", "#D4A86A", "#8A648C", "#D8DCE6"]
+  accent:     ["#FFCC7A", "#FFDB59", "#F5C07A", "#F69F00", "#73F2FF", "#2030E8", "#401098", "#00F828", "#B0F828", "#2DD4BF", "#F898C8"]
+  danger:     ["#581018", "#601830", "#96101A", "#DE282C", "#C4581E", "#F24747", "#D9468F", "#FF00FF"]
+  ui:         ["#0D0A0E", "#2E2830", "#B08A40", "#ECBE56", "#E2D4B8", "#8C94A0"]
+  max_delta_e: 28
+
+typography:
+  display_font:  "Assets/_Project/Art/Fonts/cinzel_bold.ttf"
+  body_font:     "Assets/_Project/Art/Fonts/crimson_pro_regular.ttf"
+  mono_font:     "Assets/_Project/Art/Fonts/jetbrains_mono_regular.ttf"
+  fallback_fonts: ["Georgia", "Palatino Linotype", "Cambria"]
+  min_body_px:   16
+  banned_defaults: [Arial, Roboto, Inter, Helvetica, "Segoe UI", "Times New Roman", "Comic Sans MS", "Comic Sans", "Liberation Sans", "Space Grotesk", "Plus Jakarta Sans", "DM Sans", Poppins, Montserrat, FiraSans, "LegacyRuntime.ttf"]
+
+lighting:
+  key_temp_k: 3400
+  fill_temp_k: 7600
+  tonemapper: "ACES"
+  pipeline_2d_hdr: true
+  dark_mood: true
+  bloom_threshold: 1.05
+  min_fg_bg_luma_delta: 0.14
+  max_clipped_highlight_pct: 5.0
+  max_crushed_shadow_pct: 70.0
+
+sprites_2d:
+  render_mode: "hd_hand_painted"
+  # cell_px intentionally omitted: Player/Sprites (32 PPU) & Prison/Sprites (24 PPU, 174 dims) are spriteMode=1 single sprites; setting cell_px triggers grid-divisibility FAILs (ags/media.py:144-151).
+  outline_px: 1
+  pivot_rule: "bottom_center"
+  max_pivot_jitter_px: 3
+  max_scale_drift_pct: 18.0
+  max_band_color_drift: 0.28
+
+assets_3d:
+  hero_max_tris: 15000
+  prop_max_tris: 3000
+  env_chunk_max_tris: 40000
+  max_texture_px: { hero: 2048, prop: 1024, env: 2048 }
+  max_materials_per_mesh: { hero: 4, prop: 2, env: 6 }
+  max_skin_joints: 128
+  unit_height_range_m: { hero: [0.4, 4.5], prop: [0.05, 15.0] }
+  texel_density_ppm: 512
+  pbr_workflow: "metallic_roughness"
+  pivot_rule: "bottom_center"
+  require_lods: true
+
+audio:
+  sample_rate_hz: 44100
+  sfx_peak_dbfs: -3.0
+  music_lufs: -16.0
+  ambience_lufs: -22.0
+  true_peak_dbtp: -1.0
+  max_leading_silence_ms: 25
+  max_event_polyphony: 4
+  min_retrigger_ms: 40
