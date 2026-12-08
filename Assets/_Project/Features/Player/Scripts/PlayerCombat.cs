@@ -64,6 +64,8 @@ namespace DeadCells.Player
                 bounds.min.y + height * 0.5f + strike.RangeOffset.y);
 
             int damage = _stats.ScaleDamage(strike.Damage, MeleeWeapon.ScalingStat);
+            if (strike.CanCrit)
+                damage = Mathf.RoundToInt(damage * DamageInfo.CriticalHitMultiplier);
             var info = new DamageInfo(damage, facing, strike.Knockback, strike.Stun, strike.CanCrit, _owner.gameObject);
             _anyFatalInStrike = false;
             int hits = _query.Strike(center, size, info, _onTargetHit, lineOfSightOrigin: (Vector2)bounds.center);

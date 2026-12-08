@@ -44,8 +44,8 @@ namespace DeadCells.Combat
             // Crit feedback (off for every starter-sword strike, per the DC data). A crit hit gets a gold
             // impact flare with an X glint, a one-frame freeze then a short slow-motion and a bigger shake.
             // A crit KILL also throws a crimson gore burst: ~120 blood drops that land on floors and run
-            // down walls, plus a blood mist. Crits deal normal damage: no crit multiplier exists yet.
-            [Tooltip("DC: canCrit. On: hits from this strike are critical: gold flare, freeze + slow-motion, bigger shake; a crit kill throws a crimson gore burst (blood drops that land on floors and walls, plus mist). Damage is unchanged.")]
+            // down walls, plus a blood mist. Crits deal DamageInfo.CriticalHitMultiplier (x2) damage.
+            [Tooltip("DC: canCrit. On: hits from this strike are critical: gold flare, freeze + slow-motion, bigger shake; a crit kill throws a crimson gore burst (blood drops that land on floors and walls, plus mist). Damage x2 (DC CriticalHitMul).")]
             [FormerlySerializedAs("CanCrit"), SerializeField] private bool _canCrit;
             [Tooltip("Optional stun duration dealt by this strike (s). Non-zero breaks front shields.")]
             [FormerlySerializedAs("Stun"), SerializeField] private float _stun;

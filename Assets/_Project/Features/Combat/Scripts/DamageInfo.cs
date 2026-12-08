@@ -7,6 +7,9 @@ namespace DeadCells.Combat
     /// </summary>
     public readonly struct DamageInfo
     {
+        /// <summary>Damage multiplier of a critical hit. DC data: CriticalHitMul = 2.</summary>
+        public const float CriticalHitMultiplier = 2f;
+
         public readonly int Amount;
         /// <summary>Horizontal push direction: -1 or 1 (0 = none, e.g. explosions and stomps).</summary>
         public readonly int Direction;
@@ -20,9 +23,17 @@ namespace DeadCells.Combat
         public readonly bool IsProjectile;
         /// <summary>True for the player's air-stomp landing, which hits from above and has no push direction.</summary>
         public readonly bool IsStomp;
+        /// <summary>World-space contact when the hit resolver provides an exact point.</summary>
+        public readonly Vector2? ContactPoint;
 
         public DamageInfo(int amount, int direction, float knockback, float stun, bool isCritical, GameObject source,
             bool isProjectile = false, bool isStomp = false)
+            : this(amount, direction, knockback, stun, isCritical, source, isProjectile, isStomp, null)
+        {
+        }
+
+        private DamageInfo(int amount, int direction, float knockback, float stun, bool isCritical, GameObject source,
+            bool isProjectile, bool isStomp, Vector2? contactPoint)
         {
             Amount = amount;
             Direction = direction;
@@ -32,6 +43,10 @@ namespace DeadCells.Combat
             Source = source;
             IsProjectile = isProjectile;
             IsStomp = isStomp;
+            ContactPoint = contactPoint;
         }
+
+        public DamageInfo WithContactPoint(Vector2 point) =>
+            new DamageInfo(Amount, Direction, Knockback, Stun, IsCritical, Source, IsProjectile, IsStomp, point);
     }
 }

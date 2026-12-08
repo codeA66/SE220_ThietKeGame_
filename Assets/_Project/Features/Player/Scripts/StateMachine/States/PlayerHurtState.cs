@@ -9,6 +9,7 @@ namespace DeadCells.Player.StateMachine.States
     public class PlayerHurtState : PlayerStateBase
     {
         private float _timer;
+        private float _lockTime;
 
         public PlayerHurtState(PlayerContext context, PlayerStateMachine machine) : base(context, machine) { }
 
@@ -17,13 +18,24 @@ namespace DeadCells.Player.StateMachine.States
             _timer = 0f;
             var hit = Ctx.Combat.LastDamageTaken;
             int dir = hit.Direction != 0 ? hit.Direction : -Ctx.FacingDirection;
-            Ctx.Face(-dir);
             Ctx.SetGravityScale(Ctx.Config.GravityScale);
+            Ctx.Animator.SetHurt(true);
+
+            // A damage-free stun shorter than the hurt lock (enemy contact, DC MobContactStunDuration 0.1)
+            // is a light bump: small push, no knock-up, no stun effect, lock only for its own duration.
+            if (hit.Amount == 0 && hit.Stun > 0f && hit.Stun < Ctx.Config.HurtLockDuration)
+            {
+                _lockTime = hit.Stun;
+                Ctx.SetHorizontalVelocity(dir * hit.Knockback);
+                return;
+            }
+
+            Ctx.Face(-dir);
             Ctx.SetHorizontalVelocity(dir * Mathf.Max(hit.Knockback, Ctx.Config.HurtMinKnockback));
             Ctx.SetVerticalVelocity(Ctx.Config.HurtKnockUp);
-            Ctx.Animator.SetHurt(true);
+            _lockTime = Mathf.Max(Ctx.Config.HurtLockDuration, hit.Stun);
             if (hit.Stun > 0f)
-                Ctx.NotifyStunned(Mathf.Max(Ctx.Config.HurtLockDuration, hit.Stun));
+                Ctx.NotifyStunned(_lockTime);
         }
 
         public override void Exit() => Ctx.Animator.SetHurt(false);
@@ -31,8 +43,7 @@ namespace DeadCells.Player.StateMachine.States
         public override void Tick()
         {
             _timer += Time.deltaTime;
-            float lockTime = Mathf.Max(Ctx.Config.HurtLockDuration, Ctx.Combat.LastDamageTaken.Stun);
-            if (_timer >= lockTime)
+            if (_timer >= _lockTime)
                 ReturnToDefault();
         }
 
