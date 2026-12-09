@@ -162,9 +162,8 @@ namespace DeadCells.BossDeath
             public float HitboxHeightCells => _hitboxHeightCells;
             public float HitboxHeightUnits => CellsToUnits(_hitboxHeightCells);
             public float Speed => _speed;
-            public float SpeedUnitsPerSec => CellsPer30HzToUnitsPerSec(_speed);
+            public float LinearProjectileSpeedUnitsPerSec => CellsPer30HzToUnitsPerSec(_speed);
             public float MoveSpeed => _moveSpeed;
-            public float MoveSpeedUnitsPerSec => CellsPer30HzToUnitsPerSec(_moveSpeed);
             public float TickIntervalSeconds => _tickIntervalSeconds;
             public float DurationSeconds => _durationSeconds;
             public float ChargeAnimSpeed => _chargeAnimSpeed;
@@ -179,6 +178,52 @@ namespace DeadCells.BossDeath
             public AudioClip SfxHit => _sfxHit;
             public VfxDefinition ChargeVfx => _chargeVfx;
             public VfxDefinition ExecuteVfx => _executeVfx;
+
+#if UNITY_EDITOR
+            public void SetEditorCdbTimingAndPower(
+                int damage,
+                float chargeSeconds,
+                float cooldownSeconds,
+                int hitFrame,
+                float radiusCells,
+                float hitboxWidthCells,
+                float hitboxHeightCells,
+                float speed,
+                float moveSpeed,
+                float tickIntervalSeconds,
+                float durationSeconds,
+                float chargeAnimSpeed,
+                float execAnimSpeed)
+            {
+                _damage = Mathf.Max(0, damage);
+                _chargeSeconds = Mathf.Max(0f, chargeSeconds);
+                _cooldownSeconds = Mathf.Max(0f, cooldownSeconds);
+                _hitFrame = Mathf.Max(0, hitFrame);
+                _radiusCells = Mathf.Max(0f, radiusCells);
+                _hitboxWidthCells = Mathf.Max(0f, hitboxWidthCells);
+                _hitboxHeightCells = Mathf.Max(0f, hitboxHeightCells);
+                _speed = Mathf.Max(0f, speed);
+                _moveSpeed = Mathf.Max(0f, moveSpeed);
+                _tickIntervalSeconds = Mathf.Max(0f, tickIntervalSeconds);
+                _durationSeconds = Mathf.Max(0f, durationSeconds);
+                _chargeAnimSpeed = Mathf.Max(0.01f, chargeAnimSpeed);
+                _execAnimSpeed = Mathf.Max(0.01f, execAnimSpeed);
+            }
+
+            public void SetEditorAssets(
+                AudioClip sfxCharge,
+                AudioClip sfxRelease,
+                AudioClip sfxHit,
+                VfxDefinition chargeVfx,
+                VfxDefinition executeVfx)
+            {
+                _sfxCharge = sfxCharge;
+                _sfxRelease = sfxRelease;
+                _sfxHit = sfxHit;
+                _chargeVfx = chargeVfx;
+                _executeVfx = executeVfx;
+            }
+#endif
         }
 
         [Serializable]
@@ -289,6 +334,42 @@ namespace DeadCells.BossDeath
             public AudioClip ArenaIntroMusic => _arenaIntroMusic;
             public AudioClip ArenaLoopMusic => _arenaLoopMusic;
             public AudioClip ArenaAmbienceMusic => _arenaAmbienceMusic;
+
+#if UNITY_EDITOR
+            public void SetEditorClips(
+                AudioClip interphaseScreamSfx,
+                AudioClip sickleSpawnSfx,
+                AudioClip sickleBreakSfx,
+                AudioClip bossDieSfx,
+                AudioClip arenaWallCloseSfx,
+                AudioClip chainLoopSfx,
+                AudioClip chainGrabSfx,
+                AudioClip dieIntroSfx,
+                AudioClip dieLoopSfx,
+                AudioClip bossIntroSfx,
+                AudioClip chainHookSfx,
+                AudioClip bossWinJingleSfx,
+                AudioClip arenaIntroMusic,
+                AudioClip arenaLoopMusic,
+                AudioClip arenaAmbienceMusic)
+            {
+                _interphaseScreamSfx = interphaseScreamSfx;
+                _sickleSpawnSfx = sickleSpawnSfx;
+                _sickleBreakSfx = sickleBreakSfx;
+                _bossDieSfx = bossDieSfx;
+                _arenaWallCloseSfx = arenaWallCloseSfx;
+                _chainLoopSfx = chainLoopSfx;
+                _chainGrabSfx = chainGrabSfx;
+                _dieIntroSfx = dieIntroSfx;
+                _dieLoopSfx = dieLoopSfx;
+                _bossIntroSfx = bossIntroSfx;
+                _chainHookSfx = chainHookSfx;
+                _bossWinJingleSfx = bossWinJingleSfx;
+                _arenaIntroMusic = arenaIntroMusic;
+                _arenaLoopMusic = arenaLoopMusic;
+                _arenaAmbienceMusic = arenaAmbienceMusic;
+            }
+#endif
         }
 
         [Serializable]
@@ -323,6 +404,40 @@ namespace DeadCells.BossDeath
             public VfxDefinition ScytheDeleteVfx => _scytheDeleteVfx;
             public VfxDefinition InterphaseScreamVfx => _interphaseScreamVfx;
             public VfxDefinition SoulScatterVfx => _soulScatterVfx;
+
+#if UNITY_EDITOR
+            public void SetEditorDefinitions(
+                VfxDefinition scytheSummoningVfx,
+                VfxDefinition scytheComboSwingVfx,
+                VfxDefinition bigScytheDownVfx,
+                VfxDefinition bigScytheUpVfx,
+                VfxDefinition bigScythePreshotLoopVfx,
+                VfxDefinition bigScythePreshotStrikeVfx,
+                VfxDefinition soulBlastExplosionVfx,
+                VfxDefinition soulDrainVfx,
+                VfxDefinition soulShardVfx,
+                VfxDefinition chainGrabVfx,
+                VfxDefinition deathDefeatVfx,
+                VfxDefinition scytheDeleteVfx,
+                VfxDefinition interphaseScreamVfx,
+                VfxDefinition soulScatterVfx)
+            {
+                _scytheSummoningVfx = scytheSummoningVfx;
+                _scytheComboSwingVfx = scytheComboSwingVfx;
+                _bigScytheDownVfx = bigScytheDownVfx;
+                _bigScytheUpVfx = bigScytheUpVfx;
+                _bigScythePreshotLoopVfx = bigScythePreshotLoopVfx;
+                _bigScythePreshotStrikeVfx = bigScythePreshotStrikeVfx;
+                _soulBlastExplosionVfx = soulBlastExplosionVfx;
+                _soulDrainVfx = soulDrainVfx;
+                _soulShardVfx = soulShardVfx;
+                _chainGrabVfx = chainGrabVfx;
+                _deathDefeatVfx = deathDefeatVfx;
+                _scytheDeleteVfx = scytheDeleteVfx;
+                _interphaseScreamVfx = interphaseScreamVfx;
+                _soulScatterVfx = soulScatterVfx;
+            }
+#endif
         }
 
         [Header("Identity & Core Combat")]
@@ -518,6 +633,30 @@ namespace DeadCells.BossDeath
 
         public static float CellsPer30HzToUnitsPerSec(float cellsPerTick) =>
             cellsPerTick * DeadCellsFixedTickHz * WeaponData.CellSize;
+
+        public static float MvFlyTerminalUnitsPerSec(float effSpeed) => 3.0f * effSpeed;
+
+#if UNITY_EDITOR
+        public void SetEditorCombatStats(
+            int maxHealth,
+            float damageScale,
+            Color fleshColor,
+            Color glowInnerColor,
+            Color glowOuterColor)
+        {
+            _maxHealth = Mathf.Max(1, maxHealth);
+            _damageScale = Mathf.Max(0.01f, damageScale);
+            _fleshColor = fleshColor;
+            _glowInnerColor = glowInnerColor;
+            _glowOuterColor = glowOuterColor;
+        }
+
+        public void SetEditorChestTracks(Vector2 defaultChestOffsetFromCenter, ChestTrackClip[] chestTrackClips)
+        {
+            _defaultChestOffsetFromCenter = defaultChestOffsetFromCenter;
+            _chestTrackClips = chestTrackClips ?? Array.Empty<ChestTrackClip>();
+        }
+#endif
 
         public EscalationStageConfig GetStage(int index)
         {
