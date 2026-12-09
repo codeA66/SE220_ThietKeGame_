@@ -68,6 +68,7 @@ namespace DeadCells.BossDeath.Editor
 
         private const string BossVictoryHeading = "Tử Thần gục ngã!";
         private const string BossVictoryDescription = "Bạn đã hạ gục Death (Phase 1). Chọn Chơi lại để bắt đầu lượt mới.";
+        private const string QaEvidenceRelativeDir = "production/qa/evidence/story-boss-death-phase1";
 
         private sealed class BuiltPrefabs
         {
@@ -228,6 +229,289 @@ namespace DeadCells.BossDeath.Editor
             EnsureSceneAtIndex(scenes, 1, RunSession.SecondStagePath);
             EnsureSceneAtIndex(scenes, 2, RunSession.ThirdStagePath);
             EditorBuildSettings.scenes = scenes.ToArray();
+        }
+
+        public static void RebuildDeathArenaAndCaptureQaFromCli()
+        {
+            BuildDeathArenaScene();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            CaptureQaEvidenceScreenshotsFromCli();
+        }
+
+        [MenuItem("Tools/DeadCells/BossDeath/Capture QA Evidence Screenshots")]
+        public static void CaptureQaEvidenceScreenshotsFromCli()
+        {
+            const int width = 1280;
+            const int height = 720;
+
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string outDir = Path.Combine(projectRoot, QaEvidenceRelativeDir);
+            Directory.CreateDirectory(outDir);
+
+            Scene scene = EditorSceneManager.OpenScene(DeathArenaScenePath, OpenSceneMode.Single);
+            Camera cam = Camera.main ?? UnityEngine.Object.FindAnyObjectByType<Camera>();
+            if (cam == null)
+            {
+                throw new InvalidOperationException("DeathArena.unity missing Main Camera for screenshot capture.");
+            }
+
+            PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            DeathBossController boss = UnityEngine.Object.FindAnyObjectByType<DeathBossController>();
+            DeathArenaBounds bounds = UnityEngine.Object.FindAnyObjectByType<DeathArenaBounds>();
+            BossHealthBarHud bossHud = UnityEngine.Object.FindAnyObjectByType<BossHealthBarHud>(FindObjectsInactive.Include);
+            DefeatScreen defeatScreen = UnityEngine.Object.FindAnyObjectByType<DefeatScreen>(FindObjectsInactive.Include);
+            ParallaxLayer2D[] parallaxLayers = UnityEngine.Object.FindObjectsByType<ParallaxLayer2D>(FindObjectsInactive.Include);
+
+            DeathArenaWall leftWall = GameObject.Find("LeftArenaWall")?.GetComponent<DeathArenaWall>();
+            DeathArenaWall rightWall = GameObject.Find("RightArenaWall")?.GetComponent<DeathArenaWall>();
+            DeathArenaWall bossDoor = GameObject.Find("BossDoor")?.GetComponent<DeathArenaWall>();
+            GameObject playerHudGo = GameObject.Find("PlayerHUD");
+            GameObject ultiDarknessGo = GameObject.Find("BossCinematicOverlays")?.transform.Find("UltiDarkness")?.gameObject;
+
+            // Temporarily bind all Overlay Canvases to ScreenSpaceCamera on Foreground layer so Camera.Render() composites UI + URP 2D
+            Canvas[] allCanvases = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include);
+            for (int i = 0; i < allCanvases.Length; i++)
+            {
+                Canvas c = allCanvases[i];
+                if (c.isRootCanvas)
+                {
+                    int origOrder = c.sortingOrder;
+                    c.renderMode = RenderMode.ScreenSpaceCamera;
+                    c.worldCamera = cam;
+                    c.planeDistance = 5f;
+                    c.sortingLayerName = "Foreground";
+                    c.sortingOrder = 100 + origOrder;
+                }
+            }
+
+            // Ensure PlayerHUD displays a crisp sample value in EditMode capture
+            if (playerHudGo != null)
+            {
+                foreach (Text t in playerHudGo.GetComponentsInChildren<Text>(true))
+                {
+                    if (t.name.IndexOf("Health", StringComparison.OrdinalIgnoreCase) >= 0 && string.IsNullOrEmpty(t.text))
+                    {
+                        t.text = "100 / 100";
+                    }
+                }
+            }
+
+            var tempSpawned = new List<GameObject>();
+            try
+            {
+                // Shot 1: DAEntrance spawn view
+                SetCanvasVisible(playerHudGo, true);
+                SetBossHudPreview(bossHud, visible: false, currentHp: 1350, maxHp: 1350, trailFraction: 1f);
+                SetDefeatPanelPreview(defeatScreen, visible: false);
+                if (ultiDarknessGo != null) ultiDarknessGo.SetActive(false);
+                if (player != null) player.transform.position = new Vector3(-19.0f, FloorY, 0f);
+                PositionCameraAndParallax(cam, parallaxLayers, new Vector3(-18.5f, 3.8f, -10f), 7.0f);
+                RenderCameraToPng(cam, width, height, Path.Combine(outDir, "01_da_entrance.png"));
+
+                // Shot 2: DAMiddle combat + Boss_Death (#EDFBFF Lit2D) + 6-slice sky + UI_BossHealthBar (crimson_pro_bold.ttf)
+                SetCanvasVisible(playerHudGo, true);
+                SetBossHudPreview(bossHud, visible: true, currentHp: 1080, maxHp: 1350, trailFraction: 0.87f);
+                SetDefeatPanelPreview(defeatScreen, visible: false);
+                if (player != null) player.transform.position = new Vector3(-5.5f, FloorY, 0f);
+                if (boss != null) boss.transform.position = new Vector3(4.5f, 3.8f, 0f);
+                PositionCameraAndParallax(cam, parallaxLayers, new Vector3(0f, 4.8f, -10f), 7.0f);
+                RenderCameraToPng(cam, width, height, Path.Combine(outDir, "02_da_middle_combat_hud.png"));
+
+                // Shot 3: SoulUltimate climax — 4 DeathChains + 6 SoulOrbs + closed DeathArenaWalls + UltiDarkness
+                SetCanvasVisible(playerHudGo, true);
+                SetBossHudPreview(bossHud, visible: true, currentHp: 405, maxHp: 1350, trailFraction: 0.42f);
+                leftWall?.Close(animate: false);
+                rightWall?.Close(animate: false);
+                if (player != null) player.transform.position = new Vector3(-1.5f, FloorY, 0f);
+                if (boss != null) boss.transform.position = new Vector3(3.8f, 5.2f, 0f);
+
+                GameObject orbPrefab = LoadRequired<GameObject>(PrefabsRoot + "/Death_SoulOrb.prefab");
+                GameObject chainPrefabGo = LoadRequired<GameObject>(PrefabsRoot + "/Death_Chain.prefab");
+                Vector2 bossPos = boss != null ? (Vector2)boss.transform.position : new Vector2(3.8f, 5.2f);
+                for (int i = 0; i < 6; i++)
+                {
+                    float ang = (Mathf.PI * 2f * i) / 6f + 0.35f;
+                    Vector3 orbPos = new Vector3(bossPos.x + Mathf.Cos(ang) * 2.25f, bossPos.y + Mathf.Sin(ang) * 2.25f, 0f);
+                    var orbGo = (GameObject)PrefabUtility.InstantiatePrefab(orbPrefab);
+                    orbGo.transform.position = orbPos;
+                    tempSpawned.Add(orbGo);
+                }
+
+                if (player != null && bounds != null)
+                {
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Vector2 origin = bounds.GetUltimateChainOrigin(i);
+                        var chainGo = (GameObject)PrefabUtility.InstantiatePrefab(chainPrefabGo);
+                        chainGo.transform.position = new Vector3(origin.x, origin.y, 0f);
+                        tempSpawned.Add(chainGo);
+                        DeathChainEntity chain = chainGo.GetComponent<DeathChainEntity>();
+                        if (chain != null)
+                        {
+                            chain.AutoTickInUnityLifecycle = false;
+                            chain.SelfCleanWhenTargetDead = false;
+                            chain.SuppressGrabEffects = true;
+                            chain.Initialize(origin, player.transform, 0.75f, null, new Vector2(0f, 1.0f));
+                            chain.Tick(1.8f);
+                        }
+                    }
+                }
+
+                if (ultiDarknessGo != null)
+                {
+                    ultiDarknessGo.SetActive(true);
+                    CanvasGroup cg = ultiDarknessGo.GetComponent<CanvasGroup>();
+                    if (cg != null) cg.alpha = 0.24f;
+                }
+
+                PositionCameraAndParallax(cam, parallaxLayers, new Vector3(0.0f, 5.2f, -10f), 7.8f);
+                RenderCameraToPng(cam, width, height, Path.Combine(outDir, "03_soul_ultimate_chains.png"));
+
+                // Shot 4: DAExit unlocked + Boss Death Vietnamese victory screen
+                for (int i = tempSpawned.Count - 1; i >= 0; i--)
+                {
+                    if (tempSpawned[i] != null) UnityEngine.Object.DestroyImmediate(tempSpawned[i]);
+                }
+
+                tempSpawned.Clear();
+                if (ultiDarknessGo != null) ultiDarknessGo.SetActive(false);
+                leftWall?.Open();
+                rightWall?.Open();
+                bossDoor?.Open();
+                if (boss != null)
+                {
+                    Transform bossVisual = boss.transform.Find("Visual");
+                    if (bossVisual != null) bossVisual.gameObject.SetActive(false);
+                }
+
+                SetCanvasVisible(playerHudGo, true);
+                SetBossHudPreview(bossHud, visible: false, currentHp: 1, maxHp: 1350, trailFraction: 0f);
+                SetDefeatPanelPreview(defeatScreen, visible: true);
+                if (player != null) player.transform.position = new Vector3(18.2f, FloorY, 0f);
+                PositionCameraAndParallax(cam, parallaxLayers, new Vector3(18.5f, 3.8f, -10f), 7.0f);
+                RenderCameraToPng(cam, width, height, Path.Combine(outDir, "04_da_exit_defeat.png"));
+            }
+            finally
+            {
+                for (int i = tempSpawned.Count - 1; i >= 0; i--)
+                {
+                    if (tempSpawned[i] != null) UnityEngine.Object.DestroyImmediate(tempSpawned[i]);
+                }
+
+                // Discard all temporary capture mutations without ever saving DeathArena.unity
+                EditorSceneManager.OpenScene(DeathArenaScenePath, OpenSceneMode.Single);
+            }
+
+            GameDebug.Log($"BossDeathSceneBuilder: captured 4 QA evidence PNGs ({width}x{height}) to {QaEvidenceRelativeDir}.", LogTopic.Gameplay);
+        }
+
+        private static void PositionCameraAndParallax(Camera cam, ParallaxLayer2D[] layers, Vector3 pos, float orthoSize)
+        {
+            cam.transform.position = pos;
+            cam.orthographicSize = orthoSize;
+            if (layers != null)
+            {
+                for (int i = 0; i < layers.Length; i++)
+                {
+                    if (layers[i] != null)
+                    {
+                        layers[i].UpdateParallax(pos);
+                    }
+                }
+            }
+
+            Canvas.ForceUpdateCanvases();
+        }
+
+        private static void SetCanvasVisible(GameObject root, bool visible)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            if (!root.TryGetComponent(out CanvasGroup cg))
+            {
+                cg = root.AddComponent<CanvasGroup>();
+            }
+
+            cg.alpha = visible ? 1f : 0f;
+        }
+
+        private static void SetBossHudPreview(BossHealthBarHud hud, bool visible, int currentHp, int maxHp, float trailFraction)
+        {
+            if (hud == null)
+            {
+                return;
+            }
+
+            var so = new SerializedObject(hud);
+            CanvasGroup cg = so.FindProperty("_canvasGroup").objectReferenceValue as CanvasGroup;
+            RectTransform fill = so.FindProperty("_fill").objectReferenceValue as RectTransform;
+            RectTransform trail = so.FindProperty("_trailFill").objectReferenceValue as RectTransform;
+            Text nameText = so.FindProperty("_nameText").objectReferenceValue as Text;
+            Text valueText = so.FindProperty("_valueText").objectReferenceValue as Text;
+
+            if (cg != null) cg.alpha = visible ? 1f : 0f;
+            float frac = maxHp > 0 ? Mathf.Clamp01((float)currentHp / maxHp) : 0f;
+            if (fill != null) fill.anchorMax = new Vector2(frac, fill.anchorMax.y);
+            if (trail != null) trail.anchorMax = new Vector2(Mathf.Clamp01(trailFraction), trail.anchorMax.y);
+            if (nameText != null) nameText.text = "Death";
+            if (valueText != null) valueText.text = $"{currentHp} / {maxHp}";
+        }
+
+        private static void SetDefeatPanelPreview(DefeatScreen screen, bool visible)
+        {
+            if (screen == null)
+            {
+                return;
+            }
+
+            var so = new SerializedObject(screen);
+            GameObject panel = so.FindProperty("_panel").objectReferenceValue as GameObject;
+            Text heading = so.FindProperty("_heading").objectReferenceValue as Text;
+            Text desc = so.FindProperty("_description").objectReferenceValue as Text;
+            string victoryHeading = so.FindProperty("_victoryHeadingOverride").stringValue;
+            string victoryDesc = so.FindProperty("_victoryDescriptionOverride").stringValue;
+
+            if (heading != null) heading.text = !string.IsNullOrWhiteSpace(victoryHeading) ? victoryHeading : DefeatScreen.VictoryHeadingText;
+            if (desc != null) desc.text = !string.IsNullOrWhiteSpace(victoryDesc) ? victoryDesc : DefeatScreen.VictoryDescriptionText;
+            if (panel != null) panel.SetActive(visible);
+        }
+
+        private static void RenderCameraToPng(Camera cam, int width, int height, string outputPath)
+        {
+            var rtDesc = new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGB32, 24)
+            {
+                sRGB = QualitySettings.activeColorSpace == ColorSpace.Linear
+            };
+            var rt = new RenderTexture(rtDesc);
+            rt.Create();
+
+            RenderTexture prevTarget = cam.targetTexture;
+            RenderTexture prevActive = RenderTexture.active;
+            var tex = new Texture2D(width, height, TextureFormat.RGBA32, mipChain: false, linear: false);
+
+            try
+            {
+                cam.targetTexture = rt;
+                cam.Render();
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0f, 0f, width, height), 0, 0);
+                tex.Apply();
+
+                byte[] pngBytes = tex.EncodeToPNG();
+                File.WriteAllBytes(outputPath, pngBytes);
+            }
+            finally
+            {
+                cam.targetTexture = prevTarget;
+                RenderTexture.active = prevActive;
+                rt.Release();
+                UnityEngine.Object.DestroyImmediate(rt);
+                UnityEngine.Object.DestroyImmediate(tex);
+            }
         }
 
         private static BuiltPrefabs BuildAllEightPrefabs(
@@ -772,6 +1056,18 @@ namespace DeadCells.BossDeath.Editor
             playerGo.name = "Player";
             playerGo.transform.position = new Vector3(-19.0f, FloorY, 0f);
             playerGo.transform.localScale = Vector3.one;
+
+            // Match Main_Level & NhaGiamGiengChuong: promote Player renderers from Default (index 0) to Actors (index 5)
+            // so the Player renders strictly in front of ParallaxFar, ParallaxMid, Background, and Ground layers.
+            foreach (SpriteRenderer sr in playerGo.GetComponentsInChildren<SpriteRenderer>(true))
+            {
+                sr.sortingLayerName = "Actors";
+            }
+
+            foreach (ParticleSystemRenderer psr in playerGo.GetComponentsInChildren<ParticleSystemRenderer>(true))
+            {
+                psr.sortingLayerName = "Actors";
+            }
 
             PlayerController playerCtrl = playerGo.GetComponent<PlayerController>();
             PlayerInputReader playerInput = playerGo.GetComponent<PlayerInputReader>();
@@ -1449,7 +1745,7 @@ namespace DeadCells.BossDeath.Editor
 
             GameObject panelGo = CreateUiChild(root.transform, "Panel", Vector2.zero, Vector2.one);
             Image backdrop = panelGo.AddComponent<Image>();
-            backdrop.color = new Color32(10, 8, 16, 224);
+            backdrop.color = new Color32(10, 8, 16, 178);
 
             GameObject cardGo = CreateUiChild(panelGo.transform, "DialogCard", new Vector2(0.28f, 0.30f), new Vector2(0.72f, 0.70f));
             Image cardBg = cardGo.AddComponent<Image>();
