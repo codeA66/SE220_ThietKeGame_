@@ -217,7 +217,7 @@ namespace DeadCells.BossDeath
             _ctx.PutSkillOnCooldown(DeathSkillId.ScytheThrow);
 
             _ctx.Motor.SetFacing(_throwDirection);
-            _ctx.Animator.PlayState("lanceFaux_atk", skill != null ? skill.ExecAnimSpeed : 1f);
+            _ctx.Animator.PlayState("lanceFaux_end", skill != null ? skill.ExecAnimSpeed : 1f);
             if (skill != null)
             {
                 _ctx.PlaySfx(skill.SfxRelease);

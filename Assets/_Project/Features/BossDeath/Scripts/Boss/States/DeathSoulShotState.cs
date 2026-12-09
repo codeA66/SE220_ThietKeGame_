@@ -192,7 +192,7 @@ namespace DeadCells.BossDeath
             _ctx.PutSkillOnCooldown(DeathSkillId.SoulShot);
 
             _ctx.Motor.SetFacing(_lockedFacing);
-            _ctx.Animator.PlayState("teteChercheuse_atk", skill != null ? skill.ExecAnimSpeed : 1f);
+            _ctx.Animator.PlayState("teteChercheuse_end", skill != null ? skill.ExecAnimSpeed : 1f);
             if (skill != null)
             {
                 _ctx.PlaySfx(skill.SfxRelease);

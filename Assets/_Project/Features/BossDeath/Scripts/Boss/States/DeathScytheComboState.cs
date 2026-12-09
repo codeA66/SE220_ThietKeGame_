@@ -228,7 +228,7 @@ namespace DeadCells.BossDeath
 
             _ctx.Motor.SetFacing(_dashDirection);
             _ctx.Motor.MoveConstantTo(new Vector2(_oppositeEdgeX, _dashTargetY), dashSpeed, _ctx.SpeedMultiplier);
-            _ctx.Animator.PlayState("hacheMenu_attack", skill != null ? skill.ExecAnimSpeed : 1f);
+            _ctx.Animator.PlayState("hacheMenu", skill != null ? skill.ExecAnimSpeed : 1f);
 
             if (skill != null)
             {

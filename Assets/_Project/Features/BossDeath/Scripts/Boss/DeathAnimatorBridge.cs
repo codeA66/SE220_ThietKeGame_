@@ -83,7 +83,7 @@ namespace DeadCells.BossDeath
             }
 
             _clipElapsed += dt * AnimSpeed;
-            CurrentFrameIndex = Mathf.Max(0, Mathf.FloorToInt(_clipElapsed * 24f));
+            CurrentFrameIndex = Mathf.Max(0, Mathf.FloorToInt(_clipElapsed * 30f));
 
             if (_flashRemaining > 0f)
             {
