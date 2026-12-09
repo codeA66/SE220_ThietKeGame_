@@ -45,6 +45,7 @@ namespace DeadCells.BossDeath
         private bool _initialized;
         private bool _combatActive;
         private bool _phaseCompletedRaised;
+        private bool _pendingPhaseCompleted;
         private int _stunHitCount;
         private float _stunWindowExpiresAt;
 
@@ -76,6 +77,7 @@ namespace DeadCells.BossDeath
         public float Now => Clock != null ? Clock() : Time.time;
 
         public event Action<IBossPhase> PhaseCompleted;
+        public event Action<DeathAction> ActionSelected;
 
         private void Awake()
         {
@@ -121,9 +123,20 @@ namespace DeadCells.BossDeath
             _actionStates[action] = state;
         }
 
+        public bool IsActionStateRegistered(DeathAction action)
+        {
+            return action != DeathAction.None && _actionStates.TryGetValue(action, out IState state) && state != null;
+        }
+
         public bool TryDispatchActionState(DeathAction action)
         {
-            if (action == DeathAction.None || !_actionStates.TryGetValue(action, out IState state) || state == null)
+            if (action == DeathAction.None)
+            {
+                return false;
+            }
+
+            ActionSelected?.Invoke(action);
+            if (!_actionStates.TryGetValue(action, out IState state) || state == null)
             {
                 return false;
             }
@@ -187,6 +200,7 @@ namespace DeadCells.BossDeath
             EnsureInitialized();
             _combatActive = false;
             _phaseCompletedRaised = false;
+            _pendingPhaseCompleted = false;
             CurrentStage = 0;
             ForcedAction = DeathAction.None;
             CurrentAction = DeathAction.None;
@@ -210,6 +224,7 @@ namespace DeadCells.BossDeath
             EnsureInitialized();
             _combatActive = true;
             _phaseCompletedRaised = false;
+            _pendingPhaseCompleted = false;
             CurrentStage = 0;
             ForcedAction = DeathAction.None;
             CurrentAction = DeathAction.None;
@@ -245,6 +260,7 @@ namespace DeadCells.BossDeath
         public void AbortAndCleanup()
         {
             _combatActive = false;
+            _pendingPhaseCompleted = false;
             CurrentAction = DeathAction.None;
             ForcedAction = DeathAction.None;
 
@@ -616,6 +632,7 @@ namespace DeadCells.BossDeath
             _initialized = true;
             _combatActive = false;
             _phaseCompletedRaised = false;
+            _pendingPhaseCompleted = false;
             CurrentStage = 0;
             ForcedAction = DeathAction.None;
             CurrentAction = DeathAction.None;
@@ -657,6 +674,14 @@ namespace DeadCells.BossDeath
 
         private void OnBossDamaged(DamageInfo info)
         {
+            if (_pendingPhaseCompleted)
+            {
+                // Invoked by Health.TakeDamage strictly AFTER Current = 1 and Changed(1, Max) have completed!
+                _pendingPhaseCompleted = false;
+                PhaseCompleted?.Invoke(this);
+                return;
+            }
+
             if (_phaseCompletedRaised || Context == null)
             {
                 return;
@@ -691,8 +716,11 @@ namespace DeadCells.BossDeath
                 return true;
             }
 
-            // Health.cs invokes LethalInterceptor before assigning Current = 1; never assume Health.Current == 1 here.
+            // Health.cs invokes LethalInterceptor before assigning Current = 1 and firing Changed(1, Max);
+            // defer PhaseCompleted?.Invoke(this) to OnBossDamaged (4 lines later in Health.TakeDamage) so all
+            // subscribers observe Health.Current == 1 and updated BossHealthBarHud state!
             _phaseCompletedRaised = true;
+            _pendingPhaseCompleted = true;
             _combatActive = false;
             CurrentAction = DeathAction.None;
             ForcedAction = DeathAction.None;
@@ -717,8 +745,7 @@ namespace DeadCells.BossDeath
                 _fsm.ForceChangeState(DormantState);
             }
 
-            // Strictly raise PhaseCompleted once and NEVER call RunSession.CompleteRun()!
-            PhaseCompleted?.Invoke(this);
+            // Strictly raise PhaseCompleted once (in OnBossDamaged after Current=1) and NEVER call RunSession.CompleteRun()!
             return true;
         }
 

@@ -71,20 +71,56 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(DeathAction.ScytheCombo, boss.ForcedAction);
             Assert.IsInstanceOf<DeathStageScreamState>(boss.ActiveState);
 
-            // Lethal hit (300 -> <= 0): clamps HP to 1, suppresses Died, raises PhaseCompleted strictly once
+            // Lethal hit (300 -> <= 0): clamps HP to 1 BEFORE firing PhaseCompleted, updates bound BossHealthBarHud to 1,
+            // suppresses Died, and raises PhaseCompleted strictly once even under duplicate bypass lethal hits.
+            GameObject hudGo = CreateObject("LethalHudCheck");
+            var hudGroup = hudGo.AddComponent<CanvasGroup>();
+            var fillGo = new GameObject("Fill", typeof(RectTransform));
+            _created.Add(fillGo);
+            var trailGo = new GameObject("Trail", typeof(RectTransform));
+            _created.Add(trailGo);
+            var valueGo = new GameObject("Value", typeof(RectTransform), typeof(UnityEngine.UI.Text));
+            _created.Add(valueGo);
+            var valueText = valueGo.GetComponent<UnityEngine.UI.Text>();
+            var bossHud = hudGo.AddComponent<BossHealthBarHud>();
+            bossHud.Configure(hudGroup, fillGo.GetComponent<RectTransform>(), trailGo.GetComponent<RectTransform>(), null, valueText);
+            bossHud.Bind(boss.Health, "Death");
+
             int diedCount = 0;
             int phaseCompletedCount = 0;
+            int observedHpInsidePhaseCompleted = -1;
+            string observedHudTextBeforeUnbind = null;
             boss.Health.Died += _ => diedCount++;
-            boss.PhaseCompleted += _ => phaseCompletedCount++;
+            boss.PhaseCompleted += phase =>
+            {
+                phaseCompletedCount++;
+                observedHpInsidePhaseCompleted = phase.Health.Current;
+                observedHudTextBeforeUnbind = valueText.text;
+                bossHud.Unbind();
+            };
 
             Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(500, 1, 0f, 0f, true, bossGo)));
             Assert.AreEqual(1, boss.Health.Current);
+            Assert.AreEqual(1, observedHpInsidePhaseCompleted,
+                "PhaseCompleted subscribers must observe Health.Current == 1 (never stale pre-hit HP).");
+            Assert.AreEqual("1 / 1000", observedHudTextBeforeUnbind,
+                "Bound BossHealthBarHud must update to 1 / Max BEFORE PhaseCompleted unbinds it.");
             Assert.AreEqual(0, diedCount);
             Assert.AreEqual(1, phaseCompletedCount);
 
-            // Duplicate lethal hit is blocked and never double-fires PhaseCompleted
+            // Duplicate lethal hit (both normal AND bypassDamageFilter/bypassInvulnerability) never double-fires PhaseCompleted
             Assert.IsFalse(boss.Health.TakeDamage(new DamageInfo(500, 1, 0f, 0f, true, bossGo)));
+            Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(
+                amount: 999,
+                direction: 1,
+                knockback: 0f,
+                stun: 0f,
+                isCritical: true,
+                source: bossGo,
+                bypassDamageFilter: true,
+                bypassInvulnerability: true)));
             Assert.AreEqual(1, boss.Health.Current);
+            Assert.AreEqual(0, diedCount);
             Assert.AreEqual(1, phaseCompletedCount);
         }
 

@@ -200,6 +200,11 @@ namespace DeadCells.BossDeath
 
         private void ApplyColor(Color color)
         {
+            if (_textMesh != null)
+            {
+                _textMesh.color = color;
+            }
+
             if (_meshRenderer == null)
             {
                 return;

@@ -51,6 +51,12 @@ namespace DeadCells.BossDeath
                 return;
             }
 
+            DeathAction pendingForced = _ctx.Controller.ForcedAction;
+            if (pendingForced != DeathAction.None && !_ctx.Controller.IsActionStateRegistered(pendingForced))
+            {
+                return;
+            }
+
             DeathAction chosen = _ctx.Controller.ChooseNextAction(_ctx.DistanceToHero);
             if (chosen != DeathAction.None)
             {
