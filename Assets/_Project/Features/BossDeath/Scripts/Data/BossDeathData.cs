@@ -503,7 +503,7 @@ namespace DeadCells.BossDeath
             aiLockAfterRange: new Vector2(1.2f, 2.5f));
 
         [SerializeField] private BossSkillConfig _scytheThrow = new BossSkillConfig(
-            "scytheThrow", DeathSkillId.ScytheThrow, damage: 20, chargeSeconds: 2.0f, cooldownSeconds: 6.0f,
+            "scytheThrow", DeathSkillId.ScytheThrow, damage: 20, chargeSeconds: 2.0f, cooldownSeconds: 8.0f,
             hitboxWidthCells: 10f, hitboxHeightCells: 4f, speed: 1.2f, moveSpeed: 7.0f,
             selectionWeight: 3, aiLockAfterRange: new Vector2(1.5f, 2.5f));
 
@@ -519,7 +519,7 @@ namespace DeadCells.BossDeath
 
         [SerializeField] private BossSkillConfig _soulUltimate = new BossSkillConfig(
             "soulUltimate", DeathSkillId.SoulUltimate, damage: 0, chargeSeconds: 7.0f, cooldownSeconds: 0f,
-            selectionWeight: 0, aiLockAfterRange: new Vector2(2.5f, 2.5f));
+            speed: 2.5f, selectionWeight: 0, aiLockAfterRange: new Vector2(2.5f, 2.5f));
 
         [Header("Soul Ultimate Parameters")]
         [SerializeField] private SoulUltimateConfig _ultimate = new SoulUltimateConfig();

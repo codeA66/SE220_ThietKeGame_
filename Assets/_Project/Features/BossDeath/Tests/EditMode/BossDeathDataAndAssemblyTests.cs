@@ -281,6 +281,14 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual("Death", hud.DisplayName);
             Assert.AreEqual("Death", nameText.text);
             Assert.IsNotNull(nameText.font);
+            Font catalogDisplayFont = HudFontCatalog.LoadDisplayFont();
+            if (catalogDisplayFont != null)
+            {
+                Assert.AreSame(catalogDisplayFont, nameText.font,
+                    "BossHealthBarHud must auto-resolve HudFontCatalog.LoadDisplayFont() on WebGL/runtime when _titleFont is unset.");
+                Assert.AreSame(catalogDisplayFont, valueText.font,
+                    "BossHealthBarHud value text must also resolve HudFontCatalog.LoadDisplayFont() instead of LegacyRuntime/Georgia.");
+            }
             Assert.AreEqual(1f, hud.CurrentFillFraction, 1e-5f);
 
             hud.SetVisible(true, immediate: true);
@@ -370,8 +378,13 @@ namespace DeadCells.BossDeath.Tests
                 BossUnscaledWait.GlobalMenuPausePredicate = null;
 
                 // While HitStop.IsMenuPaused is true, elapsed time and fade alpha must NOT advance
+                // EVEN when callers invoke the 0-arg / default BossUnscaledWait overload (hitStop: null)!
                 hitStop.SetMenuPaused(true);
                 Assert.IsTrue(BossUnscaledWait.IsMenuPaused(hitStop));
+                Assert.IsTrue(BossUnscaledWait.IsMenuPaused(),
+                    "Default 0-arg BossUnscaledWait.IsMenuPaused() must detect active scene HitStop.IsMenuPaused.");
+                Assert.AreEqual(0.25f, BossUnscaledWait.AccumulateUnscaledDelta(0.25f, 0.5f), 1e-5f,
+                    "Default 2-arg AccumulateUnscaledDelta(elapsed, dt) must freeze while scene HitStop is menu-paused.");
                 Assert.AreEqual(0.25f, BossUnscaledWait.AccumulateUnscaledDelta(0.25f, 0.5f, hitStop), 1e-5f);
 
                 float fadeElapsed = 0f;
@@ -417,9 +430,29 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(10.0f, asset.ScytheCombo.CooldownSeconds, 1e-4f);
             Assert.AreEqual(2.0f, asset.BigScytheAtkDown.ChargeSeconds, 1e-4f);
             Assert.AreEqual(6.0f, asset.BigScytheAtkDown.CooldownSeconds, 1e-4f);
+            Assert.AreEqual(8.0f, asset.ScytheThrow.CooldownSeconds, 1e-4f,
+                "ScytheThrow cooldown must match data.cdb coolDown == 8.0s (Death.hx:742).");
             Assert.AreEqual(1.2f, asset.SoulShot.ChargeSeconds, 1e-4f);
             Assert.AreEqual(4.0f, asset.SoulShot.CooldownSeconds, 1e-4f);
             Assert.AreEqual(7.0f, asset.SoulUltimate.ChargeSeconds, 1e-4f);
+            Assert.AreEqual(2.5f, asset.SoulUltimate.Speed, 1e-4f,
+                "SoulUltimate speed must preserve data.cdb props.speed == 2.5.");
+
+            // Every generated VfxDefinition in DeathVfxConfigs (including Vfx_Death_HomingSoul) must have > 0 sprite frames
+            string[] vfxGuids = AssetDatabase.FindAssets("t:VfxDefinition", new[] { "Assets/_Project/Features/BossDeath/Data/DeathVfxConfigs" });
+            Assert.GreaterOrEqual(vfxGuids.Length, 15);
+            for (int i = 0; i < vfxGuids.Length; i++)
+            {
+                string vfxPath = AssetDatabase.GUIDToAssetPath(vfxGuids[i]);
+                DeadCells.VFX.VfxDefinition vfxDef = AssetDatabase.LoadAssetAtPath<DeadCells.VFX.VfxDefinition>(vfxPath);
+                Assert.IsNotNull(vfxDef, $"Failed to load VfxDefinition at {vfxPath}");
+                Assert.IsNotNull(vfxDef.Frames, $"Null Frames array on VfxDefinition at {vfxPath}");
+                Assert.Greater(vfxDef.Frames.Length, 0, $"VfxDefinition at {vfxPath} has 0 frames!");
+            }
+            Assert.IsNotNull(asset.SoulShot.ExecuteVfx);
+            Assert.IsNotNull(asset.SoulShot.ExecuteVfx.Frames);
+            Assert.AreEqual(8, asset.SoulShot.ExecuteVfx.Frames.Length,
+                "Vfx_Death_HomingSoul must contain all 8 FXAmesChercheuse0..7 sprite frames.");
 
             DeathSkillId[] normalSkills =
             {

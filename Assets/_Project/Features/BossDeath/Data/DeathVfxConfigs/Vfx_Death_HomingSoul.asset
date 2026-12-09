@@ -12,7 +12,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 849777d5e4a0ac44b813409b626d866a, type: 3}
   m_Name: Vfx_Death_HomingSoul
   m_EditorClassIdentifier: VFX::DeadCells.VFX.VfxDefinition
-  _frames: []
+  _frames:
+  - {fileID: 21300000, guid: 03d2121fc4cb89b48ab2842fdf1115d2, type: 3}
+  - {fileID: 21300000, guid: e7ec1d725da67144f97787938815ef53, type: 3}
+  - {fileID: 21300000, guid: cc5350450a1620945ad0aa2c54f16553, type: 3}
+  - {fileID: 21300000, guid: b4943ba75bb22a5499653778ab9da420, type: 3}
+  - {fileID: 21300000, guid: d8a78b3769a842446ad75b66fa5a6d62, type: 3}
+  - {fileID: 21300000, guid: 25bd3a4b8babe9747806d88fc41b86f5, type: 3}
+  - {fileID: 21300000, guid: 6935979a465279e42aab06cb209f68db, type: 3}
+  - {fileID: 21300000, guid: 05c3b48edd7b02a4e84146c66657020f, type: 3}
   _fps: 24
   _tint: {r: 1, g: 1, b: 1, a: 1}
   _scale: 1

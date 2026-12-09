@@ -511,13 +511,18 @@ namespace DeadCells.BossDeath.Editor
             map["ScytheDelete"] = CreateOrUpdateVfx("Vfx_Death_ScytheDelete", LoadSpritesMatching(fxRoot + "/fxAtkhacheMenu_deleteSythe", "fxAtkhacheMenu_deleteSythe_"), 24f, 3);
             map["InterphaseScream"] = CreateOrUpdateVfx("Vfx_Death_InterphaseScream", LoadSpritesMatching(fxRoot + "/fxAtkCharge", "FXAtkCharge_Faux_"), 24f, 4);
             map["SoulScatter"] = CreateOrUpdateVfx("Vfx_Death_SoulScatter", LoadSpritesMatching(fxRoot + "/fxAmes", "FXAmes_"), 24f, 3);
-            map["HomingSoul"] = CreateOrUpdateVfx("Vfx_Death_HomingSoul", LoadSpritesMatching(fxRoot, "FXAmesChercheuse_"), 24f, 4);
+            map["HomingSoul"] = CreateOrUpdateVfx("Vfx_Death_HomingSoul", LoadSpritesMatching(fxRoot, "FXAmesChercheuse"), 24f, 4);
 
             return map;
         }
 
         private static VfxDefinition CreateOrUpdateVfx(string assetName, List<Sprite> frames, float fps, int sortingOrder)
         {
+            if (frames == null || frames.Count == 0)
+            {
+                throw new InvalidOperationException($"BossDeathAssetImporter: VFX '{assetName}' resolved 0 sprite frames.");
+            }
+
             string path = $"{BossVfxDataRoot}/{assetName}.asset";
             VfxDefinition def = AssetDatabase.LoadAssetAtPath<VfxDefinition>(path);
             if (def == null)
@@ -657,16 +662,7 @@ namespace DeadCells.BossDeath.Editor
             float cdbCooldown = GetFloat(row, "coolDown", target.CooldownSeconds);
             float cooldown = string.Equals(cdbId, "bigScytheAtkUp", StringComparison.OrdinalIgnoreCase) && cdbCooldown <= 0f
                 ? target.CooldownSeconds
-                : (string.Equals(cdbId, "scytheThrow", StringComparison.OrdinalIgnoreCase) ? target.CooldownSeconds : cdbCooldown);
-
-            // Preserve verified CDB timings for ScytheCombo (2.2/10), BigScytheAtkDown (2.0/6.0), SoulShot (1.2/4.0), SoulUltimate (7.0)
-            if (string.Equals(cdbId, "scytheCombo", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(cdbId, "bigScytheAtkDown", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(cdbId, "soulShot", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(cdbId, "soulUltimate", StringComparison.OrdinalIgnoreCase))
-            {
-                cooldown = cdbCooldown;
-            }
+                : cdbCooldown;
 
             int hitFrame = GetInt(row, "hitFrame", target.HitFrame);
             float rawRadius = GetFloat(row, "radius", 0f);
@@ -690,7 +686,7 @@ namespace DeadCells.BossDeath.Editor
                 heightCells = GetFloat(props, "height", heightCells);
             }
 
-            float speed = props != null && props.ContainsKey("speed") && !string.Equals(cdbId, "soulUltimate", StringComparison.OrdinalIgnoreCase)
+            float speed = props != null && props.ContainsKey("speed")
                 ? GetFloat(props, "speed", target.Speed)
                 : target.Speed;
             float moveSpeed = props != null && props.ContainsKey("move")
