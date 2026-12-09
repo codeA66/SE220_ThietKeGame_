@@ -1,0 +1,942 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using DeadCells.CameraSystem;
+using DeadCells.Combat;
+using DeadCells.Core.Audio;
+using DeadCells.HUD;
+using DeadCells.Player;
+using DeadCells.RunFlow;
+using DeadCells.VFX;
+using UnityEngine;
+
+namespace DeadCells.BossDeath
+{
+    /// <summary>
+    /// Encounter orchestrator for DeathArena.unity.
+    /// Runs at execution order +50 (strictly after RunSession [-50] and DarkFantasyHud [0]) so HUD
+    /// visibility toggles during arrival/intro are never overwritten by DarkFantasyHud.Start().
+    /// Single owner for EnterDeathArenaSequence, EnterRoomDeathBossSequence, multi-phase handoffs,
+    /// DefeatSequence, BossDoor/DAExit locking, and full cleanup on defeat/abort/unload.
+    /// </summary>
+    [DisallowMultipleComponent]
+    [DefaultExecutionOrder(50)]
+    public sealed class BossEncounterController : MonoBehaviour
+    {
+        [Header("Ordered Encounter Phases")]
+        [SerializeField] private MonoBehaviour[] _phaseBehaviours = Array.Empty<MonoBehaviour>();
+        [SerializeField] private BossDeathData _data;
+
+        [Header("Core Scene References")]
+        [SerializeField] private RunSession _runSession;
+        [SerializeField] private PlayerController _player;
+        [SerializeField] private PlayerInputReader _playerInput;
+        [SerializeField] private DeathArenaBounds _bounds;
+        [SerializeField] private CameraFollow2D _cameraFollow;
+        [SerializeField] private HitStop _hitStop;
+        [SerializeField] private VfxSpawner _vfxSpawner;
+
+        [Header("Arena Walls, BossDoor & DAExit")]
+        [SerializeField] private DeathArenaWall _leftArenaWall;
+        [SerializeField] private DeathArenaWall _rightArenaWall;
+        [SerializeField] private DeathArenaWall _bossDoorWall;
+        [SerializeField] private Collider2D _bossDoorCollider;
+        [SerializeField] private GameObject _bossDoorVisual;
+        [SerializeField] private LevelExitTrigger _exitTrigger;
+
+        [Header("HUD & Screen Overlays")]
+        [SerializeField] private BossHealthBarHud _bossHealthBarHud;
+        [SerializeField] private BossScreenFadeOverlay _fadeOverlay;
+        [SerializeField] private BossScreenFlashOverlay _flashOverlay;
+        [SerializeField] private CanvasGroup _ultiDarknessOverlay;
+        [SerializeField] private GameObject _ultiDarknessObject;
+        [SerializeField] private CanvasGroup _bossTitleCanvasGroup;
+
+        [Header("Cinematics & Audio")]
+        [SerializeField] private DeathChainEntity _chainPrefab;
+        [SerializeField] private Transform _shadowBackground;
+        [SerializeField] private Transform _shadowForeground;
+        [SerializeField] private AudioSource _musicIntroSource;
+        [SerializeField] private AudioSource _musicLoopSource;
+        [SerializeField] private AudioSource _sfxSource;
+        [SerializeField, Min(1f)] private float _arrivalDiveSpeed = EnterDeathArenaSequence.DefaultDiveSpeed;
+
+        private readonly List<IBossPhase> _phases = new List<IBossPhase>(2);
+
+        private CancellationTokenSource _sequenceCts;
+        private Awaitable _activeSequenceTask;
+        private int _currentPhaseIndex = -1;
+        private bool _arrivalPlayed;
+        private bool _encounterStarted;
+        private bool _defeatStarted;
+        private bool _phaseTransitionInProgress;
+        private bool _isAborted;
+        private bool _sessionEventsBound;
+        private IBossPhase _subscribedPhase;
+        private bool _bossMusicPlaying;
+        private bool _waitingForLoopTransition;
+
+        public Func<float, CancellationToken, Awaitable> WaitUnscaled { get; set; }
+        public Func<float> UnscaledDeltaTimeProvider { get; set; }
+        public Func<IBossPhase, IBossPhase, CancellationToken, Awaitable> PhaseTransitionSequence { get; set; }
+        public Action ClearStrayProjectilesCallback { get; set; }
+
+        public IReadOnlyList<IBossPhase> Phases => _phases;
+        public int CurrentPhaseIndex => _currentPhaseIndex;
+        public IBossPhase ActivePhase => (_currentPhaseIndex >= 0 && _currentPhaseIndex < _phases.Count) ? _phases[_currentPhaseIndex] : null;
+        public bool ArrivalPlayed => _arrivalPlayed;
+        public bool EncounterStarted => _encounterStarted;
+        public bool DefeatStarted => _defeatStarted;
+        public bool IsEncounterCompleted { get; private set; }
+        public bool IsExitUnlocked { get; private set; }
+        public bool IsSequenceRunning { get; private set; }
+        public bool LastIntroWasSkipped { get; private set; }
+        public bool IsBossMusicPlaying => _bossMusicPlaying;
+        public CancellationToken ActiveSequenceToken => _sequenceCts != null ? _sequenceCts.Token : CancellationToken.None;
+        internal Awaitable ActiveSequenceTask => _activeSequenceTask;
+
+        public event Action EncounterStartedEvent;
+        public event Action<IBossPhase, IBossPhase> PhaseHandedOff;
+        public event Action EncounterCompletedEvent;
+
+        public static void ResetNonMenuHitStop(HitStop hitStop)
+        {
+            if (hitStop != null)
+            {
+                if (!hitStop.IsMenuPaused)
+                {
+                    if (hitStop.enabled)
+                    {
+                        hitStop.enabled = false;
+                        hitStop.enabled = true;
+                    }
+
+                    Time.timeScale = 1f;
+                }
+            }
+            else
+            {
+                Time.timeScale = 1f;
+            }
+        }
+
+        private void Awake()
+        {
+            RebuildPhasesFromSerialized();
+            ResolvePlayerInput();
+            LockExitAndBossDoor();
+        }
+
+        private void OnEnable()
+        {
+            BindTerminationEvents();
+        }
+
+        private void Start()
+        {
+            if (_phases.Count == 0)
+            {
+                RebuildPhasesFromSerialized();
+            }
+
+            ResolvePlayerInput();
+            LockExitAndBossDoor();
+            BeginArrivalIfNeeded();
+        }
+
+        private void Update()
+        {
+            UpdateMusicLoopTransition();
+
+            if (!_encounterStarted && !IsSequenceRunning && !_isAborted && IsPlayerInsideRoomDeathTrigger())
+            {
+                TriggerRoomIntro();
+            }
+        }
+
+        private void OnDisable()
+        {
+            UnbindTerminationEvents();
+            AbortAndCleanup();
+        }
+
+        private void OnDestroy()
+        {
+            UnbindTerminationEvents();
+            AbortAndCleanup();
+        }
+
+        public void Configure(
+            RunSession runSession,
+            PlayerController player,
+            DeathArenaBounds bounds,
+            BossHealthBarHud bossHealthBarHud = null,
+            BossScreenFadeOverlay fadeOverlay = null,
+            BossScreenFlashOverlay flashOverlay = null,
+            CameraFollow2D cameraFollow = null,
+            HitStop hitStop = null,
+            DeathArenaWall leftArenaWall = null,
+            DeathArenaWall rightArenaWall = null,
+            DeathArenaWall bossDoorWall = null,
+            Collider2D bossDoorCollider = null,
+            GameObject bossDoorVisual = null,
+            LevelExitTrigger exitTrigger = null,
+            CanvasGroup ultiDarknessOverlay = null,
+            GameObject ultiDarknessObject = null,
+            CanvasGroup bossTitleCanvasGroup = null,
+            Transform shadowBackground = null,
+            Transform shadowForeground = null,
+            BossDeathData data = null,
+            PlayerInputReader playerInput = null,
+            AudioSource musicIntroSource = null,
+            AudioSource musicLoopSource = null,
+            AudioSource sfxSource = null,
+            VfxSpawner vfxSpawner = null,
+            DeathChainEntity chainPrefab = null)
+        {
+            UnbindTerminationEvents();
+
+            _runSession = runSession;
+            _player = player;
+            _playerInput = playerInput;
+            _bounds = bounds;
+            _bossHealthBarHud = bossHealthBarHud;
+            _fadeOverlay = fadeOverlay;
+            _flashOverlay = flashOverlay;
+            _cameraFollow = cameraFollow;
+            _hitStop = hitStop;
+            _leftArenaWall = leftArenaWall;
+            _rightArenaWall = rightArenaWall;
+            _bossDoorWall = bossDoorWall;
+            _bossDoorCollider = bossDoorCollider;
+            _bossDoorVisual = bossDoorVisual;
+            _exitTrigger = exitTrigger;
+            _ultiDarknessOverlay = ultiDarknessOverlay;
+            _ultiDarknessObject = ultiDarknessObject;
+            _bossTitleCanvasGroup = bossTitleCanvasGroup;
+            _shadowBackground = shadowBackground;
+            _shadowForeground = shadowForeground;
+            _data = data;
+            _musicIntroSource = musicIntroSource;
+            _musicLoopSource = musicLoopSource;
+            _sfxSource = sfxSource;
+            _vfxSpawner = vfxSpawner;
+            _chainPrefab = chainPrefab;
+
+            ResolvePlayerInput();
+            LockExitAndBossDoor();
+
+            if (isActiveAndEnabled)
+            {
+                BindTerminationEvents();
+            }
+        }
+
+        public void SetPhases(IEnumerable<IBossPhase> phases)
+        {
+            UnsubscribeActivePhase();
+            _phases.Clear();
+            _currentPhaseIndex = -1;
+
+            if (phases != null)
+            {
+                foreach (IBossPhase phase in phases)
+                {
+                    if (phase != null)
+                    {
+                        _phases.Add(phase);
+                    }
+                }
+            }
+        }
+
+        public void BeginArrivalIfNeeded()
+        {
+            if (_arrivalPlayed || _isAborted)
+            {
+                return;
+            }
+
+            if (EnterDeathArenaSequence.ShouldRunArrival(_runSession))
+            {
+                _arrivalPlayed = true;
+                CancellationToken ct = ResetSequenceCancellationToken();
+                _activeSequenceTask = RunArrivalSequenceAsync(ct);
+            }
+            else
+            {
+                EnterDeathArenaSequence.PlacePlayerAtEntranceSpawn(_player, _bounds, _cameraFollow, _fadeOverlay);
+            }
+        }
+
+        public void OnRoomDeathTriggerEntered(Collider2D other)
+        {
+            if (_encounterStarted || _isAborted || other == null)
+            {
+                return;
+            }
+
+            if (other.gameObject.layer != 7 && !other.CompareTag("Player"))
+            {
+                return;
+            }
+
+            TriggerRoomIntro();
+        }
+
+        public void TriggerRoomIntro()
+        {
+            if (_encounterStarted || _isAborted || _phases.Count == 0)
+            {
+                return;
+            }
+
+            _encounterStarted = true;
+            _currentPhaseIndex = 0;
+            LastIntroWasSkipped = false;
+            LockExitAndBossDoor();
+
+            CancellationToken ct = ResetSequenceCancellationToken();
+            _activeSequenceTask = RunRoomIntroSequenceAsync(ct);
+        }
+
+        /// <summary>
+        /// Directly activates combat on the current (or first) phase.
+        /// Invoked automatically when EnterRoomDeathBossSequence finishes cleanly, or directly in tests.
+        /// </summary>
+        public void StartEncounter()
+        {
+            if (_isAborted || _phases.Count == 0)
+            {
+                return;
+            }
+
+            if (_currentPhaseIndex < 0 || _currentPhaseIndex >= _phases.Count)
+            {
+                _currentPhaseIndex = 0;
+            }
+
+            _encounterStarted = true;
+            IBossPhase phase = _phases[_currentPhaseIndex];
+            SubscribeActivePhase(phase);
+
+            if (_bossHealthBarHud != null)
+            {
+                _bossHealthBarHud.Bind(phase.Health, phase.DisplayName);
+                if (!_bossHealthBarHud.IsVisible)
+                {
+                    _bossHealthBarHud.SetVisible(true, immediate: false);
+                }
+            }
+
+            phase.BeginCombat();
+            EncounterStartedEvent?.Invoke();
+        }
+
+        public void UnlockExit()
+        {
+            IsExitUnlocked = true;
+
+            _leftArenaWall?.Open();
+            _rightArenaWall?.Open();
+            _bossDoorWall?.Open();
+
+            if (_bossDoorCollider != null)
+            {
+                _bossDoorCollider.enabled = false;
+            }
+
+            if (_bossDoorVisual != null)
+            {
+                _bossDoorVisual.SetActive(false);
+            }
+
+            if (_exitTrigger != null)
+            {
+                Collider2D exitCol = _exitTrigger.GetComponent<Collider2D>();
+                if (exitCol != null)
+                {
+                    exitCol.enabled = true;
+                }
+            }
+        }
+
+        public void LockBossDoor()
+        {
+            _bossDoorWall?.Close(animate: false);
+            if (_bossDoorCollider != null)
+            {
+                _bossDoorCollider.gameObject.layer = DeathArenaWall.GroundLayer;
+                _bossDoorCollider.isTrigger = false;
+                _bossDoorCollider.enabled = true;
+            }
+
+            if (_bossDoorVisual != null)
+            {
+                _bossDoorVisual.SetActive(true);
+            }
+        }
+
+        public void ClearUltiDarkness()
+        {
+            if (_ultiDarknessOverlay != null)
+            {
+                _ultiDarknessOverlay.alpha = 0f;
+                _ultiDarknessOverlay.blocksRaycasts = false;
+                _ultiDarknessOverlay.interactable = false;
+            }
+
+            if (_ultiDarknessObject != null)
+            {
+                _ultiDarknessObject.SetActive(false);
+            }
+        }
+
+        public void AbortAndCleanup()
+        {
+            _isAborted = true;
+            IsSequenceRunning = false;
+            _phaseTransitionInProgress = false;
+
+            CancelAndDisposeSequenceCts();
+            UnsubscribeActivePhase();
+
+            for (int i = 0; i < _phases.Count; i++)
+            {
+                _phases[i]?.AbortAndCleanup();
+            }
+
+            StopBossMusic(restoreAmbientImmediately: true);
+
+            if (_bossHealthBarHud != null)
+            {
+                _bossHealthBarHud.SetVisible(false, immediate: true);
+                _bossHealthBarHud.Unbind();
+            }
+
+            _fadeOverlay?.ResetImmediate();
+            _flashOverlay?.ClearImmediate();
+            ClearUltiDarkness();
+
+            if (_bossTitleCanvasGroup != null)
+            {
+                _bossTitleCanvasGroup.alpha = 0f;
+                _bossTitleCanvasGroup.blocksRaycasts = false;
+                _bossTitleCanvasGroup.interactable = false;
+            }
+
+            if (_shadowBackground != null)
+            {
+                _shadowBackground.gameObject.SetActive(false);
+            }
+
+            if (_shadowForeground != null)
+            {
+                _shadowForeground.gameObject.SetActive(false);
+            }
+
+            ResetNonMenuHitStop(_hitStop);
+
+            if (_cameraFollow != null)
+            {
+                _cameraFollow.EndFocusOverride(0f);
+                _cameraFollow.SnapToTarget();
+            }
+
+            DarkFantasyHud.SetVisible(true);
+            MinimapHud.SetSequenceBlocked(false);
+            _player?.RestorePlayerControlAndPhysics();
+        }
+
+        private async Awaitable RunArrivalSequenceAsync(CancellationToken ct)
+        {
+            IsSequenceRunning = true;
+            try
+            {
+                var sequence = new EnterDeathArenaSequence();
+                var settings = new EnterDeathArenaSequence.Settings
+                {
+                    RunSession = _runSession,
+                    Player = _player,
+                    Bounds = _bounds,
+                    CameraFollow = _cameraFollow,
+                    FadeOverlay = _fadeOverlay,
+                    HitStop = _hitStop,
+                    VfxSpawner = _vfxSpawner,
+                    ChainPrefab = _chainPrefab,
+                    ChainGrabSfx = _data != null ? _data.Audio.ChainGrabSfx : null,
+                    DiveSpeed = _arrivalDiveSpeed,
+                    WaitUnscaled = WaitUnscaled,
+                    UnscaledDeltaTimeProvider = UnscaledDeltaTimeProvider
+                };
+
+                await sequence.RunAsync(settings, ct);
+            }
+            finally
+            {
+                IsSequenceRunning = false;
+            }
+        }
+
+        private async Awaitable RunRoomIntroSequenceAsync(CancellationToken ct)
+        {
+            IsSequenceRunning = true;
+            bool shouldStartCombat = false;
+
+            try
+            {
+                IBossPhase firstPhase = ActivePhase;
+                var deathBoss = firstPhase as DeathBossController;
+                Transform bossTransform = (firstPhase as Component)?.transform;
+
+                var sequence = new EnterRoomDeathBossSequence();
+                var settings = new EnterRoomDeathBossSequence.Settings
+                {
+                    ActivePhase = firstPhase,
+                    BossTransform = bossTransform,
+                    DeathBossController = deathBoss,
+                    Player = _player,
+                    PlayerInput = _playerInput,
+                    Bounds = _bounds,
+                    LeftArenaWall = _leftArenaWall,
+                    RightArenaWall = _rightArenaWall,
+                    LockBossDoor = LockBossDoor,
+                    BossHealthBarHud = _bossHealthBarHud,
+                    BossTitleCanvasGroup = _bossTitleCanvasGroup,
+                    CameraFollow = _cameraFollow,
+                    HitStop = _hitStop,
+                    ShadowBackground = _shadowBackground,
+                    ShadowForeground = _shadowForeground,
+                    StartBossMusic = StartBossMusic,
+                    SfxSource = _sfxSource,
+                    BossIntroSfx = _data != null ? _data.Audio.BossIntroSfx : null,
+                    ClearStrayProjectiles = ClearStrayProjectilesCallback,
+                    WaitUnscaled = WaitUnscaled,
+                    UnscaledDeltaTimeProvider = UnscaledDeltaTimeProvider
+                };
+
+                shouldStartCombat = await sequence.RunAsync(settings, ct);
+                LastIntroWasSkipped = sequence.WasSkipped;
+            }
+            finally
+            {
+                IsSequenceRunning = false;
+            }
+
+            if (shouldStartCombat && !_isAborted && !ct.IsCancellationRequested)
+            {
+                StartEncounter();
+            }
+        }
+
+        private void HandlePhaseCompleted(IBossPhase completedPhase)
+        {
+            if (_isAborted || _defeatStarted || _phaseTransitionInProgress)
+            {
+                return;
+            }
+
+            if (!ReferenceEquals(completedPhase, ActivePhase))
+            {
+                return;
+            }
+
+            UnsubscribeActivePhase();
+            CleanupTransientPhaseState();
+
+            int nextPhaseIndex = _currentPhaseIndex + 1;
+            if (nextPhaseIndex < _phases.Count)
+            {
+                _phaseTransitionInProgress = true;
+                _currentPhaseIndex = nextPhaseIndex;
+                IBossPhase nextPhase = _phases[_currentPhaseIndex];
+                CancellationToken ct = ResetSequenceCancellationToken();
+                _activeSequenceTask = RunPhaseHandoffAsync(completedPhase, nextPhase, ct);
+                return;
+            }
+
+            _defeatStarted = true;
+            CancellationToken defeatCt = ResetSequenceCancellationToken();
+            _activeSequenceTask = RunFinalDefeatAsync(completedPhase, defeatCt);
+        }
+
+        private async Awaitable RunPhaseHandoffAsync(IBossPhase completedPhase, IBossPhase nextPhase, CancellationToken ct)
+        {
+            IsSequenceRunning = true;
+            try
+            {
+                MinimapHud.SetSequenceBlocked(true);
+
+                if (PhaseTransitionSequence != null)
+                {
+                    await PhaseTransitionSequence(completedPhase, nextPhase, ct);
+                }
+
+                ct.ThrowIfCancellationRequested();
+
+                nextPhase.PrepareForIntro();
+                SubscribeActivePhase(nextPhase);
+
+                if (_bossHealthBarHud != null)
+                {
+                    _bossHealthBarHud.Bind(nextPhase.Health, nextPhase.DisplayName);
+                    _bossHealthBarHud.SetVisible(true, immediate: false);
+                }
+
+                nextPhase.BeginCombat();
+                PhaseHandedOff?.Invoke(completedPhase, nextPhase);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            finally
+            {
+                _phaseTransitionInProgress = false;
+                IsSequenceRunning = false;
+                MinimapHud.SetSequenceBlocked(false);
+            }
+        }
+
+        private async Awaitable RunFinalDefeatAsync(IBossPhase finalPhase, CancellationToken ct)
+        {
+            IsSequenceRunning = true;
+            bool canceled = false;
+
+            try
+            {
+                MinimapHud.SetSequenceBlocked(true);
+
+                if (finalPhase != null)
+                {
+                    await finalPhase.RunDefeatSequenceAsync(ct);
+                }
+
+                ct.ThrowIfCancellationRequested();
+
+                StopBossMusic(restoreAmbientImmediately: false);
+                PlayVictoryJingle();
+
+                if (_bossHealthBarHud != null)
+                {
+                    _bossHealthBarHud.SetVisible(false, immediate: false);
+                    _bossHealthBarHud.Unbind();
+                }
+
+                // NEVER call RunSession.CompleteRun() here; unlock BossDoor & DAExit so Player exits cleanly.
+                UnlockExit();
+                IsEncounterCompleted = true;
+                EncounterCompletedEvent?.Invoke();
+            }
+            catch (OperationCanceledException)
+            {
+                canceled = true;
+            }
+            finally
+            {
+                IsSequenceRunning = false;
+                ClearUltiDarkness();
+                _flashOverlay?.ClearImmediate();
+                ResetNonMenuHitStop(_hitStop);
+
+                if (_cameraFollow != null)
+                {
+                    _cameraFollow.EndFocusOverride(0f);
+                    _cameraFollow.SnapToTarget();
+                }
+
+                DarkFantasyHud.SetVisible(true);
+                MinimapHud.SetSequenceBlocked(false);
+                _player?.RestorePlayerControlAndPhysics();
+
+                if (!canceled && !ct.IsCancellationRequested &&
+                    _player != null &&
+                    (_player.Health == null || _player.Health.IsAlive))
+                {
+                    _player.GrantBriefInvulnerability(EnterRoomDeathBossSequence.PostCutsceneGraceSeconds);
+                }
+            }
+        }
+
+        private void CleanupTransientPhaseState()
+        {
+            ClearUltiDarkness();
+            _flashOverlay?.ClearImmediate();
+            ResetNonMenuHitStop(_hitStop);
+
+            if (_cameraFollow != null)
+            {
+                _cameraFollow.EndFocusOverride(0f);
+                _cameraFollow.SnapToTarget();
+            }
+
+            DarkFantasyHud.SetVisible(true);
+
+            if (_player != null && _player.IsInForcedLock)
+            {
+                _player.RestorePlayerControlAndPhysics();
+            }
+        }
+
+        private void LockExitAndBossDoor()
+        {
+            IsExitUnlocked = false;
+            LockBossDoor();
+
+            if (_exitTrigger != null)
+            {
+                Collider2D exitCol = _exitTrigger.GetComponent<Collider2D>();
+                if (exitCol != null)
+                {
+                    exitCol.enabled = false;
+                }
+            }
+        }
+
+        private void StartBossMusic(bool skipIntro)
+        {
+            _bossMusicPlaying = true;
+            _waitingForLoopTransition = false;
+
+            AudioClip introClip = _data != null ? _data.Audio.ArenaIntroMusic : null;
+            AudioClip loopClip = _data != null ? _data.Audio.ArenaLoopMusic : null;
+
+            if (introClip == null && loopClip == null)
+            {
+                return;
+            }
+
+            CombatAudioHub.FadeAmbient(0f, 0.5f);
+
+            if (!Application.isPlaying)
+            {
+                return;
+            }
+
+            if (!skipIntro && introClip != null && _musicIntroSource != null)
+            {
+                _musicIntroSource.clip = introClip;
+                _musicIntroSource.loop = false;
+                _musicIntroSource.Play();
+
+                if (loopClip != null && _musicLoopSource != null)
+                {
+                    _musicLoopSource.clip = loopClip;
+                    _musicLoopSource.loop = true;
+                    _musicLoopSource.PlayScheduled(AudioSettings.dspTime + introClip.length);
+                    _waitingForLoopTransition = false;
+                }
+                else if (loopClip != null)
+                {
+                    _waitingForLoopTransition = true;
+                }
+            }
+            else if (loopClip != null)
+            {
+                AudioSource target = _musicLoopSource != null ? _musicLoopSource : _musicIntroSource;
+                if (target != null)
+                {
+                    target.clip = loopClip;
+                    target.loop = true;
+                    target.Play();
+                }
+            }
+        }
+
+        private void UpdateMusicLoopTransition()
+        {
+            if (!_waitingForLoopTransition || _musicIntroSource == null || _musicIntroSource.isPlaying)
+            {
+                return;
+            }
+
+            _waitingForLoopTransition = false;
+            AudioClip loopClip = _data != null ? _data.Audio.ArenaLoopMusic : null;
+            if (loopClip != null && Application.isPlaying)
+            {
+                _musicIntroSource.clip = loopClip;
+                _musicIntroSource.loop = true;
+                _musicIntroSource.Play();
+            }
+        }
+
+        private void StopBossMusic(bool restoreAmbientImmediately)
+        {
+            _bossMusicPlaying = false;
+            _waitingForLoopTransition = false;
+
+            if (_musicIntroSource != null && _musicIntroSource.isPlaying)
+            {
+                _musicIntroSource.Stop();
+            }
+
+            if (_musicLoopSource != null && _musicLoopSource.isPlaying)
+            {
+                _musicLoopSource.Stop();
+            }
+
+            if (restoreAmbientImmediately)
+            {
+                CombatAudioHub.SetAmbientMultiplier(1f);
+            }
+            else
+            {
+                CombatAudioHub.FadeAmbient(1f, 0.5f);
+            }
+        }
+
+        private void PlayVictoryJingle()
+        {
+            AudioClip jingle = _data != null ? _data.Audio.BossWinJingleSfx : null;
+            if (jingle != null && _sfxSource != null && _sfxSource.isActiveAndEnabled)
+            {
+                _sfxSource.PlayOneShot(jingle, 1f);
+            }
+            else
+            {
+                CombatAudioHub.Play(SfxId.SwitchDoorOpen, 0.85f);
+            }
+        }
+
+        private bool IsPlayerInsideRoomDeathTrigger()
+        {
+            if (_bounds == null || _bounds.RoomDeathTrigger == null || _player == null)
+            {
+                return false;
+            }
+
+            Collider2D trigger = _bounds.RoomDeathTrigger;
+            if (!trigger.enabled || !trigger.gameObject.activeInHierarchy)
+            {
+                return false;
+            }
+
+            Collider2D playerCol = _player.GetComponent<Collider2D>();
+            if (playerCol != null)
+            {
+                return trigger.bounds.Intersects(playerCol.bounds);
+            }
+
+            return trigger.bounds.Contains(_player.transform.position);
+        }
+
+        private void RebuildPhasesFromSerialized()
+        {
+            _phases.Clear();
+            if (_phaseBehaviours == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _phaseBehaviours.Length; i++)
+            {
+                if (_phaseBehaviours[i] is IBossPhase phase)
+                {
+                    _phases.Add(phase);
+                }
+            }
+        }
+
+        private void ResolvePlayerInput()
+        {
+            if (_playerInput == null && _player != null)
+            {
+                _playerInput = _player.GetComponent<PlayerInputReader>();
+            }
+        }
+
+        private void SubscribeActivePhase(IBossPhase phase)
+        {
+            UnsubscribeActivePhase();
+            if (phase == null)
+            {
+                return;
+            }
+
+            _subscribedPhase = phase;
+            _subscribedPhase.PhaseCompleted += HandlePhaseCompleted;
+        }
+
+        private void UnsubscribeActivePhase()
+        {
+            if (_subscribedPhase != null)
+            {
+                _subscribedPhase.PhaseCompleted -= HandlePhaseCompleted;
+                _subscribedPhase = null;
+            }
+        }
+
+        private void BindTerminationEvents()
+        {
+            if (_sessionEventsBound)
+            {
+                return;
+            }
+
+            _sessionEventsBound = true;
+            if (_runSession != null)
+            {
+                _runSession.Defeated += OnRunDefeated;
+            }
+
+            if (_player != null && _player.Health != null)
+            {
+                _player.Health.Died += OnPlayerDied;
+            }
+        }
+
+        private void UnbindTerminationEvents()
+        {
+            if (!_sessionEventsBound)
+            {
+                return;
+            }
+
+            _sessionEventsBound = false;
+            if (_runSession != null)
+            {
+                _runSession.Defeated -= OnRunDefeated;
+            }
+
+            if (_player != null && _player.Health != null)
+            {
+                _player.Health.Died -= OnPlayerDied;
+            }
+        }
+
+        private void OnRunDefeated() => AbortAndCleanup();
+
+        private void OnPlayerDied(DamageInfo _) => AbortAndCleanup();
+
+        private CancellationToken ResetSequenceCancellationToken()
+        {
+            CancelAndDisposeSequenceCts();
+            _sequenceCts = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
+            return _sequenceCts.Token;
+        }
+
+        private void CancelAndDisposeSequenceCts()
+        {
+            if (_sequenceCts == null)
+            {
+                return;
+            }
+
+            CancellationTokenSource cts = _sequenceCts;
+            _sequenceCts = null;
+            try
+            {
+                if (!cts.IsCancellationRequested)
+                {
+                    cts.Cancel();
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            finally
+            {
+                cts.Dispose();
+            }
+        }
+    }
+}
