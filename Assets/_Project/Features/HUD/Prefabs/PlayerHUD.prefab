@@ -1095,6 +1095,7 @@ GameObject:
   - component: {fileID: 6366591914864363764}
   - component: {fileID: 4080575609421026136}
   - component: {fileID: 1410386811276579643}
+  - component: {fileID: 6930868006000941615}
   m_Layer: 5
   m_Name: PlayerHUD
   m_TagString: Untagged
@@ -1170,6 +1171,19 @@ MonoBehaviour:
   m_DefaultSpriteDPI: 96
   m_DynamicPixelsPerUnit: 1
   m_PresetInfoIsWorld: 0
+--- !u!114 &6930868006000941615
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5716087780641085390}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c67f301ba8ec7242ab58b42bcbc26a2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: HUD::DeadCells.HUD.DarkFantasyHud
+  _customSerifFont: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
 --- !u!1 &6112813322924077954
 GameObject:
   m_ObjectHideFlags: 0
