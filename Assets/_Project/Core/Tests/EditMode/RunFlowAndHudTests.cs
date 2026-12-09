@@ -1147,6 +1147,85 @@ namespace DeadCells.Core.Tests
             }
         }
 
+        [Test]
+        public void DarkFantasyHud_IsVisibleAndSetCustomFont_TrackVisibilityAndRestyleActiveTextsWithoutDuplicateOrnaments()
+        {
+            var resetStatics = typeof(DarkFantasyHud).GetMethod("ResetStatics", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(resetStatics);
+            resetStatics.Invoke(null, null);
+
+            var playerHudCanvasGo = new GameObject("PlayerHUD_FontTest", typeof(RectTransform), typeof(Canvas));
+            playerHudCanvasGo.transform.SetParent(_root.transform, false);
+
+            var healthRoot = new GameObject("Health", typeof(RectTransform));
+            healthRoot.transform.SetParent(playerHudCanvasGo.transform, false);
+            var trackGo = new GameObject("Track", typeof(RectTransform), typeof(Image));
+            trackGo.transform.SetParent(healthRoot.transform, false);
+            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fillGo.transform.SetParent(trackGo.transform, false);
+            var valueGo = new GameObject("Value", typeof(RectTransform), typeof(Text));
+            valueGo.transform.SetParent(healthRoot.transform, false);
+            var valueText = valueGo.GetComponent<Text>();
+
+            var healthView = healthRoot.AddComponent<HealthBarView>();
+            SetPrivateField(healthView, "_fill", fillGo.GetComponent<RectTransform>());
+            SetPrivateField(healthView, "_value", valueText);
+
+            var goldGo = new GameObject("Gold", typeof(RectTransform), typeof(Text));
+            goldGo.transform.SetParent(playerHudCanvasGo.transform, false);
+            var goldText = goldGo.GetComponent<Text>();
+            var goldHud = goldGo.AddComponent<GoldHud>();
+            SetPrivateField(goldHud, "_amount", goldText);
+
+            var hudGo = new GameObject("DarkFantasyHud_FontTest");
+            hudGo.transform.SetParent(_root.transform, false);
+            var hud = hudGo.AddComponent<DarkFantasyHud>();
+
+            var injectedFont = new Font("Cambria");
+            var catalog = ScriptableObject.CreateInstance<HudFontCatalog>();
+
+            try
+            {
+                Assert.IsTrue(DarkFantasyHud.IsVisible, "DarkFantasyHud.IsVisible must default to true.");
+                DarkFantasyHud.SetVisible(false);
+                Assert.IsFalse(DarkFantasyHud.IsVisible, "DarkFantasyHud.SetVisible(false) must update IsVisible.");
+
+                InvokePrivateMethod(hud, "Start");
+                Assert.IsTrue(DarkFantasyHud.IsVisible, "DarkFantasyHud.Start must reset IsVisible to true.");
+
+                int ornamentsBefore = CountNamedDescendants(healthRoot.transform, "Ornament");
+                Assert.AreEqual(2, ornamentsBefore);
+
+                DarkFantasyHud.SetCustomFont(injectedFont);
+                Assert.AreSame(injectedFont, valueText.font, "SetCustomFont must immediately restyle active health text.");
+                Assert.AreSame(injectedFont, goldText.font, "SetCustomFont must immediately restyle active gold text.");
+                Assert.AreEqual(ornamentsBefore, CountNamedDescendants(healthRoot.transform, "Ornament"),
+                    "SetCustomFont live restyling must not duplicate HUD diamond ornaments.");
+
+                Assert.IsNotNull(catalog);
+                Assert.AreEqual("HudFontCatalog", HudFontCatalog.ResourcePath);
+            }
+            finally
+            {
+                Object.DestroyImmediate(catalog);
+                Object.DestroyImmediate(injectedFont);
+                resetStatics.Invoke(null, null);
+            }
+        }
+
+        private static int CountNamedDescendants(Transform root, string exactName)
+        {
+            int count = 0;
+            foreach (Transform child in root)
+            {
+                if (child.name == exactName)
+                    count++;
+                count += CountNamedDescendants(child, exactName);
+            }
+
+            return count;
+        }
+
         private static void SetPrivateField(object target, string fieldName, object value)
         {
             var field = target.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
