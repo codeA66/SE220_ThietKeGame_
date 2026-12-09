@@ -76,6 +76,9 @@ namespace DeadCells.HUD
         public static void SetVisible(bool visible)
         {
             IsVisible = visible;
+            if (!visible && MinimapHud.IsAnyFullMapOpen)
+                MinimapHud.CloseAnyFullMap();
+
             CanvasGroup group = ResolveHudCanvasGroup();
             if (group == null)
                 return;
@@ -150,7 +153,7 @@ namespace DeadCells.HUD
         private void Start()
         {
             s_instance = this;
-            if (_customSerifFont != null)
+            if (_customSerifFont != null && s_customFont == null)
                 s_customFont = _customSerifFont;
 
             _health = FindFirstObjectByType<HealthBarView>();
@@ -173,6 +176,8 @@ namespace DeadCells.HUD
             if (activeFont == null)
                 return;
 
+            if (_health == null)
+                _health = FindFirstObjectByType<HealthBarView>();
             if (_health != null && _health.Value != null)
                 _health.Value.font = activeFont;
 

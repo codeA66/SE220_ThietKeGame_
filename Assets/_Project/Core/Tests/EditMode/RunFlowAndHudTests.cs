@@ -1202,6 +1202,18 @@ namespace DeadCells.Core.Tests
                 Assert.AreEqual(ornamentsBefore, CountNamedDescendants(healthRoot.transform, "Ornament"),
                     "SetCustomFont live restyling must not duplicate HUD diamond ornaments.");
 
+                // Explicit SetCustomFont before Start() must not be clobbered by serialized _customSerifFont
+                var prefabFallbackFont = new Font("Georgia");
+                var preStartHudGo = new GameObject("DarkFantasyHud_PreStartTest");
+                preStartHudGo.transform.SetParent(_root.transform, false);
+                var preStartHud = preStartHudGo.AddComponent<DarkFantasyHud>();
+                SetPrivateField(preStartHud, "_customSerifFont", prefabFallbackFont);
+                DarkFantasyHud.SetCustomFont(injectedFont);
+                InvokePrivateMethod(preStartHud, "Start");
+                Assert.AreSame(injectedFont, valueText.font,
+                    "Explicit runtime SetCustomFont must take precedence over serialized _customSerifFont on Start.");
+                Object.DestroyImmediate(prefabFallbackFont);
+
                 Assert.IsNotNull(catalog);
                 Assert.AreEqual("HudFontCatalog", HudFontCatalog.ResourcePath);
             }
