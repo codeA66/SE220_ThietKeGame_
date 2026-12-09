@@ -34,7 +34,23 @@ namespace DeadCells.Player
         public bool EquipSwordPressed { get; private set; }
         public bool EquipBowPressed { get; private set; }
         public bool CrouchHeld { get; private set; }
-        public bool IsSkipHeld => _testSkipHeld || _interactHeld || JumpHeld;
+        public bool IsSkipHeld
+        {
+            get
+            {
+                if (_testSkipHeld || _interactHeld || JumpHeld)
+                    return true;
+                if (_jump != null && _jump.IsPressed())
+                    return true;
+                if (_interact != null && _interact.IsPressed())
+                    return true;
+                Keyboard kb = Keyboard.current;
+                if (kb != null && (kb.enterKey.isPressed || kb.numpadEnterKey.isPressed || kb.spaceKey.isPressed || kb.eKey.isPressed))
+                    return true;
+                Gamepad gp = Gamepad.current;
+                return gp != null && (gp.buttonSouth.isPressed || gp.buttonNorth.isPressed);
+            }
+        }
 
         public void SetSkipHeldForTests(bool held) => _testSkipHeld = held;
 

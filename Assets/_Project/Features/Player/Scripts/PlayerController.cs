@@ -191,7 +191,10 @@ namespace DeadCells.Player
         {
             _briefInvulnerabilityRemaining = 0f;
 
-            if (_machine != null && (_machine.Current == _machine.Choke || _machine.Current == _machine.ForcedDive))
+            if (_machine != null &&
+                (_machine.Current == _machine.Choke ||
+                 _machine.Current == _machine.ForcedDive ||
+                 _machine.Current == _machine.ScriptedWalk))
             {
                 _context?.RestoreDefaultPhysics();
                 if (_body != null && _context != null)

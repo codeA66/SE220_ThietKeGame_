@@ -288,6 +288,14 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsFalse(Physics2D.GetIgnoreCollision(h.Collider, oneWayCol));
             Assert.IsFalse(h.Context.IsDroppingThrough);
 
+            // EnterTransitionLock (ScriptedWalk) must ALSO be cleared by RestorePlayerControlAndPhysics on skip/abort
+            h.Controller.EnterTransitionLock();
+            Assert.IsTrue(h.Controller.IsInScriptedSequence);
+            h.Controller.RestorePlayerControlAndPhysics();
+            Assert.IsFalse(h.Controller.IsInScriptedSequence,
+                "RestorePlayerControlAndPhysics must exit ScriptedWalk so skip/abort before dive never soft-locks the player.");
+            Assert.IsFalse(h.Context.IsInvulnerable);
+
             // 0.6s Hold-to-Skip test seam on PlayerInputReader
             Assert.IsFalse(h.Input.IsSkipHeld);
             h.Input.SetSkipHeldForTests(true);
@@ -369,10 +377,15 @@ namespace DeadCells.BossDeath.Tests
                 Assert.IsFalse(hitStop.IsMenuPaused);
                 h.Controller.RestorePlayerControlAndPhysics();
 
-                // 3) DarkFantasyHud.SetVisible(false) blocks & closes full map
+                // 3) DarkFantasyHud.SetVisible(false) synchronously closes full map & releases HitStop menu pause immediately
                 minimap.SetFullMapOpen(true);
                 Assert.IsTrue(minimap.IsFullMapOpen);
+                Assert.IsTrue(hitStop.IsMenuPaused);
                 DarkFantasyHud.SetVisible(false);
+                Assert.IsFalse(minimap.IsFullMapOpen,
+                    "DarkFantasyHud.SetVisible(false) must synchronously close an open full map without waiting a frame.");
+                Assert.IsFalse(hitStop.IsMenuPaused,
+                    "DarkFantasyHud.SetVisible(false) must immediately release HitStop menu pause so Time.timeScale is not stuck at 0.");
                 BossDeathPlayerTestHarness.InvokePrivateMethod(minimap, "Update");
                 Assert.IsFalse(minimap.IsFullMapOpen);
                 Assert.IsFalse(hitStop.IsMenuPaused);
