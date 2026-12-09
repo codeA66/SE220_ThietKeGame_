@@ -119,6 +119,12 @@ namespace DeadCells.BossDeath
             }
         }
 
+        private void OnDestroy()
+        {
+            _isActiveInPool = false;
+            s_active.Remove(this);
+        }
+
         private void Update()
         {
             StepPopup(Time.unscaledDeltaTime);
