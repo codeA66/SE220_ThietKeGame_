@@ -1,4 +1,5 @@
 using DeadCells.Combat;
+using DeadCells.HUD;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -223,12 +224,17 @@ namespace DeadCells.BossDeath
         private void ApplyTypography()
         {
             Font resolved = ResolveFont();
-            if (_nameText != null && (_titleFont != null || _nameText.font == null))
+            if (resolved == null)
+            {
+                return;
+            }
+
+            if (_nameText != null)
             {
                 _nameText.font = resolved;
             }
 
-            if (_valueText != null && (_titleFont != null || _valueText.font == null))
+            if (_valueText != null)
             {
                 _valueText.font = resolved;
             }
@@ -239,6 +245,12 @@ namespace DeadCells.BossDeath
             if (_titleFont != null)
             {
                 return _titleFont;
+            }
+
+            Font catalogFont = HudFontCatalog.LoadDisplayFont();
+            if (catalogFont != null)
+            {
+                return catalogFont;
             }
 
             if (s_fallbackFont == null)

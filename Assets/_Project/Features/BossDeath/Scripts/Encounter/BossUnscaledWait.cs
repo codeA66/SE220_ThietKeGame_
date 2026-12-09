@@ -12,7 +12,18 @@ namespace DeadCells.BossDeath
     /// </summary>
     public static class BossUnscaledWait
     {
+        private static HitStop s_cachedHitStop;
+        private static int s_lastMissFrame = -1;
+
         public static Func<bool> GlobalMenuPausePredicate { get; set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            s_cachedHitStop = null;
+            s_lastMissFrame = -1;
+            GlobalMenuPausePredicate = null;
+        }
 
         public static bool IsMenuPaused(HitStop hitStop = null, Func<bool> isMenuPaused = null)
         {
@@ -26,7 +37,29 @@ namespace DeadCells.BossDeath
                 return true;
             }
 
-            return hitStop != null && hitStop.IsMenuPaused;
+            HitStop resolved = hitStop != null ? hitStop : ResolveSceneHitStop();
+            return resolved != null && resolved.IsMenuPaused;
+        }
+
+        private static HitStop ResolveSceneHitStop()
+        {
+            if (s_cachedHitStop != null)
+            {
+                return s_cachedHitStop;
+            }
+
+            if (Application.isPlaying && s_lastMissFrame == Time.frameCount)
+            {
+                return null;
+            }
+
+            s_cachedHitStop = UnityEngine.Object.FindAnyObjectByType<HitStop>();
+            if (s_cachedHitStop == null && Application.isPlaying)
+            {
+                s_lastMissFrame = Time.frameCount;
+            }
+
+            return s_cachedHitStop;
         }
 
         public static float AccumulateUnscaledDelta(
