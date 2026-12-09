@@ -1,0 +1,535 @@
+fileFormatVersion: 2
+guid: 9d3736b1a7b436a4f918d839001845be
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -2141739228395831916
+    second: FXAtkfauchagePreshot_gradientBorder_0002_0
+  - first:
+      213: 613830801581651444
+    second: FXAtkfauchagePreshot_gradientBorder_0002_1
+  - first:
+      213: -6129610913906252806
+    second: FXAtkfauchagePreshot_gradientBorder_0002_2
+  - first:
+      213: -5561795386382314638
+    second: FXAtkfauchagePreshot_gradientBorder_0002_3
+  - first:
+      213: -2096117901541930448
+    second: FXAtkfauchagePreshot_gradientBorder_0002_4
+  - first:
+      213: -3661847340143090010
+    second: FXAtkfauchagePreshot_gradientBorder_0002_5
+  - first:
+      213: -6663560360542258842
+    second: FXAtkfauchagePreshot_gradientBorder_0002_6
+  - first:
+      213: -2048211381445309841
+    second: FXAtkfauchagePreshot_gradientBorder_0002_7
+  - first:
+      213: -1180572927972844993
+    second: FXAtkfauchagePreshot_gradientBorder_0002_8
+  - first:
+      213: -6288638574741325034
+    second: FXAtkfauchagePreshot_gradientBorder_0002_9
+  - first:
+      213: -796640631519777248
+    second: FXAtkfauchagePreshot_gradientBorder_0002_10
+  - first:
+      213: 2573111926120783384
+    second: FXAtkfauchagePreshot_gradientBorder_0002_11
+  - first:
+      213: -6654491267842499496
+    second: FXAtkfauchagePreshot_gradientBorder_0002_12
+  - first:
+      213: -6317848140064983163
+    second: FXAtkfauchagePreshot_gradientBorder_0002_13
+  - first:
+      213: 6471180374915797607
+    second: FXAtkfauchagePreshot_gradientBorder_0002_14
+  - first:
+      213: -3859865799453691461
+    second: FXAtkfauchagePreshot_gradientBorder_0002_15
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 32
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 0
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 55
+        height: 168
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 49d72f9e4830742e0800000000000000
+      internalID: -2141739228395831916
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_1
+      rect:
+        serializedVersion: 2
+        x: 10
+        y: 137
+        width: 6
+        height: 31
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4f5b770acd3c48800800000000000000
+      internalID: 613830801581651444
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_2
+      rect:
+        serializedVersion: 2
+        x: 50
+        y: 129
+        width: 6
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: af3a241995f3feaa0800000000000000
+      internalID: -6129610913906252806
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_3
+      rect:
+        serializedVersion: 2
+        x: 64
+        y: 51
+        width: 6
+        height: 47
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2739641509880d2b0800000000000000
+      internalID: -5561795386382314638
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_4
+      rect:
+        serializedVersion: 2
+        x: 84
+        y: 97
+        width: 7
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 03a814fcfd719e2e0800000000000000
+      internalID: -2096117901541930448
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_5
+      rect:
+        serializedVersion: 2
+        x: 95
+        y: 43
+        width: 17
+        height: 54
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6a6ef05de318e2dc0800000000000000
+      internalID: -3661847340143090010
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_6
+      rect:
+        serializedVersion: 2
+        x: 117
+        y: 61
+        width: 6
+        height: 37
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 669318a38274683a0800000000000000
+      internalID: -6663560360542258842
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_7
+      rect:
+        serializedVersion: 2
+        x: 32
+        y: 46
+        width: 7
+        height: 49
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f6a4a08b99a4393e0800000000000000
+      internalID: -2048211381445309841
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_8
+      rect:
+        serializedVersion: 2
+        x: 43
+        y: 37
+        width: 6
+        height: 32
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f3a5cbc4d23cd9fe0800000000000000
+      internalID: -1180572927972844993
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_9
+      rect:
+        serializedVersion: 2
+        x: 51
+        y: 0
+        width: 10
+        height: 85
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 61b79bfe8844ab8a0800000000000000
+      internalID: -6288638574741325034
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_10
+      rect:
+        serializedVersion: 2
+        x: 79
+        y: 0
+        width: 11
+        height: 58
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 02eee900193c1f4f0800000000000000
+      internalID: -796640631519777248
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_11
+      rect:
+        serializedVersion: 2
+        x: 33
+        y: 0
+        width: 9
+        height: 41
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 81e10c3f9a785b320800000000000000
+      internalID: 2573111926120783384
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_12
+      rect:
+        serializedVersion: 2
+        x: 44
+        y: 0
+        width: 6
+        height: 31
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 85c1f4be27f76a3a0800000000000000
+      internalID: -6654491267842499496
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_13
+      rect:
+        serializedVersion: 2
+        x: 60
+        y: 14
+        width: 7
+        height: 30
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 587709a079e7258a0800000000000000
+      internalID: -6317848140064983163
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_14
+      rect:
+        serializedVersion: 2
+        x: 100
+        y: 0
+        width: 7
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 762d554e3404ec950800000000000000
+      internalID: 6471180374915797607
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchagePreshot_gradientBorder_0002_15
+      rect:
+        serializedVersion: 2
+        x: 116
+        y: 0
+        width: 6
+        height: 32
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bb132ee71800f6ac0800000000000000
+      internalID: -3859865799453691461
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      FXAtkfauchagePreshot_gradientBorder_0002_0: -2141739228395831916
+      FXAtkfauchagePreshot_gradientBorder_0002_1: 613830801581651444
+      FXAtkfauchagePreshot_gradientBorder_0002_10: -796640631519777248
+      FXAtkfauchagePreshot_gradientBorder_0002_11: 2573111926120783384
+      FXAtkfauchagePreshot_gradientBorder_0002_12: -6654491267842499496
+      FXAtkfauchagePreshot_gradientBorder_0002_13: -6317848140064983163
+      FXAtkfauchagePreshot_gradientBorder_0002_14: 6471180374915797607
+      FXAtkfauchagePreshot_gradientBorder_0002_15: -3859865799453691461
+      FXAtkfauchagePreshot_gradientBorder_0002_2: -6129610913906252806
+      FXAtkfauchagePreshot_gradientBorder_0002_3: -5561795386382314638
+      FXAtkfauchagePreshot_gradientBorder_0002_4: -2096117901541930448
+      FXAtkfauchagePreshot_gradientBorder_0002_5: -3661847340143090010
+      FXAtkfauchagePreshot_gradientBorder_0002_6: -6663560360542258842
+      FXAtkfauchagePreshot_gradientBorder_0002_7: -2048211381445309841
+      FXAtkfauchagePreshot_gradientBorder_0002_8: -1180572927972844993
+      FXAtkfauchagePreshot_gradientBorder_0002_9: -6288638574741325034
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 849777d5e4a0ac44b813409b626d866a, type: 3}
+  m_Name: Vfx_Death_SoulShard
+  m_EditorClassIdentifier: VFX::DeadCells.VFX.VfxDefinition
+  _frames:
+  - {fileID: 21300000, guid: c2189f839f6a1fb47874f5e159f0baee, type: 3}
+  - {fileID: 21300000, guid: 60384475f5342944a9528fab9db6cd5d, type: 3}
+  - {fileID: 21300000, guid: e7d9c00fa252e444aa42f316fd3056c3, type: 3}
+  - {fileID: 21300000, guid: 93621afe41741994f8abdc16610e9739, type: 3}
+  - {fileID: 21300000, guid: a05d16c4faa45334ea034dfd1cedd126, type: 3}
+  - {fileID: 21300000, guid: a2bdb0e9be1b0ef46b81def36e641c05, type: 3}
+  - {fileID: 21300000, guid: 6401205e37e26714abc4fa101631af32, type: 3}
+  - {fileID: 21300000, guid: 29ff9133f4b4940418cde102ef91be98, type: 3}
+  - {fileID: 21300000, guid: 6e0b4339d40fd654db1ff3f074f8effb, type: 3}
+  - {fileID: 21300000, guid: 57be42e569d5bc9409d6233b1a7b23c7, type: 3}
+  - {fileID: 21300000, guid: 2b229fe7bbe94b34f875c54607f09968, type: 3}
+  - {fileID: 21300000, guid: 2f3f1877265508443997571101310696, type: 3}
+  - {fileID: 21300000, guid: 97754401a7ee51b4ea575ead28796212, type: 3}
+  - {fileID: 21300000, guid: a39dfee40477c31458de6d2a1d80ae77, type: 3}
+  - {fileID: 21300000, guid: 60f73f8d3d02a7f489e468a08f13ae63, type: 3}
+  - {fileID: 21300000, guid: aa00d73bd38ca53469a7a1a2c7f50930, type: 3}
+  - {fileID: 21300000, guid: ad63d9d116abfe64092cfce23e03852a, type: 3}
+  - {fileID: 21300000, guid: 2152d9d3cf5d40f4eb0ac6da99e1308c, type: 3}
+  - {fileID: 21300000, guid: 60b6472997fcc7240a64f411e84bdfb4, type: 3}
+  - {fileID: 21300000, guid: c0bad7b158939114f8a2c15dd1cd2fb4, type: 3}
+  _fps: 24
+  _tint: {r: 1, g: 1, b: 1, a: 1}
+  _scale: 1
+  _sortingOrder: 4
+  _prewarmCount: 3
+  _unlit: 1

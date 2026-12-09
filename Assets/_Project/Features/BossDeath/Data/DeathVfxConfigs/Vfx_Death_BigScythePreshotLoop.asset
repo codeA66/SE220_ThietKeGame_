@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 849777d5e4a0ac44b813409b626d866a, type: 3}
+  m_Name: Vfx_Death_BigScythePreshotLoop
+  m_EditorClassIdentifier: VFX::DeadCells.VFX.VfxDefinition
+  _frames:
+  - {fileID: 21300000, guid: 47bc5b68bc165e94d8d82b1381064974, type: 3}
+  - {fileID: 21300000, guid: 447415374f70b8246b45f9bb1dffb334, type: 3}
+  - {fileID: 21300000, guid: 7dd3fa942eacdc24aa3e931284c8bfcf, type: 3}
+  - {fileID: 21300000, guid: 7e073f5fb2eaec24393df7daf83f7250, type: 3}
+  - {fileID: 21300000, guid: df5774f699cb6a54ca8916c7dc7bd4b1, type: 3}
+  - {fileID: 21300000, guid: efc9b4b2945885948852022a6ac2de77, type: 3}
+  - {fileID: 21300000, guid: ee801dfdae272e44492c415ed2684e93, type: 3}
+  - {fileID: 21300000, guid: 6ff35591186ff0d4ea469b1dfea51e9f, type: 3}
+  - {fileID: 21300000, guid: 10d6b0de402a5b541bb7d78d9ae0bb93, type: 3}
+  - {fileID: 21300000, guid: a128a1afe54b47e4f8c9704c049309bf, type: 3}
+  - {fileID: 21300000, guid: 0a251a327a7a82f4db07f76de8b673e5, type: 3}
+  - {fileID: 21300000, guid: 616c9cbb711b70640b49811f13335d65, type: 3}
+  - {fileID: 21300000, guid: 3dae2a42d2e129344bc17f1ef9276dd8, type: 3}
+  - {fileID: 21300000, guid: 3187affc87ffe6f4d9900b5c6c3d1fb8, type: 3}
+  - {fileID: 21300000, guid: b9dba89f8e576394a9f306ef491a19eb, type: 3}
+  - {fileID: 21300000, guid: 70d0fd67fb4a13040b7b6a68f4f7d8fb, type: 3}
+  _fps: 24
+  _tint: {r: 1, g: 1, b: 1, a: 1}
+  _scale: 1
+  _sortingOrder: 2
+  _prewarmCount: 3
+  _unlit: 1

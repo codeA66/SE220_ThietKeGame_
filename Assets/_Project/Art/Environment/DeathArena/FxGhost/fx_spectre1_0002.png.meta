@@ -1,0 +1,1551 @@
+fileFormatVersion: 2
+guid: 1b8159279337e2f4aaf837660492e58e
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -5395292513165044939
+    second: fx_spectre1_0002_0
+  - first:
+      213: 8145524654150495248
+    second: fx_spectre1_0002_1
+  - first:
+      213: 4393286455237848451
+    second: fx_spectre1_0002_2
+  - first:
+      213: -2252481805284203531
+    second: fx_spectre1_0002_3
+  - first:
+      213: 949889913941964913
+    second: fx_spectre1_0002_4
+  - first:
+      213: -6665738516443130229
+    second: fx_spectre1_0002_5
+  - first:
+      213: 350838104634535359
+    second: fx_spectre1_0002_6
+  - first:
+      213: -9128228775751236331
+    second: fx_spectre1_0002_7
+  - first:
+      213: -2088389819067685298
+    second: fx_spectre1_0002_8
+  - first:
+      213: -5915343804053880793
+    second: fx_spectre1_0002_9
+  - first:
+      213: -2896830934266956634
+    second: fx_spectre1_0002_10
+  - first:
+      213: 1664780940361527493
+    second: fx_spectre1_0002_11
+  - first:
+      213: -5563686982259927683
+    second: fx_spectre1_0002_12
+  - first:
+      213: -3556807468200749992
+    second: fx_spectre1_0002_13
+  - first:
+      213: 4179352935773455907
+    second: fx_spectre1_0002_14
+  - first:
+      213: 8794403275594516407
+    second: fx_spectre1_0002_15
+  - first:
+      213: -1516618024605350897
+    second: fx_spectre1_0002_16
+  - first:
+      213: 8838710025741210604
+    second: fx_spectre1_0002_17
+  - first:
+      213: -2476770165938950918
+    second: fx_spectre1_0002_18
+  - first:
+      213: -8701712117813535743
+    second: fx_spectre1_0002_19
+  - first:
+      213: 4448261197722708354
+    second: fx_spectre1_0002_20
+  - first:
+      213: 8597067131120433880
+    second: fx_spectre1_0002_21
+  - first:
+      213: 7017958077694245974
+    second: fx_spectre1_0002_22
+  - first:
+      213: -6956846462721795660
+    second: fx_spectre1_0002_23
+  - first:
+      213: 1089260902170305678
+    second: fx_spectre1_0002_24
+  - first:
+      213: -3962982175684526205
+    second: fx_spectre1_0002_25
+  - first:
+      213: -8264852762914902656
+    second: fx_spectre1_0002_26
+  - first:
+      213: -7394346668102935508
+    second: fx_spectre1_0002_27
+  - first:
+      213: 660883115898135074
+    second: fx_spectre1_0002_28
+  - first:
+      213: 7470080401199185004
+    second: fx_spectre1_0002_29
+  - first:
+      213: 3255893335303533685
+    second: fx_spectre1_0002_30
+  - first:
+      213: -5345735998523283023
+    second: fx_spectre1_0002_31
+  - first:
+      213: -5049554138070762152
+    second: fx_spectre1_0002_32
+  - first:
+      213: 3860793236264974931
+    second: fx_spectre1_0002_33
+  - first:
+      213: -3830095233097988086
+    second: fx_spectre1_0002_34
+  - first:
+      213: -3989726939021316891
+    second: fx_spectre1_0002_35
+  - first:
+      213: -6690715210769887759
+    second: fx_spectre1_0002_36
+  - first:
+      213: 7873868675490280262
+    second: fx_spectre1_0002_37
+  - first:
+      213: 7830062111228869715
+    second: fx_spectre1_0002_38
+  - first:
+      213: 2664778906909801432
+    second: fx_spectre1_0002_39
+  - first:
+      213: -2290920804545203134
+    second: fx_spectre1_0002_40
+  - first:
+      213: 6688015940731106103
+    second: fx_spectre1_0002_41
+  - first:
+      213: 3510701032334717049
+    second: fx_spectre1_0002_42
+  - first:
+      213: 3896192904239582949
+    second: fx_spectre1_0002_43
+  - first:
+      213: -3566843116293339933
+    second: fx_spectre1_0002_44
+  - first:
+      213: -5847504961989870967
+    second: fx_spectre1_0002_45
+  - first:
+      213: 6358628596707484199
+    second: fx_spectre1_0002_46
+  - first:
+      213: -8539391776371116917
+    second: fx_spectre1_0002_47
+  - first:
+      213: 3406402180919981170
+    second: fx_spectre1_0002_48
+  - first:
+      213: 1399238694076753444
+    second: fx_spectre1_0002_49
+  - first:
+      213: -1808695681956797006
+    second: fx_spectre1_0002_50
+  - first:
+      213: 7040541680079320178
+    second: fx_spectre1_0002_51
+  - first:
+      213: 5003848221969256248
+    second: fx_spectre1_0002_52
+  - first:
+      213: -6852362094438623153
+    second: fx_spectre1_0002_53
+  - first:
+      213: 1450868978786859476
+    second: fx_spectre1_0002_54
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 32
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 0
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: fx_spectre1_0002_0
+      rect:
+        serializedVersion: 2
+        x: 891
+        y: 331
+        width: 22
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 53319757b021025b0800000000000000
+      internalID: -5395292513165044939
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_1
+      rect:
+        serializedVersion: 2
+        x: 922
+        y: 334
+        width: 22
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 01ca3df1487ba0170800000000000000
+      internalID: 8145524654150495248
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_2
+      rect:
+        serializedVersion: 2
+        x: 1055
+        y: 346
+        width: 12
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 38dacf021c618fc30800000000000000
+      internalID: 4393286455237848451
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_3
+      rect:
+        serializedVersion: 2
+        x: 1068
+        y: 341
+        width: 16
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5f321057bb39db0e0800000000000000
+      internalID: -2252481805284203531
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_4
+      rect:
+        serializedVersion: 2
+        x: 1090
+        y: 320
+        width: 11
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 178bc3018dfae2d00800000000000000
+      internalID: 949889913941964913
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_5
+      rect:
+        serializedVersion: 2
+        x: 1099
+        y: 317
+        width: 14
+        height: 26
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b8694c9c22a8e73a0800000000000000
+      internalID: -6665738516443130229
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_6
+      rect:
+        serializedVersion: 2
+        x: 869
+        y: 334
+        width: 11
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fbda968b56d6ed400800000000000000
+      internalID: 350838104634535359
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_7
+      rect:
+        serializedVersion: 2
+        x: 958
+        y: 330
+        width: 12
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 51549d8ba44025180800000000000000
+      internalID: -9128228775751236331
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_8
+      rect:
+        serializedVersion: 2
+        x: 976
+        y: 329
+        width: 12
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e46ade9368c8403e0800000000000000
+      internalID: -2088389819067685298
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_9
+      rect:
+        serializedVersion: 2
+        x: 583
+        y: 304
+        width: 45
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7208f0ba62a78eda0800000000000000
+      internalID: -5915343804053880793
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_10
+      rect:
+        serializedVersion: 2
+        x: 871
+        y: 316
+        width: 7
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6a4b7a40d936cc7d0800000000000000
+      internalID: -2896830934266956634
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_11
+      rect:
+        serializedVersion: 2
+        x: 897
+        y: 316
+        width: 6
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5c0f613e17d7a1710800000000000000
+      internalID: 1664780940361527493
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_12
+      rect:
+        serializedVersion: 2
+        x: 926
+        y: 313
+        width: 8
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d759ee4da20d9c2b0800000000000000
+      internalID: -5563686982259927683
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_13
+      rect:
+        serializedVersion: 2
+        x: 948
+        y: 316
+        width: 24
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8541073d37ea3aec0800000000000000
+      internalID: -3556807468200749992
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_14
+      rect:
+        serializedVersion: 2
+        x: 971
+        y: 322
+        width: 11
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 32643c71a5b000a30800000000000000
+      internalID: 4179352935773455907
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_15
+      rect:
+        serializedVersion: 2
+        x: 1040
+        y: 321
+        width: 17
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7b7c7553f2ffb0a70800000000000000
+      internalID: 8794403275594516407
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_16
+      rect:
+        serializedVersion: 2
+        x: 1052
+        y: 312
+        width: 28
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f04817721f3e3fae0800000000000000
+      internalID: -1516618024605350897
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_17
+      rect:
+        serializedVersion: 2
+        x: 536
+        y: 295
+        width: 50
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ce31dfc50f769aa70800000000000000
+      internalID: 8838710025741210604
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_18
+      rect:
+        serializedVersion: 2
+        x: 909
+        y: 299
+        width: 6
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: afc6ce418aeb0add0800000000000000
+      internalID: -2476770165938950918
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_19
+      rect:
+        serializedVersion: 2
+        x: 930
+        y: 292
+        width: 10
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 10c1308beee4d3780800000000000000
+      internalID: -8701712117813535743
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_20
+      rect:
+        serializedVersion: 2
+        x: 938
+        y: 298
+        width: 6
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2896a6ecdf56bbd30800000000000000
+      internalID: 4448261197722708354
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_21
+      rect:
+        serializedVersion: 2
+        x: 945
+        y: 300
+        width: 6
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8dabe9ca10bee4770800000000000000
+      internalID: 8597067131120433880
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_22
+      rect:
+        serializedVersion: 2
+        x: 583
+        y: 276
+        width: 52
+        height: 19
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 65c7c8d50bbc46160800000000000000
+      internalID: 7017958077694245974
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_23
+      rect:
+        serializedVersion: 2
+        x: 649
+        y: 268
+        width: 64
+        height: 29
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4b9d8884001547f90800000000000000
+      internalID: -6956846462721795660
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_24
+      rect:
+        serializedVersion: 2
+        x: 929
+        y: 286
+        width: 13
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e842595f405dd1f00800000000000000
+      internalID: 1089260902170305678
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_25
+      rect:
+        serializedVersion: 2
+        x: 962
+        y: 289
+        width: 15
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 38f7e1f35b8a009c0800000000000000
+      internalID: -3962982175684526205
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_26
+      rect:
+        serializedVersion: 2
+        x: 972
+        y: 292
+        width: 21
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 08d2d8183385d4d80800000000000000
+      internalID: -8264852762914902656
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_27
+      rect:
+        serializedVersion: 2
+        x: 547
+        y: 269
+        width: 49
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c2c91add1e0026990800000000000000
+      internalID: -7394346668102935508
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_28
+      rect:
+        serializedVersion: 2
+        x: 1041
+        y: 280
+        width: 24
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 222692141bdeb2900800000000000000
+      internalID: 660883115898135074
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_29
+      rect:
+        serializedVersion: 2
+        x: 1075
+        y: 282
+        width: 16
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c6cb515fb8e0ba760800000000000000
+      internalID: 7470080401199185004
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_30
+      rect:
+        serializedVersion: 2
+        x: 1128
+        y: 281
+        width: 17
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 574345decb14f2d20800000000000000
+      internalID: 3255893335303533685
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_31
+      rect:
+        serializedVersion: 2
+        x: 1137
+        y: 274
+        width: 13
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1b96009ae6120d5b0800000000000000
+      internalID: -5345735998523283023
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_32
+      rect:
+        serializedVersion: 2
+        x: 1220
+        y: 278
+        width: 26
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 85d303ed3416ce9b0800000000000000
+      internalID: -5049554138070762152
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_33
+      rect:
+        serializedVersion: 2
+        x: 757
+        y: 262
+        width: 48
+        height: 19
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 35afdc63efa449530800000000000000
+      internalID: 3860793236264974931
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_34
+      rect:
+        serializedVersion: 2
+        x: 1170
+        y: 274
+        width: 21
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a08074f9da4c8dac0800000000000000
+      internalID: -3830095233097988086
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_35
+      rect:
+        serializedVersion: 2
+        x: 1186
+        y: 270
+        width: 21
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5ece3d8cc74a1a8c0800000000000000
+      internalID: -3989726939021316891
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_36
+      rect:
+        serializedVersion: 2
+        x: 1233
+        y: 264
+        width: 19
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1fd02c8f6fdc523a0800000000000000
+      internalID: -6690715210769887759
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_37
+      rect:
+        serializedVersion: 2
+        x: 849
+        y: 242
+        width: 42
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6437ca2c7d9954d60800000000000000
+      internalID: 7873868675490280262
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_38
+      rect:
+        serializedVersion: 2
+        x: 914
+        y: 253
+        width: 30
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 35cba053108f9ac60800000000000000
+      internalID: 7830062111228869715
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_39
+      rect:
+        serializedVersion: 2
+        x: 1041
+        y: 250
+        width: 30
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8dbff471c423bf420800000000000000
+      internalID: 2664778906909801432
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_40
+      rect:
+        serializedVersion: 2
+        x: 1084
+        y: 249
+        width: 22
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 244f7848aa30530e0800000000000000
+      internalID: -2290920804545203134
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_41
+      rect:
+        serializedVersion: 2
+        x: 1155
+        y: 249
+        width: 24
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7337d6f301b90dc50800000000000000
+      internalID: 6688015940731106103
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_42
+      rect:
+        serializedVersion: 2
+        x: 1174
+        y: 249
+        width: 23
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 97078e80df388b030800000000000000
+      internalID: 3510701032334717049
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_43
+      rect:
+        serializedVersion: 2
+        x: 1250
+        y: 247
+        width: 10
+        height: 25
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5ee0991bdce021630800000000000000
+      internalID: 3896192904239582949
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_44
+      rect:
+        serializedVersion: 2
+        x: 1252
+        y: 239
+        width: 23
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3e4c9cb6517008ec0800000000000000
+      internalID: -3566843116293339933
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_45
+      rect:
+        serializedVersion: 2
+        x: 777
+        y: 208
+        width: 26
+        height: 35
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 98a724ee73d79dea0800000000000000
+      internalID: -5847504961989870967
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_46
+      rect:
+        serializedVersion: 2
+        x: 796
+        y: 214
+        width: 36
+        height: 36
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 722e36de4036e3850800000000000000
+      internalID: 6358628596707484199
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_47
+      rect:
+        serializedVersion: 2
+        x: 879
+        y: 235
+        width: 29
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b84f18b4c6cfd7980800000000000000
+      internalID: -8539391776371116917
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_48
+      rect:
+        serializedVersion: 2
+        x: 1090
+        y: 238
+        width: 22
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 274f9d35cb8f54f20800000000000000
+      internalID: 3406402180919981170
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_49
+      rect:
+        serializedVersion: 2
+        x: 1149
+        y: 236
+        width: 26
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4262d64cd281b6310800000000000000
+      internalID: 1399238694076753444
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_50
+      rect:
+        serializedVersion: 2
+        x: 1213
+        y: 229
+        width: 33
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2b5ae223cd836e6e0800000000000000
+      internalID: -1808695681956797006
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_51
+      rect:
+        serializedVersion: 2
+        x: 844
+        y: 212
+        width: 23
+        height: 21
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 274b57b0b5705b160800000000000000
+      internalID: 7040541680079320178
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_52
+      rect:
+        serializedVersion: 2
+        x: 732
+        y: 150
+        width: 33
+        height: 36
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 83f8274427d317540800000000000000
+      internalID: 5003848221969256248
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_53
+      rect:
+        serializedVersion: 2
+        x: 824
+        y: 163
+        width: 38
+        height: 45
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f4852a00bf487e0a0800000000000000
+      internalID: -6852362094438623153
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_spectre1_0002_54
+      rect:
+        serializedVersion: 2
+        x: 877
+        y: 158
+        width: 58
+        height: 34
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4d9793036a5822410800000000000000
+      internalID: 1450868978786859476
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures:
+    - texture: {fileID: 2800000, guid: a659ce3fea7ed21478908a1958b04b62, type: 3}
+      name: _NormalMap
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      fx_spectre1_0002_0: -5395292513165044939
+      fx_spectre1_0002_1: 8145524654150495248
+      fx_spectre1_0002_10: -2896830934266956634
+      fx_spectre1_0002_11: 1664780940361527493
+      fx_spectre1_0002_12: -5563686982259927683
+      fx_spectre1_0002_13: -3556807468200749992
+      fx_spectre1_0002_14: 4179352935773455907
+      fx_spectre1_0002_15: 8794403275594516407
+      fx_spectre1_0002_16: -1516618024605350897
+      fx_spectre1_0002_17: 8838710025741210604
+      fx_spectre1_0002_18: -2476770165938950918
+      fx_spectre1_0002_19: -8701712117813535743
+      fx_spectre1_0002_2: 4393286455237848451
+      fx_spectre1_0002_20: 4448261197722708354
+      fx_spectre1_0002_21: 8597067131120433880
+      fx_spectre1_0002_22: 7017958077694245974
+      fx_spectre1_0002_23: -6956846462721795660
+      fx_spectre1_0002_24: 1089260902170305678
+      fx_spectre1_0002_25: -3962982175684526205
+      fx_spectre1_0002_26: -8264852762914902656
+      fx_spectre1_0002_27: -7394346668102935508
+      fx_spectre1_0002_28: 660883115898135074
+      fx_spectre1_0002_29: 7470080401199185004
+      fx_spectre1_0002_3: -2252481805284203531
+      fx_spectre1_0002_30: 3255893335303533685
+      fx_spectre1_0002_31: -5345735998523283023
+      fx_spectre1_0002_32: -5049554138070762152
+      fx_spectre1_0002_33: 3860793236264974931
+      fx_spectre1_0002_34: -3830095233097988086
+      fx_spectre1_0002_35: -3989726939021316891
+      fx_spectre1_0002_36: -6690715210769887759
+      fx_spectre1_0002_37: 7873868675490280262
+      fx_spectre1_0002_38: 7830062111228869715
+      fx_spectre1_0002_39: 2664778906909801432
+      fx_spectre1_0002_4: 949889913941964913
+      fx_spectre1_0002_40: -2290920804545203134
+      fx_spectre1_0002_41: 6688015940731106103
+      fx_spectre1_0002_42: 3510701032334717049
+      fx_spectre1_0002_43: 3896192904239582949
+      fx_spectre1_0002_44: -3566843116293339933
+      fx_spectre1_0002_45: -5847504961989870967
+      fx_spectre1_0002_46: 6358628596707484199
+      fx_spectre1_0002_47: -8539391776371116917
+      fx_spectre1_0002_48: 3406402180919981170
+      fx_spectre1_0002_49: 1399238694076753444
+      fx_spectre1_0002_5: -6665738516443130229
+      fx_spectre1_0002_50: -1808695681956797006
+      fx_spectre1_0002_51: 7040541680079320178
+      fx_spectre1_0002_52: 5003848221969256248
+      fx_spectre1_0002_53: -6852362094438623153
+      fx_spectre1_0002_54: 1450868978786859476
+      fx_spectre1_0002_6: 350838104634535359
+      fx_spectre1_0002_7: -9128228775751236331
+      fx_spectre1_0002_8: -2088389819067685298
+      fx_spectre1_0002_9: -5915343804053880793
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

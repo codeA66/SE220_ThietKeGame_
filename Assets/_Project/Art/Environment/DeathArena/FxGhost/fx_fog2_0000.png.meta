@@ -1,0 +1,563 @@
+fileFormatVersion: 2
+guid: 81d0540bb192bd64a83ff13527361271
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 321242292357487490
+    second: fx_fog2_0000_0
+  - first:
+      213: -5097415599247912596
+    second: fx_fog2_0000_1
+  - first:
+      213: -1024698384052627785
+    second: fx_fog2_0000_2
+  - first:
+      213: 635461744900597148
+    second: fx_fog2_0000_3
+  - first:
+      213: 3054363768906702937
+    second: fx_fog2_0000_4
+  - first:
+      213: -5631414154453427161
+    second: fx_fog2_0000_5
+  - first:
+      213: 4434638968456544221
+    second: fx_fog2_0000_6
+  - first:
+      213: 6570107066026119376
+    second: fx_fog2_0000_7
+  - first:
+      213: -3514653808126873505
+    second: fx_fog2_0000_8
+  - first:
+      213: -125064432248923745
+    second: fx_fog2_0000_9
+  - first:
+      213: -1064531660003546508
+    second: fx_fog2_0000_10
+  - first:
+      213: -5964671240950190895
+    second: fx_fog2_0000_11
+  - first:
+      213: -8083956857580862611
+    second: fx_fog2_0000_12
+  - first:
+      213: -780238540686133115
+    second: fx_fog2_0000_13
+  - first:
+      213: 7049876376951227699
+    second: fx_fog2_0000_14
+  - first:
+      213: -3012705867840589290
+    second: fx_fog2_0000_15
+  - first:
+      213: 7864689768109523227
+    second: fx_fog2_0000_16
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 32
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 0
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: fx_fog2_0000_0
+      rect:
+        serializedVersion: 2
+        x: 958
+        y: 342
+        width: 103
+        height: 20
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 28bdcc2b928457400800000000000000
+      internalID: 321242292357487490
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_1
+      rect:
+        serializedVersion: 2
+        x: 1098
+        y: 347
+        width: 20
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c611b4e05875249b0800000000000000
+      internalID: -5097415599247912596
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_2
+      rect:
+        serializedVersion: 2
+        x: 1132
+        y: 342
+        width: 20
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7b650a0bf3a87c1f0800000000000000
+      internalID: -1024698384052627785
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_3
+      rect:
+        serializedVersion: 2
+        x: 1040
+        y: 322
+        width: 23
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c956625171d91d800800000000000000
+      internalID: 635461744900597148
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_4
+      rect:
+        serializedVersion: 2
+        x: 950
+        y: 253
+        width: 61
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 950e1844aa7436a20800000000000000
+      internalID: 3054363768906702937
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_5
+      rect:
+        serializedVersion: 2
+        x: 1083
+        y: 253
+        width: 48
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 72c52bcb9a239d1b0800000000000000
+      internalID: -5631414154453427161
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_6
+      rect:
+        serializedVersion: 2
+        x: 1107
+        y: 241
+        width: 109
+        height: 22
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ddff4f565a00b8d30800000000000000
+      internalID: 4434638968456544221
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_7
+      rect:
+        serializedVersion: 2
+        x: 668
+        y: 168
+        width: 22
+        height: 66
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0d055ce0195bd2b50800000000000000
+      internalID: 6570107066026119376
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_8
+      rect:
+        serializedVersion: 2
+        x: 728
+        y: 216
+        width: 19
+        height: 35
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f50bf12abf0793fc0800000000000000
+      internalID: -3514653808126873505
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_9
+      rect:
+        serializedVersion: 2
+        x: 757
+        y: 192
+        width: 24
+        height: 44
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f9954cdbf8ea34ef0800000000000000
+      internalID: -125064432248923745
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_10
+      rect:
+        serializedVersion: 2
+        x: 736
+        y: 177
+        width: 7
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 47ae45968160a31f0800000000000000
+      internalID: -1064531660003546508
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_11
+      rect:
+        serializedVersion: 2
+        x: 1006
+        y: 142
+        width: 142
+        height: 41
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1dcec29cb1b393da0800000000000000
+      internalID: -5964671240950190895
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_12
+      rect:
+        serializedVersion: 2
+        x: 747
+        y: 115
+        width: 59
+        height: 48
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d634f44911400df80800000000000000
+      internalID: -8083956857580862611
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_13
+      rect:
+        serializedVersion: 2
+        x: 1236
+        y: 147
+        width: 38
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 588755e5e290c25f0800000000000000
+      internalID: -780238540686133115
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_14
+      rect:
+        serializedVersion: 2
+        x: 1316
+        y: 161
+        width: 36
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3358896863136d160800000000000000
+      internalID: 7049876376951227699
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_15
+      rect:
+        serializedVersion: 2
+        x: 1351
+        y: 147
+        width: 22
+        height: 19
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 61270a6a9f7b036d0800000000000000
+      internalID: -3012705867840589290
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: fx_fog2_0000_16
+      rect:
+        serializedVersion: 2
+        x: 1268
+        y: 133
+        width: 59
+        height: 26
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b1141d8dcadf42d60800000000000000
+      internalID: 7864689768109523227
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures:
+    - texture: {fileID: 2800000, guid: 54d5bc4a67ba2364ab3b35f7b5af732d, type: 3}
+      name: _NormalMap
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      fx_fog2_0000_0: 321242292357487490
+      fx_fog2_0000_1: -5097415599247912596
+      fx_fog2_0000_10: -1064531660003546508
+      fx_fog2_0000_11: -5964671240950190895
+      fx_fog2_0000_12: -8083956857580862611
+      fx_fog2_0000_13: -780238540686133115
+      fx_fog2_0000_14: 7049876376951227699
+      fx_fog2_0000_15: -3012705867840589290
+      fx_fog2_0000_16: 7864689768109523227
+      fx_fog2_0000_2: -1024698384052627785
+      fx_fog2_0000_3: 635461744900597148
+      fx_fog2_0000_4: 3054363768906702937
+      fx_fog2_0000_5: -5631414154453427161
+      fx_fog2_0000_6: 4434638968456544221
+      fx_fog2_0000_7: 6570107066026119376
+      fx_fog2_0000_8: -3514653808126873505
+      fx_fog2_0000_9: -125064432248923745
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
