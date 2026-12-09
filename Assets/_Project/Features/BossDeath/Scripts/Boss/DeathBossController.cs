@@ -5,6 +5,7 @@ using DeadCells.CameraSystem;
 using DeadCells.Combat;
 using DeadCells.Core.StateMachine;
 using DeadCells.Player;
+using DeadCells.RunFlow;
 using DeadCells.VFX;
 using UnityEngine;
 
@@ -12,8 +13,9 @@ namespace DeadCells.BossDeath
 {
     /// <summary>
     /// Encounter Phase 1 controller for 0BC Boss Death (Adele).
-    /// Owns the core state machine, 4-stage HP escalation (100/80/60/30%), Entity.hx 3rd-hit stun diminishing returns,
-    /// weighted action selection, zero-i-frame hit feedback, and single-fire IBossPhase lethal interception.
+    /// Owns the complete combat state machine (all 7 skills + Defeat sequence), 4-stage HP escalation (100/80/60/30%),
+    /// Entity.hx 3rd-hit stun diminishing returns, weighted action selection, zero-i-frame hit feedback,
+    /// and single-fire IBossPhase lethal interception with guaranteed camera/HUD/HitStop/choke recovery.
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Health))]
@@ -38,6 +40,20 @@ namespace DeadCells.BossDeath
         [SerializeField] private CameraFollow2D _cameraFollow;
         [SerializeField] private AudioSource _sfxSource;
 
+        [Header("UI, Arena & Sub-Entity Wiring")]
+        [SerializeField] private BossHealthBarHud _bossHealthBarHud;
+        [SerializeField] private BossScreenFlashOverlay _screenFlashOverlay;
+        [SerializeField] private CanvasGroup _ultiDarkness;
+        [SerializeField] private DeathArenaWall[] _arenaWalls = Array.Empty<DeathArenaWall>();
+        [SerializeField] private Collider2D _bossDoor;
+        [SerializeField] private RunSession _runSession;
+        [SerializeField] private LayerMask _playerTargetMask = 1 << DeathContext.DefaultPlayerLayer;
+        [SerializeField] private DeathScytheEntity _scythePrefab;
+        [SerializeField] private DeathSickleEntity _sicklePrefab;
+        [SerializeField] private DeathChainEntity _chainPrefab;
+        [SerializeField] private HomingSoulProjectile _homingSoulPrefab;
+        [SerializeField] private SoulOrbEntity _soulOrbPrefab;
+
         private readonly StateMachine _fsm = new StateMachine();
         private readonly Dictionary<DeathAction, IState> _actionStates = new Dictionary<DeathAction, IState>(8);
         private readonly WeightedAction[] _candidateScratch = new WeightedAction[6];
@@ -60,6 +76,14 @@ namespace DeadCells.BossDeath
         public DeathStageScreamState StageScreamState { get; private set; }
         public DeathStunnedState StunnedState { get; private set; }
         public DeathActionSelectState ActionSelectState { get; private set; }
+
+        public DeathScytheComboState ScytheComboState { get; private set; }
+        public DeathBigScytheSweepState BigScytheSweepState { get; private set; }
+        public DeathScytheThrowState ScytheThrowState { get; private set; }
+        public DeathSoulShotState SoulShotState { get; private set; }
+        public DeathSoulBlastState SoulBlastState { get; private set; }
+        public DeathSoulUltimateState SoulUltimateState { get; private set; }
+        public DeathDefeatState DefeatState { get; private set; }
 
         public IState ActiveState => _fsm.Current;
         public int CurrentStage { get; private set; }
@@ -90,6 +114,11 @@ namespace DeadCells.BossDeath
         private void OnDestroy()
         {
             UnhookHealthEvents();
+            if (Context != null)
+            {
+                Context.Souls.ClearAll();
+                Context.DestroyAllSubEntities();
+            }
         }
 
         private void Update()
@@ -153,6 +182,7 @@ namespace DeadCells.BossDeath
             {
                 Context.IsChargingSkill = false;
                 Context.HasSuperArmor = false;
+                Context.IsInvulnerable = false;
                 Context.ActiveSkillInterruptCallback = null;
                 if (postActionAiLockSeconds > 0f)
                 {
@@ -212,6 +242,8 @@ namespace DeadCells.BossDeath
             Context.IsChargingSkill = false;
             Context.IsCinematicActive = true;
             Context.HasSuperArmor = false;
+            Context.IsInvulnerable = false;
+            Context.SetBossVisualVisible(true);
             Context.Souls.ClearAll();
             Context.DestroyAllSubEntities();
             Context.Motor.SnapTo(transform.position);
@@ -232,6 +264,8 @@ namespace DeadCells.BossDeath
             Context.IsCinematicActive = false;
             Context.IsChargingSkill = false;
             Context.HasSuperArmor = false;
+            Context.IsInvulnerable = false;
+            Context.SetBossVisualVisible(true);
             Context.ClearAiLock();
             Context.Motor.SnapTo(transform.position);
 
@@ -254,7 +288,9 @@ namespace DeadCells.BossDeath
                 return DefeatSequenceRunner(ct);
             }
 
-            return BossUnscaledWait.Completed();
+            EnsureInitialized();
+            _fsm.ForceChangeState(DefeatState);
+            return DefeatState.RunDefeatSequenceAsync(ct);
         }
 
         public void AbortAndCleanup()
@@ -264,13 +300,21 @@ namespace DeadCells.BossDeath
             CurrentAction = DeathAction.None;
             ForcedAction = DeathAction.None;
 
+            if (DormantState != null)
+            {
+                _fsm.ForceChangeState(DormantState);
+            }
+
             if (Context != null)
             {
                 Context.IsChargingSkill = false;
                 Context.IsCinematicActive = false;
                 Context.HasSuperArmor = false;
+                Context.IsInvulnerable = false;
                 Context.ActiveSkillInterruptCallback = null;
                 Context.ClearAiLock();
+                Context.ReleasePlayerChokeIfActive();
+                Context.RestoreCameraAndHud(snapCamera: true, restoreBossHud: false);
                 Context.DestroyAllSubEntities();
                 Context.Souls.ClearAll();
                 Context.Motor.StopImmediate();
@@ -278,11 +322,6 @@ namespace DeadCells.BossDeath
             }
 
             BossDamagePopup.ClearAllActive();
-
-            if (DormantState != null)
-            {
-                _fsm.ForceChangeState(DormantState);
-            }
         }
 
         public void Tick(float dt)
@@ -295,6 +334,7 @@ namespace DeadCells.BossDeath
             CurrentTickDt = dt;
             Context.Animator.Tick(dt);
             Context.Souls.TickOrbs(dt, Context.CenterPosition, Context.ChestWorldPosition);
+            Context.TickManagedSubEntities(dt);
 
             if (_combatActive && !_phaseCompletedRaised)
             {
@@ -546,6 +586,12 @@ namespace DeadCells.BossDeath
             }
         }
 
+        internal void SyncTransformToMotor()
+        {
+            Vector2 pos = Context.Motor.Position;
+            transform.position = new Vector3(pos.x, pos.y, transform.position.z);
+        }
+
         private void AddCandidate(ref int count, ref int totalWeight, DeathAction action, int weight)
         {
             _candidateScratch[count] = new WeightedAction
@@ -573,6 +619,11 @@ namespace DeadCells.BossDeath
         private void InitializeCore(BossDeathData data, DeathArenaBounds bounds, PlayerController player)
         {
             UnhookHealthEvents();
+            if (Context != null)
+            {
+                Context.Souls.ClearAll();
+                Context.DestroyAllSubEntities();
+            }
 
             _data = data;
             _bounds = bounds != null ? bounds : _bounds;
@@ -621,13 +672,46 @@ namespace DeadCells.BossDeath
                 _vfx,
                 _hitStop,
                 _cameraFollow,
-                _sfxSource);
+                _sfxSource)
+            {
+                BossHealthBarHud = _bossHealthBarHud,
+                ScreenFlashOverlay = _screenFlashOverlay,
+                UltiDarkness = _ultiDarkness,
+                ArenaWalls = _arenaWalls,
+                BossDoor = _bossDoor,
+                RunSession = _runSession,
+                PlayerTargetMask = _playerTargetMask,
+                ScythePrefab = _scythePrefab,
+                SicklePrefab = _sicklePrefab,
+                ChainPrefab = _chainPrefab,
+                HomingSoulPrefab = _homingSoulPrefab,
+                SoulOrbPrefab = _soulOrbPrefab
+            };
+
+            soulTracker.OrbSpawner = Context.SpawnSoulOrb;
+            Context.SickleWaveSpawner = (spawnPos, _) => Context.SpawnSickle(spawnPos);
 
             DormantState = new DeathDormantState(Context);
             Phase0RoamState = new DeathPhase0RoamState(Context);
             StageScreamState = new DeathStageScreamState(Context);
             StunnedState = new DeathStunnedState(Context);
             ActionSelectState = new DeathActionSelectState(Context);
+
+            ScytheComboState = new DeathScytheComboState(Context);
+            BigScytheSweepState = new DeathBigScytheSweepState(Context);
+            ScytheThrowState = new DeathScytheThrowState(Context);
+            SoulShotState = new DeathSoulShotState(Context);
+            SoulBlastState = new DeathSoulBlastState(Context);
+            SoulUltimateState = new DeathSoulUltimateState(Context);
+            DefeatState = new DeathDefeatState(Context);
+
+            _actionStates.Clear();
+            RegisterActionState(DeathAction.ScytheCombo, ScytheComboState);
+            RegisterActionState(DeathAction.BigScytheAttack, BigScytheSweepState);
+            RegisterActionState(DeathAction.ScytheThrow, ScytheThrowState);
+            RegisterActionState(DeathAction.SoulShot, SoulShotState);
+            RegisterActionState(DeathAction.SoulBlast, SoulBlastState);
+            RegisterActionState(DeathAction.SoulUltimate, SoulUltimateState);
 
             _initialized = true;
             _combatActive = false;
@@ -664,7 +748,7 @@ namespace DeadCells.BossDeath
                 return false;
             }
 
-            if (Context != null && Context.IsCinematicActive)
+            if (Context != null && (Context.IsCinematicActive || Context.IsInvulnerable))
             {
                 return false;
             }
@@ -725,13 +809,21 @@ namespace DeadCells.BossDeath
             CurrentAction = DeathAction.None;
             ForcedAction = DeathAction.None;
 
+            if (DormantState != null)
+            {
+                _fsm.ForceChangeState(DormantState);
+            }
+
             if (Context != null)
             {
                 Context.IsChargingSkill = false;
-                Context.IsCinematicActive = true;
-                Context.HasSuperArmor = true;
+                Context.IsInvulnerable = false;
                 Context.ActiveSkillInterruptCallback = null;
                 Context.ClearAiLock();
+                Context.ReleasePlayerChokeIfActive();
+                Context.RestoreCameraAndHud(snapCamera: true, restoreBossHud: false);
+                Context.IsCinematicActive = true;
+                Context.HasSuperArmor = true;
                 Context.DestroyAllSubEntities();
                 Context.Souls.ClearAll();
                 Context.Motor.StopImmediate();
@@ -740,19 +832,8 @@ namespace DeadCells.BossDeath
 
             BossDamagePopup.ClearAllActive();
 
-            if (DormantState != null)
-            {
-                _fsm.ForceChangeState(DormantState);
-            }
-
             // Strictly raise PhaseCompleted once (in OnBossDamaged after Current=1) and NEVER call RunSession.CompleteRun()!
             return true;
-        }
-
-        private void SyncTransformToMotor()
-        {
-            Vector2 pos = Context.Motor.Position;
-            transform.position = new Vector3(pos.x, pos.y, transform.position.z);
         }
     }
 }
