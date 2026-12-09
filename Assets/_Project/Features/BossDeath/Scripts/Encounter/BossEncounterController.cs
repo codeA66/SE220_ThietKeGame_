@@ -50,7 +50,9 @@ namespace DeadCells.BossDeath
         [SerializeField] private BossScreenFlashOverlay _flashOverlay;
         [SerializeField] private CanvasGroup _ultiDarknessOverlay;
         [SerializeField] private GameObject _ultiDarknessObject;
+        [SerializeField] private SpriteRenderer _ultiDarknessBackdrop;
         [SerializeField] private CanvasGroup _bossTitleCanvasGroup;
+        [SerializeField] private DefeatScreen _defeatScreen;
 
         [Header("Cinematics & Audio")]
         [SerializeField] private DeathChainEntity _chainPrefab;
@@ -72,6 +74,7 @@ namespace DeadCells.BossDeath
         private bool _phaseTransitionInProgress;
         private bool _isAborted;
         private bool _sessionEventsBound;
+        private DefeatScreen _boundDefeatScreen;
         private IBossPhase _subscribedPhase;
         private bool _bossMusicPlaying;
         private bool _waitingForLoopTransition;
@@ -125,6 +128,7 @@ namespace DeadCells.BossDeath
         {
             RebuildPhasesFromSerialized();
             ResolvePlayerInput();
+            ResetBackdropRendererImmediate();
             LockExitAndBossDoor();
         }
 
@@ -140,6 +144,12 @@ namespace DeadCells.BossDeath
                 RebuildPhasesFromSerialized();
             }
 
+            if (_defeatScreen == null && Application.isPlaying)
+            {
+                _defeatScreen = FindAnyObjectByType<DefeatScreen>(FindObjectsInactive.Include);
+            }
+
+            BindDefeatScreenEvent();
             ResolvePlayerInput();
             LockExitAndBossDoor();
             BeginArrivalIfNeeded();
@@ -193,7 +203,9 @@ namespace DeadCells.BossDeath
             AudioSource musicLoopSource = null,
             AudioSource sfxSource = null,
             VfxSpawner vfxSpawner = null,
-            DeathChainEntity chainPrefab = null)
+            DeathChainEntity chainPrefab = null,
+            SpriteRenderer ultiDarknessBackdrop = null,
+            DefeatScreen defeatScreen = null)
         {
             UnbindTerminationEvents();
 
@@ -214,7 +226,9 @@ namespace DeadCells.BossDeath
             _exitTrigger = exitTrigger;
             _ultiDarknessOverlay = ultiDarknessOverlay;
             _ultiDarknessObject = ultiDarknessObject;
+            _ultiDarknessBackdrop = ultiDarknessBackdrop;
             _bossTitleCanvasGroup = bossTitleCanvasGroup;
+            _defeatScreen = defeatScreen;
             _shadowBackground = shadowBackground;
             _shadowForeground = shadowForeground;
             _data = data;
@@ -380,6 +394,8 @@ namespace DeadCells.BossDeath
 
         public void ClearUltiDarkness()
         {
+            ResetBackdropRendererImmediate();
+
             if (_ultiDarknessOverlay != null)
             {
                 _ultiDarknessOverlay.alpha = 0f;
@@ -690,6 +706,17 @@ namespace DeadCells.BossDeath
             }
         }
 
+        private void ResetBackdropRendererImmediate()
+        {
+            if (_ultiDarknessBackdrop != null)
+            {
+                Color c = _ultiDarknessBackdrop.color;
+                c.a = 0f;
+                _ultiDarknessBackdrop.color = c;
+                _ultiDarknessBackdrop.enabled = false;
+            }
+        }
+
         private void LockExitAndBossDoor()
         {
             IsExitUnlocked = false;
@@ -880,39 +907,76 @@ namespace DeadCells.BossDeath
 
         private void BindTerminationEvents()
         {
-            if (_sessionEventsBound)
+            if (!_sessionEventsBound)
             {
-                return;
+                _sessionEventsBound = true;
+                if (_runSession != null)
+                {
+                    _runSession.Defeated += OnRunDefeated;
+                }
+
+                if (_player != null && _player.Health != null)
+                {
+                    _player.Health.Died += OnPlayerDied;
+                }
             }
 
-            _sessionEventsBound = true;
-            if (_runSession != null)
-            {
-                _runSession.Defeated += OnRunDefeated;
-            }
-
-            if (_player != null && _player.Health != null)
-            {
-                _player.Health.Died += OnPlayerDied;
-            }
+            BindDefeatScreenEvent();
         }
 
         private void UnbindTerminationEvents()
         {
-            if (!_sessionEventsBound)
+            if (_sessionEventsBound)
+            {
+                _sessionEventsBound = false;
+                if (_runSession != null)
+                {
+                    _runSession.Defeated -= OnRunDefeated;
+                }
+
+                if (_player != null && _player.Health != null)
+                {
+                    _player.Health.Died -= OnPlayerDied;
+                }
+            }
+
+            UnbindDefeatScreenEvent();
+        }
+
+        private void BindDefeatScreenEvent()
+        {
+            if (ReferenceEquals(_boundDefeatScreen, _defeatScreen))
             {
                 return;
             }
 
-            _sessionEventsBound = false;
-            if (_runSession != null)
+            UnbindDefeatScreenEvent();
+            if (_defeatScreen != null)
             {
-                _runSession.Defeated -= OnRunDefeated;
+                _boundDefeatScreen = _defeatScreen;
+                _boundDefeatScreen.PanelShown += OnDefeatScreenPanelShown;
+                if (_boundDefeatScreen.IsPanelShown)
+                {
+                    OnDefeatScreenPanelShown();
+                }
             }
+        }
 
-            if (_player != null && _player.Health != null)
+        private void UnbindDefeatScreenEvent()
+        {
+            if (_boundDefeatScreen != null)
             {
-                _player.Health.Died -= OnPlayerDied;
+                _boundDefeatScreen.PanelShown -= OnDefeatScreenPanelShown;
+                _boundDefeatScreen = null;
+            }
+        }
+
+        private void OnDefeatScreenPanelShown()
+        {
+            DarkFantasyHud.SetVisible(false);
+            if (_bossHealthBarHud != null)
+            {
+                _bossHealthBarHud.SetVisible(false, immediate: true);
             }
         }
 

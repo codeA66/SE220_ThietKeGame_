@@ -11,12 +11,12 @@ namespace DeadCells.BossDeath
     /// SoulUltimate state triggered when SoulLevel >= 6:
     /// Summons 4 DeathChainEntity from Bounds.GetUltimateChainOrigin(0..3) with 6.0s miss timeout + abort if
     /// Player is dead or RunSession.IsEnded. On first grab: turns Player toward Death's destination X,
-    /// calls Player.BeginChokeLock, destroys all sickles, makes Death invulnerable + Super-Armor, moves to
-    /// (heroX +/- 3.675u, Min(heroCenterY + 4.35u, CeilingY - 2.0625u)) flipping X if outside arena, charges 7.0s
-    /// (2.4s drain_load -> 4.6s drain_end, 4.0s orb spiral into Bip001 Spine2), ramps ultiDarkness alpha
-    /// Clamp(ratio * 3, 0.05, 1), zooms camera to cachedBaseOrtho / 1.2, hides DarkFantasyHud & BossHealthBarHud.
-    /// On detonation: EndChokeLock -> clear darkness -> EndFocusOverride -> HitStop.Slow(0.1, 0.25) ->
-    /// photosafe flash -> restore HUD -> Souls.ClearAll() -> deals RoundToInt(Max * 0.9) with
+    /// calls Player.BeginChokeLock, holds fx_AdelechainGrab last frame around Hero, destroys all sickles,
+    /// makes Death invulnerable + Super-Armor, moves to (heroX +/- 3.675u, Min(heroCenterY + 4.35u, CeilingY - 2.0625u))
+    /// flipping X if outside arena, charges 7.0s (2.4s drain_load -> 4.6s drain_end, 4.0s orb spiral into Bip001 Spine2),
+    /// ramps world-space ultiDarkness backdrop behind Actors Clamp(ratio * 3, 0.05, 1), zooms camera to cachedBaseOrtho / 1.2,
+    /// hides DarkFantasyHud & BossHealthBarHud. On detonation: EndChokeLock -> clear darkness -> EndFocusOverride ->
+    /// HitStop.Slow(0.1, 0.25) -> photosafe flash -> restore HUD -> Souls.ClearAll() -> deals RoundToInt(Max * 0.9) with
     /// BypassDamageFilter = true, BypassInvulnerability = true (STRICTLY THE ONLY CALLSITE IN PRODUCTION CODE),
     /// guarded by !IsRunEnded -> locks AI 2.5s. Guaranteed cleanup on abort/cancel/death/exit.
     /// </summary>
@@ -231,6 +231,12 @@ namespace DeadCells.BossDeath
 
             int playerFacing = destX >= heroFoot.x ? 1 : -1;
             _ctx.Player.BeginChokeLock(heroFoot, playerFacing);
+
+            // DeathChain.hx:235-269: hold fx_AdelechainGrab on its final frame around the Hero for the entire choke duration
+            if (grabbingChain != null)
+            {
+                grabbingChain.ShowGrabHold(heroCenter, playerFacing);
+            }
 
             if (_ctx.Data != null)
             {
@@ -496,13 +502,13 @@ namespace DeadCells.BossDeath
             switch (index)
             {
                 case 0:
-                    return new Vector2(_ctx.ArenaRightX + 11.25f, _ctx.FloorY - 0.75f);
+                    return new Vector2(_ctx.ArenaRightX + DeathArenaBounds.RightChainOffsetX, _ctx.FloorY + DeathArenaBounds.LowChainOffsetY);
                 case 1:
-                    return new Vector2(_ctx.ArenaLeftX - 12.0f, _ctx.FloorY - 0.75f);
+                    return new Vector2(_ctx.ArenaLeftX + DeathArenaBounds.LeftChainOffsetX, _ctx.FloorY + DeathArenaBounds.LowChainOffsetY);
                 case 2:
-                    return new Vector2(_ctx.ArenaRightX + 11.25f, _ctx.FloorY + 13.5f);
+                    return new Vector2(_ctx.ArenaRightX + DeathArenaBounds.RightChainOffsetX, _ctx.FloorY + DeathArenaBounds.HighChainOffsetY);
                 default:
-                    return new Vector2(_ctx.ArenaLeftX - 12.0f, _ctx.FloorY + 13.5f);
+                    return new Vector2(_ctx.ArenaLeftX + DeathArenaBounds.LeftChainOffsetX, _ctx.FloorY + DeathArenaBounds.HighChainOffsetY);
             }
         }
     }

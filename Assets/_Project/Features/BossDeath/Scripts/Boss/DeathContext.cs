@@ -19,12 +19,17 @@ namespace DeadCells.BossDeath
     {
         private const float DefaultHeroHeadHeightOffset = 1.60f;
         private const float DefaultHeroCenterHeightOffset = 0.80f;
+        private const float DefaultUltiDarknessBackdropMaxAlpha = 0.93f;
+        private const float UltiBackdropViewportPaddingUnits = 4f;
         public const int DefaultPlayerLayer = 7;
 
         private readonly float[] _skillReadyAt;
         private readonly List<GameObject> _activeSickles = new List<GameObject>(8);
         private readonly List<GameObject> _activeSubEntities = new List<GameObject>(16);
         private readonly Collider2D[] _overlapScratch = new Collider2D[16];
+
+        private Camera _cachedCamera;
+        private CameraFollow2D _cachedCameraSource;
 
         public DeathBossController Controller { get; }
         public BossDeathData Data { get; }
@@ -42,6 +47,8 @@ namespace DeadCells.BossDeath
         public BossHealthBarHud BossHealthBarHud { get; set; }
         public BossScreenFlashOverlay ScreenFlashOverlay { get; set; }
         public CanvasGroup UltiDarkness { get; set; }
+        public SpriteRenderer UltiDarknessBackdrop { get; set; }
+        public float UltiDarknessBackdropMaxAlpha { get; set; } = DefaultUltiDarknessBackdropMaxAlpha;
         public DeathArenaWall[] ArenaWalls { get; set; }
         public Collider2D BossDoor { get; set; }
         public RunSession RunSession { get; set; }
@@ -237,11 +244,73 @@ namespace DeadCells.BossDeath
 
         public void SetUltiDarknessAlpha(float alpha)
         {
+            float clamped = Mathf.Clamp01(alpha);
+
+            if (UltiDarknessBackdrop != null)
+            {
+                bool active = clamped > 0.001f;
+                if (active && !UltiDarknessBackdrop.gameObject.activeSelf)
+                {
+                    UltiDarknessBackdrop.gameObject.SetActive(true);
+                }
+
+                Color c = UltiDarknessBackdrop.color;
+                c.a = clamped * Mathf.Clamp01(UltiDarknessBackdropMaxAlpha);
+                UltiDarknessBackdrop.color = c;
+                UltiDarknessBackdrop.enabled = active;
+
+                if (active)
+                {
+                    SyncUltiDarknessBackdropToCamera();
+                }
+            }
+
             if (UltiDarkness != null)
             {
-                UltiDarkness.alpha = Mathf.Clamp01(alpha);
+                UltiDarkness.alpha = clamped;
                 UltiDarkness.blocksRaycasts = false;
                 UltiDarkness.interactable = false;
+            }
+        }
+
+        public void SyncUltiDarknessBackdropToCamera()
+        {
+            if (UltiDarknessBackdrop == null || !UltiDarknessBackdrop.enabled)
+            {
+                return;
+            }
+
+            Camera cam = ResolveTrackingCamera();
+            if (cam == null)
+            {
+                return;
+            }
+
+            Transform backdropTransform = UltiDarknessBackdrop.transform;
+            Vector3 camPos = cam.transform.position;
+            Vector3 currentPos = backdropTransform.position;
+            backdropTransform.position = new Vector3(camPos.x, camPos.y, currentPos.z);
+
+            if (cam.orthographic && UltiDarknessBackdrop.sprite != null)
+            {
+                Vector2 spriteSize = UltiDarknessBackdrop.sprite.bounds.size;
+                if (spriteSize.x > 1e-4f && spriteSize.y > 1e-4f)
+                {
+                    float viewHeight = cam.orthographicSize * 2f + UltiBackdropViewportPaddingUnits;
+                    float aspect = cam.aspect > 0.1f ? cam.aspect : (16f / 9f);
+                    float viewWidth = viewHeight * aspect + UltiBackdropViewportPaddingUnits;
+                    float reqScaleX = viewWidth / spriteSize.x;
+                    float reqScaleY = viewHeight / spriteSize.y;
+
+                    Vector3 localScale = backdropTransform.localScale;
+                    if (Mathf.Abs(localScale.x) < reqScaleX || Mathf.Abs(localScale.y) < reqScaleY)
+                    {
+                        backdropTransform.localScale = new Vector3(
+                            Mathf.Max(Mathf.Abs(localScale.x), reqScaleX),
+                            Mathf.Max(Mathf.Abs(localScale.y), reqScaleY),
+                            localScale.z == 0f ? 1f : localScale.z);
+                    }
+                }
             }
         }
 
@@ -752,6 +821,31 @@ namespace DeadCells.BossDeath
             }
 
             _activeSubEntities.Clear();
+        }
+
+        private Camera ResolveTrackingCamera()
+        {
+            if (CameraFollow != null)
+            {
+                if (_cachedCamera == null || _cachedCameraSource != CameraFollow)
+                {
+                    _cachedCameraSource = CameraFollow;
+                    CameraFollow.TryGetComponent(out _cachedCamera);
+                }
+
+                if (_cachedCamera != null)
+                {
+                    return _cachedCamera;
+                }
+            }
+
+            if (_cachedCamera != null)
+            {
+                return _cachedCamera;
+            }
+
+            _cachedCamera = Camera.main;
+            return _cachedCamera;
         }
 
         private bool DoesPlayerOverlapBox(Vector2 boxCenter, Vector2 boxSize)

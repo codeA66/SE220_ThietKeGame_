@@ -44,6 +44,7 @@ namespace DeadCells.BossDeath
         [SerializeField] private BossHealthBarHud _bossHealthBarHud;
         [SerializeField] private BossScreenFlashOverlay _screenFlashOverlay;
         [SerializeField] private CanvasGroup _ultiDarkness;
+        [SerializeField] private SpriteRenderer _ultiDarknessBackdrop;
         [SerializeField] private DeathArenaWall[] _arenaWalls = Array.Empty<DeathArenaWall>();
         [SerializeField] private Collider2D _bossDoor;
         [SerializeField] private RunSession _runSession;
@@ -126,6 +127,17 @@ namespace DeadCells.BossDeath
             if (AutoStepInUnityLifecycle && _initialized)
             {
                 Tick(Time.deltaTime);
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (_initialized &&
+                Context != null &&
+                Context.UltiDarknessBackdrop != null &&
+                Context.UltiDarknessBackdrop.enabled)
+            {
+                Context.SyncUltiDarknessBackdropToCamera();
             }
         }
 
@@ -243,6 +255,7 @@ namespace DeadCells.BossDeath
             Context.IsCinematicActive = true;
             Context.HasSuperArmor = false;
             Context.IsInvulnerable = false;
+            Context.SetUltiDarknessAlpha(0f);
             Context.SetBossVisualVisible(true);
             Context.Souls.ClearAll();
             Context.DestroyAllSubEntities();
@@ -677,6 +690,7 @@ namespace DeadCells.BossDeath
                 BossHealthBarHud = _bossHealthBarHud,
                 ScreenFlashOverlay = _screenFlashOverlay,
                 UltiDarkness = _ultiDarkness,
+                UltiDarknessBackdrop = _ultiDarknessBackdrop,
                 ArenaWalls = _arenaWalls,
                 BossDoor = _bossDoor,
                 RunSession = _runSession,
@@ -687,6 +701,14 @@ namespace DeadCells.BossDeath
                 HomingSoulPrefab = _homingSoulPrefab,
                 SoulOrbPrefab = _soulOrbPrefab
             };
+
+            if (_ultiDarknessBackdrop != null)
+            {
+                Color c = _ultiDarknessBackdrop.color;
+                c.a = 0f;
+                _ultiDarknessBackdrop.color = c;
+                _ultiDarknessBackdrop.enabled = false;
+            }
 
             soulTracker.OrbSpawner = Context.SpawnSoulOrb;
             Context.SickleWaveSpawner = (spawnPos, _) => Context.SpawnSickle(spawnPos);
