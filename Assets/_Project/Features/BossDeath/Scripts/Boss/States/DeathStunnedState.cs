@@ -5,6 +5,7 @@ namespace DeadCells.BossDeath
 {
     /// <summary>
     /// Brief stun state entered only when DamageInfo.Stun > 0 passes Super-Armor and Entity.hx diminishing returns.
+    /// Advances AI lock cooldown concurrently while stunned so post-interrupt lockouts do not stack on top of stun.
     /// </summary>
     public sealed class DeathStunnedState : IState
     {
@@ -45,6 +46,7 @@ namespace DeadCells.BossDeath
                 return;
             }
 
+            _ctx.TickAiLock(dt);
             _remaining -= dt;
             if (_remaining <= 0f)
             {
