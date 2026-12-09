@@ -164,10 +164,10 @@ namespace DeadCells.Player
 
         public bool JumpBuffered => Time.time - _lastJumpPressedTime <= Config.JumpBufferTime;
         public bool WithinCoyoteTime => Time.time - _lastGroundedTime <= Config.CoyoteTime;
-        public bool HasMoveInput => Mathf.Abs(Input.MoveX) > 0.01f;
-        public bool IsDownHeld => Input.MoveY < -Config.DownInputThreshold;
-        public bool IsCrouchHeld => IsDownHeld || Input.CrouchHeld;
-        public bool IsUpHeld => Input.MoveY > Config.DownInputThreshold;
+        public bool HasMoveInput => Input != null && Mathf.Abs(Input.MoveX) > 0.01f;
+        public bool IsDownHeld => Input != null && Input.MoveY < -Config.DownInputThreshold;
+        public bool IsCrouchHeld => IsDownHeld || (Input != null && Input.CrouchHeld);
+        public bool IsUpHeld => Input != null && Input.MoveY > Config.DownInputThreshold;
         public Collider2D ClimbTarget { get; private set; }
         /// <summary>Collision with the platform under the feet is currently suspended (drop-through or chain descend).</summary>
         public bool IsDroppingThrough => _droppedPlatform != null;
@@ -175,7 +175,7 @@ namespace DeadCells.Player
         public bool IsPerfectDodgeWindowOpen => Time.time <= _perfectDodgeUntil;
 
         public bool CanAirJump =>
-            Config.AirJumpEnabled && AirJumpsRemaining > 0 && Input.JumpPressed && !IsDownHeld && !WithinCoyoteTime;
+            Config.AirJumpEnabled && AirJumpsRemaining > 0 && Input != null && Input.JumpPressed && !IsDownHeld && !WithinCoyoteTime;
 
         public bool CanRoll =>
             Time.time >= _rollReadyTime &&
@@ -233,7 +233,7 @@ namespace DeadCells.Player
             {
                 _lastAirborneVelocityY = _body.linearVelocity.y;
             }
-            if (Input.JumpPressed)
+            if (Input != null && Input.JumpPressed)
                 _lastJumpPressedTime = Time.time;
         }
 
@@ -330,11 +330,48 @@ namespace DeadCells.Player
 
         public void SetKinematic(bool kinematic)
         {
+            if (_body == null)
+                return;
             _body.linearVelocity = Vector2.zero;
             _body.bodyType = kinematic ? RigidbodyType2D.Kinematic : RigidbodyType2D.Dynamic;
         }
 
-        public void MovePosition(Vector2 position) => _body.MovePosition(position);
+        public void SetExcludeGround(bool exclude)
+        {
+            if (_body == null)
+                return;
+            _body.excludeLayers = exclude ? (_defaultExcludeLayers | _groundMask) : _defaultExcludeLayers;
+        }
+
+        public void RestoreDefaultPhysics()
+        {
+            if (_body != null)
+            {
+                _body.bodyType = RigidbodyType2D.Dynamic;
+                _body.gravityScale = Config != null ? Config.GravityScale : 3.5f;
+                _body.linearVelocity = Vector2.zero;
+                _body.excludeLayers = _defaultExcludeLayers;
+            }
+
+            IsInvulnerable = false;
+
+            if (_collider != null)
+            {
+                SetCrouchCollider(false);
+                if (_droppedPlatform != null)
+                    Physics2D.IgnoreCollision(_collider, _droppedPlatform, false);
+            }
+
+            _droppedPlatform = null;
+            _ledgeIgnoredPlatform = null;
+            Animator?.HideBow();
+        }
+
+        public void MovePosition(Vector2 position)
+        {
+            if (_body != null)
+                _body.MovePosition(position);
+        }
 
         // ---------- Jumps ----------
 
