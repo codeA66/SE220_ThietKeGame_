@@ -536,7 +536,7 @@ namespace DeadCells.BossDeath
         [SerializeField] private Color _glowOuterColor = new Color32(88, 48, 120, 255);
         [SerializeField] private string _victoryHeading = "Tử Thần gục ngã!";
         [SerializeField] private string _victoryDescription =
-            "Bạn đã hạ gục Death (Phase 1). Chọn Chơi lại để bắt đầu lượt mới.";
+            "Cái chết đã bị đánh bại. Chọn Chơi lại để bắt đầu lượt mới.";
 
         public string PhaseId => _phaseId;
         public string DisplayName => _displayName;

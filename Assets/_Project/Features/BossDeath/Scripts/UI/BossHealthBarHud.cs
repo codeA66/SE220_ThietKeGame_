@@ -6,7 +6,8 @@ using UnityEngine.UI;
 namespace DeadCells.BossDeath
 {
     /// <summary>
-    /// Dedicated Boss Health Bar HUD with unscaled 0.15s fade visibility and lagging damage trail.
+    /// Dedicated Boss Health Bar HUD with unscaled 0.15s fade visibility, lagging damage trail,
+    /// clean 9-slice zero-fill hiding, and subtle damage hit flash.
     /// Uses a serialized display font with style-bible serif fallbacks only.
     /// </summary>
     [DisallowMultipleComponent]
@@ -21,6 +22,7 @@ namespace DeadCells.BossDeath
             "Cambria"
         };
 
+        private static readonly Color HitFlashTint = new Color(1f, 0.88f, 0.72f, 1f);
         private static Font s_fallbackFont;
 
         [Header("UI References")]
@@ -30,13 +32,20 @@ namespace DeadCells.BossDeath
         [SerializeField] private Text _nameText;
         [SerializeField] private Text _valueText;
         [SerializeField] private Font _titleFont;
+        [SerializeField] private Font _valueFont;
 
         [Header("Motion & Trail")]
         [SerializeField, Min(0.01f)] private float _fadeDuration = DefaultFadeDuration;
         [SerializeField, Min(0f)] private float _trailHoldDuration = 0.15f;
         [SerializeField, Min(0.01f)] private float _trailShrinkSpeed = 1.5f;
+        [SerializeField, Min(0f)] private float _hitFlashDuration = 0.08f;
 
         private Health _boundHealth;
+        private Image _fillImage;
+        private Image _trailImage;
+        private Color _fillBaseColor = Color.white;
+        private bool _hasFillBaseColor;
+        private float _hitFlashRemaining;
         private float _targetAlpha;
         private float _holdTimer;
         private bool _healthInitialized;
@@ -60,6 +69,7 @@ namespace DeadCells.BossDeath
                 TryGetComponent(out _canvasGroup);
             }
 
+            CacheBarImages();
             ApplyTypography();
             SetVisible(false, immediate: true);
         }
@@ -90,7 +100,9 @@ namespace DeadCells.BossDeath
             _valueText = valueText;
             _titleFont = titleFont;
             _fadeDuration = Mathf.Max(0.01f, fadeDuration);
+            _hasFillBaseColor = false;
 
+            CacheBarImages();
             ApplyTypography();
             ApplyAlpha(CurrentAlpha);
         }
@@ -102,7 +114,10 @@ namespace DeadCells.BossDeath
             _boundHealth = bossHealth;
             DisplayName = displayName ?? string.Empty;
             _healthInitialized = false;
+            _hitFlashRemaining = 0f;
 
+            CacheBarImages();
+            RestoreFillBaseColor();
             ApplyTypography();
             if (_nameText != null)
             {
@@ -127,6 +142,9 @@ namespace DeadCells.BossDeath
                 _boundHealth.Changed -= OnHealthChanged;
                 _boundHealth = null;
             }
+
+            _hitFlashRemaining = 0f;
+            RestoreFillBaseColor();
         }
 
         public void SetVisible(bool visible, bool immediate = false)
@@ -149,6 +167,7 @@ namespace DeadCells.BossDeath
             }
 
             TickTrail(dt);
+            TickHitFlash(dt);
         }
 
         private void OnHealthChanged(int current, int max)
@@ -158,6 +177,8 @@ namespace DeadCells.BossDeath
 
         private void RenderHealth(int current, int max)
         {
+            CacheBarImages();
+
             float fraction = max > 0 ? Mathf.Clamp01((float)current / max) : 0f;
             if (!_healthInitialized)
             {
@@ -170,6 +191,7 @@ namespace DeadCells.BossDeath
             {
                 CurrentFillFraction = fraction;
                 _holdTimer = _trailHoldDuration;
+                TriggerHitFlash();
             }
             else
             {
@@ -181,8 +203,8 @@ namespace DeadCells.BossDeath
                 }
             }
 
-            ApplyFillAnchor(_fill, CurrentFillFraction);
-            ApplyFillAnchor(_trailFill, TrailFillFraction);
+            ApplyFillAnchor(_fill, _fillImage, CurrentFillFraction);
+            ApplyFillAnchor(_trailFill, _trailImage, TrailFillFraction);
             if (_valueText != null)
             {
                 _valueText.text = $"{current} / {max}";
@@ -206,7 +228,64 @@ namespace DeadCells.BossDeath
             if (dt > 0f)
             {
                 TrailFillFraction = Mathf.MoveTowards(TrailFillFraction, CurrentFillFraction, _trailShrinkSpeed * dt);
-                ApplyFillAnchor(_trailFill, TrailFillFraction);
+                ApplyFillAnchor(_trailFill, _trailImage, TrailFillFraction);
+            }
+        }
+
+        private void TriggerHitFlash()
+        {
+            if (_fillImage == null || _hitFlashDuration <= 0f)
+            {
+                return;
+            }
+
+            _hitFlashRemaining = _hitFlashDuration;
+            _fillImage.color = Color.Lerp(_fillBaseColor, HitFlashTint, 0.55f);
+        }
+
+        private void TickHitFlash(float dt)
+        {
+            if (_hitFlashRemaining <= 0f || _fillImage == null)
+            {
+                return;
+            }
+
+            _hitFlashRemaining = Mathf.Max(0f, _hitFlashRemaining - dt);
+            if (_hitFlashRemaining <= 0f || _hitFlashDuration <= 0f)
+            {
+                RestoreFillBaseColor();
+            }
+            else
+            {
+                float ratio = _hitFlashRemaining / _hitFlashDuration;
+                _fillImage.color = Color.Lerp(_fillBaseColor, HitFlashTint, ratio * 0.55f);
+            }
+        }
+
+        private void RestoreFillBaseColor()
+        {
+            if (_fillImage != null && _hasFillBaseColor)
+            {
+                _fillImage.color = _fillBaseColor;
+            }
+        }
+
+        private void CacheBarImages()
+        {
+            if (_fill != null && _fillImage == null)
+            {
+                _fill.TryGetComponent(out _fillImage);
+            }
+
+            if (_fillImage != null && !_hasFillBaseColor)
+            {
+                _fillBaseColor = _fillImage.color;
+                _hasFillBaseColor = true;
+            }
+
+            if (_trailFill != null && _trailImage == null)
+            {
+                _trailFill.TryGetComponent(out _trailImage);
             }
         }
 
@@ -236,7 +315,7 @@ namespace DeadCells.BossDeath
 
             if (_valueText != null)
             {
-                _valueText.font = resolved;
+                _valueText.font = _valueFont != null ? _valueFont : resolved;
             }
         }
 
@@ -267,16 +346,23 @@ namespace DeadCells.BossDeath
             return s_fallbackFont;
         }
 
-        private static void ApplyFillAnchor(RectTransform target, float fraction)
+        private static void ApplyFillAnchor(RectTransform target, Image image, float fraction)
         {
             if (target == null)
             {
                 return;
             }
 
+            float clamped = Mathf.Clamp01(fraction);
             Vector2 anchorMax = target.anchorMax;
-            anchorMax.x = Mathf.Clamp01(fraction);
+            anchorMax.x = clamped;
             target.anchorMax = anchorMax;
+
+            // Prevent 9-slice border caps from pinching into a visible stub at zero health.
+            if (image != null)
+            {
+                image.enabled = clamped > 0.0005f;
+            }
         }
     }
 }
