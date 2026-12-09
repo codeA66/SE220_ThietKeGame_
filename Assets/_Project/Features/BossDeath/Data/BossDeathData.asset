@@ -131,7 +131,7 @@ MonoBehaviour:
     _skillId: 2
     _damage: 28
     _chargeSeconds: 0.8
-    _cooldownSeconds: 6
+    _cooldownSeconds: 0
     _hitFrame: 7
     _radiusCells: 0
     _hitboxWidthCells: 16
