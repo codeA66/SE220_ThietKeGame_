@@ -34,7 +34,7 @@ namespace DeadCells.BossDeath.Tests
         private const string PostProcessProfilePath = "Assets/_Project/Settings/DeadCells_PostProcessProfile.asset";
 
         private const string ExpectedVictoryHeading = "Tử Thần gục ngã!";
-        private const string ExpectedVictoryDescription = "Bạn đã hạ gục Death (Phase 1). Chọn Chơi lại để bắt đầu lượt mới.";
+        private const string ExpectedVictoryDescription = "Cái chết đã bị đánh bại. Chọn Chơi lại để bắt đầu lượt mới.";
 
         private static readonly string[] RequiredPrefabNames =
         {
@@ -136,7 +136,8 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(SpriteImportMode.Multiple, importer.spriteImportMode,
                 "skeleton.png must be sliced in SpriteImportMode.Multiple (6 Spine sky regions).");
             Assert.AreEqual(32f, importer.spritePixelsPerUnit, 1e-4f);
-            Assert.AreEqual(FilterMode.Point, importer.filterMode);
+            Assert.AreEqual(FilterMode.Bilinear, importer.filterMode,
+                "skeleton.png must use FilterMode.Bilinear per Dead Cells skeleton.satlas:5.");
 
             Sprite[] sprites = AssetDatabase.LoadAllAssetsAtPath(SkeletonSkyPath).OfType<Sprite>().ToArray();
             Assert.AreEqual(ExpectedSkeletonSkyRects.Count, sprites.Length,
@@ -286,6 +287,11 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreSame(expectedController, bossAnim.runtimeAnimatorController);
 
             Assert.IsNotNull(bossPrefab.transform.Find("ChestAnchor"), "Boss_Death.prefab missing ChestAnchor child.");
+            Transform rimLightTr = bossPrefab.transform.Find("BossRimLight");
+            Assert.IsNotNull(rimLightTr, "Boss_Death.prefab missing BossRimLight child.");
+            Light2D rimLight = rimLightTr.GetComponent<Light2D>();
+            Assert.IsNotNull(rimLight);
+            Assert.AreEqual(Light2D.LightType.Point, rimLight.lightType);
 
             // 2. Death_Scythe.prefab
             GameObject scythePrefab = prefabs["Death_Scythe.prefab"];
@@ -317,7 +323,13 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(chain);
             var soChain = new SerializedObject(chain);
             Assert.IsNotNull(soChain.FindProperty("_linkSprite").objectReferenceValue);
+            Assert.AreEqual(5, soChain.FindProperty("_linkSprites").arraySize, "Death_Chain must wire all 5 RottingCorps0..4 sprites.");
+            Assert.IsNotNull(soChain.FindProperty("_linkMaterial").objectReferenceValue, "Death_Chain must wire 2D lit _linkMaterial.");
             Assert.IsNotNull(soChain.FindProperty("_handSprite").objectReferenceValue);
+            Assert.IsNotNull(soChain.FindProperty("_grabHoldRenderer").objectReferenceValue, "Death_Chain must wire _grabHoldRenderer.");
+            Assert.IsNotNull(soChain.FindProperty("_grabHoldLastFrameSprite").objectReferenceValue, "Death_Chain must wire fx_AdelechainGrab last frame.");
+            Assert.AreEqual("Actors", soChain.FindProperty("_sortingLayerName").stringValue);
+            Assert.AreEqual(-2, soChain.FindProperty("_sortingOrder").intValue);
             Assert.IsNotNull(soChain.FindProperty("_sfxSource").objectReferenceValue);
             Assert.IsNotNull(soChain.FindProperty("_loopSfx").objectReferenceValue);
             Assert.IsNotNull(soChain.FindProperty("_grabSfx").objectReferenceValue);
@@ -329,6 +341,9 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(homingSr);
             Assert.IsNotNull(homingSr.sprite);
             StringAssert.Contains("FXAmesChercheuse", homingSr.sprite.name);
+            Animator homingAnim = homingPrefab.GetComponentInChildren<Animator>(true);
+            Assert.IsNotNull(homingAnim, "Death_HomingSoul.prefab must carry a live Animator.");
+            Assert.IsNotNull(homingAnim.runtimeAnimatorController, "Death_HomingSoul Animator must wire looping controller.");
 
             // 6. Death_SoulOrb.prefab
             GameObject orbPrefab = prefabs["Death_SoulOrb.prefab"];
@@ -337,6 +352,9 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(orbSr);
             Assert.IsNotNull(orbSr.sprite);
             StringAssert.Contains("FXAmes", orbSr.sprite.name);
+            Animator orbAnim = orbPrefab.GetComponentInChildren<Animator>(true);
+            Assert.IsNotNull(orbAnim, "Death_SoulOrb.prefab must carry a live Animator.");
+            Assert.IsNotNull(orbAnim.runtimeAnimatorController, "Death_SoulOrb Animator must wire looping controller.");
 
             // 7. Death_ArenaWall.prefab
             GameObject wallPrefab = prefabs["Death_ArenaWall.prefab"];
@@ -345,10 +363,15 @@ namespace DeadCells.BossDeath.Tests
             BoxCollider2D wallCol = wallPrefab.GetComponent<BoxCollider2D>();
             Assert.IsNotNull(wallCol);
             Assert.IsFalse(wallCol.isTrigger, "Death_ArenaWall BoxCollider2D must be solid.");
+            Transform wallVisual = wallPrefab.transform.Find("Visual");
+            Assert.IsNotNull(wallVisual);
+            Assert.AreEqual(90f, wallVisual.localEulerAngles.z, 0.5f, "Death_ArenaWall Visual must be rotated +90 deg per DeathArenaWall.hx.");
             SpriteRenderer[] wallRenderers = wallPrefab.GetComponentsInChildren<SpriteRenderer>(true);
             Assert.Greater(wallRenderers.Length, 0);
             Assert.IsTrue(wallRenderers.Any(r => r.sprite != null && r.sprite.name.StartsWith("WallCorps", StringComparison.Ordinal)),
                 "Death_ArenaWall visual must include WallCorps sprites.");
+            Assert.AreEqual(1, wallRenderers.Count(r => r.sprite != null && r.sprite.name == "WallHands"),
+                "Death_ArenaWall visual must have strictly one WallHands base at floor.");
 
             // 8. UI_BossHealthBar.prefab
             GameObject hudPrefab = prefabs["UI_BossHealthBar.prefab"];
@@ -360,6 +383,18 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(bossHud);
             Assert.AreSame(expectedFont, bossHud.TitleFont,
                 "UI_BossHealthBar.prefab must wire _titleFont = crimson_pro_bold.ttf.");
+
+            Image[] hudImages = hudPrefab.GetComponentsInChildren<Image>(true);
+            Assert.GreaterOrEqual(hudImages.Length, 3, "UI_BossHealthBar must render Frame, TrailFill, and Fill Images.");
+            foreach (Image img in hudImages)
+            {
+                Assert.IsNotNull(img.sprite, $"UI_BossHealthBar Image '{img.name}' must use a crafted 9-slice sprite (m_Sprite != null).");
+                Assert.AreEqual(Image.Type.Sliced, img.type, $"UI_BossHealthBar Image '{img.name}' must use Image.Type.Sliced.");
+            }
+
+            RectTransform barFrameRt = hudPrefab.transform.Find("SafeAreaContainer/BarFrame") as RectTransform;
+            Assert.IsNotNull(barFrameRt, "UI_BossHealthBar missing SafeAreaContainer/BarFrame.");
+            Assert.LessOrEqual(barFrameRt.anchorMax.y, 0.15f, "UI_BossHealthBar must sit cleanly at bottom-center (never blocking upper sky vortex).");
 
             Text[] hudTexts = hudPrefab.GetComponentsInChildren<Text>(true);
             Assert.GreaterOrEqual(hudTexts.Length, 2);
@@ -485,11 +520,76 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(soEnc.FindProperty("_sfxSource").objectReferenceValue);
 
             var bossDoorWall = soEnc.FindProperty("_bossDoorWall").objectReferenceValue as DeathArenaWall;
+            var rightArenaWall = soEnc.FindProperty("_rightArenaWall").objectReferenceValue as DeathArenaWall;
             Assert.IsNotNull(bossDoorWall);
+            Assert.IsNotNull(rightArenaWall);
             Assert.AreEqual(DeathArenaWall.GroundLayer, bossDoorWall.gameObject.layer,
                 "BossDoor must be on layer Ground (6).");
             var soBossDoor = new SerializedObject(bossDoorWall);
             Assert.IsTrue(soBossDoor.FindProperty("_startClosed").boolValue, "BossDoor must start closed.");
+            Assert.GreaterOrEqual(Mathf.Abs(bossDoorWall.transform.position.x - rightArenaWall.transform.position.x), 2.5f,
+                "BossDoor must stand clearly separate from RightArenaWall (zero overlap).");
+            Assert.IsFalse(bossDoorWall.GetComponentsInChildren<SpriteRenderer>(true).Any(r => r.sprite != null && r.sprite.name.StartsWith("WallCorps", StringComparison.Ordinal)),
+                "BossDoor must be a distinct gothic gate, NOT a duplicate Death_ArenaWall.");
+
+            // 3b. Official adeleArena 24 PPU architecture: ZERO GothicDungeon tiles, exact FloorY == 0.0, 2 wooden OneWayPlatforms, PortalBackOut_0
+            foreach (SpriteRenderer sr in UnityEngine.Object.FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Include))
+            {
+                if (sr.sprite != null)
+                {
+                    string assetPath = AssetDatabase.GetAssetPath(sr.sprite);
+                    Assert.IsFalse(assetPath.IndexOf("GothicDungeon", StringComparison.OrdinalIgnoreCase) >= 0,
+                        $"DeathArena must NEVER use GothicDungeon assets (found '{assetPath}' on '{sr.name}').");
+                }
+            }
+
+            Assert.AreEqual(0, UnityEngine.Object.FindObjectsByType<UnityEngine.Tilemaps.Tilemap>(FindObjectsInactive.Include).Length,
+                "DeathArena must not contain legacy GothicDungeon Tilemaps.");
+
+            GameObject floorMasonry = GameObject.Find("FloorMasonry_AdeleArena");
+            Assert.IsNotNull(floorMasonry, "Missing FloorMasonry_AdeleArena.");
+            SpriteRenderer[] floorSlabs = floorMasonry.GetComponentsInChildren<SpriteRenderer>(true)
+                .Where(r => r.name.StartsWith("FloorSlab_", StringComparison.Ordinal)).ToArray();
+            Assert.GreaterOrEqual(floorSlabs.Length, 16, "Expected adeleArena floor slabs spanning the 3 rooms.");
+            foreach (SpriteRenderer slab in floorSlabs)
+            {
+                Assert.AreEqual(bounds.FloorY, slab.bounds.max.y, 0.02f,
+                    $"FloorSlab '{slab.name}' top visual edge ({slab.bounds.max.y:F3}) must match FloorY ({bounds.FloorY:F3}) with zero player sinking.");
+            }
+
+            PlatformEffector2D[] oneWayPlatforms = UnityEngine.Object.FindObjectsByType<PlatformEffector2D>(FindObjectsInactive.Include);
+            Assert.AreEqual(2, oneWayPlatforms.Length, "DAMiddle must provide exactly 2 authentic wooden one-way platforms (DAMiddle.tmx).");
+            foreach (PlatformEffector2D eff in oneWayPlatforms)
+            {
+                Assert.AreEqual(9, eff.gameObject.layer, $"One-way platform '{eff.name}' must be on layer OneWayPlatform (9).");
+                Assert.IsTrue(eff.useOneWay);
+                BoxCollider2D pcol = eff.GetComponent<BoxCollider2D>();
+                Assert.IsNotNull(pcol);
+                Assert.IsTrue(pcol.usedByEffector);
+                Assert.AreEqual(3.75f, pcol.bounds.max.y, 0.05f, $"One-way platform '{eff.name}' top surface must sit at y=3.75u.");
+            }
+
+            GameObject exitPortalGo = GameObject.Find("DAExit_PortalBackOut");
+            Assert.IsNotNull(exitPortalGo, "DAExit missing PortalBackOut_0 monument.");
+            Assert.AreEqual("PortalBackOut_0", exitPortalGo.GetComponent<SpriteRenderer>()?.sprite?.name);
+
+            // 3c. World-space UltiDarknessBackdrop strictly on Background behind Actors/VFX/UI (NO ScreenSpaceOverlay UltiDarkness!)
+            GameObject ultiBackdropGo = GameObject.Find("UltiDarknessBackdrop");
+            Assert.IsNotNull(ultiBackdropGo, "DeathArena missing world-space UltiDarknessBackdrop.");
+            SpriteRenderer ultiBackdropSr = ultiBackdropGo.GetComponent<SpriteRenderer>();
+            Assert.IsNotNull(ultiBackdropSr);
+            Assert.AreEqual("Background", ultiBackdropSr.sortingLayerName, "UltiDarknessBackdrop must sit on Background behind Actors/VFX/UI.");
+            Assert.IsFalse(ultiBackdropSr.enabled, "UltiDarknessBackdrop must start disabled.");
+            Assert.IsNull(GameObject.Find("BossCinematicOverlays")?.transform.Find("UltiDarkness"),
+                "Legacy ScreenSpaceOverlay UltiDarkness must be removed so SoulUltimate never blacks out Actors/UI.");
+            Assert.AreSame(ultiBackdropSr, soEnc.FindProperty("_ultiDarknessBackdrop").objectReferenceValue);
+            Assert.IsNull(soEnc.FindProperty("_ultiDarknessOverlay").objectReferenceValue);
+
+            DeathBossController sceneBoss = UnityEngine.Object.FindAnyObjectByType<DeathBossController>();
+            Assert.IsNotNull(sceneBoss);
+            var soSceneBoss = new SerializedObject(sceneBoss);
+            Assert.AreSame(ultiBackdropSr, soSceneBoss.FindProperty("_ultiDarknessBackdrop").objectReferenceValue);
+            Assert.IsNull(soSceneBoss.FindProperty("_ultiDarkness").objectReferenceValue);
 
             var exitTrigger = soEnc.FindProperty("_exitTrigger").objectReferenceValue as LevelExitTrigger;
             Assert.IsNotNull(exitTrigger);
@@ -517,11 +617,17 @@ namespace DeadCells.BossDeath.Tests
                 GameObject fxGo = GameObject.Find(fxName);
                 Assert.IsNotNull(fxGo, $"Missing animated parallax FX layer '{fxName}'.");
                 Assert.IsNotNull(fxGo.GetComponent<ParallaxLayer2D>(), $"'{fxName}' must have ParallaxLayer2D.");
+                Assert.IsNotNull(fxGo.GetComponent<DeathArenaFxGhostController>(), $"'{fxName}' must have DeathArenaFxGhostController.");
 
                 SpriteRenderer[] renderers = fxGo.GetComponentsInChildren<SpriteRenderer>(true);
                 Assert.Greater(renderers.Length, 0, $"'{fxName}' must have at least one SpriteRenderer.");
+                foreach (SpriteRenderer sr in renderers)
+                {
+                    Assert.AreEqual("ParallaxFar", sr.sortingLayerName, $"'{fxName}' must sit on ParallaxFar strictly behind parallax_ruins*.");
+                }
+
                 Animator[] animators = fxGo.GetComponentsInChildren<Animator>(true);
-                Assert.Greater(animators.Length, 0, $"'{fxName}' must have an Animator driving its looping clip.");
+                Assert.Greater(animators.Length, 0, $"'{fxName}' must have an Animator driving its clip.");
                 foreach (Animator anim in animators)
                 {
                     Assert.IsNotNull(anim.runtimeAnimatorController, $"'{fxName}/{anim.name}' missing AnimatorController.");
@@ -537,11 +643,37 @@ namespace DeadCells.BossDeath.Tests
                 }
             }
 
+            // 4b. All remaining 13 official 038---DeathArena.json background/parallax layers present
+            string[] requiredOfficialBgLayers =
+            {
+                "DeathArena_sky",
+                "DeathArena_fogBG",
+                "DeathArena_skeletons2",
+                "DeathArena_skeletons1",
+                "DeathArena_ruins5",
+                "DeathArena_ruins3",
+                "DeathArena_ruins2",
+                "DeathArena_ruins1",
+                "DeathArena_corpses1",
+                "DeathArena_corpses2",
+                "DeathArena_corpses3",
+                "DeathArena_corpses4",
+                "DeathArena_corpses5"
+            };
+            for (int i = 0; i < requiredOfficialBgLayers.Length; i++)
+            {
+                Assert.IsNotNull(GameObject.Find(requiredOfficialBgLayers[i]),
+                    $"Missing official 038---DeathArena.json layer '{requiredOfficialBgLayers[i]}'.");
+            }
+
             GameObject skyRoot = GameObject.Find("Sky_Skeleton");
             Assert.IsNotNull(skyRoot, "DeathArena missing Sky_Skeleton container.");
             Assert.IsNotNull(skyRoot.GetComponent<ParallaxLayer2D>(), "Sky_Skeleton must have ParallaxLayer2D.");
+            DeathArenaSkyRig skyRig = skyRoot.GetComponent<DeathArenaSkyRig>();
+            Assert.IsNotNull(skyRig, "Sky_Skeleton must have DeathArenaSkyRig driving bone_perspectate rotation.");
+            Assert.AreEqual(DeathArenaSkyRig.PerspectiveScaleY, skyRig.PerspectiveScale.y, 1e-3f);
             SpriteRenderer[] skyRenderers = skyRoot.GetComponentsInChildren<SpriteRenderer>(true);
-            Assert.GreaterOrEqual(skyRenderers.Length, 6, "Sky_Skeleton must render all 6 sliced regions of skeleton.png.");
+            Assert.GreaterOrEqual(skyRenderers.Length, 10, "Sky_Skeleton must render all 10 Spine slots from skeleton.json.");
 
             var foundSkyRegions = new HashSet<string>(StringComparer.Ordinal);
             foreach (SpriteRenderer sr in skyRenderers)
@@ -575,6 +707,9 @@ namespace DeadCells.BossDeath.Tests
             Light2D globalLight = UnityEngine.Object.FindObjectsByType<Light2D>(FindObjectsInactive.Include)
                 .FirstOrDefault(l => l.lightType == Light2D.LightType.Global);
             Assert.IsNotNull(globalLight, "DeathArena missing Global Light 2D.");
+            Assert.That(globalLight.intensity, Is.InRange(0.38f, 0.52f),
+                $"DeathArena Global Light 2D intensity ({globalLight.intensity:F2}) must follow chiaroscuro ~0.44f calibration (never flat 0.92f).");
+            Assert.IsNotNull(GameObject.Find("GroundMist_DeathArena"), "DeathArena missing GroundMist_DeathArena.");
 
             VolumeProfile expectedProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(PostProcessProfilePath);
             Assert.IsNotNull(expectedProfile);
@@ -619,6 +754,27 @@ namespace DeadCells.BossDeath.Tests
             var soDefeat = new SerializedObject(defeatScreen);
             Assert.AreEqual(ExpectedVictoryHeading, soDefeat.FindProperty("_victoryHeadingOverride").stringValue);
             Assert.AreEqual(ExpectedVictoryDescription, soDefeat.FindProperty("_victoryDescriptionOverride").stringValue);
+            Assert.IsFalse(soDefeat.FindProperty("_victoryDescriptionOverride").stringValue.Contains("Phase 1"),
+                "DefeatScreen victory copy must never leak internal 'Phase 1' jargon.");
+            Assert.IsTrue(soDefeat.FindProperty("_hidePlayerHudWhenShown").boolValue,
+                "DeathArena DefeatScreen must hide PlayerHUD when shown.");
+
+            Image[] defeatImages = defeatScreen.GetComponentsInChildren<Image>(true);
+            Assert.GreaterOrEqual(defeatImages.Length, 3);
+            foreach (Image img in defeatImages)
+            {
+                Assert.IsNotNull(img.sprite, $"DefeatScreen Image '{img.name}' must have a non-null sprite.");
+            }
+
+            Button retryBtn = soDefeat.FindProperty("_retry").objectReferenceValue as Button;
+            Assert.IsNotNull(retryBtn);
+            Assert.AreEqual(Selectable.Transition.SpriteSwap, retryBtn.transition, "DefeatScreen RetryButton must use SpriteSwap focus transition.");
+            Assert.IsNotNull(retryBtn.spriteState.selectedSprite, "DefeatScreen RetryButton must wire UI_DeathButton_Focused selectedSprite.");
+
+            Image titleCardImg = GameObject.Find("BossCinematicOverlays")?.transform.Find("BossTitleCard")?.GetComponent<Image>();
+            Assert.IsNotNull(titleCardImg);
+            Assert.IsNotNull(titleCardImg.sprite, "BossTitleCard must use crafted 9-slice UI_BossTitle_Ribbon sprite.");
+            Assert.AreEqual(Image.Type.Sliced, titleCardImg.type);
 
             Text headingText = soDefeat.FindProperty("_heading").objectReferenceValue as Text;
             Text descText = soDefeat.FindProperty("_description").objectReferenceValue as Text;

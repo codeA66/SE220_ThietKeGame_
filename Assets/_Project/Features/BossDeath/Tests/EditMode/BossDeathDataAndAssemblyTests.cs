@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading;
 using DeadCells.Combat;
 using DeadCells.HUD;
+using DeadCells.RunFlow;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -40,7 +42,8 @@ namespace DeadCells.BossDeath.Tests
         {
             "BossDeath.asmdef",
             "BossDeath.Editor.asmdef",
-            "BossDeath.Tests.EditMode.asmdef"
+            "BossDeath.Tests.EditMode.asmdef",
+            "BossDeath.Tests.PlayMode.asmdef"
         };
 
         private readonly List<UnityEngine.Object> _createdObjects = new List<UnityEngine.Object>();
@@ -69,6 +72,7 @@ namespace DeadCells.BossDeath.Tests
             }
 
             _createdObjects.Clear();
+            DarkFantasyHud.SetVisible(true);
         }
 
         [Test]
@@ -150,6 +154,8 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(2.0625f, data.HitboxHalfHeightUnits, 1e-5f);
             Assert.AreEqual(0f, data.InvulnerabilityAfterHit, 1e-5f);
             Assert.That(data.MaxHealth, Is.InRange(1200, 1500));
+            Assert.IsFalse(data.VictoryDescription.Contains("Phase 1"),
+                "Victory description must not leak internal dev jargon like 'Phase 1'.");
 
             Assert.AreEqual(4, data.StageCount);
             AssertStage(data.GetStage(0), 0, 1.0f, true, DeathAction.None);
@@ -206,7 +212,9 @@ namespace DeadCells.BossDeath.Tests
             bounds.ConfigureFallbackBounds(-12.75f, 12.75f, 0f, 15f);
             Assert.AreEqual(25.5f, bounds.ArenaWidth, 1e-5f);
             Assert.AreEqual(15.0f, bounds.ArenaHeight, 1e-5f);
-            Assert.AreEqual(new Vector2(24.0f, -0.75f), bounds.GetUltimateChainOrigin(0));
+            // Death.hx:3071 Y-down->Y-up fix: low chains anchor above the arena floor (+1.25u) instead of buried at -0.75u.
+            Assert.AreEqual(new Vector2(24.0f, 1.25f), bounds.GetUltimateChainOrigin(0));
+            Assert.AreEqual(new Vector2(-24.75f, 1.25f), bounds.GetUltimateChainOrigin(1));
             Assert.AreEqual(new Vector2(-24.75f, 13.5f), bounds.GetUltimateChainOrigin(3));
 
             // DeathArenaWall
@@ -337,6 +345,151 @@ namespace DeadCells.BossDeath.Tests
             // BossUnscaledWait.Completed()
             Awaitable completedWait = BossUnscaledWait.Completed();
             Assert.IsTrue(completedWait.IsCompleted);
+        }
+
+        [Test]
+        public void OverhaulRigsAndObjects_WallOrientationSkyRigFxGhostChainVisualsAndDefeatPanelEvent_WorkDeterministically()
+        {
+            // 1. DeathArenaWall +90 deg inward orientation flip (DeathArenaWall.hx:143-144)
+            GameObject wallGo = CreateGameObject("RotatedArenaWall");
+            GameObject visualGo = CreateGameObject("Visual");
+            visualGo.transform.SetParent(wallGo.transform, false);
+            visualGo.transform.localEulerAngles = new Vector3(0f, 0f, 90f);
+            DeathArenaWall wall = wallGo.AddComponent<DeathArenaWall>();
+            wall.Configure(wallGo.AddComponent<BoxCollider2D>(), visualGo.transform, inwardSign: -1);
+            Assert.AreEqual(-1, wall.InwardSign);
+            Assert.AreEqual(-1f, visualGo.transform.localScale.y, 1e-4f);
+            wall.SetInwardSign(1);
+            Assert.AreEqual(1f, visualGo.transform.localScale.y, 1e-4f);
+
+            // 2. DeathArenaSkyRig perspective squash (0.454) + vortex/outer cloud rotation
+            GameObject skyGo = CreateGameObject("Sky_Skeleton");
+            GameObject perspGo = CreateGameObject("PerspectiveRoot");
+            perspGo.transform.SetParent(skyGo.transform, false);
+            GameObject vortexGo = CreateGameObject("vortex");
+            vortexGo.transform.SetParent(perspGo.transform, false);
+            GameObject outerCloudGo = CreateGameObject("cloud1");
+            outerCloudGo.transform.SetParent(perspGo.transform, false);
+            DeathArenaSkyRig skyRig = skyGo.AddComponent<DeathArenaSkyRig>();
+            skyRig.Configure(perspGo.transform);
+
+            Assert.AreEqual(DeathArenaSkyRig.PerspectiveScaleY, perspGo.transform.localScale.y, 1e-4f);
+            Assert.AreEqual(2, skyRig.LayerCount);
+            skyRig.Tick(2.0f);
+            float vortexDelta = Mathf.DeltaAngle(0f, vortexGo.transform.localEulerAngles.z);
+            float cloudDelta = Mathf.DeltaAngle(0f, outerCloudGo.transform.localEulerAngles.z);
+            Assert.AreEqual(DeathArenaSkyRig.DefaultVortexDegreesPerSecond * 2.0f, vortexDelta, 0.05f);
+            Assert.Greater(cloudDelta, 0f, "Outer cloud layers must subtly counter-rotate against the negative vortex rotation.");
+
+            // 3. DeathArenaFxGhostController OneShotCooldown hides between bursts and staggers secondary
+            GameObject fxGo = CreateGameObject("FxGhostFog");
+            SpriteRenderer fog1 = CreateGameObject("fx_fog1").AddComponent<SpriteRenderer>();
+            fog1.transform.SetParent(fxGo.transform, false);
+            SpriteRenderer fog2 = CreateGameObject("fx_fog2").AddComponent<SpriteRenderer>();
+            fog2.transform.SetParent(fxGo.transform, false);
+            DeathArenaFxGhostController fxCtrl = fxGo.AddComponent<DeathArenaFxGhostController>();
+            fxCtrl.RandomRange = (min, max) => min;
+            fxCtrl.Configure(
+                DeathArenaFxGhostController.PlaybackMode.OneShotCooldown,
+                primaryRenderer: fog1,
+                secondaryRenderer: fog2,
+                alpha: 0.35f,
+                minCooldownSeconds: 4.0f,
+                maxCooldownSeconds: 6.0f,
+                secondaryDelayMinSeconds: 0.5f,
+                secondaryDelayMaxSeconds: 1.5f,
+                fallbackClipDurationSeconds: 1.0f,
+                startHiddenInOneShot: true);
+
+            Assert.IsFalse(fxCtrl.IsPrimaryVisible, "OneShotCooldown must start hidden.");
+            Assert.IsFalse(fxCtrl.IsSecondaryVisible, "OneShotCooldown secondary must start hidden.");
+            fxCtrl.Tick(2.1f); // passes initial 2.0s cooldown (0.5 * minCooldown)
+            Assert.IsTrue(fxCtrl.IsPrimaryVisible, "Primary burst must enable when cooldown fires.");
+            Assert.IsFalse(fxCtrl.IsSecondaryVisible, "Secondary burst must wait for stagger delay.");
+            fxCtrl.Tick(0.6f); // triggers secondary after 0.5s delay
+            Assert.IsTrue(fxCtrl.IsSecondaryVisible);
+            fxCtrl.Tick(0.6f); // primary finishes 1.0s clip; secondary still playing (0.6s < 1.0s)
+            Assert.IsFalse(fxCtrl.IsPrimaryVisible, "Primary must cleanly disable SpriteRenderer after burst finishes.");
+            Assert.IsTrue(fxCtrl.IsSecondaryVisible, "Secondary must remain visible until its own 1.0s clip completes.");
+            fxCtrl.Tick(0.6f); // secondary finishes 1.0s clip
+            Assert.IsFalse(fxCtrl.IsSecondaryVisible, "Secondary must cleanly disable SpriteRenderer after burst finishes.");
+
+            // 4. DeathChainEntity defaults, multi-link sprite cycling, lit material, and grab-hold lifecycle
+            Texture2D tex = Track(new Texture2D(4, 4, TextureFormat.RGBA32, false));
+            Sprite s0 = Track(Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 32f));
+            Sprite s1 = Track(Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 32f));
+            Sprite holdSp = Track(Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 32f));
+            Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Lit-Default") ?? Shader.Find("Sprites/Default");
+            Material litMat = Track(new Material(shader));
+
+            GameObject targetGo = CreateGameObject("ChainTarget");
+            targetGo.transform.position = new Vector3(4f, 0f, 0f);
+            GameObject chainGo = CreateGameObject("ChainVisualTest");
+            DeathChainEntity chain = chainGo.AddComponent<DeathChainEntity>();
+            chain.AutoTickInUnityLifecycle = false;
+            BossDeathPlayerTestHarness.SetPrivateField(chain, "_linkSprites", new[] { s0, s1 });
+            BossDeathPlayerTestHarness.SetPrivateField(chain, "_linkMaterial", litMat);
+            BossDeathPlayerTestHarness.SetPrivateField(chain, "_grabHoldLastFrameSprite", holdSp);
+
+            Assert.AreEqual(0.625f, chain.SegmentSpacingUnits, 1e-4f);
+            Assert.AreEqual("Actors", chain.SortingLayerName);
+            Assert.AreEqual(-2, chain.SortingOrder);
+
+            chain.Initialize(Vector2.zero, targetGo.transform, 0.75f, null);
+            Assert.IsFalse(chain.IsGrabHoldVisible);
+            chain.Tick(0.3f); // reaches target & grabs
+            Assert.IsTrue(chain.HasGrabbed);
+            Assert.IsTrue(chain.IsGrabHoldVisible, "Non-suppressed chain grab must display grab-hold sprite.");
+            Transform link0 = chainGo.transform.Find("Link_0");
+            Transform link1 = chainGo.transform.Find("Link_1");
+            Assert.IsNotNull(link0);
+            Assert.IsNotNull(link1);
+            Assert.AreSame(s0, link0.GetComponent<SpriteRenderer>().sprite);
+            Assert.AreSame(s1, link1.GetComponent<SpriteRenderer>().sprite);
+            Assert.AreSame(litMat, link0.GetComponent<SpriteRenderer>().sharedMaterial);
+            chain.SetActive(false);
+            Assert.IsFalse(chain.IsGrabHoldVisible, "SetActive(false) must hide grab-hold sprite.");
+
+            // 5. DefeatScreen.PanelShown hides DarkFantasyHud & BossHealthBarHud via BossEncounterController
+            GameObject runGo = CreateGameObject("RunSession_PanelShown");
+            Health playerHp = runGo.AddComponent<Health>();
+            playerHp.RestoreFull();
+            RunSession runSession = runGo.AddComponent<RunSession>();
+            BossDeathPlayerTestHarness.SetPrivateField(runSession, "_playerHealth", playerHp);
+            BossDeathPlayerTestHarness.InvokePrivateMethod(runSession, "OnEnable");
+
+            GameObject panelGo = CreateUiGameObject("DefeatPanel");
+            panelGo.SetActive(false);
+            DefeatScreen defeatScreen = CreateGameObject("DefeatScreen_PanelShown").AddComponent<DefeatScreen>();
+            BossDeathPlayerTestHarness.SetPrivateField(defeatScreen, "_run", runSession);
+            BossDeathPlayerTestHarness.SetPrivateField(defeatScreen, "_panel", panelGo);
+            BossDeathPlayerTestHarness.InvokePrivateMethod(defeatScreen, "OnEnable");
+
+            GameObject bossHudGo = CreateUiGameObject("BossHud_PanelShown");
+            BossHealthBarHud bossHud = bossHudGo.AddComponent<BossHealthBarHud>();
+            bossHud.Configure(bossHudGo.AddComponent<CanvasGroup>(), null, null, null);
+            bossHud.SetVisible(true, immediate: true);
+
+            BossEncounterController encounter = CreateGameObject("Encounter_PanelShown").AddComponent<BossEncounterController>();
+            encounter.Configure(
+                runSession: runSession,
+                player: null,
+                bounds: null,
+                bossHealthBarHud: bossHud,
+                defeatScreen: defeatScreen);
+
+            DarkFantasyHud.SetVisible(true);
+            int panelShownEvents = 0;
+            defeatScreen.PanelShown += () => panelShownEvents++;
+
+            Assert.IsTrue(runSession.CompleteRun());
+            Assert.AreEqual(1, panelShownEvents);
+            Assert.IsFalse(DarkFantasyHud.IsVisible, "DefeatScreen.PanelShown must hide DarkFantasyHud in DeathArena.");
+            Assert.IsFalse(bossHud.IsVisible, "DefeatScreen.PanelShown must hide BossHealthBarHud in DeathArena.");
+
+            BossDeathPlayerTestHarness.InvokePrivateMethod(encounter, "OnDisable");
+            BossDeathPlayerTestHarness.InvokePrivateMethod(defeatScreen, "OnDisable");
+            BossDeathPlayerTestHarness.InvokePrivateMethod(runSession, "OnDisable");
         }
 
         [Test]

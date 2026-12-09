@@ -1,0 +1,406 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using DeadCells.CameraSystem;
+using DeadCells.Combat;
+using DeadCells.HUD;
+using DeadCells.Player;
+using DeadCells.RunFlow;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+
+namespace DeadCells.BossDeath.Tests.Play
+{
+    /// <summary>
+    /// Real Unity Play Mode visual & runtime verification harness for DeathArena.unity.
+    /// Executes live Start()/Update()/Animator/Light2D/PostProcessing/PlayerHUD pipelines and
+    /// captures 4 authentic 1280x720 Play Mode QA screenshots under production/qa/evidence/story-boss-death-phase1/.
+    /// </summary>
+    public sealed class DeathArenaPlayModeQaTests
+    {
+        private const int CaptureWidth = 1280;
+        private const int CaptureHeight = 720;
+        private const string QaEvidenceRelativeDir = "production/qa/evidence/story-boss-death-phase1";
+
+        private readonly List<GameObject> _tempSpawned = new List<GameObject>();
+
+        [TearDown]
+        public void TearDown()
+        {
+            for (int i = _tempSpawned.Count - 1; i >= 0; i--)
+            {
+                if (_tempSpawned[i] != null)
+                {
+                    UnityEngine.Object.Destroy(_tempSpawned[i]);
+                }
+            }
+
+            _tempSpawned.Clear();
+            Time.timeScale = 1f;
+            RunSession.ClearContinuation();
+        }
+
+        [UnityTest]
+        public IEnumerator DeathArena_RealPlayMode_RuntimeIntegrityAndFourQaScreenshots()
+        {
+            RunSession.ClearContinuation();
+            AsyncOperation loadOp = SceneManager.LoadSceneAsync("DeathArena", LoadSceneMode.Single);
+            Assert.IsNotNull(loadOp, "DeathArena scene must be registered in BuildSettings.");
+            while (!loadOp.isDone)
+            {
+                yield return null;
+            }
+
+            // Let Start(), PlayerEquipmentHud, Animators, DeathArenaSkyRig, Light2D, and Post-Processing settle live.
+            for (int i = 0; i < 6; i++)
+            {
+                yield return null;
+            }
+
+            yield return new WaitForFixedUpdate();
+            yield return null;
+
+            Camera cam = Camera.main ?? UnityEngine.Object.FindAnyObjectByType<Camera>();
+            CameraFollow2D camFollow = cam != null ? cam.GetComponent<CameraFollow2D>() : null;
+            PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            DeathBossController boss = UnityEngine.Object.FindAnyObjectByType<DeathBossController>();
+            DeathArenaBounds bounds = UnityEngine.Object.FindAnyObjectByType<DeathArenaBounds>();
+            BossEncounterController encounter = UnityEngine.Object.FindAnyObjectByType<BossEncounterController>();
+            BossHealthBarHud bossHud = UnityEngine.Object.FindAnyObjectByType<BossHealthBarHud>(FindObjectsInactive.Include);
+            DefeatScreen defeatScreen = UnityEngine.Object.FindAnyObjectByType<DefeatScreen>(FindObjectsInactive.Include);
+            RunSession runSession = UnityEngine.Object.FindAnyObjectByType<RunSession>();
+            DarkFantasyHud darkHud = UnityEngine.Object.FindAnyObjectByType<DarkFantasyHud>(FindObjectsInactive.Include);
+            DeathArenaSkyRig skyRig = UnityEngine.Object.FindAnyObjectByType<DeathArenaSkyRig>();
+            ParallaxLayer2D[] parallaxLayers = UnityEngine.Object.FindObjectsByType<ParallaxLayer2D>(FindObjectsInactive.Include);
+
+            DeathArenaWall leftWall = GameObject.Find("LeftArenaWall")?.GetComponent<DeathArenaWall>();
+            DeathArenaWall rightWall = GameObject.Find("RightArenaWall")?.GetComponent<DeathArenaWall>();
+            DeathArenaWall bossDoor = GameObject.Find("BossDoor")?.GetComponent<DeathArenaWall>();
+
+            Assert.IsNotNull(cam, "Main Camera missing in DeathArena Play Mode.");
+            Assert.IsNotNull(player, "Player missing in DeathArena Play Mode.");
+            Assert.IsNotNull(boss, "Boss_Death missing in DeathArena Play Mode.");
+            Assert.IsNotNull(bounds, "DeathArenaBounds missing in DeathArena Play Mode.");
+            Assert.IsNotNull(encounter, "BossEncounterController missing in DeathArena Play Mode.");
+            Assert.IsNotNull(bossHud, "UI_BossHealthBar missing in DeathArena Play Mode.");
+            Assert.IsNotNull(defeatScreen, "DefeatScreen missing in DeathArena Play Mode.");
+            Assert.IsNotNull(runSession, "RunSession missing in DeathArena Play Mode.");
+            Assert.IsNotNull(darkHud, "PlayerHUD DarkFantasyHud missing in DeathArena Play Mode.");
+            Assert.IsNotNull(skyRig, "DeathArenaSkyRig missing in DeathArena Play Mode.");
+            Assert.IsNotNull(boss.Context?.UltiDarknessBackdrop, "UltiDarknessBackdrop missing on DeathContext in Play Mode.");
+
+            // Verify PlayerHUD Start() activated live weapon icons (zero empty black boxes!)
+            PlayerEquipmentHud equipHud = darkHud.GetComponentInChildren<PlayerEquipmentHud>(true);
+            Assert.IsNotNull(equipHud, "PlayerEquipmentHud missing in Play Mode.");
+            Image[] hudWeaponImages = equipHud.GetComponentsInChildren<Image>(true);
+            int enabledWeaponIcons = 0;
+            for (int i = 0; i < hudWeaponImages.Length; i++)
+            {
+                if (hudWeaponImages[i].enabled &&
+                    hudWeaponImages[i].sprite != null &&
+                    hudWeaponImages[i].name.IndexOf("Icon", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    enabledWeaponIcons++;
+                }
+            }
+
+            Assert.GreaterOrEqual(enabledWeaponIcons, 2,
+                $"Real PlayMode PlayerHUD must display both active weapon icons (found {enabledWeaponIcons}).");
+
+            // Verify Player rests cleanly on FloorY == 0.0 without sinking
+            Assert.AreEqual(bounds.FloorY, player.transform.position.y, 0.12f,
+                $"Player Y ({player.transform.position.y:F3}) must stand cleanly on FloorY ({bounds.FloorY:F3}).");
+
+            // Verify DeathArenaSkyRig perspective scale is live
+            Assert.AreEqual(DeathArenaSkyRig.PerspectiveScaleY, skyRig.PerspectiveRoot.localScale.y, 1e-3f);
+
+            // Prevent automatic encounter AI / camera drift during staged 4-moment captures
+            boss.AutoStepInUnityLifecycle = false;
+            if (camFollow != null)
+            {
+                camFollow.enabled = false;
+            }
+
+            // Prepare deterministic output directory
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string outDir = Path.Combine(projectRoot, QaEvidenceRelativeDir);
+            Directory.CreateDirectory(outDir);
+
+            // Snapshot original Canvas states and temporarily bind ScreenSpaceOverlay Canvases to ScreenSpaceCamera
+            // so RenderTexture captures live PlayMode URP 2D + Post-Processing + live HUD/UI together at 1280x720.
+            Canvas[] allCanvases = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include);
+            var savedCanvases = new List<(Canvas canvas, RenderMode mode, Camera worldCam, float planeDist, string layerName, int order)>();
+            for (int i = 0; i < allCanvases.Length; i++)
+            {
+                Canvas c = allCanvases[i];
+                if (c != null && c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay)
+                {
+                    savedCanvases.Add((c, c.renderMode, c.worldCamera, c.planeDistance, c.sortingLayerName, c.sortingOrder));
+                    c.renderMode = RenderMode.ScreenSpaceCamera;
+                    c.worldCamera = cam;
+                    c.planeDistance = 5f;
+                    c.sortingLayerName = "Foreground";
+                    c.sortingOrder = 100 + c.sortingOrder;
+                }
+            }
+
+            try
+            {
+                // =========================================================================
+                // SHOT 1: DAEntrance — live PlayMode PlayerHUD, open sky vortex, Brasero sconces, GroundMist
+                // =========================================================================
+                DarkFantasyHud.SetVisible(true);
+                bossHud.SetVisible(false, immediate: true);
+                boss.Context.SetUltiDarknessAlpha(0f);
+                PlacePlayerGrounded(player, new Vector3(-19.0f, bounds.FloorY, 0f));
+                yield return new WaitForFixedUpdate();
+                yield return null;
+
+                FrameCameraAndParallax(cam, parallaxLayers, new Vector3(-18.5f, 3.8f, -10f), 7.0f);
+                yield return null;
+                RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "01_da_entrance.png"));
+
+                // =========================================================================
+                // SHOT 2: DAMiddle combat — Boss Death + rim light + 2 wooden one-way platforms + ornate bottom-center Boss HUD
+                // =========================================================================
+                DarkFantasyHud.SetVisible(true);
+                bossHud.Bind(boss.Health, boss.DisplayName);
+                bossHud.SetVisible(true, immediate: true);
+                // Bypass dormant damage filter so real live BossHealthBarHud renders 1080/1350 crimson fill + amber damage trail,
+                // then settle the transient hit-flash so Boss Death's purple cloak & #EDFBFF skull render cleanly!
+                boss.Health.TakeDamage(new DamageInfo(270, 1, 0f, 0f, false, player.gameObject, bypassDamageFilter: true));
+                boss.Context.Animator?.ClearHitFlash();
+                HideActiveDamagePopups();
+                boss.Context.SetUltiDarknessAlpha(0f);
+                PlacePlayerGrounded(player, new Vector3(-5.5f, bounds.FloorY, 0f));
+                boss.transform.position = new Vector3(4.5f, 3.8f, 0f);
+                yield return new WaitForFixedUpdate();
+                yield return null;
+
+                FrameCameraAndParallax(cam, parallaxLayers, new Vector3(0.0f, 4.4f, -10f), 7.0f);
+                yield return null;
+                RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "02_da_middle_combat_hud.png"));
+
+                // =========================================================================
+                // SHOT 3: SoulUltimate climax at REAL PlayMode UltiDarkness alpha = 0.85f!
+                // Proves background darkens dramatically while Boss, Player, 4 lit chains (+1.25f),
+                // 6 animated SoulOrbs, fx_AdelechainGrab hold, and Boss HUD stay 100% sharp!
+                // =========================================================================
+                DarkFantasyHud.SetVisible(true);
+                boss.Health.TakeDamage(new DamageInfo(675, 1, 0f, 0f, false, player.gameObject, bypassDamageFilter: true)); // 405 / 1350
+                boss.Context.Animator?.ClearHitFlash();
+                HideActiveDamagePopups();
+                bossHud.SetVisible(true, immediate: true);
+                leftWall?.Close(animate: false);
+                rightWall?.Close(animate: false);
+                PlacePlayerGrounded(player, new Vector3(-1.5f, bounds.FloorY, 0f));
+                boss.transform.position = new Vector3(3.8f, 4.9f, 0f);
+
+                // Spawn 6 animated orbiting SoulOrbs using Boss's live prefab
+                SoulOrbEntity orbPrefab = GetPrivateField<SoulOrbEntity>(boss, "_soulOrbPrefab");
+                DeathChainEntity chainPrefab = GetPrivateField<DeathChainEntity>(boss, "_chainPrefab");
+                Assert.IsNotNull(orbPrefab, "Boss_Death missing _soulOrbPrefab.");
+                Assert.IsNotNull(chainPrefab, "Boss_Death missing _chainPrefab.");
+
+                Vector2 bossPos = boss.transform.position;
+                for (int i = 0; i < 6; i++)
+                {
+                    float ang = (Mathf.PI * 2f * i) / 6f + 0.35f;
+                    Vector3 orbPos = new Vector3(bossPos.x + Mathf.Cos(ang) * 2.35f, bossPos.y + Mathf.Sin(ang) * 2.35f, 0f);
+                    SoulOrbEntity orb = UnityEngine.Object.Instantiate(orbPrefab, orbPos, Quaternion.identity);
+                    _tempSpawned.Add(orb.gameObject);
+                }
+
+                // Spawn 4 lit RottingCorps0..4 chains from authentic above-floor origins (+1.25f / +8.25f)
+                DeathChainEntity grabChain = null;
+                for (int i = 0; i < 4; i++)
+                {
+                    Vector2 origin = bounds.GetUltimateChainOrigin(i);
+                    Assert.Greater(origin.y, bounds.FloorY, $"Chain origin #{i} must stay above FloorY.");
+                    DeathChainEntity chain = UnityEngine.Object.Instantiate(chainPrefab, new Vector3(origin.x, origin.y, 0f), Quaternion.identity);
+                    _tempSpawned.Add(chain.gameObject);
+                    chain.AutoTickInUnityLifecycle = false;
+                    chain.SelfCleanWhenTargetDead = false;
+                    chain.SuppressGrabEffects = true;
+                    chain.Initialize(origin, player.transform, 0.75f, null, new Vector2(0f, 1.0f));
+                    chain.Tick(1.8f);
+                    if (i == 0)
+                    {
+                        grabChain = chain;
+                    }
+                }
+
+                // Hold fx_AdelechainGrab last frame cleanly around the Hero
+                grabChain?.ShowGrabHold((Vector2)player.transform.position + new Vector2(0f, 0.95f), 1);
+
+                // Frame camera FIRST, then activate real PlayMode UltiDarkness at alpha = 0.85f!
+                FrameCameraAndParallax(cam, parallaxLayers, new Vector3(0.0f, 4.8f, -10f), 7.6f);
+                boss.Context.SetUltiDarknessAlpha(0.85f);
+                Assert.IsTrue(boss.Context.UltiDarknessBackdrop.enabled, "UltiDarknessBackdrop must enable at alpha=0.85.");
+                Assert.AreEqual("Background", boss.Context.UltiDarknessBackdrop.sortingLayerName);
+
+                // Step a couple live frames so SoulOrb Animators advance smoothly
+                for (int i = 0; i < 4; i++)
+                {
+                    yield return null;
+                }
+
+                boss.Context.SyncUltiDarknessBackdropToCamera();
+                RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "03_soul_ultimate_chains.png"));
+
+                // =========================================================================
+                // SHOT 4: DAExit unlocked + PortalBackOut_0 + Ornate 9-slice DefeatScreen (PlayerHUD hidden via PanelShown!)
+                // =========================================================================
+                for (int i = _tempSpawned.Count - 1; i >= 0; i--)
+                {
+                    if (_tempSpawned[i] != null)
+                    {
+                        UnityEngine.Object.Destroy(_tempSpawned[i]);
+                    }
+                }
+
+                _tempSpawned.Clear();
+                boss.Context.SetUltiDarknessAlpha(0f);
+                leftWall?.Open();
+                rightWall?.Open();
+                bossDoor?.Open();
+                boss.gameObject.SetActive(false);
+
+                // Clear any lingering damage popup from Shot 3 so Shot 4 victory frame is spotless
+                HideActiveDamagePopups();
+
+                PlacePlayerGrounded(player, new Vector3(19.6f, bounds.FloorY, 0f));
+                FrameCameraAndParallax(cam, parallaxLayers, new Vector3(13.5f, 5.1f, -10f), 7.0f);
+
+                // Trigger real RunSession victory -> DefeatScreen.PanelShown automatically hides PlayerHUD & BossHealthBarHud!
+                runSession.CompleteRun();
+                defeatScreen.TickRevealAnimation(1.0f); // settle 0.18s cubic ease-out cleanly to alpha=1.0
+                yield return null;
+
+                Assert.IsTrue(defeatScreen.IsPanelShown, "DefeatScreen must be shown after RunSession.CompleteRun().");
+                Assert.IsFalse(bossHud.IsVisible, "BossHealthBarHud must hide cleanly when DefeatScreen opens.");
+                Assert.IsFalse(DarkFantasyHud.IsVisible, "PlayerHUD must hide cleanly when DefeatScreen opens.");
+
+                RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "04_da_exit_defeat.png"));
+
+                // Verify all 4 PNGs exist and are non-trivial
+                string[] expectedFiles =
+                {
+                    "01_da_entrance.png",
+                    "02_da_middle_combat_hud.png",
+                    "03_soul_ultimate_chains.png",
+                    "04_da_exit_defeat.png"
+                };
+                for (int i = 0; i < expectedFiles.Length; i++)
+                {
+                    string fullPath = Path.Combine(outDir, expectedFiles[i]);
+                    Assert.IsTrue(File.Exists(fullPath), $"Missing PlayMode screenshot: {fullPath}");
+                    Assert.Greater(new FileInfo(fullPath).Length, 10000L, $"Screenshot too small/corrupt: {fullPath}");
+                }
+            }
+            finally
+            {
+                for (int i = 0; i < savedCanvases.Count; i++)
+                {
+                    var s = savedCanvases[i];
+                    if (s.canvas != null)
+                    {
+                        s.canvas.renderMode = s.mode;
+                        s.canvas.worldCamera = s.worldCam;
+                        s.canvas.planeDistance = s.planeDist;
+                        s.canvas.sortingLayerName = s.layerName;
+                        s.canvas.sortingOrder = s.order;
+                    }
+                }
+
+                if (camFollow != null)
+                {
+                    camFollow.enabled = true;
+                }
+            }
+        }
+
+        private static void HideActiveDamagePopups()
+        {
+            BossDamagePopup[] activePopups = UnityEngine.Object.FindObjectsByType<BossDamagePopup>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < activePopups.Length; i++)
+            {
+                if (activePopups[i] != null)
+                {
+                    activePopups[i].gameObject.SetActive(false);
+                }
+            }
+        }
+
+        private static void PlacePlayerGrounded(PlayerController player, Vector3 worldPos)
+        {
+            player.transform.position = worldPos;
+            Rigidbody2D rb = player.GetComponent<Rigidbody2D>();
+            if (rb != null)
+            {
+                rb.position = worldPos;
+                rb.linearVelocity = Vector2.zero;
+            }
+        }
+
+        private static void FrameCameraAndParallax(Camera cam, ParallaxLayer2D[] layers, Vector3 pos, float orthoSize)
+        {
+            cam.transform.position = pos;
+            cam.orthographicSize = orthoSize;
+            if (layers != null)
+            {
+                for (int i = 0; i < layers.Length; i++)
+                {
+                    if (layers[i] != null && layers[i].isActiveAndEnabled)
+                    {
+                        layers[i].UpdateParallax(pos);
+                    }
+                }
+            }
+
+            Canvas.ForceUpdateCanvases();
+        }
+
+        private static void RenderPlayModeFrameToPng(Camera cam, string outputPath)
+        {
+            var rt = new RenderTexture(CaptureWidth, CaptureHeight, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            rt.antiAliasing = 1;
+            rt.Create();
+
+            RenderTexture prevTarget = cam.targetTexture;
+            RenderTexture prevActive = RenderTexture.active;
+            var tex = new Texture2D(CaptureWidth, CaptureHeight, TextureFormat.RGBA32, mipChain: false, linear: false);
+
+            try
+            {
+                cam.targetTexture = rt;
+                cam.Render();
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0f, 0f, CaptureWidth, CaptureHeight), 0, 0);
+                tex.Apply();
+                File.WriteAllBytes(outputPath, tex.EncodeToPNG());
+            }
+            finally
+            {
+                cam.targetTexture = prevTarget;
+                RenderTexture.active = prevActive;
+                rt.Release();
+                UnityEngine.Object.Destroy(rt);
+                UnityEngine.Object.Destroy(tex);
+                Resources.UnloadUnusedAssets();
+                GC.Collect();
+            }
+        }
+
+        private static T GetPrivateField<T>(object target, string fieldName) where T : class
+        {
+            var field = target.GetType().GetField(fieldName,
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            return field?.GetValue(target) as T;
+        }
+    }
+}

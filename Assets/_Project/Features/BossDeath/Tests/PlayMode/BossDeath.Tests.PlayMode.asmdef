@@ -1,0 +1,28 @@
+{
+    "name": "BossDeath.Tests.PlayMode",
+    "rootNamespace": "DeadCells.BossDeath.Tests.Play",
+    "references": [
+        "BossDeath",
+        "Core",
+        "Combat",
+        "Player",
+        "HUD",
+        "RunFlow",
+        "CameraSystem",
+        "VFX",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Universal.2D.Runtime",
+        "UnityEngine.UI",
+        "UnityEngine.TestRunner"
+    ],
+    "includePlatforms": [],
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ]
+}
