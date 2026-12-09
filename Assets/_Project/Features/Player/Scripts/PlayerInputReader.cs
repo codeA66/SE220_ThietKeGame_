@@ -19,6 +19,8 @@ namespace DeadCells.Player
         private InputAction _equipSword;
         private InputAction _equipBow;
         private InputAction _crouch;
+        private bool _interactHeld;
+        private bool _testSkipHeld;
 
         public float MoveX { get; private set; }
         public float MoveY { get; private set; }
@@ -32,6 +34,9 @@ namespace DeadCells.Player
         public bool EquipSwordPressed { get; private set; }
         public bool EquipBowPressed { get; private set; }
         public bool CrouchHeld { get; private set; }
+        public bool IsSkipHeld => _testSkipHeld || _interactHeld || JumpHeld;
+
+        public void SetSkipHeldForTests(bool held) => _testSkipHeld = held;
 
         private void Awake()
         {
@@ -60,10 +65,13 @@ namespace DeadCells.Player
             MoveY = 0f;
             JumpPressed = JumpHeld = AttackPressed = AttackHeld = AttackReleased =
                 RollPressed = InteractPressed = EquipSwordPressed = EquipBowPressed = CrouchHeld = false;
+            _interactHeld = false;
         }
 
         public void Poll()
         {
+            if (_move == null)
+                return;
             var move = _move.ReadValue<Vector2>();
             MoveX = move.x;
             MoveY = move.y;
@@ -74,6 +82,7 @@ namespace DeadCells.Player
             AttackReleased = _attack.WasReleasedThisFrame();
             RollPressed = _roll.WasPressedThisFrame();
             InteractPressed = _interact.WasPressedThisFrame();
+            _interactHeld = _interact != null && _interact.IsPressed();
             EquipSwordPressed = _equipSword.WasPressedThisFrame();
             EquipBowPressed = _equipBow.WasPressedThisFrame();
             CrouchHeld = _crouch != null && _crouch.IsPressed();
