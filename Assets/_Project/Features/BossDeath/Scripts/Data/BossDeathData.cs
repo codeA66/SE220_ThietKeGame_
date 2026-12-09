@@ -293,8 +293,8 @@ namespace DeadCells.BossDeath
                     return Vector2.zero;
                 }
 
-                int clamped = Mathf.Clamp(frameIndex, 0, _offsetsFromCenter.Length - 1);
-                Vector2 raw = _offsetsFromCenter[clamped];
+                int wrapped = frameIndex <= 0 ? 0 : frameIndex % _offsetsFromCenter.Length;
+                Vector2 raw = _offsetsFromCenter[wrapped];
                 int dir = facing < 0 ? -1 : 1;
                 return new Vector2(raw.x * dir, raw.y);
             }
