@@ -5,8 +5,9 @@ namespace DeadCells.BossDeath
 {
     /// <summary>
     /// Interphase scream state triggered on 80%, 60%, and 30% HP escalation thresholds.
-    /// Locks AI for 1.1s, resets flight friction to 0.7, destroys active scythe and Stage 0 sickles,
-    /// holds Super-Armor while screaming, and plays scream animation/SFX/VFX/camera shake.
+    /// Locks AI for 1.1s, clears stale AI lock on entry, resets flight friction to 0.7,
+    /// destroys active scythe and Stage 0 sickles, holds Super-Armor while screaming,
+    /// and plays scream animation/SFX/VFX/camera shake.
     /// </summary>
     public sealed class DeathStageScreamState : IState
     {
@@ -29,6 +30,7 @@ namespace DeadCells.BossDeath
         public void Enter()
         {
             _remaining = _duration;
+            _ctx.ClearAiLock();
             _ctx.Motor.ResetForSkillCharge(zeroVelocity: true);
             _ctx.IsChargingSkill = false;
             _ctx.ActiveSkillInterruptCallback = null;
