@@ -1,0 +1,723 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using DeadCells.CameraSystem;
+using DeadCells.Combat;
+using DeadCells.HUD;
+using DeadCells.Player;
+using DeadCells.RunFlow;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace DeadCells.BossDeath.Tests
+{
+    public sealed class DeathSoulAndStunTests
+    {
+        private readonly List<UnityEngine.Object> _created = new List<UnityEngine.Object>();
+        private GameObject _root;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _root = new GameObject("__DeathSoulAndStunTests");
+            _created.Add(_root);
+            Time.timeScale = 1f;
+            DarkFantasyHud.SetVisible(true);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            BossDamagePopup.ClearPoolForTests();
+            for (int i = _created.Count - 1; i >= 0; i--)
+            {
+                if (_created[i] != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(_created[i]);
+                }
+            }
+
+            _created.Clear();
+            Time.timeScale = 1f;
+            DarkFantasyHud.SetVisible(true);
+        }
+
+        [Test]
+        public void SoulTracker_StealsUpToSixOrbs_At2Point25OrbitRadius_AndResetsOnUltimateDetonation()
+        {
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(0f, 0f));
+            DeathBossController boss = CreateBoss(
+                player: player.Controller,
+                bossPos: new Vector2(4f, 3.5f),
+                out BossDeathData data,
+                out DeathArenaBounds _,
+                out _);
+
+            boss.BeginCombat();
+            boss.SetStageForTests(3, clearForcedAction: true);
+
+            // Steal 1 orb at a time up to 6, then confirm 7th+ is capped at 6
+            for (int i = 0; i < 8; i++)
+            {
+                boss.Context.Souls.StealSoul(1, boss.Context.HeroHeadPosition, boss.Context.CenterPosition);
+            }
+
+            Assert.AreEqual(6, boss.Context.Souls.SoulLevel);
+            Assert.IsTrue(boss.Context.Souls.IsFull);
+            Assert.AreEqual(6, boss.Context.Souls.ActiveOrbs.Count);
+
+            // Hold AI selection during the 2.0s ease-in window so orbs settle onto the 2.25u orbit before Ultimate fires
+            boss.Context.LockAi(2.5f);
+            for (int i = 0; i < 100; i++)
+            {
+                boss.Tick(0.02f);
+            }
+
+            for (int i = 0; i < boss.Context.Souls.ActiveOrbs.Count; i++)
+            {
+                var orb = boss.Context.Souls.ActiveOrbs[i] as SoulOrbEntity;
+                Assert.IsNotNull(orb);
+                Assert.IsTrue(orb.IsEasedIn);
+                Assert.AreEqual(2.25f, orb.OrbitRadius, 1e-4f);
+                Assert.AreEqual(2.25f, orb.CurrentRadius, 1e-3f);
+            }
+
+            // Trigger SoulUltimate and run through chain grab + 7.0s charge to detonation
+            boss.Context.ClearAiLock();
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.SoulUltimate));
+            StepUntil(() => boss.SoulUltimateState.Detonated, boss, maxSteps: 600, dt: 0.05f);
+
+            Assert.IsTrue(boss.SoulUltimateState.Detonated);
+            Assert.AreEqual(0, boss.Context.Souls.SoulLevel, "SoulLevel must reset to 0 on ultimate detonation.");
+            Assert.AreEqual(0, boss.Context.Souls.ActiveOrbs.Count, "All orbiting SoulOrbs must be destroyed on detonation.");
+        }
+
+        [Test]
+        public void SoulUltimate_SpawnsFourChainsAtExactOffsets_LocksChoke_BlocksStrayHits_AndDeals90PercentMaxHpBypassingIFrames()
+        {
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(1f, 0f));
+            BossDeathPlayerTestHarness.InvokePrivateMethod(player.Controller, "Start");
+
+            DeathBossController boss = CreateBoss(
+                player: player.Controller,
+                bossPos: new Vector2(5f, 3.5f),
+                out _,
+                out DeathArenaBounds bounds,
+                out GameObject bossGo);
+
+            // Wire camera, ultiDarkness, BossHealthBarHud, BossScreenFlashOverlay, and HitStop
+            GameObject camGo = CreateObject("TestCam");
+            Camera cam = camGo.AddComponent<Camera>();
+            cam.orthographic = true;
+            cam.orthographicSize = 7.2f;
+            CameraFollow2D camFollow = camGo.AddComponent<CameraFollow2D>();
+            BossDeathPlayerTestHarness.SetPrivateField(camFollow, "_target", player.PlayerGo.transform);
+            BossDeathPlayerTestHarness.InvokePrivateMethod(camFollow, "Awake");
+            boss.Context.CameraFollow = camFollow;
+
+            GameObject darknessGo = CreateObject("UltiDarkness");
+            CanvasGroup ultiDarkness = darknessGo.AddComponent<CanvasGroup>();
+            ultiDarkness.alpha = 0f;
+            boss.Context.UltiDarkness = ultiDarkness;
+
+            GameObject bossHudGo = CreateObject("BossHud");
+            CanvasGroup bossHudGroup = bossHudGo.AddComponent<CanvasGroup>();
+            BossHealthBarHud bossHud = bossHudGo.AddComponent<BossHealthBarHud>();
+            bossHud.Configure(bossHudGroup, null, null, null);
+            bossHud.SetVisible(true, immediate: true);
+            boss.Context.BossHealthBarHud = bossHud;
+
+            GameObject flashGo = CreateObject("ScreenFlash");
+            BossScreenFlashOverlay flash = flashGo.AddComponent<BossScreenFlashOverlay>();
+            flash.Configure(null, flashGo.AddComponent<CanvasGroup>());
+            boss.Context.ScreenFlashOverlay = flash;
+
+            GameObject hitStopGo = CreateObject("HitStop");
+            HitStop hitStop = hitStopGo.AddComponent<HitStop>();
+            boss.Context.HitStop = hitStop;
+
+            boss.BeginCombat();
+            boss.SetStageForTests(3, clearForcedAction: true);
+            boss.Context.Souls.StealSoul(6, boss.Context.HeroHeadPosition, boss.Context.CenterPosition);
+
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.SoulUltimate));
+
+            // Verify 4 chains spawned at exact Bounds.GetUltimateChainOrigin(0..3)
+            Assert.AreEqual(4, boss.SoulUltimateState.SpawnedChainOrigins.Count);
+            for (int i = 0; i < 4; i++)
+            {
+                Assert.AreEqual(bounds.GetUltimateChainOrigin(i), boss.SoulUltimateState.SpawnedChainOrigins[i]);
+            }
+
+            // Step until first chain grabs Player
+            StepUntil(() => boss.SoulUltimateState.HasGrabbedPlayer, boss, maxSteps: 200, dt: 0.05f);
+            Assert.IsTrue(boss.SoulUltimateState.HasGrabbedPlayer);
+            Assert.IsTrue(player.Controller.IsInForcedLock, "Player must enter Choke lock on chain grab.");
+
+            int expectedFacing = boss.SoulUltimateState.BossDestination.x >= player.PlayerGo.transform.position.x ? 1 : -1;
+            Assert.AreEqual(expectedFacing, player.Context.FacingDirection, "Player must face Death's destination X during Choke.");
+            Assert.IsFalse(DarkFantasyHud.IsVisible, "DarkFantasyHud must hide during Ultimate drain.");
+            Assert.IsFalse(bossHud.IsVisible, "BossHealthBarHud must hide during Ultimate drain.");
+            Assert.IsTrue(camFollow.IsFocusOverrideActive, "Camera focus override must engage during Ultimate drain.");
+            Assert.AreEqual(7.2f, boss.SoulUltimateState.CachedBaseOrthoSize, 1e-4f);
+
+            // Stray normal hit during Choke MUST be blocked (survival floor)
+            Assert.IsFalse(player.Health.TakeDamage(new DamageInfo(35, 1, 2f, 0f, false, bossGo)),
+                "Normal stray damage must be blocked while Player is locked in Choke.");
+            Assert.AreEqual(100, player.Health.Current);
+
+            // Boss must also be invulnerable during Ultimate drain
+            int bossHpBefore = boss.Health.Current;
+            Assert.IsFalse(boss.Health.TakeDamage(new DamageInfo(50, 1, 0f, 1.0f, false, player.PlayerGo)));
+            Assert.AreEqual(bossHpBefore, boss.Health.Current);
+
+            // Check darkness alpha progression: at t = 1.4s of 7.0s (ratio = 0.2 -> clamp(0.6, 0.05, 1) = 0.6)
+            for (int i = 0; i < 28; i++)
+            {
+                boss.Tick(0.05f);
+                boss.FixedTick(0.05f);
+            }
+
+            Assert.AreEqual(Mathf.Clamp((1.4f / 7.0f) * 3f, 0.05f, 1f), ultiDarkness.alpha, 0.05f);
+
+            // Grant Player i-frames (rolling invulnerability) just before detonation to prove Bypass* penetrates i-frames
+            player.Context.IsInvulnerable = true;
+
+            StepUntil(() => boss.SoulUltimateState.Detonated, boss, maxSteps: 200, dt: 0.05f);
+
+            Assert.IsTrue(boss.SoulUltimateState.Detonated);
+            Assert.IsFalse(player.Controller.IsInForcedLock, "EndChokeLock must run before detonation damage.");
+            Assert.AreEqual(90, boss.SoulUltimateState.LastNukeDamageDealt);
+            Assert.AreEqual(10, player.Health.Current, "90% of 100 Max HP must leave Player at 10 HP bypassing i-frames.");
+            Assert.AreEqual(0f, ultiDarkness.alpha, 1e-4f);
+            Assert.IsTrue(DarkFantasyHud.IsVisible);
+            Assert.IsTrue(bossHud.IsVisible);
+            Assert.AreEqual(2.5f, boss.Context.AiLockRemaining, 1e-3f, "Post-ultimate AI lock must be 2.5s.");
+
+            // Case 2: if Player.Health.Current <= nukeDamage (e.g. 80 <= 90), Player dies cleanly and Died fires
+            int playerDiedCount = 0;
+            player.Health.Died += _ => playerDiedCount++;
+            boss.Context.ClearAiLock();
+            boss.Context.Souls.StealSoul(6, boss.Context.HeroHeadPosition, boss.Context.CenterPosition);
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.SoulUltimate));
+            StepUntil(() => boss.SoulUltimateState.Detonated, boss, maxSteps: 300, dt: 0.05f);
+
+            Assert.AreEqual(0, player.Health.Current);
+            Assert.IsFalse(player.Health.IsAlive);
+            Assert.AreEqual(1, playerDiedCount, "Ultimate detonation must cleanly kill Player and fire Health.Died when Current <= nukeDamage.");
+        }
+
+        [Test]
+        public void SoulUltimate_WhenChainsMissAfter6SecondsOrPlayerDies_AbortsAndRestoresControlWithoutSoftLock()
+        {
+            // Part A: Chains miss (Player placed far outside chain reach within 6s) -> aborts cleanly after 6.0s
+            BossDeathPlayerTestHarness farPlayer = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(500f, 0f));
+            DeathBossController bossA = CreateBoss(
+                player: farPlayer.Controller,
+                bossPos: new Vector2(0f, 3.5f),
+                out _,
+                out _,
+                out _);
+
+            bossA.BeginCombat();
+            bossA.SetStageForTests(3, clearForcedAction: true);
+            bossA.Context.Souls.StealSoul(6, bossA.Context.HeroHeadPosition, bossA.Context.CenterPosition);
+
+            Assert.IsTrue(bossA.TryDispatchActionState(DeathAction.SoulUltimate));
+            for (int i = 0; i < 125; i++)
+            {
+                bossA.Tick(0.05f); // 6.25s total -> passes 6.0s timeout before chains can traverse 500u
+            }
+
+            Assert.IsTrue(bossA.SoulUltimateState.AbortedByTimeout, "Ultimate must abort after 6.0s chain miss timeout.");
+            Assert.IsInstanceOf<DeathActionSelectState>(bossA.ActiveState);
+            Assert.AreEqual(0, bossA.SoulUltimateState.ActiveChains.Count);
+            Assert.IsFalse(farPlayer.Controller.IsInForcedLock);
+
+            // Part B: Player dies mid-Ultimate drain -> aborts immediately without soft-locking boss or HUD
+            BossDeathPlayerTestHarness playerB = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(0f, 0f));
+            BossDeathPlayerTestHarness.InvokePrivateMethod(playerB.Controller, "Start");
+            DeathBossController bossB = CreateBoss(
+                player: playerB.Controller,
+                bossPos: new Vector2(3f, 3.5f),
+                out _,
+                out _,
+                out GameObject bossBGo);
+
+            GameObject darknessGo = CreateObject("UltiDarknessB");
+            CanvasGroup ultiDarkness = darknessGo.AddComponent<CanvasGroup>();
+            bossB.Context.UltiDarkness = ultiDarkness;
+
+            bossB.BeginCombat();
+            bossB.SetStageForTests(3, clearForcedAction: true);
+            bossB.Context.Souls.StealSoul(6, bossB.Context.HeroHeadPosition, bossB.Context.CenterPosition);
+
+            Assert.IsTrue(bossB.TryDispatchActionState(DeathAction.SoulUltimate));
+            StepUntil(() => bossB.SoulUltimateState.HasGrabbedPlayer, bossB, maxSteps: 200, dt: 0.05f);
+            Assert.IsTrue(playerB.Controller.IsInForcedLock);
+
+            // Kill player externally via fatal damage
+            playerB.Health.TakeDamage(new DamageInfo(999, 1, 0f, 0f, true, bossBGo, bypassDamageFilter: true, bypassInvulnerability: true));
+            bossB.Tick(0.05f);
+
+            Assert.IsTrue(bossB.SoulUltimateState.AbortedByPlayerDeathOrRunEnd);
+            Assert.IsInstanceOf<DeathActionSelectState>(bossB.ActiveState);
+            Assert.AreEqual(0f, ultiDarkness.alpha, 1e-4f);
+            Assert.IsTrue(DarkFantasyHud.IsVisible);
+            Assert.IsFalse(bossB.Context.IsInvulnerable);
+        }
+
+        [Test]
+        public void ScytheThrow_CanBeInterruptedDuringCharge_EnablesSuperArmorAtExecute_FollowUpThreshold4Point5u_AndRecoversIfScytheDestroyed()
+        {
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(-10f, 0f));
+            DeathBossController boss = CreateBoss(
+                player: player.Controller,
+                bossPos: new Vector2(-12.75f, 3.5f),
+                out _,
+                out _,
+                out _);
+
+            float now = 10f;
+            boss.Clock = () => now;
+            boss.BeginCombat();
+            boss.SetStageForTests(1, clearForcedAction: true);
+
+            // 1. Enter ScytheThrow and reach Charge sub-phase -> MUST NOT have Super-Armor so stun interrupts cleanly
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.ScytheThrow));
+            StepUntil(() => boss.ScytheThrowState.CurrentSubPhase == DeathScytheThrowState.SubPhase.Charge, boss, maxSteps: 100, dt: 0.05f);
+
+            Assert.IsTrue(boss.Context.IsChargingSkill);
+            Assert.IsFalse(boss.HasSuperArmor, "ScytheThrow must NOT enable Super-Armor during charge.");
+
+            float stunApplied = boss.TryApplyStun(2.0f);
+            Assert.Greater(stunApplied, 0f, "Valid stun must interrupt ScytheThrow during charge.");
+            Assert.IsInstanceOf<DeathStunnedState>(boss.ActiveState);
+
+            // Recover from stun and advance clock past ScytheThrow cooldown
+            boss.Tick(0.5f);
+            now += 20f;
+            boss.Context.ClearAiLock();
+
+            // 2. Close range (< 4.5u): Player at (-10, 0), Boss at (-12.75, 3.5) -> dist ~ 3.87u < 4.5u => SoulBlast follow-up
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.ScytheThrow));
+            StepUntil(() => boss.ScytheThrowState.CurrentSubPhase == DeathScytheThrowState.SubPhase.PreFollowUpWait, boss, maxSteps: 200, dt: 0.05f);
+
+            Assert.IsTrue(boss.HasSuperArmor, "ScytheThrow must enable Super-Armor at Execute.");
+            Assert.IsNotNull(boss.Context.ActiveScythe, "ActiveScythe must be spawned at Execute.");
+            Assert.AreEqual(DeathAction.SoulBlast, boss.ScytheThrowState.SelectedFollowUp,
+                "When dist < 4.5u and SoulBlast is ready, ScytheThrow must select SoulBlast follow-up.");
+
+            // Stun while Super-Armor is active MUST be ignored
+            Assert.AreEqual(0f, boss.TryApplyStun(2.0f), 1e-5f);
+
+            // Destroy ActiveScythe mid-flight before retrieval -> null guard must recover cleanly without soft-lock!
+            UnityEngine.Object.DestroyImmediate(boss.Context.ActiveScythe);
+            StepUntil(() => boss.ActiveState is DeathActionSelectState, boss, maxSteps: 200, dt: 0.05f);
+
+            Assert.IsTrue(boss.ScytheThrowState.RecoveredFromDestroyedScythe,
+                "ScytheThrow must detect destroyed ActiveScythe and recover cleanly.");
+            Assert.IsFalse(boss.HasSuperArmor);
+            Assert.IsInstanceOf<DeathActionSelectState>(boss.ActiveState);
+
+            // 3. Far range (>= 4.5u): Player at (6, 0), Boss at (-12.75, 3.5) => SoulShot follow-up
+            now += 20f;
+            boss.Context.ClearAiLock();
+            boss.Context.Motor.SnapTo(new Vector2(-12.75f, 3.5f));
+            player.PlayerGo.transform.position = new Vector3(6f, 0f, 0f);
+
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.ScytheThrow));
+            StepUntil(() => boss.ScytheThrowState.CurrentSubPhase == DeathScytheThrowState.SubPhase.PreFollowUpWait, boss, maxSteps: 200, dt: 0.05f);
+
+            Assert.AreEqual(DeathAction.SoulShot, boss.ScytheThrowState.SelectedFollowUp,
+                "When dist >= 4.5u and SoulShot is ready, ScytheThrow must select SoulShot follow-up.");
+        }
+
+        [Test]
+        public void SoulShot_FiresFiveShotsWithUnityPositiveYFanAngles_At0Point19sCadence()
+        {
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(8f, 0f));
+            DeathBossController boss = CreateBoss(
+                player: player.Controller,
+                bossPos: new Vector2(0f, 3.5f),
+                out _,
+                out _,
+                out _);
+
+            boss.BeginCombat();
+            boss.SetStageForTests(1, clearForcedAction: true);
+
+            // Facing Right (+1): -22.5, -7.5, +7.5, +22.5, +37.5 deg
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.SoulShot));
+            StepUntil(() => boss.ActiveState is DeathActionSelectState, boss, maxSteps: 200, dt: 0.05f);
+
+            Assert.AreEqual(5, boss.SoulShotState.LastFiredAnglesRad.Count);
+            float[] expectedRightDeg = { -22.5f, -7.5f, 7.5f, 22.5f, 37.5f };
+            for (int i = 0; i < 5; i++)
+            {
+                Assert.AreEqual(expectedRightDeg[i], boss.SoulShotState.LastFiredAnglesRad[i] * Mathf.Rad2Deg, 1e-3f);
+                Assert.AreEqual(i * 0.19f, boss.SoulShotState.LastFiredTimestamps[i], 1e-4f);
+            }
+
+            // Facing Left (-1): 202.5, 187.5, 172.5, 157.5, 142.5 deg
+            boss.Context.ClearAiLock();
+            boss.Context.ResetAllCooldowns();
+            player.PlayerGo.transform.position = new Vector3(-8f, 0f, 0f);
+
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.SoulShot));
+            StepUntil(() => boss.ActiveState is DeathActionSelectState, boss, maxSteps: 200, dt: 0.05f);
+
+            Assert.AreEqual(5, boss.SoulShotState.LastFiredAnglesRad.Count);
+            float[] expectedLeftDeg = { 202.5f, 187.5f, 172.5f, 157.5f, 142.5f };
+            for (int i = 0; i < 5; i++)
+            {
+                Assert.AreEqual(expectedLeftDeg[i], boss.SoulShotState.LastFiredAnglesRad[i] * Mathf.Rad2Deg, 1e-3f);
+            }
+        }
+
+        [Test]
+        public void BigScytheSweep_ChainsIntoBigScytheUpAtStage3_AndPlaysFauchageDownDeleteAtStage2()
+        {
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(0f, 0f));
+            DeathBossController boss = CreateBoss(
+                player: player.Controller,
+                bossPos: new Vector2(2.25f, 3.5f),
+                out _,
+                out _,
+                out _);
+
+            boss.BeginCombat();
+
+            // Stage 2: BigScytheAtkUp is LOCKED -> executes Down sweep only and plays fauchageDown_deleteSythe
+            boss.SetStageForTests(2, clearForcedAction: true);
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.BigScytheAttack));
+            StepUntil(() => boss.ActiveState is DeathActionSelectState, boss, maxSteps: 200, dt: 0.05f);
+
+            Assert.IsTrue(boss.BigScytheSweepState.ExecutedDownSweep);
+            Assert.IsFalse(boss.BigScytheSweepState.ExecutedUpSweep, "Stage 2 must NOT chain into BigScytheAtkUp.");
+            Assert.AreEqual("fauchageDown_deleteSythe", boss.BigScytheSweepState.LastDeleteClipName);
+            Assert.AreEqual(1, boss.Context.Souls.SoulLevel, "Down sweep hitting Player must steal 1 SoulOrb.");
+
+            // Verify warning pillar Y coordinate (floorY + 3.125u)
+            Assert.AreEqual(3, boss.BigScytheSweepState.WarningPillarPositions.Count);
+            Assert.AreEqual(3.125f, boss.BigScytheSweepState.WarningPillarPositions[0].y, 1e-4f);
+
+            // Stage 3: BigScytheAtkUp is UNLOCKED -> chains Down -> 0.3s lock -> Up sweep -> fauchageUp_deleteSythe
+            boss.Context.ClearAiLock();
+            boss.Context.ResetAllCooldowns();
+            boss.SetStageForTests(3, clearForcedAction: true);
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.BigScytheAttack));
+            StepUntil(() => boss.ActiveState is DeathActionSelectState, boss, maxSteps: 300, dt: 0.05f);
+
+            Assert.IsTrue(boss.BigScytheSweepState.ExecutedDownSweep);
+            Assert.IsTrue(boss.BigScytheSweepState.ExecutedUpSweep, "Stage 3 must chain into BigScytheAtkUp.");
+            Assert.AreEqual("fauchageUp_deleteSythe", boss.BigScytheSweepState.LastDeleteClipName);
+            Assert.AreEqual(3, boss.Context.Souls.SoulLevel, "Down + Up sweeps both hitting Player must steal 2 additional SoulOrbs.");
+        }
+
+        [Test]
+        public void StunResistance_NormalHitsNeverStun_SuperArmorIgnoresStun_LinearDiminishingImmuneOnThirdHit()
+        {
+            DeathBossController boss = CreateBoss(
+                player: null,
+                bossPos: new Vector2(0f, 3.5f),
+                out _,
+                out _,
+                out GameObject bossGo);
+
+            float now = 0f;
+            boss.Clock = () => now;
+            boss.BeginCombat();
+            boss.SetStageForTests(1, clearForcedAction: true);
+
+            // Normal hit (Stun == 0): damages boss but NEVER enters DeathStunnedState
+            Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(25, 1, 0f, stun: 0f, false, bossGo)));
+            Assert.IsInstanceOf<DeathActionSelectState>(boss.ActiveState);
+
+            // Super-Armor active: stun hit deals damage but ignores stun completely
+            boss.Context.HasSuperArmor = true;
+            Assert.AreEqual(0f, boss.TryApplyStun(2.0f), 1e-5f);
+            Assert.IsInstanceOf<DeathActionSelectState>(boss.ActiveState);
+            boss.Context.HasSuperArmor = false;
+
+            // Hit 1 (t = 0s): 1.0x * (1 - 0.9) = 0.1x -> 2.0s raw = 0.20s effective
+            Assert.AreEqual(0.20f, boss.TryApplyStun(2.0f), 1e-4f);
+            Assert.IsInstanceOf<DeathStunnedState>(boss.ActiveState);
+            boss.Tick(0.25f);
+
+            // Hit 2 (t = 5s): 0.5x * 0.1 = 0.05x -> 2.0s raw = 0.10s effective; resets 10s window to t = 15s
+            now = 5.0f;
+            Assert.AreEqual(0.10f, boss.TryApplyStun(2.0f), 1e-4f);
+            boss.Tick(0.15f);
+
+            // Hit 3 (t = 9s < 15s): 0.0x immune, does NOT reset expiry
+            now = 9.0f;
+            Assert.AreEqual(0f, boss.TryApplyStun(2.0f), 1e-5f);
+            Assert.IsNotInstanceOf<DeathStunnedState>(boss.ActiveState);
+
+            // Still immune at t = 14.9s; resets after > 10s from Hit 2 (t = 15.1s)
+            now = 14.9f;
+            Assert.AreEqual(0f, boss.TryApplyStun(2.0f), 1e-5f);
+            now = 15.1f;
+            Assert.AreEqual(0.20f, boss.TryApplyStun(2.0f), 1e-4f);
+        }
+
+        [Test]
+        public void Advisory3_StageScreamClearsStaleAiLock_AndStunnedStateTicksAiLockConcurrently()
+        {
+            DeathBossController boss = CreateBoss(
+                player: null,
+                bossPos: new Vector2(0f, 3.5f),
+                out _,
+                out _,
+                out GameObject bossGo);
+
+            boss.BeginCombat();
+            boss.Context.LockAi(2.5f);
+            Assert.AreEqual(2.5f, boss.Context.AiLockRemaining, 1e-4f);
+
+            // Entering StageScream via 80% HP threshold must clear stale AI lock immediately
+            int damageTo80Percent = Mathf.CeilToInt(boss.Health.Max * 0.2f);
+            Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(damageTo80Percent, 1, 0f, 0f, false, bossGo)));
+            Assert.IsInstanceOf<DeathStageScreamState>(boss.ActiveState);
+            Assert.AreEqual(0f, boss.Context.AiLockRemaining, 1e-5f,
+                "Advisory #3: DeathStageScreamState.Enter must clear stale AiLock.");
+
+            boss.Tick(1.2f);
+            Assert.IsInstanceOf<DeathActionSelectState>(boss.ActiveState);
+
+            // Entering DeathStunnedState with active AI lock must tick AiLockRemaining concurrently
+            boss.Context.LockAi(1.0f);
+            float stunDur = boss.TryApplyStun(5.0f); // 0.5s effective stun
+            Assert.AreEqual(0.5f, stunDur, 1e-4f);
+            Assert.IsInstanceOf<DeathStunnedState>(boss.ActiveState);
+
+            boss.Tick(0.3f);
+            Assert.AreEqual(0.7f, boss.Context.AiLockRemaining, 1e-4f,
+                "Advisory #3: DeathStunnedState.Tick must decrement AiLockRemaining concurrently.");
+        }
+
+        [Test]
+        public void Advisory4_AbortAndLethalInterceptDuringUltimate_RestoresChokeCameraHudAndNonMenuHitStop()
+        {
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(0f, 0f));
+            BossDeathPlayerTestHarness.InvokePrivateMethod(player.Controller, "Start");
+            DeathBossController boss = CreateBoss(
+                player: player.Controller,
+                bossPos: new Vector2(3f, 3.5f),
+                out _,
+                out _,
+                out _);
+
+            GameObject camGo = CreateObject("CamAdv4");
+            Camera cam = camGo.AddComponent<Camera>();
+            cam.orthographic = true;
+            cam.orthographicSize = 7f;
+            CameraFollow2D camFollow = camGo.AddComponent<CameraFollow2D>();
+            BossDeathPlayerTestHarness.SetPrivateField(camFollow, "_target", player.PlayerGo.transform);
+            BossDeathPlayerTestHarness.InvokePrivateMethod(camFollow, "Awake");
+            boss.Context.CameraFollow = camFollow;
+
+            GameObject darknessGo = CreateObject("DarkAdv4");
+            CanvasGroup ultiDarkness = darknessGo.AddComponent<CanvasGroup>();
+            boss.Context.UltiDarkness = ultiDarkness;
+
+            GameObject hitStopGo = CreateObject("HitStopAdv4");
+            HitStop hitStop = hitStopGo.AddComponent<HitStop>();
+            boss.Context.HitStop = hitStop;
+
+            boss.BeginCombat();
+            boss.SetStageForTests(3, clearForcedAction: true);
+            boss.Context.Souls.StealSoul(6, boss.Context.HeroHeadPosition, boss.Context.CenterPosition);
+
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.SoulUltimate));
+            StepUntil(() => boss.SoulUltimateState.HasGrabbedPlayer, boss, maxSteps: 200, dt: 0.05f);
+            hitStop.Slow(2.0f, 0.25f);
+            Assert.AreEqual(0.25f, Time.timeScale, 1e-4f);
+
+            // AbortAndCleanup mid-Ultimate must release choke, darkness, camera, HUD, and cancel non-menu HitStop
+            boss.AbortAndCleanup();
+
+            Assert.IsFalse(player.Controller.IsInForcedLock);
+            Assert.IsFalse(camFollow.IsFocusOverrideActive);
+            Assert.AreEqual(0f, ultiDarkness.alpha, 1e-4f);
+            Assert.IsTrue(DarkFantasyHud.IsVisible);
+            Assert.AreEqual(1f, Time.timeScale, 1e-4f);
+            Assert.IsFalse(boss.Context.IsInvulnerable);
+        }
+
+        [Test]
+        public void Advisory5_PlayerRestoreDefaultPhysics_ClearsStaleJumpBuffer()
+        {
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(0f, 0f));
+            BossDeathPlayerTestHarness.SetPrivateField(player.Context, "_lastJumpPressedTime", Time.time);
+            Assert.IsTrue(player.Context.JumpBuffered, "Jump buffer should be active prior to RestoreDefaultPhysics.");
+
+            player.Context.RestoreDefaultPhysics();
+            Assert.IsFalse(player.Context.JumpBuffered,
+                "Advisory #5: RestoreDefaultPhysics must call ClearJumpBuffer() so buffered jump never fires after lock.");
+        }
+
+        [Test]
+        public void DefeatSequence_CompletesAllBeatsOnUnscaledWait_AndSupportsHoldToSkipAndCancelCleanup()
+        {
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(0f, 0f));
+            DeathBossController boss = CreateBoss(
+                player: player.Controller,
+                bossPos: new Vector2(-4f, 4f),
+                out _,
+                out DeathArenaBounds bounds,
+                out _);
+
+            GameObject wallGo = CreateObject("ArenaWall");
+            DeathArenaWall wall = wallGo.AddComponent<DeathArenaWall>();
+            wall.Close(animate: false);
+            boss.Context.ArenaWalls = new[] { wall };
+
+            GameObject doorGo = CreateObject("BossDoor");
+            BoxCollider2D bossDoor = doorGo.AddComponent<BoxCollider2D>();
+            bossDoor.enabled = true;
+            boss.Context.BossDoor = bossDoor;
+
+            GameObject hitStopGo = CreateObject("DefeatHitStop");
+            HitStop hitStop = hitStopGo.AddComponent<HitStop>();
+            boss.Context.HitStop = hitStop;
+
+            boss.BeginCombat();
+            boss.DefeatState.WaitUnscaled = (_, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                return BossUnscaledWait.Completed();
+            };
+
+            // 1. Normal completion through all beats
+            Awaitable run = boss.RunDefeatSequenceAsync(CancellationToken.None);
+            Assert.IsTrue(run.IsCompleted);
+            Assert.IsTrue(boss.DefeatState.IsSequenceCompleted);
+            Assert.IsFalse(boss.DefeatState.WasSkipped);
+            Assert.IsFalse(wall.IsClosed);
+            Assert.IsFalse(bossDoor.enabled);
+            Assert.IsTrue(boss.Context.IsBossVisualHidden);
+            Assert.AreEqual(bounds.BossSpotPosition + new Vector2(0f, 2.25f), boss.DefeatState.DefeatFlightTarget);
+            Assert.IsTrue(player.Controller.IsPostCutsceneGraceActive);
+
+            // 2. Hold-to-Skip (0.6s via PlayerInputReader.IsSkipHeld) snaps clean & resets non-menu HitStop
+            wall.Close(animate: false);
+            bossDoor.enabled = true;
+            boss.Context.SetBossVisualVisible(true);
+            hitStop.Slow(1.5f, 0.35f);
+            player.Input.SetSkipHeldForTests(true);
+
+            Awaitable skippedRun = boss.RunDefeatSequenceAsync(CancellationToken.None);
+            Assert.IsTrue(skippedRun.IsCompleted);
+            Assert.IsTrue(boss.DefeatState.WasSkipped);
+            Assert.IsFalse(wall.IsClosed);
+            Assert.IsFalse(bossDoor.enabled);
+            Assert.IsTrue(boss.Context.IsBossVisualHidden);
+            Assert.AreEqual(1f, Time.timeScale, 1e-4f);
+            player.Input.SetSkipHeldForTests(false);
+
+            // 3. Cancellation mid-sequence snaps cleanup and restores Time.timeScale = 1f
+            wall.Close(animate: false);
+            bossDoor.enabled = true;
+            hitStop.Slow(1.5f, 0.35f);
+            using var cts = new CancellationTokenSource();
+            int waitCalls = 0;
+            boss.DefeatState.WaitUnscaled = (_, ct) =>
+            {
+                waitCalls++;
+                if (waitCalls == 2)
+                {
+                    cts.Cancel();
+                }
+
+                ct.ThrowIfCancellationRequested();
+                return BossUnscaledWait.Completed();
+            };
+
+            Assert.Throws<OperationCanceledException>(() =>
+            {
+                Awaitable cancelled = boss.RunDefeatSequenceAsync(cts.Token);
+                cancelled.GetAwaiter().GetResult();
+            });
+
+            Assert.IsFalse(wall.IsClosed);
+            Assert.IsFalse(bossDoor.enabled);
+            Assert.AreEqual(1f, Time.timeScale, 1e-4f);
+        }
+
+        [Test]
+        public void ScytheCombo_HitsFrontRectStealsSoul_AndChainsToScytheThrowAtHalfCharge()
+        {
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(-10f, 1.5f));
+            DeathBossController boss = CreateBoss(
+                player: player.Controller,
+                bossPos: new Vector2(-12.75f, 3.5f),
+                out _,
+                out _,
+                out _);
+
+            // Force RandomRange to return 0.1 (< 0.5 chain probability)
+            boss.RandomRange = (min, max) => min + (max - min) * 0.1f;
+            boss.BeginCombat();
+            boss.SetStageForTests(3, clearForcedAction: true);
+
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.ScytheCombo));
+
+            StepUntil(() => boss.ActiveState is DeathScytheThrowState, boss, maxSteps: 400, dt: 0.05f);
+
+            Assert.IsInstanceOf<DeathScytheThrowState>(boss.ActiveState);
+            Assert.IsTrue(boss.ScytheThrowState.WasChainedFromCombo);
+            Assert.GreaterOrEqual(boss.Context.Souls.SoulLevel, 1,
+                "ScytheCombo passing through Player must steal at least 1 SoulOrb.");
+        }
+
+        private DeathBossController CreateBoss(
+            PlayerController player,
+            Vector2 bossPos,
+            out BossDeathData data,
+            out DeathArenaBounds bounds,
+            out GameObject bossGo)
+        {
+            data = ScriptableObject.CreateInstance<BossDeathData>();
+            _created.Add(data);
+
+            GameObject boundsGo = CreateObject("ArenaBounds");
+            bounds = boundsGo.AddComponent<DeathArenaBounds>();
+            bounds.ConfigureFallbackBounds(-12.75f, 12.75f, 0f, 15f);
+
+            bossGo = CreateObject("BossDeath");
+            bossGo.transform.position = new Vector3(bossPos.x, bossPos.y, 0f);
+            bossGo.AddComponent<Health>();
+
+            DeathBossController boss = bossGo.AddComponent<DeathBossController>();
+            boss.AutoStepInUnityLifecycle = false;
+            boss.RandomRange = (min, max) => (min + max) * 0.5f;
+            boss.InitializeForTests(data, bounds, player);
+            return boss;
+        }
+
+        private static void StepUntil(Func<bool> predicate, DeathBossController boss, int maxSteps, float dt)
+        {
+            for (int i = 0; i < maxSteps; i++)
+            {
+                if (predicate())
+                {
+                    return;
+                }
+
+                boss.Tick(dt);
+                boss.FixedTick(dt);
+            }
+        }
+
+        private GameObject CreateObject(string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(_root.transform);
+            _created.Add(go);
+            return go;
+        }
+    }
+}
