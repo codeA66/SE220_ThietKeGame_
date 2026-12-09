@@ -1,9 +1,13 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Reflection;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
 using DeadCells.Core.Audio;
+using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.Player.StateMachine;
 using NUnit.Framework;
@@ -58,6 +62,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             }
             _created.Clear();
             Time.timeScale = 1f;
+            MinimapHud.SetSequenceBlocked(false);
             if (_inputFixtureActive)
             {
                 _inputFixture.TearDown();
@@ -449,6 +454,295 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             inscription.RefreshState();
             Assert.IsFalse(inscription.IsReading);
             Assert.IsFalse(banner.activeSelf);
+        }
+
+        [Test]
+        public void VaultASpriteImporters_Enforce24PpuPointForAll13Props_AndPreserveWallTapestry04()
+        {
+            const string spriteFolder = "Assets/_Project/Art/Environment/Prison/Sprites";
+            string[] pixelSprites =
+            {
+                "VaultA_CathedralBackdrop.png",
+                "VaultA_SunArchWindow.png",
+                "VaultA_SunbeamShaft.png",
+                "VaultA_SandstoneColumn.png",
+                "VaultA_RoyalBanner.png",
+                "VaultA_Candelabra.png",
+                "VaultA_AltarDais.png",
+                "VaultA_HangingIvy.png",
+                "VaultA_StonePlinth.png",
+                "VaultA_RoyalCarpet.png",
+                "VaultA_MossFlowers.png",
+                "VaultA_CrackedWallPatch.png",
+                "VaultA_DarkFissure.png",
+            };
+
+            foreach (string fileName in pixelSprites)
+            {
+                string path = $"{spriteFolder}/{fileName}";
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                Assert.IsNotNull(importer, $"Missing TextureImporter for {path}");
+                Assert.AreEqual(TextureImporterType.Sprite, importer.textureType, $"[{fileName}] must import as Sprite.");
+                Assert.AreEqual(SpriteImportMode.Single, importer.spriteImportMode, $"[{fileName}] must use Single sprite mode.");
+                Assert.AreEqual(24f, importer.spritePixelsPerUnit, 0.01f, $"[{fileName}] must import at 24 PPU to match Prison tiles 1:1.");
+                Assert.AreEqual(FilterMode.Point, importer.filterMode, $"[{fileName}] must use FilterMode.Point (zero Bilinear blur).");
+                Assert.AreEqual(TextureImporterCompression.Uncompressed, importer.textureCompression, $"[{fileName}] must remain Uncompressed.");
+                Assert.IsFalse(importer.mipmapEnabled, $"[{fileName}] must disable mipmaps.");
+            }
+
+            var tapestryImporter = AssetImporter.GetAtPath($"{spriteFolder}/WallTapestry_04.png") as TextureImporter;
+            Assert.IsNotNull(tapestryImporter, "Missing TextureImporter for WallTapestry_04.png");
+            Assert.AreEqual(135f, tapestryImporter.spritePixelsPerUnit, 0.01f, "WallTapestry_04 must stay at 135 PPU.");
+            Assert.AreEqual(FilterMode.Bilinear, tapestryImporter.filterMode, "WallTapestry_04 must preserve Bilinear centerpiece filtering.");
+            Assert.AreEqual(2048, tapestryImporter.maxTextureSize, "WallTapestry_04 must preserve 2048 max texture size.");
+
+            var vaultPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Features/NhaGiamGiengChuong/Rooms/VaultA.prefab");
+            Assert.IsNotNull(vaultPrefab, "Missing VaultA.prefab.");
+            foreach (var sr in vaultPrefab.GetComponentsInChildren<SpriteRenderer>(true))
+            {
+                Vector3 scale = sr.transform.localScale;
+                Assert.AreEqual(1f, Mathf.Abs(scale.x), 0.001f, $"VaultA sprite '{sr.name}' must use 1:1 pixel scale X (got {scale.x:F3}).");
+                Assert.AreEqual(1f, scale.y, 0.001f, $"VaultA sprite '{sr.name}' must use 1:1 pixel scale Y (got {scale.y:F3}).");
+            }
+        }
+
+        [Test]
+        public void VaultAUiPolish_UsesCuratedFontsZeroBannedFonts_AndInscriptionBannerClearsTapestryBottom()
+        {
+            string builderVaultAPath = Path.Combine(
+                Application.dataPath,
+                "_Project", "Features", "NhaGiamGiengChuong", "Editor", "NhaGiamGiengChuongBuilder.VaultA.cs");
+            Assert.IsTrue(File.Exists(builderVaultAPath), $"Missing builder file at {builderVaultAPath}");
+            string source = File.ReadAllText(builderVaultAPath);
+            string bannedBuiltinFont = string.Concat("Legacy", "Runtime.ttf");
+            Assert.IsFalse(source.Contains(bannedBuiltinFont, StringComparison.Ordinal),
+                "NhaGiamGiengChuongBuilder.VaultA.cs must not reference Unity's banned built-in font.");
+            StringAssert.Contains("crimson_pro_bold.ttf", source);
+            StringAssert.Contains("crimson_pro_regular.ttf", source);
+            StringAssert.Contains("jetbrains_mono_regular.ttf", source);
+
+            EditorSceneManager.OpenScene(Assets.GeometryAuditHelper.ScenePath, OpenSceneMode.Single);
+
+            var passages = Object.FindObjectsByType<PassageTransition>(FindObjectsInactive.Include);
+            var entry = passages.Single(p => p.name == "I22_VaultA_Entry");
+            var exit = passages.Single(p => p.name == "I23_VaultA_Exit");
+            var inscription = Object.FindAnyObjectByType<WallInscription>(FindObjectsInactive.Include);
+            var fader = Object.FindAnyObjectByType<ScreenFadeOverlay>(FindObjectsInactive.Include);
+            Assert.IsNotNull(inscription, "Missing WallInscription in scene.");
+            Assert.IsNotNull(fader, "Missing ScreenFadeOverlay in scene.");
+
+            string[] allowedCuratedFontNames = { "crimson_pro_bold", "crimson_pro_regular", "jetbrains_mono_regular" };
+            void AssertCuratedTexts(GameObject uiRoot, string label)
+            {
+                Assert.IsNotNull(uiRoot, $"Missing UI root for {label}");
+                var texts = uiRoot.GetComponentsInChildren<Text>(true);
+                Assert.IsNotEmpty(texts, $"Expected at least one Text under {label}");
+                foreach (var txt in texts)
+                {
+                    Assert.IsNotNull(txt.font, $"[{label}/{txt.name}] Text.font must not be null.");
+                    string fontName = txt.font.name;
+                    Assert.IsTrue(
+                        allowedCuratedFontNames.Any(allowed => string.Equals(fontName, allowed, StringComparison.OrdinalIgnoreCase)),
+                        $"[{label}/{txt.name}] uses non-curated font '{fontName}'. Expected Crimson Pro or JetBrains Mono.");
+                }
+            }
+
+            AssertCuratedTexts(entry.PromptIndicator, "I22_VaultA_Entry.Prompt");
+            AssertCuratedTexts(exit.PromptIndicator, "I23_VaultA_Exit.Prompt");
+            AssertCuratedTexts(inscription.PromptIndicator, "I24_VaultA_Inscription.Prompt");
+            AssertCuratedTexts(inscription.BannerRoot, "I24_VaultA_Inscription.Banner");
+
+            Assert.IsNotNull(inscription.TitleText, "WallInscription must wire a dedicated TitleText.");
+            Assert.IsNotNull(inscription.BannerText, "WallInscription must wire a dedicated body BannerText.");
+            Assert.AreNotSame(inscription.TitleText, inscription.BannerText, "TitleText and BannerText must be distinct Text elements.");
+            Assert.GreaterOrEqual(inscription.BannerText.lineSpacing, 1.24f,
+                "Inscription body Text must keep lineSpacing >= 1.24f for stacked Vietnamese diacritics.");
+            Assert.IsNotNull(inscription.BannerRoot.transform.Find("DismissHint"), "InscriptionBanner must include DismissHint.");
+            Assert.IsNotNull(inscription.BannerRoot.transform.Find("DividerRule"), "InscriptionBanner must include DividerRule.");
+
+            var roomsRoot = GameObject.Find("Rooms");
+            var vaultTr = roomsRoot.transform.Find("Room_VaultA");
+            var tapestrySr = vaultTr.GetComponentsInChildren<SpriteRenderer>(true)
+                .Single(sr => sr.sprite != null && sr.sprite.name == "WallTapestry_04");
+            float tapestryBottomY = tapestrySr.transform.position.y - tapestrySr.sprite.bounds.size.y * 0.5f;
+
+            var bannerRect = inscription.BannerRoot.GetComponent<RectTransform>();
+            float bannerHalfHeightWorld = bannerRect.sizeDelta.y * bannerRect.lossyScale.y * 0.5f;
+            float bannerTopY = inscription.BannerRoot.transform.position.y + bannerHalfHeightWorld;
+            Assert.Less(bannerTopY, tapestryBottomY - 0.10f,
+                $"InscriptionBanner top ({bannerTopY:F3}) must sit strictly below WallTapestry_04 bottom ({tapestryBottomY:F3}) with zero occlusion.");
+
+            var promptRect = inscription.PromptIndicator.GetComponent<RectTransform>();
+            float promptTopY = inscription.PromptIndicator.transform.position.y + promptRect.sizeDelta.y * promptRect.lossyScale.y * 0.5f;
+            Assert.Less(promptTopY, tapestryBottomY,
+                $"Inscription PromptIndicator top ({promptTopY:F3}) must sit below WallTapestry_04 bottom ({tapestryBottomY:F3}).");
+
+            var scaler = fader.GetComponent<CanvasScaler>();
+            Assert.IsNotNull(scaler, "VaultA_ScreenFadeOverlay must have a CanvasScaler.");
+            Assert.AreEqual(0.5f, scaler.matchWidthOrHeight, 0.001f,
+                "VaultA_ScreenFadeOverlay CanvasScaler must balance width/height scaling (0.5f).");
+            Assert.IsNotNull(fader.transform.Find("LetterboxTop/GoldHairline"), "LetterboxTop must include GoldHairline accent.");
+            Assert.IsNotNull(fader.transform.Find("LetterboxBottom/GoldHairline"), "LetterboxBottom must include GoldHairline accent.");
+        }
+
+        [Test]
+        public void WallInscription_SupportsSplitTitleAndBody_AndBlocksInteractWhenPaused()
+        {
+            CreateCoreFixture(out var run, out var player, out var pHealth, out var pCol, out _, out _, out var actions);
+            player.TeleportTo(new Vector2(190.0f, 29f), 1);
+
+            var insGo = Track(new GameObject("I24_VaultA_Inscription"));
+            insGo.transform.position = new Vector3(190.0f, 29f, 0f);
+            var insTrig = insGo.AddComponent<BoxCollider2D>();
+            insTrig.isTrigger = true;
+            insTrig.offset = new Vector2(0f, 1.2f);
+            insTrig.size = new Vector2(3.5f, 2.4f);
+            Physics2D.SyncTransforms();
+
+            var prompt = Track(new GameObject("Prompt", typeof(RectTransform), typeof(CanvasGroup)));
+            var banner = Track(new GameObject("Banner", typeof(RectTransform), typeof(CanvasGroup)));
+            var titleGo = Track(new GameObject("TitleText", typeof(RectTransform)));
+            titleGo.transform.SetParent(banner.transform, false);
+            var titleText = titleGo.AddComponent<Text>();
+            var bodyGo = Track(new GameObject("LoreText", typeof(RectTransform)));
+            bodyGo.transform.SetParent(banner.transform, false);
+            var bodyText = bodyGo.AddComponent<Text>();
+
+            var inscription = insGo.AddComponent<WallInscription>();
+            inscription.Configure(
+                "Bức Họa Không Đề Tên",
+                "Khoảng nắng chẳng bao giờ tắt.",
+                run,
+                player,
+                pHealth,
+                pCol,
+                insTrig,
+                actions,
+                prompt,
+                banner,
+                bodyText,
+                startsUnlocked: true,
+                titleText: titleText);
+
+            Assert.AreEqual("Bức Họa Không Đề Tên", titleText.text);
+            Assert.AreEqual("Khoảng nắng chẳng bao giờ tắt.", bodyText.text,
+                "Split title/body mode must keep body text clean without duplicating the title.");
+            Assert.IsTrue(inscription.PromptVisible);
+            Assert.IsTrue(inscription.TryToggleReading());
+            Assert.IsTrue(inscription.IsReading);
+            Assert.IsTrue(banner.activeSelf);
+
+            // Pausing the game blocks interaction and auto-closes open banner
+            Time.timeScale = 0f;
+            inscription.RefreshState();
+            Assert.IsFalse(inscription.IsReading, "Pausing (Time.timeScale == 0) must close open inscription banner.");
+            Assert.IsFalse(inscription.PromptVisible, "Pausing must hide inscription prompt.");
+            Assert.IsFalse(inscription.TryToggleReading(), "Pausing must block TryToggleReading.");
+
+            Time.timeScale = 1f;
+            inscription.RefreshState();
+            Assert.IsTrue(inscription.PromptVisible, "Unpausing must restore inscription prompt.");
+            Assert.IsTrue(inscription.TryToggleReading(), "Unpausing must allow TryToggleReading again.");
+        }
+
+        [Test]
+        public void PassageTransition_BlocksInteractWhenPaused()
+        {
+            CreateCoreFixture(out var run, out var player, out var pHealth, out var pCol, out var cam, out var fader, out var actions);
+            player.TeleportTo(new Vector2(0.8f, 0f), -1);
+            Physics2D.SyncTransforms();
+
+            var entryGo = Track(new GameObject("I22_VaultA_Entry"));
+            entryGo.transform.position = new Vector3(0.8f, 0f, 0f);
+            var trig = entryGo.AddComponent<BoxCollider2D>();
+            trig.isTrigger = true;
+            trig.size = new Vector2(2f, 2.5f);
+            Physics2D.SyncTransforms();
+
+            var prompt = Track(new GameObject("Prompt", typeof(RectTransform), typeof(CanvasGroup)));
+            var entry = entryGo.AddComponent<PassageTransition>();
+            entry.Configure(run, player, pHealth, pCol, trig, actions, prompt, fader, cam,
+                new Vector2(180f, 29f), 1, new Rect(176f, 27f, 28f, 24f), true, null, null, null, 0.55f, null, startsUnlocked: true);
+
+            Assert.IsTrue(entry.PromptVisible);
+
+            Time.timeScale = 0f;
+            typeof(PassageTransition).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(entry, null);
+            Assert.IsFalse(entry.PromptVisible, "Pausing must hide passage prompt.");
+            Assert.IsFalse(entry.TryBeginTransition(), "Pausing must reject PassageTransition interaction.");
+
+            Time.timeScale = 1f;
+            typeof(PassageTransition).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(entry, null);
+            Assert.IsTrue(entry.PromptVisible, "Unpausing must restore passage prompt.");
+        }
+
+        [Test]
+        public void ChamberFramingSequence_TogglesMinimapSequenceBlocked_AcrossCompletionDisableAndRunEnd()
+        {
+            CreateCoreFixture(out var run, out var player, out var pHealth, out var pCol, out var cam, out var fader, out var actions);
+            var floor = Track(new GameObject("Floor_VaultA"));
+            floor.layer = Assets.GeometryAuditHelper.LayerGround;
+            var floorCol = floor.AddComponent<BoxCollider2D>();
+            floorCol.offset = new Vector2(190f, 28.5f);
+            floorCol.size = new Vector2(30f, 1f);
+
+            var hudGo = Track(new GameObject("GameplayHUD"));
+            var hudCanvas = hudGo.AddComponent<Canvas>();
+            hudCanvas.enabled = true;
+
+            // Case A: Normal completion sets and clears MinimapHud.IsSequenceBlocked cleanly
+            MinimapHud.SetSequenceBlocked(false);
+            player.TeleportTo(new Vector2(188.8f, 29f), 1);
+            Physics2D.SyncTransforms();
+            player.Context.RefreshFrame();
+
+            var seqGoA = Track(new GameObject("Seq_Complete"));
+            var seqTrigA = seqGoA.AddComponent<BoxCollider2D>();
+            seqTrigA.isTrigger = true;
+            var seqA = seqGoA.AddComponent<ChamberFramingSequence>();
+            seqA.Configure(run, player, pHealth, pCol, seqTrigA, cam, fader, seqGoA.AddComponent<AudioSource>(), 0.55f,
+                hudCanvas, null, null, walkTargetX: 188.8f, holdDuration: 0f, returnSmoothTime: 0f);
+
+            var routineA = seqA.ExecuteSequenceRoutine();
+            Assert.IsTrue(routineA.MoveNext());
+            Assert.IsTrue(MinimapHud.IsSequenceBlocked, "Framing sequence must block MinimapHud while playing.");
+
+            var machine = (PlayerStateMachine)typeof(PlayerController).GetField("_machine", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(player);
+            int guard = 0;
+            while (routineA.MoveNext() && guard++ < 64)
+            {
+                player.Context.RefreshFrame();
+                machine.FixedTick();
+                machine.Tick();
+            }
+            Assert.IsFalse(seqA.IsPlaying);
+            Assert.IsFalse(MinimapHud.IsSequenceBlocked, "Normal completion must release MinimapHud.IsSequenceBlocked.");
+
+            // Case B: OnDisable interrupt releases MinimapHud.IsSequenceBlocked
+            var seqGoB = Track(new GameObject("Seq_Disable"));
+            var seqB = seqGoB.AddComponent<ChamberFramingSequence>();
+            seqB.Configure(run, player, pHealth, pCol, seqGoB.AddComponent<BoxCollider2D>(), cam, fader, seqGoB.AddComponent<AudioSource>(), 0.55f,
+                hudCanvas, null, null, walkTargetX: 190.0f, holdDuration: 0f, returnSmoothTime: 0f);
+            var routineB = seqB.ExecuteSequenceRoutine();
+            Assert.IsTrue(routineB.MoveNext());
+            Assert.IsTrue(MinimapHud.IsSequenceBlocked);
+            typeof(ChamberFramingSequence).GetMethod("OnDisable", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(seqB, null);
+            Assert.IsFalse(MinimapHud.IsSequenceBlocked, "OnDisable interrupt must release MinimapHud.IsSequenceBlocked.");
+
+            // Case C: Run end releases MinimapHud.IsSequenceBlocked while keeping gameplay HUD hidden
+            var seqGoC = Track(new GameObject("Seq_RunEndMinimap"));
+            var seqC = seqGoC.AddComponent<ChamberFramingSequence>();
+            seqC.Configure(run, player, pHealth, pCol, seqGoC.AddComponent<BoxCollider2D>(), cam, fader, seqGoC.AddComponent<AudioSource>(), 0.55f,
+                hudCanvas, null, null, walkTargetX: 190.0f, holdDuration: 0f, returnSmoothTime: 0f);
+            var routineC = seqC.ExecuteSequenceRoutine();
+            Assert.IsTrue(routineC.MoveNext());
+            Assert.IsTrue(MinimapHud.IsSequenceBlocked);
+
+            int frame = Time.frameCount;
+            run.RequestLoss(frame);
+            run.ResolvePendingOutcome(frame + 1);
+            Assert.IsFalse(MinimapHud.IsSequenceBlocked, "Run end must release MinimapHud.IsSequenceBlocked.");
+            Assert.IsFalse(hudCanvas.enabled, "Run end must keep gameplay HUD hidden.");
         }
     }
 }
