@@ -8,7 +8,7 @@
 - **Handoff Class**: `Player-facing`
 - **Estimate**: `L` *(12 DAG nodes across 7 waves in `.stackpowers/task-graph.json`)*
 - **Manifest Version**: `2026-12-08`
-- **Last Updated**: `2026-12-08`
+- **Last Updated**: `2026-12-09`
 
 ---
 
@@ -16,7 +16,7 @@
 
 - **Goal**: Replicate Dead Cells 0BC Boss Death (Adele) end-to-end as Encounter Phase 1 (boss AI, damage mechanics, 3-room `DeathArena`, `Main_Level` chain-pull exit, extracted `res.pak` assets/SFX, Boss HUD, 3-stage `RunFlow`) with a clean `IBossPhase` handoff so custom Encounter Phase 2 can plug in later without rewriting Phase 1.
 - **GDD / Spec**: `docs/superpowers/specs/2026-12-06-boss-death-phase1-design.md` *(reference spec)* + `docs/superpowers/plans/2026-12-06-boss-death-phase1.md` *(12-task execution plan)*
-- **Contract & DAG**: `.stackpowers/contract.json` (`id: boss-death-phase1`, rev `3`) | `.stackpowers/task-graph.json` (`graph_id: boss-death-phase1-dag`, nodes `T01`–`T12`, integration branch `plan/new-boss-death`) | `.stackpowers/feature-map.json`
+- **Contract & DAG**: `.stackpowers/contract.json` (`id: boss-death-phase1`, rev `4`, `authority.allow_merge: true`) | `.stackpowers/task-graph.json` (`graph_id: boss-death-phase1-dag`, nodes `T01`–`T12`, integration branch `plan/new-boss-death`) | `.stackpowers/feature-map.json`
 - **Art / Style Bible**: `design/art/style-bible.yaml` (2D dark fantasy gothic, `hd_hand_painted`, ACES tonemapper, 44.1 kHz PCM WAV audio, `crimson_pro_bold.ttf` Vietnamese OFL serif display typography)
 - **Engine | Risk**: `Unity 6000.6.9f1 (URP 2D)` | `HIGH`
 - **Engine Notes**: Follow `docs/engine-reference/unity/VERSION.md` — Unity 6 URP 2D; zero `Awaitable.WaitForSecondsAsync` (use `BossUnscaledWait.WaitForUnscaledSecondsAsync` so HitStop `Time.timeScale == 0` and EditMode tests never deadlock); zero manual `.meta` edits outside Unity; all Unity CLI operations (`unity test`, asset import, scene/prefab building) run sequentially on root workspace `d:/thietkegame`.
@@ -65,9 +65,9 @@
 - **Verification Method**: `dotnet build d:/thietkegame/thietkegame.slnx` + `unity test d:/thietkegame --mode EditMode` + `python d:/thietkegame/.ags/cli.py verify` + `python d:/thietkegame/.ags/cli.py media check` + Stackpowers independent verifier (`sp evidence create/validate` & `sp gate evaluate`) + Playtest & Game Feel Tuning Card at Checkpoint #2.
 - **Story Type**: `Visual/Feel`
 - **Required evidence**: `EditMode & PlayMode test logs + Stackpowers SHA receipt + .ags/state/receipt.json (FULL) + viewport PNG (>=320x180) + .ags/state/media-receipt.json + VC-VISUAL-QA/LF-LOOKDEV-JUICE + AU-SOUND-BIBLE + media_hash[:8]`
-- **Status**: `Pending`
-- **Automated Tests**: `Pending — awaiting Checkpoint #1 approval to unlock Wave 1 (T01–T04)`
-- **Run & Visual Observation**: `Pending — production/qa/evidence/story-boss-death-phase1/`
+- **Status**: `In Progress (Wave 1 T01–T04 & Wave 2 T05–T07 MERGED on plan/new-boss-death; Wave 3 T08 READY)`
+- **Automated Tests**: `Wave 1 + Wave 2 EditMode suites green (HealthLethalAndBypassTests, PlayerBowUpwardAimTests, RunFlowAndHudTests, BossDeathDataAndAssemblyTests, PlayerForcedMovementRecoveryTests, DeathEscalationTests, DeathActionSelectionTests + full repo regression; 0 failed, 0 skipped)`
+- **Run & Visual Observation**: `In Progress — T06 32 PPU LUT-baked sprites/normals, 26 audio clips (0 FAIL, 0 WARN), 3 Vietnamese OFL fonts + global WebGL HudFontCatalog/PlayerHUD.prefab imported & verified; scene/playtest evidence scheduled for Wave 6–7 (T11–T12)`
 
 ## Completion Notes
 
@@ -76,4 +76,4 @@
 ## Dependencies
 
 - `T00` Workspace Hygiene & Studio Max-Quality Baseline (completed & verified on `plan/new-boss-death`).
-- `.stackpowers/contract.json` (`boss-death-phase1`, rev `3`) & `.stackpowers/task-graph.json` (`T01`–`T12`) — Checkpoint #1 user approval required before moving `Status` to `In Progress` and flipping `authority.allow_write: true`.
+- `.stackpowers/contract.json` (`boss-death-phase1`, rev `4`) & `.stackpowers/task-graph.json` (`T01`–`T12`) — Checkpoint #1 approved (`Status: In Progress`), Wave 1 (`T01`–`T04`) & Wave 2 (`T05`–`T07`) authorized & merged onto `plan/new-boss-death`.
