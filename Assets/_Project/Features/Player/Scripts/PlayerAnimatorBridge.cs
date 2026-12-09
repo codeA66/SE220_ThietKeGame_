@@ -28,12 +28,14 @@ namespace DeadCells.Player
         private static readonly int BowReleaseSpeedHash = Animator.StringToHash("BowReleaseSpeed");
         private static readonly int SpawnPhaseHash = Animator.StringToHash("SpawnPhase");
         private static readonly int WallClingingHash = Animator.StringToHash("WallClinging");
+        private static readonly int ChokeHash = Animator.StringToHash("Choke");
 
         [SerializeField] private Animator _animator;
         private int _bowLayer;
         private float _bowReleaseLength;
         private float _bowCrouchReleaseLength;
         private bool _hasWallClingingParam;
+        private bool _hasChokeParam;
 
         public float RebirthLength { get; private set; }
 
@@ -49,13 +51,13 @@ namespace DeadCells.Player
                 throw new System.InvalidOperationException("Player Animator requires both bow release clips.");
 
             _hasWallClingingParam = false;
+            _hasChokeParam = false;
             foreach (var param in _animator.parameters)
             {
                 if (param.nameHash == WallClingingHash)
-                {
                     _hasWallClingingParam = true;
-                    break;
-                }
+                else if (param.nameHash == ChokeHash)
+                    _hasChokeParam = true;
             }
         }
 
@@ -73,10 +75,16 @@ namespace DeadCells.Player
             return (crouching ? _bowCrouchReleaseLength : _bowReleaseLength) / speed;
         }
 
-        public void HideBow() => _animator.SetLayerWeight(_bowLayer, 0f);
+        public void HideBow()
+        {
+            if (_animator != null && _animator.isActiveAndEnabled && _bowLayer >= 0)
+                _animator.SetLayerWeight(_bowLayer, 0f);
+        }
 
         public void SetLocomotion(float speed, bool grounded, float velY)
         {
+            if (_animator == null || !_animator.isActiveAndEnabled)
+                return;
             _animator.SetFloat(SpeedHash, speed);
             _animator.SetBool(GroundedHash, grounded);
             _animator.SetFloat(VelYHash, velY);
@@ -106,7 +114,21 @@ namespace DeadCells.Player
 
         public void SetAttackAnimSpeed(float speed) => _animator.SetFloat(AttackAnimSpeedHash, speed);
 
-        public void SetHurt(bool hurt) => _animator.SetBool(HurtHash, hurt);
+        public void SetHurt(bool hurt)
+        {
+            if (_animator != null && _animator.isActiveAndEnabled)
+                _animator.SetBool(HurtHash, hurt);
+        }
+
+        public void SetChoke(bool choking)
+        {
+            if (_animator == null || !_animator.isActiveAndEnabled)
+                return;
+            if (_hasChokeParam)
+                _animator.SetBool(ChokeHash, choking);
+            else
+                _animator.SetBool(HurtHash, choking);
+        }
 
         public void SetDead(bool dead) => _animator.SetBool(DeadHash, dead);
 
