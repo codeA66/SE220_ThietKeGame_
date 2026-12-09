@@ -1,6 +1,7 @@
 using System.Collections;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
+using DeadCells.HUD;
 using DeadCells.Player;
 using UnityEngine;
 
@@ -42,9 +43,11 @@ namespace DeadCells.NhaGiamGiengChuong
         private bool _isPlaying;
         private bool _hudWasVisible;
         private bool _stripWasVisible;
+        private bool _minimapLockedBySequence;
         private bool _runSubscribed;
         private Coroutine _activeCoroutine;
         private Coroutine _audioFadeCoroutine;
+        private Coroutine _letterboxCoroutine;
 
         public bool HasPlayed => _hasPlayed;
         public bool IsPlaying => _isPlaying;
@@ -117,6 +120,7 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             UnsubscribeRun();
             StopAudioFade();
+            StopLetterboxSlide();
             if (_activeCoroutine != null)
             {
                 StopCoroutine(_activeCoroutine);
@@ -124,9 +128,16 @@ namespace DeadCells.NhaGiamGiengChuong
             }
             if (_isPlaying)
                 RestoreStateAfterInterrupt(restoreHud: _run == null || _run.IsPlaying);
+            else
+                ReleaseMinimapLock();
         }
 
-        private void OnDestroy() => UnsubscribeRun();
+        private void OnDestroy()
+        {
+            UnsubscribeRun();
+            StopLetterboxSlide();
+            ReleaseMinimapLock();
+        }
 
         public void FadeChamberAudio(float targetVolume, float duration, bool stopAtZero)
         {
@@ -170,6 +181,7 @@ namespace DeadCells.NhaGiamGiengChuong
         private void OnRunFinished(LevelOutcome _)
         {
             StopAudioFade();
+            StopLetterboxSlide();
             if (_chamberAudio != null && _chamberAudio.isPlaying)
                 _chamberAudio.Stop();
             if (_activeCoroutine != null)
@@ -179,6 +191,8 @@ namespace DeadCells.NhaGiamGiengChuong
             }
             if (_isPlaying)
                 RestoreStateAfterInterrupt(restoreHud: false);
+            else
+                ReleaseMinimapLock();
         }
 
         public bool TryTrigger()
@@ -218,8 +232,9 @@ namespace DeadCells.NhaGiamGiengChuong
             if (_fader != null)
             {
                 float lbDur = _holdDuration > 0f ? _letterboxDuration : 0f;
+                StopLetterboxSlide();
                 if (lbDur > 0f)
-                    StartCoroutine(_fader.SlideLetterbox(1f, lbDur));
+                    _letterboxCoroutine = StartCoroutine(_fader.SlideLetterbox(1f, lbDur));
                 else
                     _fader.SetLetterbox(1f);
             }
@@ -248,6 +263,7 @@ namespace DeadCells.NhaGiamGiengChuong
 
             if (_fader != null)
             {
+                StopLetterboxSlide();
                 float lbDur = _returnSmoothTime > 0f ? _letterboxDuration : 0f;
                 yield return _fader.SlideLetterbox(0f, lbDur);
             }
@@ -292,6 +308,8 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private void CaptureAndHideHud()
         {
+            MinimapHud.SetSequenceBlocked(true);
+            _minimapLockedBySequence = true;
             if (_gameplayHud != null)
             {
                 _hudWasVisible = _gameplayHud.enabled;
@@ -306,6 +324,7 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private void RestoreHud()
         {
+            ReleaseMinimapLock();
             if (_gameplayHud != null)
                 _gameplayHud.enabled = _hudWasVisible;
             if (_statsStrip != null)
@@ -315,14 +334,34 @@ namespace DeadCells.NhaGiamGiengChuong
         private void RestoreStateAfterInterrupt(bool restoreHud)
         {
             _isPlaying = false;
+            StopLetterboxSlide();
             if (restoreHud)
                 RestoreHud();
+            else
+                ReleaseMinimapLock();
             if (_fader != null)
                 _fader.SetLetterbox(0f);
             if (_cameraFollow != null && _cameraFollow.IsFocusOverrideActive)
                 _cameraFollow.EndFocusOverride(0f);
             if (_player != null && _player.IsInScriptedSequence)
                 _player.EndScriptedSequence();
+        }
+
+        private void ReleaseMinimapLock()
+        {
+            if (!_minimapLockedBySequence)
+                return;
+            _minimapLockedBySequence = false;
+            MinimapHud.SetSequenceBlocked(false);
+        }
+
+        private void StopLetterboxSlide()
+        {
+            if (_letterboxCoroutine != null)
+            {
+                StopCoroutine(_letterboxCoroutine);
+                _letterboxCoroutine = null;
+            }
         }
 
         private void StartChamberAudioFadeIn() =>
