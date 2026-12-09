@@ -22,7 +22,7 @@ namespace DeadCells.BossDeath
         public const float PostArrivalGraceSeconds = 0.5f;
         public const float DefaultDiveSpeed = 24f;
         public const float DefaultLandingTimeoutSeconds = 2.5f;
-        private const float ChainAnchorHeightOffsetUnits = 5.5f;
+        private const float ChainFloorDepthOffsetUnits = 2.0f;
         private const float SyncStepFallbackSeconds = 0.05f;
 
         public sealed class Settings
@@ -99,20 +99,23 @@ namespace DeadCells.BossDeath
 
                 if (settings.Player != null)
                 {
-                    Vector2 chainOrigin = new Vector2(dropTop.x, dropTop.y + ChainAnchorHeightOffsetUnits);
+                    float floorY = settings.Bounds != null ? settings.Bounds.FloorY : (dropTop.y - 12f);
+                    Vector2 chainOrigin = new Vector2(dropTop.x, floorY - ChainFloorDepthOffsetUnits);
                     activeChain = SpawnChain(settings.ChainPrefab, chainOrigin);
                     if (activeChain != null)
                     {
+                        float initialDist = Vector2.Distance(chainOrigin, dropTop);
                         activeChain.AutoTickInUnityLifecycle = settings.WaitUnscaled == null && Application.isPlaying;
+                        activeChain.SuppressGrabEffects = true;
                         activeChain.Initialize(
                             chainOrigin,
                             settings.Player.transform,
-                            Mathf.Max(DeathChainEntity.DefaultGrabRadiusUnits, ChainAnchorHeightOffsetUnits + 1f),
+                            Mathf.Max(DeathChainEntity.DefaultGrabRadiusUnits, initialDist + 2f),
                             onTargetGrabbed: null,
                             targetOffset: new Vector2(0f, 0.8f),
                             vfxSpawner: settings.VfxSpawner,
                             grabVfx: null,
-                            grabSfx: settings.ChainGrabSfx);
+                            grabSfx: null);
                         activeChain.Tick(0.016f);
                     }
 

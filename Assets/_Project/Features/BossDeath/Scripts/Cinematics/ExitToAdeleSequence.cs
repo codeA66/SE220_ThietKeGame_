@@ -106,11 +106,6 @@ namespace DeadCells.BossDeath
                             grabVfx: settings.ChainGrabVfx,
                             grabSfx: settings.ChainGrabSfx);
 
-                        if (settings.SfxSource != null && settings.ChainGrabSfx != null && settings.SfxSource.isActiveAndEnabled)
-                        {
-                            settings.SfxSource.PlayOneShot(settings.ChainGrabSfx, 0.9f);
-                        }
-
                         await WaitUntilChainGrabsAsync(settings, activeChain, () => grabSignaled || activeChain.HasGrabbed, ct);
                     }
 
