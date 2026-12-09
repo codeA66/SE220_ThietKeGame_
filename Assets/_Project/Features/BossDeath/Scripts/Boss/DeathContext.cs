@@ -2,24 +2,29 @@ using System;
 using System.Collections.Generic;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
+using DeadCells.HUD;
 using DeadCells.Player;
+using DeadCells.RunFlow;
 using DeadCells.VFX;
 using UnityEngine;
 
 namespace DeadCells.BossDeath
 {
     /// <summary>
-    /// Shared runtime context for Boss Death states, sub-entity tracking, skill cooldowns, and coordinate conversions.
+    /// Shared runtime context for Boss Death states, sub-entity tracking, skill cooldowns,
+    /// UI/camera/HitStop recovery helpers, and coordinate conversions.
     /// Zero per-frame allocations.
     /// </summary>
     public sealed class DeathContext
     {
         private const float DefaultHeroHeadHeightOffset = 1.60f;
         private const float DefaultHeroCenterHeightOffset = 0.80f;
+        public const int DefaultPlayerLayer = 7;
 
         private readonly float[] _skillReadyAt;
         private readonly List<GameObject> _activeSickles = new List<GameObject>(8);
         private readonly List<GameObject> _activeSubEntities = new List<GameObject>(16);
+        private readonly Collider2D[] _overlapScratch = new Collider2D[16];
 
         public DeathBossController Controller { get; }
         public BossDeathData Data { get; }
@@ -34,17 +39,35 @@ namespace DeadCells.BossDeath
         public CameraFollow2D CameraFollow { get; set; }
         public AudioSource SfxSource { get; set; }
 
+        public BossHealthBarHud BossHealthBarHud { get; set; }
+        public BossScreenFlashOverlay ScreenFlashOverlay { get; set; }
+        public CanvasGroup UltiDarkness { get; set; }
+        public DeathArenaWall[] ArenaWalls { get; set; }
+        public Collider2D BossDoor { get; set; }
+        public RunSession RunSession { get; set; }
+        public LayerMask PlayerTargetMask { get; set; } = 1 << DefaultPlayerLayer;
+
+        public DeathScytheEntity ScythePrefab { get; set; }
+        public DeathSickleEntity SicklePrefab { get; set; }
+        public DeathChainEntity ChainPrefab { get; set; }
+        public HomingSoulProjectile HomingSoulPrefab { get; set; }
+        public SoulOrbEntity SoulOrbPrefab { get; set; }
+
         public GameObject ActiveScythe { get; private set; }
+        public DeathScytheEntity ActiveScytheEntity =>
+            ActiveScythe != null ? ActiveScythe.GetComponent<DeathScytheEntity>() : null;
         public IReadOnlyList<GameObject> ActiveSickles => _activeSickles;
         public IReadOnlyList<GameObject> ActiveSubEntities => _activeSubEntities;
 
-        /// <summary>Optional spawner wired by T08/T11 for Stage 0 sickle waves: (spawnPos, targetHeroPos).</summary>
+        /// <summary>Optional spawner wired for Stage 0 sickle waves: (spawnPos, targetHeroPos).</summary>
         public Action<Vector2, Vector2> SickleWaveSpawner { get; set; }
 
         public float AiLockRemaining { get; private set; }
         public bool IsChargingSkill { get; set; }
         public bool IsCinematicActive { get; set; }
         public bool HasSuperArmor { get; set; }
+        public bool IsInvulnerable { get; set; }
+        public bool IsBossVisualHidden { get; private set; }
         public Action ActiveSkillInterruptCallback { get; set; }
 
         public DeathContext(
@@ -122,6 +145,10 @@ namespace DeadCells.BossDeath
             HeroFootPosition + new Vector2(0f, DefaultHeroHeadHeightOffset);
 
         public float DistanceToHero => Vector2.Distance(CenterPosition, HeroCenterPosition);
+
+        public bool IsRunEnded => RunSession != null && RunSession.IsEnded;
+
+        public bool IsPlayerAlive => Player != null && Player.Health != null && Player.Health.IsAlive;
 
         public float SpeedMultiplier
         {
@@ -206,6 +233,437 @@ namespace DeadCells.BossDeath
             {
                 SfxSource.PlayOneShot(clip, Mathf.Clamp01(volume));
             }
+        }
+
+        public void SetUltiDarknessAlpha(float alpha)
+        {
+            if (UltiDarkness != null)
+            {
+                UltiDarkness.alpha = Mathf.Clamp01(alpha);
+                UltiDarkness.blocksRaycasts = false;
+                UltiDarkness.interactable = false;
+            }
+        }
+
+        public void CancelNonMenuHitStop()
+        {
+            if (HitStop != null)
+            {
+                if (!HitStop.IsMenuPaused)
+                {
+                    HitStop.enabled = false;
+                    HitStop.enabled = true;
+                    Time.timeScale = 1f;
+                }
+            }
+            else
+            {
+                Time.timeScale = 1f;
+            }
+        }
+
+        public void ReleasePlayerChokeIfActive()
+        {
+            if (Player != null && Player.IsInForcedLock)
+            {
+                Player.EndChokeLock();
+                if (Player.IsInForcedLock)
+                {
+                    Player.RestorePlayerControlAndPhysics();
+                }
+            }
+        }
+
+        public void RestoreCameraAndHud(bool snapCamera = true, bool restoreBossHud = true)
+        {
+            SetUltiDarknessAlpha(0f);
+
+            if (CameraFollow != null)
+            {
+                CameraFollow.EndFocusOverride(snapCamera ? 0f : -1f);
+                if (snapCamera)
+                {
+                    CameraFollow.SnapToTarget();
+                }
+            }
+
+            DarkFantasyHud.SetVisible(true);
+
+            if (restoreBossHud && BossHealthBarHud != null)
+            {
+                BossHealthBarHud.SetVisible(true, immediate: snapCamera);
+            }
+
+            CancelNonMenuHitStop();
+        }
+
+        public void OpenArenaWalls()
+        {
+            if (ArenaWalls == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < ArenaWalls.Length; i++)
+            {
+                if (ArenaWalls[i] != null)
+                {
+                    ArenaWalls[i].Open();
+                }
+            }
+        }
+
+        public void OpenBossDoor()
+        {
+            if (BossDoor != null)
+            {
+                BossDoor.enabled = false;
+            }
+        }
+
+        public void SetBossVisualVisible(bool visible)
+        {
+            IsBossVisualHidden = !visible;
+            if (Animator != null && Animator.SpriteRenderer != null)
+            {
+                Animator.SpriteRenderer.enabled = visible;
+            }
+        }
+
+        public DeathScytheEntity SpawnScythe(
+            Vector2 startPos,
+            Vector2 targetPos,
+            float speedUnitsPerSec,
+            int damage,
+            Action<Health, DamageInfo> onHit = null,
+            float? hitboxWidthUnits = null,
+            float? hitboxHeightUnits = null)
+        {
+            DeathScytheEntity scythe = ScythePrefab != null
+                ? UnityEngine.Object.Instantiate(ScythePrefab, startPos, Quaternion.identity)
+                : new GameObject("DeathScythe").AddComponent<DeathScytheEntity>();
+
+            scythe.AutoTickInUnityLifecycle = Controller.AutoStepInUnityLifecycle;
+            scythe.Initialize(
+                startPos,
+                targetPos,
+                speedUnitsPerSec,
+                damage,
+                PlayerTargetMask,
+                onHit,
+                hitboxWidthUnits,
+                hitboxHeightUnits);
+            RegisterActiveScythe(scythe.gameObject);
+            return scythe;
+        }
+
+        public DeathChainEntity SpawnChain(
+            Vector2 originPos,
+            Transform target,
+            float grabRadius,
+            Action<DeathChainEntity, Vector2> onTargetGrabbed,
+            Vector2 targetOffset = default,
+            VfxDefinition grabVfx = null,
+            AudioClip grabSfx = null)
+        {
+            DeathChainEntity chain = ChainPrefab != null
+                ? UnityEngine.Object.Instantiate(ChainPrefab, originPos, Quaternion.identity)
+                : new GameObject("DeathChain").AddComponent<DeathChainEntity>();
+
+            chain.AutoTickInUnityLifecycle = Controller.AutoStepInUnityLifecycle;
+            chain.Initialize(
+                originPos,
+                target,
+                grabRadius,
+                onTargetGrabbed,
+                targetOffset,
+                Vfx,
+                grabVfx,
+                grabSfx);
+            RegisterSubEntity(chain.gameObject);
+            return chain;
+        }
+
+        public HomingSoulProjectile SpawnHomingSoul(
+            Vector2 originPos,
+            float initialAngleRad,
+            float initialSpeedUnitsPerSec,
+            float lifetime,
+            int damage,
+            Transform target,
+            Action<HomingSoulProjectile> onExpiredOrHit = null,
+            Vector2 targetOffset = default,
+            AudioClip hitSfx = null,
+            VfxDefinition hitVfx = null)
+        {
+            HomingSoulProjectile projectile = HomingSoulPrefab != null
+                ? UnityEngine.Object.Instantiate(HomingSoulPrefab, originPos, Quaternion.identity)
+                : new GameObject("HomingSoulProjectile").AddComponent<HomingSoulProjectile>();
+
+            projectile.AutoTickInUnityLifecycle = Controller.AutoStepInUnityLifecycle;
+            projectile.Initialize(
+                originPos,
+                initialAngleRad,
+                initialSpeedUnitsPerSec,
+                lifetime,
+                damage,
+                target,
+                PlayerTargetMask,
+                onExpiredOrHit,
+                targetOffset,
+                hitSfx,
+                Vfx,
+                hitVfx);
+            RegisterSubEntity(projectile.gameObject);
+            return projectile;
+        }
+
+        public DeathSickleEntity SpawnSickle(Vector2 spawnPos)
+        {
+            DeathSickleEntity sickle = SicklePrefab != null
+                ? UnityEngine.Object.Instantiate(SicklePrefab, spawnPos, Quaternion.identity)
+                : CreateRuntimeSickle(spawnPos);
+
+            sickle.AutoTickInUnityLifecycle = Controller.AutoStepInUnityLifecycle;
+            float speed = Data != null ? Data.SickleSpeedUnitsPerSec : DeathSickleEntity.DefaultSpeedUnitsPerSec;
+            int damage = Data != null ? Data.SickleDamage : 14;
+            Transform target = Player != null ? Player.transform : null;
+            sickle.Initialize(
+                spawnPos,
+                target,
+                speed,
+                damage,
+                PlayerTargetMask,
+                onDestroyed: null,
+                spawnSfx: Data != null ? Data.Audio.SickleSpawnSfx : null,
+                breakSfx: Data != null ? Data.Audio.SickleBreakSfx : null,
+                vfxSpawner: Vfx,
+                breakVfx: Data != null ? Data.Vfx.ScytheDeleteVfx : null);
+            sickle.SetArenaClamp(ArenaLeftX, ArenaRightX, FloorY + 0.5f, CeilingY - 0.5f);
+            RegisterActiveSickle(sickle.gameObject);
+            return sickle;
+        }
+
+        public ISoulOrbVisual SpawnSoulOrb(int slotIndex, Vector2 spawnPos)
+        {
+            SoulOrbEntity orb = SoulOrbPrefab != null
+                ? UnityEngine.Object.Instantiate(SoulOrbPrefab, spawnPos, Quaternion.identity)
+                : new GameObject($"SoulOrb_{slotIndex}").AddComponent<SoulOrbEntity>();
+            orb.AutoTickInUnityLifecycle = false;
+            return orb;
+        }
+
+        /// <summary>
+        /// Steps active sub-entities deterministically when AutoStepInUnityLifecycle is false (EditMode tests).
+        /// Skips entities whose AutoTickInUnityLifecycle is true so PlayMode never double-ticks.
+        /// </summary>
+        public void TickManagedSubEntities(float dt)
+        {
+            if (dt <= 0f || _activeSubEntities.Count == 0)
+            {
+                return;
+            }
+
+            for (int i = _activeSubEntities.Count - 1; i >= 0; i--)
+            {
+                GameObject entity = _activeSubEntities[i];
+                if (entity == null)
+                {
+                    _activeSubEntities.RemoveAt(i);
+                    continue;
+                }
+
+                if (entity.TryGetComponent(out DeathScytheEntity scythe))
+                {
+                    if (!scythe.AutoTickInUnityLifecycle)
+                    {
+                        scythe.Tick(dt);
+                    }
+
+                    continue;
+                }
+
+                if (entity.TryGetComponent(out DeathChainEntity chain))
+                {
+                    if (!chain.AutoTickInUnityLifecycle)
+                    {
+                        chain.Tick(dt);
+                    }
+
+                    continue;
+                }
+
+                if (entity.TryGetComponent(out HomingSoulProjectile homing))
+                {
+                    if (!homing.AutoTickInUnityLifecycle)
+                    {
+                        homing.Tick(dt);
+                    }
+
+                    continue;
+                }
+
+                if (entity.TryGetComponent(out DeathSickleEntity sickle))
+                {
+                    if (!sickle.AutoTickInUnityLifecycle)
+                    {
+                        sickle.Tick(dt);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Evaluates a world-space rectangular hitbox against PlayerTargetMask without heap allocations.
+        /// Returns true if the Player (or any target Health) took damage.
+        /// </summary>
+        public bool TryDealBoxDamage(
+            Vector2 boxCenter,
+            Vector2 boxSize,
+            int damage,
+            int pushDirection,
+            float knockback,
+            Func<Health, bool> canHitTarget,
+            Action<Health, DamageInfo> onHit)
+        {
+            if (damage <= 0 || boxSize.x <= 0f || boxSize.y <= 0f)
+            {
+                return false;
+            }
+
+            bool hitAny = false;
+            var filter = new ContactFilter2D
+            {
+                useLayerMask = true,
+                layerMask = PlayerTargetMask,
+                useTriggers = true
+            };
+
+            int count = Physics2D.OverlapBox(boxCenter, boxSize, 0f, filter, _overlapScratch);
+            bool hitPlayerFromPhysics = false;
+
+            for (int i = 0; i < count; i++)
+            {
+                Collider2D col = _overlapScratch[i];
+                _overlapScratch[i] = null;
+                if (col == null)
+                {
+                    continue;
+                }
+
+                Health targetHealth = ResolveHealth(col);
+                if (targetHealth == null || !targetHealth.IsAlive)
+                {
+                    continue;
+                }
+
+                if (canHitTarget != null && !canHitTarget(targetHealth))
+                {
+                    continue;
+                }
+
+                if (Player != null && targetHealth == Player.Health)
+                {
+                    hitPlayerFromPhysics = true;
+                }
+
+                int dir = pushDirection != 0 ? pushDirection : (col.bounds.center.x >= boxCenter.x ? 1 : -1);
+                var info = new DamageInfo(damage, dir, knockback, 0f, false, Controller.gameObject);
+                if (targetHealth.TakeDamage(info))
+                {
+                    hitAny = true;
+                    onHit?.Invoke(targetHealth, info);
+                }
+            }
+
+            if (!hitPlayerFromPhysics && Player != null && Player.Health != null && Player.Health.IsAlive)
+            {
+                if ((canHitTarget == null || canHitTarget(Player.Health)) &&
+                    DoesPlayerOverlapBox(boxCenter, boxSize))
+                {
+                    int dir = pushDirection != 0 ? pushDirection : (HeroCenterPosition.x >= boxCenter.x ? 1 : -1);
+                    var info = new DamageInfo(damage, dir, knockback, 0f, false, Controller.gameObject);
+                    if (Player.Health.TakeDamage(info))
+                    {
+                        hitAny = true;
+                        onHit?.Invoke(Player.Health, info);
+                    }
+                }
+            }
+
+            return hitAny;
+        }
+
+        /// <summary>
+        /// Evaluates a world-space circular hitbox against PlayerTargetMask without heap allocations.
+        /// </summary>
+        public bool TryDealCircleDamage(
+            Vector2 circleCenter,
+            float radius,
+            int damage,
+            float knockback,
+            Action<Health, DamageInfo> onHit = null)
+        {
+            if (damage <= 0 || radius <= 0f)
+            {
+                return false;
+            }
+
+            bool hitAny = false;
+            var filter = new ContactFilter2D
+            {
+                useLayerMask = true,
+                layerMask = PlayerTargetMask,
+                useTriggers = true
+            };
+
+            int count = Physics2D.OverlapCircle(circleCenter, radius, filter, _overlapScratch);
+            bool hitPlayerFromPhysics = false;
+
+            for (int i = 0; i < count; i++)
+            {
+                Collider2D col = _overlapScratch[i];
+                _overlapScratch[i] = null;
+                if (col == null)
+                {
+                    continue;
+                }
+
+                Health targetHealth = ResolveHealth(col);
+                if (targetHealth == null || !targetHealth.IsAlive)
+                {
+                    continue;
+                }
+
+                if (Player != null && targetHealth == Player.Health)
+                {
+                    hitPlayerFromPhysics = true;
+                }
+
+                int dir = col.bounds.center.x >= circleCenter.x ? 1 : -1;
+                var info = new DamageInfo(damage, dir, knockback, 0f, false, Controller.gameObject);
+                if (targetHealth.TakeDamage(info))
+                {
+                    hitAny = true;
+                    onHit?.Invoke(targetHealth, info);
+                }
+            }
+
+            if (!hitPlayerFromPhysics && Player != null && Player.Health != null && Player.Health.IsAlive)
+            {
+                if (Vector2.Distance(HeroCenterPosition, circleCenter) <= radius + 0.45f)
+                {
+                    int dir = HeroCenterPosition.x >= circleCenter.x ? 1 : -1;
+                    var info = new DamageInfo(damage, dir, knockback, 0f, false, Controller.gameObject);
+                    if (Player.Health.TakeDamage(info))
+                    {
+                        hitAny = true;
+                        onHit?.Invoke(Player.Health, info);
+                    }
+                }
+            }
+
+            return hitAny;
         }
 
         public void RegisterActiveScythe(GameObject scythe)
@@ -294,6 +752,45 @@ namespace DeadCells.BossDeath
             }
 
             _activeSubEntities.Clear();
+        }
+
+        private bool DoesPlayerOverlapBox(Vector2 boxCenter, Vector2 boxSize)
+        {
+            Vector2 half = boxSize * 0.5f;
+            float boxMinX = boxCenter.x - half.x;
+            float boxMaxX = boxCenter.x + half.x;
+            float boxMinY = boxCenter.y - half.y;
+            float boxMaxY = boxCenter.y + half.y;
+
+            if (Player.TryGetComponent(out BoxCollider2D box))
+            {
+                Vector2 pCenter = (Vector2)Player.transform.position + box.offset;
+                Vector2 pHalf = box.size * 0.5f;
+                return pCenter.x + pHalf.x >= boxMinX && pCenter.x - pHalf.x <= boxMaxX &&
+                       pCenter.y + pHalf.y >= boxMinY && pCenter.y - pHalf.y <= boxMaxY;
+            }
+
+            Vector2 center = HeroCenterPosition;
+            return center.x >= boxMinX && center.x <= boxMaxX &&
+                   center.y >= boxMinY && center.y <= boxMaxY;
+        }
+
+        private static Health ResolveHealth(Collider2D col)
+        {
+            if (col.TryGetComponent(out Hurtbox hurtbox) && hurtbox.Target is Health hurtHealth)
+            {
+                return hurtHealth;
+            }
+
+            return col.GetComponentInParent<Health>();
+        }
+
+        private static DeathSickleEntity CreateRuntimeSickle(Vector2 spawnPos)
+        {
+            var go = new GameObject("DeathSickle");
+            go.transform.position = spawnPos;
+            go.AddComponent<Health>();
+            return go.AddComponent<DeathSickleEntity>();
         }
 
         private void CompactActiveSickles()
