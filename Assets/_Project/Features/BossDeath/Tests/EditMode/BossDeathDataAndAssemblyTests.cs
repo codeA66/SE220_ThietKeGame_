@@ -328,6 +328,78 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsTrue(completedWait.IsCompleted);
         }
 
+        [Test]
+        public void BossDeathDataAndUnscaledPrimitives_SeparateLinearVsMvFlyVelocities_AndPauseWhileMenuOpen()
+        {
+            BossDeathData data = Track(ScriptableObject.CreateInstance<BossDeathData>());
+
+            // Linear 30 Hz projectile cells/tick (frict = 1.0) vs non-linear MvFly speed multiplier (frict = 0.7, accel = 0.04 * speed)
+            Assert.AreEqual(27.0f, data.ScytheThrow.LinearProjectileSpeedUnitsPerSec, 1e-4f);
+            Assert.AreEqual(9.0f, data.SoulShot.LinearProjectileSpeedUnitsPerSec, 1e-4f);
+            Assert.AreEqual(21.0f, BossDeathData.MvFlyTerminalUnitsPerSec(data.ScytheCombo.Speed), 1e-4f);
+            Assert.AreEqual(7.5f, BossDeathData.MvFlyTerminalUnitsPerSec(data.ScytheCombo.MoveSpeed), 1e-4f);
+            Assert.IsNull(typeof(BossDeathData.BossSkillConfig).GetProperty("SpeedUnitsPerSec"),
+                "Misleading 157.5 u/s SpeedUnitsPerSec property must be removed from BossSkillConfig.");
+            Assert.IsNull(typeof(BossDeathData.BossSkillConfig).GetProperty("MoveSpeedUnitsPerSec"),
+                "Misleading MoveSpeedUnitsPerSec property must be removed from BossSkillConfig.");
+
+            // Type-safe #if UNITY_EDITOR populate helper for T06 importer
+            Color customFlesh = new Color32(237, 251, 255, 255);
+            Color customInner = new Color32(115, 242, 255, 255);
+            Color customOuter = new Color32(88, 48, 120, 255);
+            data.SetEditorCombatStats(1400, 1.1f, customFlesh, customInner, customOuter);
+            Assert.AreEqual(1400, data.MaxHealth);
+            Assert.AreEqual(1.1f, data.DamageScale, 1e-5f);
+
+            // Menu-pause freeze on BossUnscaledWait and BossScreenFadeOverlay
+            GameObject hitStopGo = CreateGameObject("MenuPauseHitStop");
+            HitStop hitStop = hitStopGo.AddComponent<HitStop>();
+
+            GameObject fadeGo = CreateUiGameObject("PauseAwareFade");
+            CanvasGroup fadeGroup = fadeGo.AddComponent<CanvasGroup>();
+            BossScreenFadeOverlay fade = fadeGo.AddComponent<BossScreenFadeOverlay>();
+            fade.Configure(fadeGroup);
+            fade.SetHitStop(hitStop);
+            fade.SetAlphaImmediate(0f);
+
+            try
+            {
+                BossUnscaledWait.GlobalMenuPausePredicate = null;
+
+                // While HitStop.IsMenuPaused is true, elapsed time and fade alpha must NOT advance
+                hitStop.SetMenuPaused(true);
+                Assert.IsTrue(BossUnscaledWait.IsMenuPaused(hitStop));
+                Assert.AreEqual(0.25f, BossUnscaledWait.AccumulateUnscaledDelta(0.25f, 0.5f, hitStop), 1e-5f);
+
+                float fadeElapsed = 0f;
+                Assert.IsFalse(fade.AdvanceFadeStep(0f, 1f, 1.0f, ref fadeElapsed, 0.5f));
+                Assert.AreEqual(0f, fadeElapsed, 1e-5f);
+                Assert.AreEqual(0f, fade.CurrentAlpha, 1e-5f);
+
+                // Releasing menu pause resumes unscaled progress normally
+                hitStop.SetMenuPaused(false);
+                Assert.IsFalse(BossUnscaledWait.IsMenuPaused(hitStop));
+                Assert.AreEqual(0.75f, BossUnscaledWait.AccumulateUnscaledDelta(0.25f, 0.5f, hitStop), 1e-5f);
+
+                Assert.IsFalse(fade.AdvanceFadeStep(0f, 1f, 1.0f, ref fadeElapsed, 0.5f));
+                Assert.AreEqual(0.5f, fadeElapsed, 1e-5f);
+                Assert.AreEqual(0.5f, fade.CurrentAlpha, 1e-5f);
+
+                // Optional predicate also pauses cleanly without HitStop
+                Assert.IsFalse(fade.AdvanceFadeStep(0f, 1f, 1.0f, ref fadeElapsed, 0.5f, isMenuPaused: () => true));
+                Assert.AreEqual(0.5f, fadeElapsed, 1e-5f);
+                Assert.AreEqual(0.5f, fade.CurrentAlpha, 1e-5f);
+
+                Assert.IsTrue(fade.AdvanceFadeStep(0f, 1f, 1.0f, ref fadeElapsed, 0.5f, isMenuPaused: () => false));
+                Assert.AreEqual(1.0f, fade.CurrentAlpha, 1e-5f);
+            }
+            finally
+            {
+                BossUnscaledWait.GlobalMenuPausePredicate = null;
+                Time.timeScale = 1f;
+            }
+        }
+
         private GameObject CreateGameObject(string objectName)
         {
             var go = new GameObject(objectName);
