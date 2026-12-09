@@ -55,7 +55,11 @@ namespace DeadCells.BossDeath
         {
             _isFollowUp = true;
             _followUpComplete = onComplete;
-            BeginCommon();
+            _phaseTimer = 0f;
+            LastScatterCount = 0;
+            DetonatedThisCast = false;
+            TargetApproachPosition = _ctx.CenterPosition;
+            EnterCharge();
         }
 
         public void Enter()
@@ -184,7 +188,7 @@ namespace DeadCells.BossDeath
             _ctx.ActiveSkillInterruptCallback = null;
             _ctx.PutSkillOnCooldown(DeathSkillId.SoulBlast);
 
-            _ctx.Animator.PlayState("explosion_atk", skill != null ? skill.ExecAnimSpeed : 1f);
+            _ctx.Animator.PlayState("explosion_end", skill != null ? skill.ExecAnimSpeed : 1f);
             if (skill != null)
             {
                 _ctx.PlaySfx(skill.SfxRelease);
