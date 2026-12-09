@@ -40,6 +40,7 @@ namespace DeadCells.BossDeath
         public Vector2 LightningPosition { get; private set; }
         public bool OpenedArenaWalls { get; private set; }
         public bool OpenedBossDoor { get; private set; }
+        public bool PlayedWinJingle { get; private set; }
 
         public DeathDefeatState(DeathContext context)
         {
@@ -79,6 +80,7 @@ namespace DeadCells.BossDeath
             _skipHoldElapsed = 0f;
             OpenedArenaWalls = false;
             OpenedBossDoor = false;
+            PlayedWinJingle = false;
 
             try
             {
@@ -175,7 +177,13 @@ namespace DeadCells.BossDeath
 
                 if (_ctx.Data != null)
                 {
-                    _ctx.PlaySfx(_ctx.Data.Audio.BossWinJingleSfx);
+                    AudioClip winJingle = _ctx.Data.Audio.BossWinJingleSfx;
+                    if (winJingle != null && _ctx.SfxSource != null && _ctx.SfxSource.isActiveAndEnabled)
+                    {
+                        _ctx.PlaySfx(winJingle);
+                        PlayedWinJingle = true;
+                    }
+
                     _ctx.PlaySfx(_ctx.Data.Audio.BossDieSfx);
                 }
 

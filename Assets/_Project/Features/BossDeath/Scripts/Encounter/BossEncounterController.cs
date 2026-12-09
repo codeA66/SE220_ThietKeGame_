@@ -91,6 +91,7 @@ namespace DeadCells.BossDeath
         public bool IsExitUnlocked { get; private set; }
         public bool IsSequenceRunning { get; private set; }
         public bool LastIntroWasSkipped { get; private set; }
+        public bool LastVictoryJinglePlayedByController { get; private set; }
         public bool IsBossMusicPlaying => _bossMusicPlaying;
         public CancellationToken ActiveSequenceToken => _sequenceCts != null ? _sequenceCts.Token : CancellationToken.None;
         internal Awaitable ActiveSequenceTask => _activeSequenceTask;
@@ -614,7 +615,19 @@ namespace DeadCells.BossDeath
                 ct.ThrowIfCancellationRequested();
 
                 StopBossMusic(restoreAmbientImmediately: false);
-                PlayVictoryJingle();
+                bool phasePlayedWinJingle =
+                    finalPhase is DeathBossController deathBoss &&
+                    deathBoss.DefeatState != null &&
+                    deathBoss.DefeatState.PlayedWinJingle;
+                if (!phasePlayedWinJingle)
+                {
+                    PlayVictoryJingle();
+                    LastVictoryJinglePlayedByController = true;
+                }
+                else
+                {
+                    LastVictoryJinglePlayedByController = false;
+                }
 
                 if (_bossHealthBarHud != null)
                 {
