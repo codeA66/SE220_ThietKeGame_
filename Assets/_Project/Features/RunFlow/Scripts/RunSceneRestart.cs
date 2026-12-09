@@ -40,6 +40,7 @@ namespace DeadCells.RunFlow
 
             _restarting = true;
             _screen.SetRetryAvailable(false);
+            RunSession.ClearContinuation();
             if (SceneManager.LoadSceneAsync(sceneIndex, LoadSceneMode.Single) == null)
             {
                 _restarting = false;
@@ -50,8 +51,12 @@ namespace DeadCells.RunFlow
 
         private int GetRestartSceneIndex()
         {
-            if (TryGetComponent<RunSession>(out var run) && run.ContinuedFromFirstStage)
-                return SceneUtility.GetBuildIndexByScenePath(run.RestartScenePath);
+            if (TryGetComponent<RunSession>(out var run) && !string.IsNullOrEmpty(run.RestartScenePath))
+            {
+                int restartIndex = SceneUtility.GetBuildIndexByScenePath(run.RestartScenePath);
+                if (restartIndex >= 0)
+                    return restartIndex;
+            }
 
             return gameObject.scene.buildIndex;
         }

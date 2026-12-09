@@ -19,6 +19,8 @@ namespace DeadCells.RunFlow
         [SerializeField] private Text _description;
         [Tooltip("Seconds after death before the screen appears; long enough for the scarf to float away on the beam.")]
         [SerializeField, Min(0f)] private float _revealDelay = 1.7f;
+        [SerializeField] private string _victoryHeadingOverride;
+        [SerializeField] private string _victoryDescriptionOverride;
 
         private bool _pendingReveal;
         private float _revealElapsedUnscaled;
@@ -74,6 +76,12 @@ namespace DeadCells.RunFlow
             RevealPanel(DefeatHeadingText, DefeatDescriptionText);
         }
 
+        public void ConfigureVictoryCopy(string headingOverride, string descriptionOverride)
+        {
+            _victoryHeadingOverride = headingOverride;
+            _victoryDescriptionOverride = descriptionOverride;
+        }
+
         public void SetRetryAvailable(bool available)
         {
             if (_retry == null)
@@ -99,7 +107,13 @@ namespace DeadCells.RunFlow
         {
             _pendingReveal = false;
             _revealElapsedUnscaled = 0f;
-            RevealPanel(VictoryHeadingText, VictoryDescriptionText);
+            string heading = !string.IsNullOrWhiteSpace(_victoryHeadingOverride)
+                ? _victoryHeadingOverride
+                : VictoryHeadingText;
+            string description = !string.IsNullOrWhiteSpace(_victoryDescriptionOverride)
+                ? _victoryDescriptionOverride
+                : VictoryDescriptionText;
+            RevealPanel(heading, description);
         }
 
         private void RevealPanel(string headingText, string descriptionText)
