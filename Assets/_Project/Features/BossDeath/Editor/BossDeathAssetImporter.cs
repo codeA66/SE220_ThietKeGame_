@@ -24,6 +24,7 @@ namespace DeadCells.BossDeath.Editor
     public static class BossDeathAssetImporter
     {
         private const float BossPixelsPerUnit = 32f;
+        private const float ArenaTilePixelsPerUnit = 24f;
         private const float AdelePivotPx = 400f;
         private const float AdeleHalfHeightUnits = 132f / 64f; // 2.0625u
         private const float AnimationFps = 30f;
@@ -31,15 +32,21 @@ namespace DeadCells.BossDeath.Editor
 
         private const string DeathArtRoot = "Assets/_Project/Art/Characters/Bosses/Death";
         private const string ArenaArtRoot = "Assets/_Project/Art/Environment/DeathArena";
+        private const string ArenaTilesRoot = ArenaArtRoot + "/Tiles";
+        private const string ArenaBgRoot = ArenaArtRoot + "/Background";
         private const string SkeletonSkyPath = ArenaArtRoot + "/skeleton.png";
         private const string FontsRoot = "Assets/_Project/Art/Fonts";
         private const string BossFeatureRoot = "Assets/_Project/Features/BossDeath";
+        private const string BossUiArtRoot = BossFeatureRoot + "/Art/UI";
         private const string BossAudioRoot = BossFeatureRoot + "/Audio";
         private const string BossDataRoot = BossFeatureRoot + "/Data";
         private const string BossVfxDataRoot = BossDataRoot + "/DeathVfxConfigs";
         private const string BossAnimRoot = BossFeatureRoot + "/Animations";
         private const string HudResourcesRoot = "Assets/_Project/Features/HUD/Resources";
         private const string PlayerHudPrefabPath = "Assets/_Project/Features/HUD/Prefabs/PlayerHUD.prefab";
+
+        private const string CleanVictoryHeading = "Tử Thần gục ngã!";
+        private const string CleanVictoryDescription = "Cái chết đã bị đánh bại. Chọn Chơi lại để bắt đầu lượt mới.";
 
         private static readonly Regex FrameSuffixRegex = new Regex(@"^(.+?)_?(\d+)$", RegexOptions.Compiled);
 
@@ -66,6 +73,26 @@ namespace DeadCells.BossDeath.Editor
             "teteChercheuse_charge",
             "explosion_charge",
             "drain_load"
+        };
+
+        private static readonly HashSet<string> NonLoopingFxGhostClips = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "fx_fog1",
+            "fx_fog2",
+            "fx_spectre1",
+            "fx_spectre2"
+        };
+
+        // Exact 9-slice borders (L, B, R, T) matching crafted gothic UI sprites under Features/BossDeath/Art/UI
+        private static readonly (string FileName, Vector4 Border)[] GothicUiSpriteSpecs =
+        {
+            ("UI_BossBar_Frame.png", new Vector4(24f, 8f, 24f, 8f)),
+            ("UI_BossBar_Fill.png", new Vector4(4f, 3f, 4f, 3f)),
+            ("UI_BossBar_Trail.png", new Vector4(4f, 3f, 4f, 3f)),
+            ("UI_DeathModal_Frame.png", new Vector4(28f, 28f, 28f, 28f)),
+            ("UI_DeathButton_Normal.png", new Vector4(18f, 10f, 18f, 10f)),
+            ("UI_DeathButton_Focused.png", new Vector4(18f, 10f, 18f, 10f)),
+            ("UI_BossTitle_Ribbon.png", new Vector4(48f, 8f, 48f, 8f))
         };
 
         private static readonly (string Name, Rect Rect)[] SkeletonSkyRegions =
@@ -107,6 +134,7 @@ namespace DeadCells.BossDeath.Editor
 
             ConfigureTexturesAndNormals();
             ConfigureSkeletonSkyAtlas();
+            ConfigureGothicUiSprites();
             ConfigureBossDeathAudioImporters();
 
             Dictionary<string, object> cdbExtract = LoadCdbExtract();
@@ -144,7 +172,7 @@ namespace DeadCells.BossDeath.Editor
                 }
             }
 
-            const int BatchSize = 200;
+            const int BatchSize = 100;
 
             for (int start = 0; start < normalPaths.Count; start += BatchSize)
             {
@@ -241,12 +269,16 @@ namespace DeadCells.BossDeath.Editor
                 return;
             }
 
+            TextureImporterCompression targetCompression = ShouldUseCompressedHq(assetPath)
+                ? TextureImporterCompression.CompressedHQ
+                : TextureImporterCompression.Uncompressed;
+
             bool dirty =
                 importer.textureType != TextureImporterType.NormalMap ||
                 importer.convertToNormalmap ||
                 importer.filterMode != FilterMode.Point ||
                 importer.mipmapEnabled ||
-                importer.textureCompression != TextureImporterCompression.Uncompressed ||
+                importer.textureCompression != targetCompression ||
                 importer.npotScale != TextureImporterNPOTScale.None;
 
             if (!dirty)
@@ -258,9 +290,26 @@ namespace DeadCells.BossDeath.Editor
             importer.convertToNormalmap = false;
             importer.filterMode = FilterMode.Point;
             importer.mipmapEnabled = false;
-            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.textureCompression = targetCompression;
             importer.npotScale = TextureImporterNPOTScale.None;
             importer.SaveAndReimport();
+        }
+
+        private static bool ShouldUseCompressedHq(string assetPath)
+        {
+            // Compress giant FxGhost (640 x 1373x366 = ~1.28GB uncompressed!) and large Background parallax layers
+            // (zero #FF00FF masks) to BC7 CompressedHQ, slashing Unity RAM/VRAM by 4x-8x without visual loss.
+            if (assetPath.StartsWith(ArenaArtRoot + "/FxGhost/", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (assetPath.StartsWith(ArenaBgRoot + "/parallax_", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return false;
         }
 
         private static void ConfigureDiffuseSpriteImporter(string assetPath)
@@ -277,16 +326,20 @@ namespace DeadCells.BossDeath.Editor
             }
 
             bool wantReadable = ReadableSampleSprites.Contains(assetPath);
+            float targetPpu = IsArenaEnvironment24PpuAsset(assetPath) ? ArenaTilePixelsPerUnit : BossPixelsPerUnit;
+            TextureImporterCompression targetCompression = ShouldUseCompressedHq(assetPath)
+                ? TextureImporterCompression.CompressedHQ
+                : TextureImporterCompression.Uncompressed;
             var settings = new TextureImporterSettings();
             importer.ReadTextureSettings(settings);
 
             bool dirty =
                 importer.textureType != TextureImporterType.Sprite ||
                 importer.spriteImportMode != SpriteImportMode.Single ||
-                !Mathf.Approximately(importer.spritePixelsPerUnit, BossPixelsPerUnit) ||
+                !Mathf.Approximately(importer.spritePixelsPerUnit, targetPpu) ||
                 importer.filterMode != FilterMode.Point ||
                 importer.mipmapEnabled ||
-                importer.textureCompression != TextureImporterCompression.Uncompressed ||
+                importer.textureCompression != targetCompression ||
                 importer.npotScale != TextureImporterNPOTScale.None ||
                 !importer.alphaIsTransparency ||
                 importer.isReadable != wantReadable ||
@@ -299,23 +352,29 @@ namespace DeadCells.BossDeath.Editor
 
             importer.textureType = TextureImporterType.Sprite;
             importer.spriteImportMode = SpriteImportMode.Single;
-            importer.spritePixelsPerUnit = BossPixelsPerUnit;
+            importer.spritePixelsPerUnit = targetPpu;
             importer.filterMode = FilterMode.Point;
             importer.mipmapEnabled = false;
-            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.textureCompression = targetCompression;
             importer.npotScale = TextureImporterNPOTScale.None;
             importer.alphaIsTransparency = true;
             importer.isReadable = wantReadable;
 
             importer.ReadTextureSettings(settings);
             settings.spriteMode = (int)SpriteImportMode.Single;
-            settings.spritePixelsPerUnit = BossPixelsPerUnit;
+            settings.spritePixelsPerUnit = targetPpu;
             settings.spriteAlignment = (int)SpriteAlignment.Center;
             settings.spritePivot = new Vector2(0.5f, 0.5f);
             settings.spriteGenerateFallbackPhysicsShape = false;
             importer.SetTextureSettings(settings);
 
             importer.SaveAndReimport();
+        }
+
+        private static bool IsArenaEnvironment24PpuAsset(string assetPath)
+        {
+            return assetPath.StartsWith(ArenaTilesRoot + "/", StringComparison.OrdinalIgnoreCase) ||
+                   assetPath.StartsWith(ArenaBgRoot + "/", StringComparison.OrdinalIgnoreCase);
         }
 
         private static void BindSecondaryNormalTexture(string spritePath, Texture2D normalTex)
@@ -371,9 +430,10 @@ namespace DeadCells.BossDeath.Editor
             importer.textureType = TextureImporterType.Sprite;
             importer.spriteImportMode = SpriteImportMode.Multiple;
             importer.spritePixelsPerUnit = BossPixelsPerUnit;
-            importer.filterMode = FilterMode.Point;
+            // Per Dead Cells skeleton.satlas:5 ("filter: Linear,Linear") for smooth vortex rotation; BC7 saves 8x VRAM
+            importer.filterMode = FilterMode.Bilinear;
             importer.mipmapEnabled = false;
-            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.textureCompression = TextureImporterCompression.CompressedHQ;
             importer.npotScale = TextureImporterNPOTScale.None;
             importer.alphaIsTransparency = true;
             importer.isReadable = false;
@@ -427,6 +487,70 @@ namespace DeadCells.BossDeath.Editor
 
             dataProvider.Apply();
             importer.SaveAndReimport();
+        }
+
+        public static void ConfigureGothicUiSprites()
+        {
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                for (int i = 0; i < GothicUiSpriteSpecs.Length; i++)
+                {
+                    string assetPath = $"{BossUiArtRoot}/{GothicUiSpriteSpecs[i].FileName}";
+                    Vector4 border = GothicUiSpriteSpecs[i].Border;
+                    var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+                    if (importer == null)
+                    {
+                        throw new InvalidOperationException($"Missing required gothic UI sprite at {assetPath}.");
+                    }
+
+                    var settings = new TextureImporterSettings();
+                    importer.ReadTextureSettings(settings);
+
+                    bool dirty =
+                        importer.textureType != TextureImporterType.Sprite ||
+                        importer.spriteImportMode != SpriteImportMode.Single ||
+                        !Mathf.Approximately(importer.spritePixelsPerUnit, 100f) ||
+                        importer.filterMode != FilterMode.Point ||
+                        importer.mipmapEnabled ||
+                        importer.textureCompression != TextureImporterCompression.Uncompressed ||
+                        importer.npotScale != TextureImporterNPOTScale.None ||
+                        !importer.alphaIsTransparency ||
+                        importer.spriteBorder != border ||
+                        settings.spriteAlignment != (int)SpriteAlignment.Center;
+
+                    if (!dirty)
+                    {
+                        continue;
+                    }
+
+                    importer.textureType = TextureImporterType.Sprite;
+                    importer.spriteImportMode = SpriteImportMode.Single;
+                    importer.spritePixelsPerUnit = 100f;
+                    importer.filterMode = FilterMode.Point;
+                    importer.mipmapEnabled = false;
+                    importer.textureCompression = TextureImporterCompression.Uncompressed;
+                    importer.npotScale = TextureImporterNPOTScale.None;
+                    importer.alphaIsTransparency = true;
+                    importer.isReadable = false;
+                    importer.spriteBorder = border;
+
+                    importer.ReadTextureSettings(settings);
+                    settings.spriteMode = (int)SpriteImportMode.Single;
+                    settings.spritePixelsPerUnit = 100f;
+                    settings.spriteAlignment = (int)SpriteAlignment.Center;
+                    settings.spritePivot = new Vector2(0.5f, 0.5f);
+                    settings.spriteBorder = border;
+                    settings.spriteGenerateFallbackPhysicsShape = false;
+                    importer.SetTextureSettings(settings);
+
+                    importer.SaveAndReimport();
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+            }
         }
 
         public static void ConfigureBossDeathAudioImporters()
@@ -578,6 +702,47 @@ namespace DeadCells.BossDeath.Editor
             addMat.SetFloat("_PulseAmount", 0f);
             addMat.SetFloat("_DstBlend", (float)BlendMode.One);
             EditorUtility.SetDirty(addMat);
+
+            // Exit door material remapping #FF00FF portal glow mask to warm gothic amber (#FFC660)
+            string exitDoorMatPath = BossDataRoot + "/Mat_DeathArena_ExitDoor.mat";
+            Material exitDoorMat = AssetDatabase.LoadAssetAtPath<Material>(exitDoorMatPath);
+            if (exitDoorMat == null)
+            {
+                exitDoorMat = new Material(litShader) { name = "Mat_DeathArena_ExitDoor" };
+                AssetDatabase.CreateAsset(exitDoorMat, exitDoorMatPath);
+            }
+            else
+            {
+                exitDoorMat.shader = litShader;
+            }
+
+            exitDoorMat.SetColor("_FleshColor", new Color32(255, 198, 96, 255));
+            exitDoorMat.SetFloat("_SelfLitWeight", 0.55f);
+            exitDoorMat.SetFloat("_Flash", 0f);
+            exitDoorMat.SetColor("_FlashColor", Color.white);
+            EditorUtility.SetDirty(exitDoorMat);
+
+            // Subtle nocturnal spectral ground mist matching NhaGiamGiengChuong's DeadCells/GroundMist2D
+            Shader mistShader = Shader.Find("DeadCells/GroundMist2D");
+            if (mistShader != null)
+            {
+                string mistMatPath = BossDataRoot + "/Mat_GroundMist_DeathArena.mat";
+                Material mistMat = AssetDatabase.LoadAssetAtPath<Material>(mistMatPath);
+                if (mistMat == null)
+                {
+                    mistMat = new Material(mistShader) { name = "Mat_GroundMist_DeathArena" };
+                    AssetDatabase.CreateAsset(mistMat, mistMatPath);
+                }
+                else
+                {
+                    mistMat.shader = mistShader;
+                }
+
+                mistMat.SetColor("_MistColor", new Color(0.36f, 0.72f, 0.80f, 0.54f));
+                mistMat.SetFloat("_ScrollSpeed", 0.035f);
+                mistMat.SetFloat("_NoiseScale", 3.2f);
+                EditorUtility.SetDirty(mistMat);
+            }
         }
 
         private static void BuildAnimations()
@@ -614,13 +779,29 @@ namespace DeadCells.BossDeath.Editor
                 CreateOrUpdateSingleClipController($"{BossAnimRoot}/DeathSickle_Spin.controller", "DeathSickle_Spin", sickleClip);
             }
 
-            // Arena FxGhost parallax loops + looping single-clip controllers
+            // SoulOrb (FXAmes) and HomingSoul (FXAmesChercheuse0..7) looping controllers
+            List<Sprite> soulOrbFrames = LoadSpritesMatching(DeathArtRoot + "/FxAdele/fxAmes", "FXAmes_");
+            if (soulOrbFrames.Count > 0)
+            {
+                AnimationClip orbClip = CreateOrUpdateSpriteClip($"{BossAnimRoot}/DeathSoulOrb_Idle.anim", "DeathSoulOrb_Idle", soulOrbFrames, 24f, loop: true);
+                CreateOrUpdateSingleClipController($"{BossAnimRoot}/DeathSoulOrb_Idle.controller", "DeathSoulOrb_Idle", orbClip);
+            }
+
+            List<Sprite> homingSoulFrames = LoadSpritesMatching(DeathArtRoot + "/FxAdele", "FXAmesChercheuse");
+            if (homingSoulFrames.Count > 0)
+            {
+                AnimationClip homingClip = CreateOrUpdateSpriteClip($"{BossAnimRoot}/DeathHomingSoul_Idle.anim", "DeathHomingSoul_Idle", homingSoulFrames, 20f, loop: true);
+                CreateOrUpdateSingleClipController($"{BossAnimRoot}/DeathHomingSoul_Idle.controller", "DeathHomingSoul_Idle", homingClip);
+            }
+
+            // Arena FxGhost parallax clips: one-shot (fx_fog1/2, fx_spectre1/2) vs continuous looping
             Dictionary<string, List<Sprite>> ghostClips = LoadGroupedSprites(ArenaArtRoot + "/FxGhost");
             foreach (KeyValuePair<string, List<Sprite>> kv in ghostClips)
             {
                 if (kv.Value.Count > 0)
                 {
-                    AnimationClip arenaClip = CreateOrUpdateSpriteClip($"{BossAnimRoot}/Arena_{kv.Key}.anim", $"Arena_{kv.Key}", kv.Value, 16f, loop: true);
+                    bool shouldLoop = !NonLoopingFxGhostClips.Contains(kv.Key);
+                    AnimationClip arenaClip = CreateOrUpdateSpriteClip($"{BossAnimRoot}/Arena_{kv.Key}.anim", $"Arena_{kv.Key}", kv.Value, 16f, loop: shouldLoop);
                     CreateOrUpdateSingleClipController($"{BossAnimRoot}/Arena_{kv.Key}.controller", $"Arena_{kv.Key}", arenaClip);
                 }
             }
@@ -900,6 +1081,13 @@ namespace DeadCells.BossDeath.Editor
                 interphaseScreamVfx: vfxMap["InterphaseScream"],
                 soulScatterVfx: vfxMap["SoulScatter"]);
 
+            var soData = new SerializedObject(data);
+            SerializedProperty vhProp = soData.FindProperty("_victoryHeading");
+            SerializedProperty vdProp = soData.FindProperty("_victoryDescription");
+            if (vhProp != null) vhProp.stringValue = CleanVictoryHeading;
+            if (vdProp != null) vdProp.stringValue = CleanVictoryDescription;
+            soData.ApplyModifiedPropertiesWithoutUndo();
+
             EditorUtility.SetDirty(data);
         }
 
@@ -1059,14 +1247,21 @@ namespace DeadCells.BossDeath.Editor
                 GameObject prefabRoot = PrefabUtility.LoadPrefabContents(PlayerHudPrefabPath);
                 try
                 {
+                    bool dirty = false;
                     if (!prefabRoot.TryGetComponent(out DarkFantasyHud hud))
                     {
                         hud = prefabRoot.AddComponent<DarkFantasyHud>();
+                        dirty = true;
                     }
 
                     var so = new SerializedObject(hud);
-                    so.FindProperty("_customSerifFont").objectReferenceValue = displayFont;
-                    so.ApplyModifiedPropertiesWithoutUndo();
+                    SerializedProperty fontProp = so.FindProperty("_customSerifFont");
+                    if (fontProp != null && fontProp.objectReferenceValue != displayFont)
+                    {
+                        fontProp.objectReferenceValue = displayFont;
+                        so.ApplyModifiedPropertiesWithoutUndo();
+                        dirty = true;
+                    }
 
                     Text[] hudTexts = prefabRoot.GetComponentsInChildren<Text>(true);
                     for (int i = 0; i < hudTexts.Length; i++)
@@ -1075,10 +1270,14 @@ namespace DeadCells.BossDeath.Editor
                         if (t != null && (t.font == null || t.font.name == "LegacyRuntime" || t.font.name == "Arial"))
                         {
                             t.font = displayFont;
+                            dirty = true;
                         }
                     }
 
-                    PrefabUtility.SaveAsPrefabAsset(prefabRoot, PlayerHudPrefabPath);
+                    if (dirty)
+                    {
+                        PrefabUtility.SaveAsPrefabAsset(prefabRoot, PlayerHudPrefabPath);
+                    }
                 }
                 finally
                 {

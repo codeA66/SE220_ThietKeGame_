@@ -1365,4 +1365,4 @@ MonoBehaviour:
   _glowInnerColor: {r: 1, g: 1, b: 1, a: 1}
   _glowOuterColor: {r: 0.07450981, g: 0, b: 1, a: 1}
   _victoryHeading: "T\u1EED Th\u1EA7n g\u1EE5c ng\xE3!"
-  _victoryDescription: "B\u1EA1n \u0111\xE3 h\u1EA1 g\u1EE5c Death (Phase 1). Ch\u1ECDn Ch\u01A1i l\u1EA1i \u0111\u1EC3 b\u1EAFt \u0111\u1EA7u l\u01B0\u1EE3t m\u1EDBi."
+  _victoryDescription: "C\xE1i ch\u1EBFt \u0111\xE3 b\u1ECB \u0111\xE1nh b\u1EA1i. Ch\u1ECDn Ch\u01A1i l\u1EA1i \u0111\u1EC3 b\u1EAFt \u0111\u1EA7u l\u01B0\u1EE3t m\u1EDBi."
