@@ -9,8 +9,9 @@ namespace DeadCells.BossDeath
     /// <summary>
     /// Segmented rotting chain sub-entity shared by SoulUltimate, ExitToAdele, and EnterDeathArena (DeathChain.hx).
     /// Distance-scaled speed: Clamp(dist / 7.5u, 0.7, 1.5) * 22.5 = 15.75..33.75 u/s.
-    /// Pools RottingCorps segments along origin->tip with zero per-frame heap allocations,
-    /// fires onTargetGrabbed strictly once within grabRadius (0.75u), and self-cleans if target dies/vanishes.
+    /// Pools RottingCorps0..4 segments along origin->tip with 2D lit material, subtle extending slack that pulls taut
+    /// on grab, optional persistent fx_AdelechainGrab last-frame hold around the grabbed Hero, zero per-frame heap
+    /// allocations, fires onTargetGrabbed strictly once within grabRadius (0.75u), and self-cleans if target dies/vanishes.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class DeathChainEntity : MonoBehaviour
@@ -22,19 +23,28 @@ namespace DeadCells.BossDeath
         public const float UnitsPerCellTick = 22.5f;
         public const float MinSpeedUnitsPerSec = MinSpeedFactor * UnitsPerCellTick;
         public const float MaxSpeedUnitsPerSec = MaxSpeedFactor * UnitsPerCellTick;
-        private const float DefaultSegmentSpacingUnits = 0.75f;
-        private const int MaxPooledSegments = 48;
+        public const float DefaultSegmentSpacingUnits = 0.625f; // 20 px @ 32 PPU
+        public const string DefaultSortingLayerName = "Actors";
+        public const int DefaultSortingOrder = -2;
+        private const int MaxPooledSegments = 64;
 
         [Header("Visuals & Audio")]
         [SerializeField] private Sprite _linkSprite;
+        [SerializeField] private Sprite[] _linkSprites = Array.Empty<Sprite>();
+        [SerializeField] private Material _linkMaterial;
         [SerializeField] private Sprite _handSprite;
         [SerializeField] private SpriteRenderer _handRenderer;
+        [SerializeField] private SpriteRenderer _grabHoldRenderer;
+        [SerializeField] private Sprite _grabHoldLastFrameSprite;
         [SerializeField] private AudioSource _sfxSource;
         [SerializeField] private AudioClip _loopSfx;
         [SerializeField] private AudioClip _grabSfx;
-        [SerializeField] private float _segmentSpacingUnits = DefaultSegmentSpacingUnits;
-        [SerializeField] private string _sortingLayerName = "VFX";
-        [SerializeField] private int _sortingOrder = 120;
+        [SerializeField, Min(0.2f)] private float _segmentSpacingUnits = DefaultSegmentSpacingUnits;
+        [SerializeField] private string _sortingLayerName = DefaultSortingLayerName;
+        [SerializeField] private int _sortingOrder = DefaultSortingOrder;
+        [SerializeField] private string _grabHoldSortingLayerName = "VFX";
+        [SerializeField] private int _grabHoldSortingOrder = 15;
+        [SerializeField, Min(0f)] private float _extendSlackAmplitudeUnits = 0.35f;
 
         private readonly List<SpriteRenderer> _segmentPool = new List<SpriteRenderer>(MaxPooledSegments);
 
@@ -53,6 +63,7 @@ namespace DeadCells.BossDeath
         private bool _isActive = true;
         private bool _hasGrabbed;
         private bool _isDisposed;
+        private bool _grabHoldVisible;
 
         public bool AutoTickInUnityLifecycle { get; set; } = true;
         public bool SelfCleanWhenTargetDead { get; set; } = true;
@@ -65,7 +76,14 @@ namespace DeadCells.BossDeath
         public bool HasGrabbed => _hasGrabbed;
         public bool IsActive => _isActive && !_isDisposed;
         public bool IsDisposed => _isDisposed;
+        public bool IsGrabHoldVisible => _grabHoldVisible && _grabHoldRenderer != null && _grabHoldRenderer.enabled;
         public int ActiveSegmentCount { get; private set; }
+        public float SegmentSpacingUnits => _segmentSpacingUnits;
+        public string SortingLayerName => _sortingLayerName;
+        public int SortingOrder => _sortingOrder;
+        public Material LinkMaterial => _linkMaterial;
+        public IReadOnlyList<Sprite> LinkSprites => _linkSprites ?? Array.Empty<Sprite>();
+        public SpriteRenderer GrabHoldRenderer => _grabHoldRenderer;
 
         public static float ComputeScaledSpeedUnitsPerSec(float distanceUnits)
         {
@@ -105,9 +123,11 @@ namespace DeadCells.BossDeath
             _isDisposed = false;
             _isActive = true;
             _initialized = true;
+            _grabHoldVisible = false;
 
             transform.position = new Vector3(_originPosition.x, _originPosition.y, transform.position.z);
             EnsureVisuals();
+            HideGrabHold();
             UpdateChainVisuals();
 
             if (_sfxSource != null && _loopSfx != null && _sfxSource.isActiveAndEnabled)
@@ -125,6 +145,48 @@ namespace DeadCells.BossDeath
             UpdateChainVisuals();
         }
 
+        /// <summary>
+        /// Displays the persistent fx_AdelechainGrab last-frame overlay anchored around the grabbed Hero
+        /// (DeathChain.hx:235-269) until HideGrabHold(), SetActive(false), or DisposeChain().
+        /// </summary>
+        public void ShowGrabHold(Vector2 worldPos, int facingDirection = 1)
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            EnsureGrabHoldRenderer();
+            if (_grabHoldRenderer == null)
+            {
+                return;
+            }
+
+            if (_grabHoldLastFrameSprite != null)
+            {
+                _grabHoldRenderer.sprite = _grabHoldLastFrameSprite;
+            }
+
+            if (_grabHoldRenderer.sprite == null)
+            {
+                return;
+            }
+
+            _grabHoldVisible = true;
+            _grabHoldRenderer.transform.position = new Vector3(worldPos.x, worldPos.y, transform.position.z);
+            _grabHoldRenderer.flipX = facingDirection < 0;
+            _grabHoldRenderer.enabled = true;
+        }
+
+        public void HideGrabHold()
+        {
+            _grabHoldVisible = false;
+            if (_grabHoldRenderer != null)
+            {
+                _grabHoldRenderer.enabled = false;
+            }
+        }
+
         public void SetActive(bool active)
         {
             if (_isDisposed)
@@ -133,6 +195,11 @@ namespace DeadCells.BossDeath
             }
 
             _isActive = active;
+            if (!active)
+            {
+                HideGrabHold();
+            }
+
             if (gameObject != null)
             {
                 gameObject.SetActive(active);
@@ -154,6 +221,7 @@ namespace DeadCells.BossDeath
             _isDisposed = true;
             _isActive = false;
             _onTargetGrabbed = null;
+            HideGrabHold();
 
             if (_sfxSource != null && _sfxSource.isPlaying)
             {
@@ -226,9 +294,15 @@ namespace DeadCells.BossDeath
                     }
                 }
 
-                if (!SuppressGrabEffects && _vfxSpawner != null && _grabVfx != null)
+                if (!SuppressGrabEffects)
                 {
-                    _vfxSpawner.Play(_grabVfx, new Vector3(_tipPosition.x, _tipPosition.y, transform.position.z));
+                    if (_vfxSpawner != null && _grabVfx != null)
+                    {
+                        _vfxSpawner.Play(_grabVfx, new Vector3(_tipPosition.x, _tipPosition.y, transform.position.z));
+                    }
+
+                    int facing = _target != null && _target.localScale.x < 0f ? -1 : 1;
+                    ShowGrabHold(_tipPosition, facing);
                 }
 
                 Action<DeathChainEntity, Vector2> callback = _onTargetGrabbed;
@@ -254,24 +328,99 @@ namespace DeadCells.BossDeath
                 handGo.transform.SetParent(transform, false);
                 _handRenderer = handGo.AddComponent<SpriteRenderer>();
                 _handRenderer.sprite = _handSprite;
+            }
+
+            if (_handRenderer != null)
+            {
+                if (_linkMaterial != null)
+                {
+                    _handRenderer.sharedMaterial = _linkMaterial;
+                }
+
                 _handRenderer.sortingLayerName = _sortingLayerName;
                 _handRenderer.sortingOrder = _sortingOrder + 1;
             }
 
-            if (_linkSprite != null && _segmentPool.Count == 0)
+            EnsureGrabHoldRenderer();
+
+            if (_segmentPool.Count == 0 && HasAnyLinkSprite())
             {
                 for (int i = 0; i < MaxPooledSegments; i++)
                 {
                     var segGo = new GameObject($"Link_{i}");
                     segGo.transform.SetParent(transform, false);
                     var sr = segGo.AddComponent<SpriteRenderer>();
-                    sr.sprite = _linkSprite;
+                    sr.sprite = ResolveLinkSprite(i);
+                    if (_linkMaterial != null)
+                    {
+                        sr.sharedMaterial = _linkMaterial;
+                    }
+
                     sr.sortingLayerName = _sortingLayerName;
                     sr.sortingOrder = _sortingOrder;
                     sr.enabled = false;
                     _segmentPool.Add(sr);
                 }
             }
+            else if (_linkMaterial != null)
+            {
+                for (int i = 0; i < _segmentPool.Count; i++)
+                {
+                    if (_segmentPool[i] != null)
+                    {
+                        _segmentPool[i].sharedMaterial = _linkMaterial;
+                    }
+                }
+            }
+        }
+
+        private void EnsureGrabHoldRenderer()
+        {
+            if (_grabHoldRenderer == null && _grabHoldLastFrameSprite != null)
+            {
+                var holdGo = new GameObject("ChainGrabHold");
+                holdGo.transform.SetParent(transform, false);
+                _grabHoldRenderer = holdGo.AddComponent<SpriteRenderer>();
+                _grabHoldRenderer.sprite = _grabHoldLastFrameSprite;
+                _grabHoldRenderer.sortingLayerName = _grabHoldSortingLayerName;
+                _grabHoldRenderer.sortingOrder = _grabHoldSortingOrder;
+                _grabHoldRenderer.enabled = false;
+            }
+        }
+
+        private bool HasAnyLinkSprite()
+        {
+            if (_linkSprites != null)
+            {
+                for (int i = 0; i < _linkSprites.Length; i++)
+                {
+                    if (_linkSprites[i] != null)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return _linkSprite != null;
+        }
+
+        private Sprite ResolveLinkSprite(int segmentIndex)
+        {
+            if (_linkSprites != null && _linkSprites.Length > 0)
+            {
+                int count = _linkSprites.Length;
+                int start = segmentIndex % count;
+                for (int offset = 0; offset < count; offset++)
+                {
+                    Sprite candidate = _linkSprites[(start + offset) % count];
+                    if (candidate != null)
+                    {
+                        return candidate;
+                    }
+                }
+            }
+
+            return _linkSprite;
         }
 
         private void UpdateChainVisuals()
@@ -286,6 +435,11 @@ namespace DeadCells.BossDeath
                 _handRenderer.transform.rotation = Quaternion.Euler(0f, 0f, angleDeg);
             }
 
+            if (_grabHoldVisible && _grabHoldRenderer != null)
+            {
+                _grabHoldRenderer.transform.position = new Vector3(_tipPosition.x, _tipPosition.y, transform.position.z);
+            }
+
             if (_segmentPool.Count == 0)
             {
                 ActiveSegmentCount = 0;
@@ -296,7 +450,22 @@ namespace DeadCells.BossDeath
             int needed = Mathf.Min(_segmentPool.Count, Mathf.FloorToInt(length / spacing));
             ActiveSegmentCount = needed;
             Vector2 dir = length > 1e-4f ? delta / length : Vector2.right;
-            Quaternion rot = Quaternion.Euler(0f, 0f, angleDeg);
+
+            // Subtle organic downward catenary slack while extending; pulls taut straight once grabbed.
+            float slackMagnitude = 0f;
+            Vector2 sagNormal = Vector2.zero;
+            if (!_hasGrabbed && _extendSlackAmplitudeUnits > 0f && length > spacing)
+            {
+                float horizontalFactor = Mathf.Clamp01(Mathf.Abs(dir.x) * 1.25f);
+                slackMagnitude = Mathf.Min(_extendSlackAmplitudeUnits, length * 0.06f) * horizontalFactor;
+                sagNormal = new Vector2(-dir.y, dir.x);
+                if (sagNormal.y > 0f)
+                {
+                    sagNormal = -sagNormal;
+                }
+            }
+
+            Quaternion straightRot = Quaternion.Euler(0f, 0f, angleDeg);
 
             for (int i = 0; i < _segmentPool.Count; i++)
             {
@@ -308,9 +477,27 @@ namespace DeadCells.BossDeath
 
                 if (i < needed)
                 {
-                    Vector2 pos = _originPosition + dir * ((i + 0.5f) * spacing);
+                    float distAlong = (i + 0.5f) * spacing;
+                    Vector2 pos = _originPosition + dir * distAlong;
+                    Quaternion segRot = straightRot;
+
+                    if (slackMagnitude > 1e-4f && needed > 1)
+                    {
+                        float t = (i + 0.5f) / needed;
+                        float sinPiT = Mathf.Sin(t * Mathf.PI);
+                        pos += sagNormal * (slackMagnitude * sinPiT);
+
+                        float dSagDt = slackMagnitude * Mathf.PI * Mathf.Cos(t * Mathf.PI);
+                        Vector2 tangent = dir * length + sagNormal * dSagDt;
+                        if (tangent.sqrMagnitude > 1e-6f)
+                        {
+                            float segAngle = Mathf.Atan2(tangent.y, tangent.x) * Mathf.Rad2Deg;
+                            segRot = Quaternion.Euler(0f, 0f, segAngle);
+                        }
+                    }
+
                     sr.transform.position = new Vector3(pos.x, pos.y, transform.position.z);
-                    sr.transform.rotation = rot;
+                    sr.transform.rotation = segRot;
                     sr.enabled = true;
                 }
                 else

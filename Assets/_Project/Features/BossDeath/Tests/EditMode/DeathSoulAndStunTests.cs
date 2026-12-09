@@ -106,8 +106,9 @@ namespace DeadCells.BossDeath.Tests
                 out DeathArenaBounds bounds,
                 out GameObject bossGo);
 
-            // Wire camera, ultiDarkness, BossHealthBarHud, BossScreenFlashOverlay, and HitStop
+            // Wire camera, ultiDarkness (CanvasGroup fallback + world-space backdrop), BossHealthBarHud, BossScreenFlashOverlay, and HitStop
             GameObject camGo = CreateObject("TestCam");
+            camGo.transform.position = new Vector3(2.5f, 3.0f, -10f);
             Camera cam = camGo.AddComponent<Camera>();
             cam.orthographic = true;
             cam.orthographicSize = 7.2f;
@@ -120,6 +121,17 @@ namespace DeadCells.BossDeath.Tests
             CanvasGroup ultiDarkness = darknessGo.AddComponent<CanvasGroup>();
             ultiDarkness.alpha = 0f;
             boss.Context.UltiDarkness = ultiDarkness;
+
+            GameObject backdropGo = CreateObject("UltiDarknessBackdrop");
+            SpriteRenderer ultiBackdrop = backdropGo.AddComponent<SpriteRenderer>();
+            Texture2D backdropTex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            _created.Add(backdropTex);
+            Sprite backdropSprite = Sprite.Create(backdropTex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f), 2f);
+            _created.Add(backdropSprite);
+            ultiBackdrop.sprite = backdropSprite;
+            ultiBackdrop.color = new Color(0.024f, 0.016f, 0.055f, 0f);
+            ultiBackdrop.enabled = false;
+            boss.Context.UltiDarknessBackdrop = ultiBackdrop;
 
             GameObject bossHudGo = CreateObject("BossHud");
             CanvasGroup bossHudGroup = bossHudGo.AddComponent<CanvasGroup>();
@@ -143,8 +155,10 @@ namespace DeadCells.BossDeath.Tests
 
             Assert.IsTrue(boss.TryDispatchActionState(DeathAction.SoulUltimate));
 
-            // Verify 4 chains spawned at exact Bounds.GetUltimateChainOrigin(0..3)
+            // Verify 4 chains spawned at exact Bounds.GetUltimateChainOrigin(0..3), with low chains strictly above FloorY (+1.25u, Death.hx:3071)
             Assert.AreEqual(4, boss.SoulUltimateState.SpawnedChainOrigins.Count);
+            Assert.AreEqual(bounds.FloorY + 1.25f, boss.SoulUltimateState.SpawnedChainOrigins[0].y, 1e-4f);
+            Assert.AreEqual(bounds.FloorY + 1.25f, boss.SoulUltimateState.SpawnedChainOrigins[1].y, 1e-4f);
             for (int i = 0; i < 4; i++)
             {
                 Assert.AreEqual(bounds.GetUltimateChainOrigin(i), boss.SoulUltimateState.SpawnedChainOrigins[i]);
@@ -172,14 +186,20 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsFalse(boss.Health.TakeDamage(new DamageInfo(50, 1, 0f, 1.0f, false, player.PlayerGo)));
             Assert.AreEqual(bossHpBefore, boss.Health.Current);
 
-            // Check darkness alpha progression: at t = 1.4s of 7.0s (ratio = 0.2 -> clamp(0.6, 0.05, 1) = 0.6)
+            // Check darkness alpha progression on BOTH CanvasGroup and world-space SpriteRenderer backdrop:
+            // at t = 1.4s of 7.0s (ratio = 0.2 -> clamp(0.6, 0.05, 1) = 0.6)
             for (int i = 0; i < 28; i++)
             {
                 boss.Tick(0.05f);
                 boss.FixedTick(0.05f);
             }
 
-            Assert.AreEqual(Mathf.Clamp((1.4f / 7.0f) * 3f, 0.05f, 1f), ultiDarkness.alpha, 0.05f);
+            float expectedDark = Mathf.Clamp((1.4f / 7.0f) * 3f, 0.05f, 1f);
+            Assert.AreEqual(expectedDark, ultiDarkness.alpha, 0.05f);
+            Assert.IsTrue(ultiBackdrop.enabled, "World-space UltiDarknessBackdrop must enable during Ultimate drain.");
+            Assert.AreEqual(expectedDark * 0.93f, ultiBackdrop.color.a, 0.05f);
+            Assert.AreEqual(camGo.transform.position.x, ultiBackdrop.transform.position.x, 1e-3f);
+            Assert.AreEqual(camGo.transform.position.y, ultiBackdrop.transform.position.y, 1e-3f);
 
             // Grant Player i-frames (rolling invulnerability) just before detonation to prove Bypass* penetrates i-frames
             player.Context.IsInvulnerable = true;
@@ -191,6 +211,8 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(90, boss.SoulUltimateState.LastNukeDamageDealt);
             Assert.AreEqual(10, player.Health.Current, "90% of 100 Max HP must leave Player at 10 HP bypassing i-frames.");
             Assert.AreEqual(0f, ultiDarkness.alpha, 1e-4f);
+            Assert.IsFalse(ultiBackdrop.enabled, "World-space UltiDarknessBackdrop must disable after detonation.");
+            Assert.AreEqual(0f, ultiBackdrop.color.a, 1e-4f);
             Assert.IsTrue(DarkFantasyHud.IsVisible);
             Assert.IsTrue(bossHud.IsVisible);
             Assert.AreEqual(2.5f, boss.Context.AiLockRemaining, 1e-3f, "Post-ultimate AI lock must be 2.5s.");
@@ -523,6 +545,11 @@ namespace DeadCells.BossDeath.Tests
             CanvasGroup ultiDarkness = darknessGo.AddComponent<CanvasGroup>();
             boss.Context.UltiDarkness = ultiDarkness;
 
+            GameObject backdropGo = CreateObject("BackdropAdv4");
+            SpriteRenderer ultiBackdrop = backdropGo.AddComponent<SpriteRenderer>();
+            ultiBackdrop.enabled = false;
+            boss.Context.UltiDarknessBackdrop = ultiBackdrop;
+
             GameObject hitStopGo = CreateObject("HitStopAdv4");
             HitStop hitStop = hitStopGo.AddComponent<HitStop>();
             boss.Context.HitStop = hitStop;
@@ -533,6 +560,7 @@ namespace DeadCells.BossDeath.Tests
 
             Assert.IsTrue(boss.TryDispatchActionState(DeathAction.SoulUltimate));
             StepUntil(() => boss.SoulUltimateState.HasGrabbedPlayer, boss, maxSteps: 200, dt: 0.05f);
+            Assert.IsTrue(ultiBackdrop.enabled, "World-space UltiDarknessBackdrop must be active during drain.");
             hitStop.Slow(2.0f, 0.25f);
             Assert.AreEqual(0.25f, Time.timeScale, 1e-4f);
 
@@ -542,6 +570,8 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsFalse(player.Controller.IsInForcedLock);
             Assert.IsFalse(camFollow.IsFocusOverrideActive);
             Assert.AreEqual(0f, ultiDarkness.alpha, 1e-4f);
+            Assert.IsFalse(ultiBackdrop.enabled);
+            Assert.AreEqual(0f, ultiBackdrop.color.a, 1e-4f);
             Assert.IsTrue(DarkFantasyHud.IsVisible);
             Assert.AreEqual(1f, Time.timeScale, 1e-4f);
             Assert.IsFalse(boss.Context.IsInvulnerable);

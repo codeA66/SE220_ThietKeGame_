@@ -10,10 +10,11 @@ namespace DeadCells.BossDeath
     [DisallowMultipleComponent]
     public sealed class DeathArenaBounds : MonoBehaviour
     {
-        private const float RightChainOffsetX = 11.25f;
-        private const float LeftChainOffsetX = -12.0f;
-        private const float LowChainOffsetY = -0.75f;
-        private const float HighChainOffsetY = 13.5f;
+        public const float RightChainOffsetX = 11.25f;
+        public const float LeftChainOffsetX = -12.0f;
+        // Death.hx:3071 Y-down -> Unity Y-up fix: low ultimate chains anchor above the floor (cy = 16 vs floor cy = 17, +1+ tile above floor).
+        public const float LowChainOffsetY = 1.25f;
+        public const float HighChainOffsetY = 13.5f;
 
         [Header("Arena Boundaries")]
         [SerializeField] private Transform _arenaLeftMarker;

@@ -3,8 +3,10 @@ using UnityEngine;
 namespace DeadCells.BossDeath
 {
     /// <summary>
-    /// Vertical sliding bone-and-hand barrier locking DAMiddle boundaries during the boss fight.
-    /// Keeps solid collision on layer Ground (6) and advances its 0.8s slide with unscaled time.
+    /// Vertical sliding bone-and-hand barrier locking DAMiddle boundaries during the boss fight (DeathArenaWall.hx:143-176).
+    /// Keeps solid collision on layer Ground (6), mirrors its +90-degree rotated visual root inward toward arena center
+    /// via _inwardSign (localScale.y flip when rotated +90 deg, or localScale.x fallback if unrotated), keeps wall visuals
+    /// behind foreground Actors (Background / Ground -1), and advances its 0.8s slide with unscaled time.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class DeathArenaWall : MonoBehaviour
@@ -18,6 +20,13 @@ namespace DeadCells.BossDeath
         [SerializeField] private AudioSource _audioSource;
         [SerializeField] private AudioClip _closeSfx;
 
+        [Header("Orientation & Sorting")]
+        [Tooltip("+1 faces right (left arena wall), -1 faces left (right arena wall), mirroring the +90 deg rotated visual inward toward arena center.")]
+        [SerializeField] private int _inwardSign = 1;
+        [SerializeField] private string _visualSortingLayerName = "Ground";
+        [SerializeField] private int _visualSortingOrder = -1;
+        [SerializeField] private bool _enforceVisualSorting;
+
         [Header("Slide Settings")]
         [SerializeField] private bool _startClosed = false;
         [SerializeField, Min(0.01f)] private float _slideDuration = DefaultSlideDuration;
@@ -30,6 +39,7 @@ namespace DeadCells.BossDeath
         public bool IsClosed { get; private set; }
         public float SlideProgress { get; private set; }
         public float SlideDuration => _slideDuration;
+        public int InwardSign => _inwardSign < 0 ? -1 : 1;
         public BoxCollider2D WallCollider => _wallCollider;
         public Transform VisualRoot => _visualRoot;
 
@@ -60,7 +70,8 @@ namespace DeadCells.BossDeath
             AudioClip closeSfx = null,
             AudioSource audioSource = null,
             float slideDuration = DefaultSlideDuration,
-            float openOffsetY = 8f)
+            float openOffsetY = 8f,
+            int inwardSign = 1)
         {
             _wallCollider = wallCollider;
             _visualRoot = visualRoot;
@@ -68,8 +79,15 @@ namespace DeadCells.BossDeath
             _audioSource = audioSource;
             _slideDuration = Mathf.Max(0.01f, slideDuration);
             _openOffsetY = Mathf.Max(0f, openOffsetY);
+            _inwardSign = inwardSign < 0 ? -1 : 1;
             _hasVisualBaseline = false;
             EnsureSetup();
+        }
+
+        public void SetInwardSign(int inwardSign)
+        {
+            _inwardSign = inwardSign < 0 ? -1 : 1;
+            ApplyInwardOrientation();
         }
 
         public void Close(bool animate = true)
@@ -176,6 +194,60 @@ namespace DeadCells.BossDeath
             {
                 _closedVisualLocalPos = _visualRoot.localPosition;
                 _hasVisualBaseline = true;
+            }
+
+            ApplyInwardOrientation();
+
+            if (_enforceVisualSorting && _visualRoot != null)
+            {
+                ApplyVisualSorting();
+            }
+        }
+
+        private void ApplyInwardOrientation()
+        {
+            if (_visualRoot == null)
+            {
+                return;
+            }
+
+            int sign = InwardSign;
+            Vector3 scale = _visualRoot.localScale;
+            float zRot = Mathf.Repeat(_visualRoot.localEulerAngles.z + 180f, 360f) - 180f;
+            bool isRotatedVertical = Mathf.Abs(Mathf.Abs(zRot) - 90f) <= 15f;
+
+            // Matches DeathArenaWall.hx:143-144: spr.rotation += PI/2; spr.scaleY = dirToHero.
+            if (isRotatedVertical)
+            {
+                float absY = Mathf.Abs(scale.y) > 1e-4f ? Mathf.Abs(scale.y) : 1f;
+                scale.y = absY * sign;
+            }
+            else
+            {
+                float absX = Mathf.Abs(scale.x) > 1e-4f ? Mathf.Abs(scale.x) : 1f;
+                scale.x = absX * sign;
+            }
+
+            _visualRoot.localScale = scale;
+        }
+
+        private void ApplyVisualSorting()
+        {
+            SpriteRenderer[] renderers = _visualRoot.GetComponentsInChildren<SpriteRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                SpriteRenderer sr = renderers[i];
+                if (sr == null)
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(_visualSortingLayerName))
+                {
+                    sr.sortingLayerName = _visualSortingLayerName;
+                }
+
+                sr.sortingOrder = _visualSortingOrder;
             }
         }
 
