@@ -354,6 +354,7 @@ namespace DeadCells.Player
             }
 
             IsInvulnerable = false;
+            ClearJumpBuffer();
 
             if (_collider != null)
             {
