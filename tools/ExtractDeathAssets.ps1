@@ -2,7 +2,8 @@ param(
     [string]$GameDir = "D:\decompile\Dead.Cells.v35_LinkNeverDie.Com\Dead.Cells.v35_LinkNeverDie.Com",
     [string]$ProjectRoot = "d:\thietkegame",
     [string]$FontSourceDir = "C:\Users\habayakka\.gemini\config\skills\ui-styling\canvas-fonts",
-    [switch]$Force
+    [switch]$Force,
+    [switch]$OnlyArenaAndWallCleanup
 )
 
 $ErrorActionPreference = "Stop"
@@ -13,9 +14,11 @@ $CdbTool = Join-Path $ModToolsDir "CDBTool.exe"
 $AtlasTool = Join-Path $ModToolsDir "AtlasTool.exe"
 $ResPak = Join-Path $GameDir "res.pak"
 
-foreach ($required in @($PakTool, $CdbTool, $AtlasTool, $ResPak)) {
-    if (-not (Test-Path -LiteralPath $required)) {
-        throw "Required extraction dependency missing: $required"
+if (-not $OnlyArenaAndWallCleanup) {
+    foreach ($required in @($PakTool, $CdbTool, $AtlasTool, $ResPak)) {
+        if (-not (Test-Path -LiteralPath $required)) {
+            throw "Required extraction dependency missing: $required"
+        }
     }
 }
 
@@ -32,30 +35,32 @@ if (Test-Path -LiteralPath $ProbeDir) {
 
 New-Item -ItemType Directory -Force -Path $PakOutDir, $CdbOutDir, $StageAdeleDir, $ExpandedDir | Out-Null
 
-$DataCdbPath = Join-Path $PakOutDir "data.cdb"
-if ($Force -or -not (Test-Path -LiteralPath $DataCdbPath)) {
-    Write-Host "[1/6] Expanding res.pak to $PakOutDir ..."
-    & $PakTool -Expand -outdir $PakOutDir -refpak $ResPak -s
-    if ($LASTEXITCODE -ne 0) {
-        throw "PAKTool failed with exit code $LASTEXITCODE"
+$PyPreFile = Join-Path $RawOutDir "run_pre_extract.py"
+if (-not $OnlyArenaAndWallCleanup) {
+    $DataCdbPath = Join-Path $PakOutDir "data.cdb"
+    if ($Force -or -not (Test-Path -LiteralPath $DataCdbPath)) {
+        Write-Host "[1/6] Expanding res.pak to $PakOutDir ..."
+        & $PakTool -Expand -outdir $PakOutDir -refpak $ResPak -s
+        if ($LASTEXITCODE -ne 0) {
+            throw "PAKTool failed with exit code $LASTEXITCODE"
+        }
+    } else {
+        Write-Host "[1/6] Reusing unpacked res.pak at $PakOutDir"
     }
-} else {
-    Write-Host "[1/6] Reusing unpacked res.pak at $PakOutDir"
-}
 
-$BiomeDirCheck = Join-Path $CdbOutDir "biome"
-if ($Force -or -not (Test-Path -LiteralPath $BiomeDirCheck)) {
-    Write-Host "[2/6] Expanding data.cdb to $CdbOutDir ..."
-    & $CdbTool -Expand -outDir $CdbOutDir -refCDB $DataCdbPath -s
-    if ($LASTEXITCODE -ne 0) {
-        throw "CDBTool failed with exit code $LASTEXITCODE"
+    $BiomeDirCheck = Join-Path $CdbOutDir "biome"
+    if ($Force -or -not (Test-Path -LiteralPath $BiomeDirCheck)) {
+        Write-Host "[2/6] Expanding data.cdb to $CdbOutDir ..."
+        & $CdbTool -Expand -outDir $CdbOutDir -refCDB $DataCdbPath -s
+        if ($LASTEXITCODE -ne 0) {
+            throw "CDBTool failed with exit code $LASTEXITCODE"
+        }
+    } else {
+        Write-Host "[2/6] Reusing unpacked data.cdb at $CdbOutDir"
     }
-} else {
-    Write-Host "[2/6] Reusing unpacked data.cdb at $CdbOutDir"
-}
 
-Write-Host "[3/6] Extracting CDB Death/DeathArena JSON and baking Adele_default_s.png 16x1 skin LUT ..."
-$PyPreScript = @'
+    Write-Host "[3/6] Extracting CDB Death/DeathArena JSON and baking Adele_default_s.png 16x1 skin LUT ..."
+    $PyPreScript = @'
 import json
 import pathlib
 import shutil
@@ -123,35 +128,37 @@ for page_name in ("Adele0.png", "Adele1.png"):
     baked.save(stage_adele / page_name, format="PNG")
 '@
 
-$PyPreFile = Join-Path $RawOutDir "run_pre_extract.py"
-Set-Content -LiteralPath $PyPreFile -Value $PyPreScript -Encoding UTF8
-python $PyPreFile $RawOutDir
-if ($LASTEXITCODE -ne 0) {
-    throw "Python LUT bake / CDB extract failed with exit code $LASTEXITCODE"
-}
-
-Write-Host "[4/6] Expanding Death & DeathArena atlases via AtlasTool.exe ..."
-$AtlasJobs = @(
-    @{ Name = "Adele"; Atlas = (Join-Path $StageAdeleDir "Adele.atlas") },
-    @{ Name = "AdeleSythe"; Atlas = (Join-Path $PakOutDir "atlas\AdeleSythe.atlas") },
-    @{ Name = "AdeleSytheProjectile"; Atlas = (Join-Path $PakOutDir "atlas\AdeleSytheProjectile.atlas") },
-    @{ Name = "FxAdele"; Atlas = (Join-Path $PakOutDir "atlas\fxAdele.atlas") },
-    @{ Name = "GameElements"; Atlas = (Join-Path $PakOutDir "atlas\gameElements.atlas") },
-    @{ Name = "AdeleArena"; Atlas = (Join-Path $PakOutDir "atlas\adeleArena.atlas") }
-)
-
-foreach ($job in $AtlasJobs) {
-    $outSub = Join-Path $ExpandedDir $job.Name
-    if ($Force -and (Test-Path -LiteralPath $outSub)) {
-        Remove-Item -LiteralPath $outSub -Recurse -Force
+    Set-Content -LiteralPath $PyPreFile -Value $PyPreScript -Encoding UTF8
+    python $PyPreFile $RawOutDir
+    if ($LASTEXITCODE -ne 0) {
+        throw "Python LUT bake / CDB extract failed with exit code $LASTEXITCODE"
     }
-    if (-not (Test-Path -LiteralPath $outSub) -or ((Get-ChildItem -LiteralPath $outSub -Recurse -Filter *.png -ErrorAction SilentlyContinue | Measure-Object).Count -eq 0)) {
-        New-Item -ItemType Directory -Force -Path $outSub | Out-Null
-        & $AtlasTool -Expand -outdir $outSub -Atlas $job.Atlas -s
-        if ($LASTEXITCODE -ne 0) {
-            throw "AtlasTool failed on $($job.Name) with exit code $LASTEXITCODE"
+
+    Write-Host "[4/6] Expanding Death & DeathArena atlases via AtlasTool.exe ..."
+    $AtlasJobs = @(
+        @{ Name = "Adele"; Atlas = (Join-Path $StageAdeleDir "Adele.atlas") },
+        @{ Name = "AdeleSythe"; Atlas = (Join-Path $PakOutDir "atlas\AdeleSythe.atlas") },
+        @{ Name = "AdeleSytheProjectile"; Atlas = (Join-Path $PakOutDir "atlas\AdeleSytheProjectile.atlas") },
+        @{ Name = "FxAdele"; Atlas = (Join-Path $PakOutDir "atlas\fxAdele.atlas") },
+        @{ Name = "GameElements"; Atlas = (Join-Path $PakOutDir "atlas\gameElements.atlas") },
+        @{ Name = "AdeleArena"; Atlas = (Join-Path $PakOutDir "atlas\adeleArena.atlas") }
+    )
+
+    foreach ($job in $AtlasJobs) {
+        $outSub = Join-Path $ExpandedDir $job.Name
+        if ($Force -and (Test-Path -LiteralPath $outSub)) {
+            Remove-Item -LiteralPath $outSub -Recurse -Force
+        }
+        if (-not (Test-Path -LiteralPath $outSub) -or ((Get-ChildItem -LiteralPath $outSub -Recurse -Filter *.png -ErrorAction SilentlyContinue | Measure-Object).Count -eq 0)) {
+            New-Item -ItemType Directory -Force -Path $outSub | Out-Null
+            & $AtlasTool -Expand -outdir $outSub -Atlas $job.Atlas -s
+            if ($LASTEXITCODE -ne 0) {
+                throw "AtlasTool failed on $($job.Name) with exit code $LASTEXITCODE"
+            }
         }
     }
+} else {
+    Write-Host "[1-4/6] Skipping PAK/CDB/AtlasTool expansion (-OnlyArenaAndWallCleanup); reusing $ExpandedDir\AdeleArena"
 }
 
 Write-Host "[5/6] Filtering & copying LUT-baked sprites, normal maps, fonts, and transcoding 23 PCM16 RIFF/WAVE SFX ..."
@@ -169,6 +176,7 @@ from PIL import Image
 project_root = pathlib.Path(sys.argv[1])
 raw_dir = pathlib.Path(sys.argv[2])
 font_src_dir = pathlib.Path(sys.argv[3])
+only_arena_and_wall = len(sys.argv) > 4 and sys.argv[4] == "1"
 
 pak_dir = raw_dir / "pak"
 exp_dir = raw_dir / "expanded"
@@ -177,6 +185,77 @@ death_art_dir = project_root / "Assets" / "_Project" / "Art" / "Characters" / "B
 arena_art_dir = project_root / "Assets" / "_Project" / "Art" / "Environment" / "DeathArena"
 fonts_dir = project_root / "Assets" / "_Project" / "Art" / "Fonts"
 audio_dir = project_root / "Assets" / "_Project" / "Features" / "BossDeath" / "Audio"
+
+DURATION_TOKEN_RE = re.compile(r"-=-\d+-=-(_n)?\.png$", re.IGNORECASE)
+NECRO_EYE_GLOW_RGB = (0x52, 0x8C, 0x38)  # #528C38 spectral necro-green replacing #FF00FF glow mask
+
+
+def clean_png_name(filename: str) -> str:
+    return DURATION_TOKEN_RE.sub(lambda m: f"{m.group(1) or ''}.png", filename)
+
+
+def copy_exact_pair_group(src_dir: pathlib.Path, dst_dir: pathlib.Path) -> tuple[int, int]:
+    """Copy top-level RGBA diffuse PNGs and matching *_n.png without cropping (preserves exact 24 PPU tile/parallax bounds)."""
+    if not src_dir.is_dir():
+        raise FileNotFoundError(f"Missing adeleArena source directory: {src_dir}")
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    diffuse_copied = 0
+    normal_copied = 0
+    diffuse_files = sorted(p for p in src_dir.glob("*.png") if not p.name.lower().endswith("_n.png"))
+    for diff_path in diffuse_files:
+        out_diff = dst_dir / clean_png_name(diff_path.name)
+        shutil.copy2(diff_path, out_diff)
+        diffuse_copied += 1
+
+        norm_path = diff_path.with_name(diff_path.name[:-4] + "_n.png")
+        if norm_path.is_file():
+            out_norm = dst_dir / clean_png_name(norm_path.name)
+            shutil.copy2(norm_path, out_norm)
+            normal_copied += 1
+    return diffuse_copied, normal_copied
+
+
+def clean_wall_corps_magenta(chain_wall_dir: pathlib.Path) -> int:
+    """Replace pure magenta (255, 0, 255) glow-mask pixels on WallCorps*.png with #528C38 necro-green."""
+    total_replaced = 0
+    for png_path in sorted(chain_wall_dir.glob("WallCorps*.png")):
+        if png_path.name.lower().endswith("_n.png"):
+            continue
+        im = Image.open(png_path).convert("RGBA")
+        raw = bytearray(im.tobytes())
+        replaced_in_file = 0
+        for idx in range(0, len(raw), 4):
+            if raw[idx + 3] > 0 and raw[idx] == 255 and raw[idx + 1] == 0 and raw[idx + 2] == 255:
+                raw[idx] = NECRO_EYE_GLOW_RGB[0]
+                raw[idx + 1] = NECRO_EYE_GLOW_RGB[1]
+                raw[idx + 2] = NECRO_EYE_GLOW_RGB[2]
+                replaced_in_file += 1
+        if replaced_in_file > 0:
+            cleaned = Image.frombytes("RGBA", im.size, bytes(raw))
+            cleaned.save(png_path, format="PNG")
+            total_replaced += replaced_in_file
+    # Deterministically verify zero pure magenta pixels remain
+    for png_path in sorted(chain_wall_dir.glob("WallCorps*.png")):
+        if png_path.name.lower().endswith("_n.png"):
+            continue
+        verify_im = Image.open(png_path).convert("RGBA")
+        raw_v = verify_im.tobytes()
+        for idx in range(0, len(raw_v), 4):
+            if raw_v[idx + 3] > 0 and raw_v[idx] == 255 and raw_v[idx + 1] == 0 and raw_v[idx + 2] == 255:
+                raise RuntimeError(f"Residual #FF00FF magenta pixel detected in {png_path}")
+    return total_replaced
+
+
+if only_arena_and_wall:
+    tiles_diff, tiles_norm = copy_exact_pair_group(exp_dir / "AdeleArena", arena_art_dir / "Tiles")
+    bg_diff, bg_norm = copy_exact_pair_group(exp_dir / "AdeleArena" / "arena" / "bg", arena_art_dir / "Background")
+    magenta_cleaned = clean_wall_corps_magenta(death_art_dir / "ChainAndWall")
+    print(
+        f"Arena+Wall update: Tiles={tiles_diff}+{tiles_norm}_n ({tiles_diff + tiles_norm} files), "
+        f"Background={bg_diff}+{bg_norm}_n ({bg_diff + bg_norm} files), "
+        f"TotalArena={tiles_diff + tiles_norm + bg_diff + bg_norm}, WallCorpsMagentaCleaned={magenta_cleaned}"
+    )
+    sys.exit(0)
 
 for d in (death_art_dir, arena_art_dir, fonts_dir, audio_dir):
     d.mkdir(parents=True, exist_ok=True)
@@ -194,12 +273,6 @@ for src_name, dst_name in font_map.items():
     if not src_font.is_file():
         raise FileNotFoundError(f"Missing curated OFL font: {src_font}")
     shutil.copy2(src_font, fonts_dir / dst_name)
-
-DURATION_TOKEN_RE = re.compile(r"-=-\d+-=-(_n)?\.png$", re.IGNORECASE)
-
-
-def clean_png_name(filename: str) -> str:
-    return DURATION_TOKEN_RE.sub(lambda m: f"{m.group(1) or ''}.png", filename)
 
 
 def copy_filtered_group(src_root: pathlib.Path, dst_root: pathlib.Path, predicate=None) -> int:
@@ -271,6 +344,10 @@ ghost_src = exp_dir / "AdeleArena" / "arena" / "fx" / "fx_ghost"
 if not ghost_src.is_dir():
     raise FileNotFoundError(f"Missing adeleArena fx_ghost directory: {ghost_src}")
 ghost_count = copy_filtered_group(ghost_src, arena_art_dir / "FxGhost")
+
+tiles_diff, tiles_norm = copy_exact_pair_group(exp_dir / "AdeleArena", arena_art_dir / "Tiles")
+bg_diff, bg_norm = copy_exact_pair_group(exp_dir / "AdeleArena" / "arena" / "bg", arena_art_dir / "Background")
+magenta_cleaned = clean_wall_corps_magenta(death_art_dir / "ChainAndWall")
 
 # Verify zero raw olive LUT pixels remain in sampled Adele frames
 sample_adele = next((death_art_dir / "Adele").glob("idle_*.png"))
@@ -415,13 +492,16 @@ for srel in sfx_rel_paths:
 print(
     f"Extracted sprites: Adele={adele_count}, Scythe={scythe_count}, Sickle={sickle_count}, "
     f"FxAdele={fx_count}, ChainWall={chain_wall_count}, FxGhost={ghost_count}, "
+    f"ArenaTiles={tiles_diff}+{tiles_norm}_n, ArenaBG={bg_diff}+{bg_norm}_n, "
+    f"WallCorpsMagentaCleaned={magenta_cleaned}, "
     f"SFX={len(sfx_rel_paths)}, Music={len(music_rel_paths)}, Fonts={len(font_map)}"
 )
 '@
 
 $PyPostFile = Join-Path $RawOutDir "run_post_extract.py"
 Set-Content -LiteralPath $PyPostFile -Value $PyPostScript -Encoding UTF8
-python $PyPostFile $ProjectRoot $RawOutDir $FontSourceDir
+$OnlyFlag = if ($OnlyArenaAndWallCleanup) { "1" } else { "0" }
+python $PyPostFile $ProjectRoot $RawOutDir $FontSourceDir $OnlyFlag
 if ($LASTEXITCODE -ne 0) {
     throw "Python post-extraction / audio transcode failed with exit code $LASTEXITCODE"
 }
