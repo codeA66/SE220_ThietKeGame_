@@ -29,6 +29,8 @@ namespace DeadCells.HUD
         private static Font s_customFont;
         private static DarkFantasyHud s_instance;
 
+        public static bool IsVisible { get; private set; } = true;
+
         [SerializeField] private Font _customSerifFont;
 
         private HealthBarView _health;
@@ -42,6 +44,7 @@ namespace DeadCells.HUD
             s_font = null;
             s_customFont = null;
             s_instance = null;
+            IsVisible = true;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -63,10 +66,16 @@ namespace DeadCells.HUD
             new GameObject("DarkFantasyHud").AddComponent<DarkFantasyHud>();
         }
 
-        public static void SetCustomFont(Font font) => s_customFont = font;
+        public static void SetCustomFont(Font font)
+        {
+            s_customFont = font;
+            if (s_instance != null)
+                s_instance.RefreshActiveFonts();
+        }
 
         public static void SetVisible(bool visible)
         {
+            IsVisible = visible;
             CanvasGroup group = ResolveHudCanvasGroup();
             if (group == null)
                 return;
@@ -106,13 +115,21 @@ namespace DeadCells.HUD
             return group;
         }
 
-        // Curated custom font if supplied, otherwise an allowed serif from style-bible.yaml.
+        // Curated custom font if supplied or bootstrapped via Resources, otherwise an allowed serif from style-bible.yaml.
         private static Font Serif
         {
             get
             {
                 if (s_customFont != null)
                     return s_customFont;
+
+                Font catalogFont = HudFontCatalog.LoadDisplayFont();
+                if (catalogFont != null)
+                {
+                    s_customFont = catalogFont;
+                    return s_customFont;
+                }
+
                 if (s_font == null)
                 {
 #if !UNITY_WEBGL
@@ -148,6 +165,26 @@ namespace DeadCells.HUD
                 StyleGold(gold.Amount);
 
             SetVisible(true);
+        }
+
+        private void RefreshActiveFonts()
+        {
+            Font activeFont = Serif;
+            if (activeFont == null)
+                return;
+
+            if (_health != null && _health.Value != null)
+                _health.Value.font = activeFont;
+
+            foreach (WeaponSlotView slot in FindObjectsByType<WeaponSlotView>(FindObjectsSortMode.None))
+            {
+                foreach (Text label in slot.GetComponentsInChildren<Text>(true))
+                    label.font = activeFont;
+            }
+
+            var gold = FindFirstObjectByType<GoldHud>();
+            if (gold != null && gold.Amount != null)
+                gold.Amount.font = activeFont;
         }
 
         private void OnDestroy()
