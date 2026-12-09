@@ -127,6 +127,11 @@ namespace DeadCells.BossDeath
             _angleOffsetRad = ComputeSlotAngleRad(slotIndex, totalSlots);
         }
 
+        public void SetPhaseAngle(float phaseAngleRad)
+        {
+            _phaseAngleRad = phaseAngleRad;
+        }
+
         public void BeginSpiral(float spiralDurationSeconds)
         {
             _isSpiraling = true;

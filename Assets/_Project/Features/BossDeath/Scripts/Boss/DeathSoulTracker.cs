@@ -25,6 +25,7 @@ namespace DeadCells.BossDeath
     {
         private readonly BossDeathData _data;
         private readonly List<ISoulOrbVisual> _orbs = new List<ISoulOrbVisual>(8);
+        private float _sharedPhaseAngleRad;
 
         public Func<int, Vector2, ISoulOrbVisual> OrbSpawner { get; set; }
 
@@ -60,7 +61,12 @@ namespace DeadCells.BossDeath
                     ISoulOrbVisual orb = OrbSpawner(slotIndex, spawnOrigin);
                     if (orb != null)
                     {
-                        orb.ConfigureOrb(slotIndex, SoulLevel, spawnOrigin, bossCenterPos, _data);
+                        orb.ConfigureOrb(slotIndex, MaxSouls, spawnOrigin, bossCenterPos, _data);
+                        if (orb is SoulOrbEntity soulOrb)
+                        {
+                            soulOrb.SetPhaseAngle(_sharedPhaseAngleRad);
+                        }
+
                         _orbs.Add(orb);
                     }
                 }
@@ -89,6 +95,11 @@ namespace DeadCells.BossDeath
                 return;
             }
 
+            float angularSpeed = IsSpiraling
+                ? (_data != null ? _data.Ultimate.OrbSpiralAngularSpeedRadPerSec : SoulOrbEntity.DefaultSpiralAngularSpeedRadPerSec)
+                : (_data != null ? _data.Ultimate.OrbNormalAngularSpeedRadPerSec : SoulOrbEntity.DefaultNormalAngularSpeedRadPerSec);
+            _sharedPhaseAngleRad += angularSpeed * dt;
+
             for (int i = _orbs.Count - 1; i >= 0; i--)
             {
                 ISoulOrbVisual orb = _orbs[i];
@@ -106,6 +117,7 @@ namespace DeadCells.BossDeath
         {
             SoulLevel = 0;
             IsSpiraling = false;
+            _sharedPhaseAngleRad = 0f;
 
             for (int i = _orbs.Count - 1; i >= 0; i--)
             {
@@ -122,11 +134,12 @@ namespace DeadCells.BossDeath
         private void RebalanceOrbSlots()
         {
             int count = _orbs.Count;
+            int totalSlots = Mathf.Max(MaxSouls, count);
             for (int i = 0; i < count; i++)
             {
                 if (_orbs[i] != null && _orbs[i].GameObject != null)
                 {
-                    _orbs[i].UpdateSlotCount(i, count);
+                    _orbs[i].UpdateSlotCount(i, totalSlots);
                 }
             }
         }
