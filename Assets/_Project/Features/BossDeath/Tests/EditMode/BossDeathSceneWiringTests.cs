@@ -434,6 +434,12 @@ namespace DeadCells.BossDeath.Tests
                 "DeathArena Player must disable _autoRespawn.");
             Assert.IsNull(soPlayer.FindProperty("_spawnHead").objectReferenceValue,
                 "DeathArena Player must set _spawnHead = null (no headless rebirth intro).");
+            Transform playerVisual = player.transform.Find("Visual");
+            Assert.IsNotNull(playerVisual, "DeathArena Player missing Visual child.");
+            SpriteRenderer playerVisualSr = playerVisual.GetComponent<SpriteRenderer>();
+            Assert.IsNotNull(playerVisualSr, "DeathArena Player Visual missing SpriteRenderer.");
+            Assert.AreEqual("Actors", playerVisualSr.sortingLayerName,
+                "DeathArena Player Visual SpriteRenderer must render on 'Actors' layer (in front of Parallax/Background).");
 
             // 2. Arena bounds, 3 rooms, flat DAMiddle [24,27] x [14,16], 6-8 destinations in [floorY+2.5, floorY+4.5]
             DeathArenaBounds bounds = UnityEngine.Object.FindAnyObjectByType<DeathArenaBounds>();
