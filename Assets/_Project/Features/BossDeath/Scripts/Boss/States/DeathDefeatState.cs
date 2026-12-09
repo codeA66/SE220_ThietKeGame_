@@ -20,6 +20,7 @@ namespace DeadCells.BossDeath
 
         private const float DefaultBaseOrthoSize = 7.0f;
         private const float WaitAfterFlightSeconds = 0.5f;
+        private const float DeathStartClipDurationSeconds = 0.5f;
         private const float DeathZoomDurationSeconds = 4.0f;
         private const float DeathVfxWaitSeconds = 1.0f;
         private const float FinalTailWaitSeconds = 0.5f;
@@ -85,7 +86,7 @@ namespace DeadCells.BossDeath
             try
             {
                 // Beat 1: rtc_death_die1 + implosion VFX
-                _ctx.Animator.PlayState("death_intro");
+                _ctx.Animator.PlayState("implosion");
                 if (_ctx.Data != null)
                 {
                     _ctx.PlaySfx(_ctx.Data.Audio.DieIntroSfx);
@@ -143,10 +144,10 @@ namespace DeadCells.BossDeath
                     _ctx.CameraFollow.BeginFocusOverride(
                         _ctx.CenterPosition,
                         smoothTime: DeathZoomDurationSeconds,
-                        targetOrthoSize: _cachedBaseOrtho * DefeatZoomFactor);
+                        targetOrthoSize: _cachedBaseOrtho / DefeatZoomFactor);
                 }
 
-                await WaitWithSkipAsync(DeathZoomDurationSeconds, ct);
+                await WaitWithSkipAsync(DeathStartClipDurationSeconds, ct);
                 if (_skipped)
                 {
                     ApplySnapFinalState();
@@ -154,6 +155,13 @@ namespace DeadCells.BossDeath
                 }
 
                 _ctx.Animator.PlayState("death_loop");
+
+                await WaitWithSkipAsync(DeathZoomDurationSeconds - DeathStartClipDurationSeconds, ct);
+                if (_skipped)
+                {
+                    ApplySnapFinalState();
+                    return;
+                }
 
                 // Beat 6: fx_adeleDeath + wait 1.0s
                 if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.DeathDefeatVfx != null)
