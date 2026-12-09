@@ -2,6 +2,7 @@ using System.Collections;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
 using DeadCells.Core.Audio;
+using DeadCells.HUD;
 using DeadCells.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -16,6 +17,8 @@ namespace DeadCells.NhaGiamGiengChuong
     [DisallowMultipleComponent]
     public sealed class PassageTransition : MonoBehaviour
     {
+        private const float PromptFadeDuration = 0.14f;
+
         [SerializeField] private LevelRunController _run;
         [SerializeField] private PlayerController _player;
         [SerializeField] private Health _playerHealth;
@@ -25,6 +28,7 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private string _actionMapName = "Player";
         [SerializeField] private string _interactActionName = "Interact";
         [SerializeField] private GameObject _promptIndicator;
+        [SerializeField] private CanvasGroup _promptCanvasGroup;
         [SerializeField] private ScreenFadeOverlay _fader;
         [SerializeField] private CameraFollow2D _cameraFollow;
         [SerializeField] private Vector2 _destination;
@@ -42,6 +46,7 @@ namespace DeadCells.NhaGiamGiengChuong
         private InputAction _interactAction;
         private bool _isUnlocked;
         private bool _promptVisible;
+        private float _promptFadeProgress;
         private bool _isChamberActive;
         private bool _runSubscribed;
         private Coroutine _activeCoroutine;
@@ -82,6 +87,7 @@ namespace DeadCells.NhaGiamGiengChuong
             _triggerZone = triggerZone;
             _inputActions = inputActions;
             _promptIndicator = promptIndicator;
+            _promptCanvasGroup = promptIndicator != null ? promptIndicator.GetComponent<CanvasGroup>() : null;
             _fader = fader;
             _cameraFollow = cameraFollow;
             _destination = destination;
@@ -95,27 +101,30 @@ namespace DeadCells.NhaGiamGiengChuong
             _framingSequence = framingSequence;
             _startsUnlocked = startsUnlocked;
             _isUnlocked = startsUnlocked;
+            _promptVisible = false;
+            _promptFadeProgress = 0f;
             _isChamberActive = false;
             UnsubscribeRun();
             SubscribeRun();
             if (isActiveAndEnabled)
                 SubscribeInput();
-            RefreshPrompt();
+            RefreshPrompt(0f);
         }
 
         private void Awake()
         {
             _isUnlocked = _startsUnlocked;
+            ResolvePromptCanvasGroup();
             SubscribeRun();
-            if (_promptIndicator != null)
-                _promptIndicator.SetActive(false);
+            HidePromptImmediate();
         }
 
         private void OnEnable()
         {
+            ResolvePromptCanvasGroup();
             SubscribeRun();
             SubscribeInput();
-            RefreshPrompt();
+            RefreshPrompt(0f);
         }
 
         private void OnDisable()
@@ -123,9 +132,7 @@ namespace DeadCells.NhaGiamGiengChuong
             UnsubscribeRun();
             UnsubscribeInput();
             CleanupIfActiveOrOccupied();
-            if (_promptIndicator != null)
-                _promptIndicator.SetActive(false);
-            _promptVisible = false;
+            HidePromptImmediate();
         }
 
         private void OnDestroy()
@@ -178,12 +185,12 @@ namespace DeadCells.NhaGiamGiengChuong
             CombatAudioHub.SetAmbientMultiplier(1f);
         }
 
-        private void Update() => RefreshPrompt();
+        private void Update() => RefreshPrompt(Time.unscaledDeltaTime);
 
         public void Unlock()
         {
             _isUnlocked = true;
-            RefreshPrompt();
+            RefreshPrompt(0f);
         }
 
         public bool TryBeginTransition()
@@ -199,9 +206,7 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             if (_fader != null)
                 _fader.SetTransitioning(true);
-            if (_promptIndicator != null)
-                _promptIndicator.SetActive(false);
-            _promptVisible = false;
+            HidePromptImmediate();
 
             if (_player != null)
                 _player.EnterTransitionLock();
@@ -257,20 +262,77 @@ namespace DeadCells.NhaGiamGiengChuong
                 _fader.SetTransitioning(false);
 
             _activeCoroutine = null;
-            RefreshPrompt();
+            RefreshPrompt(0f);
         }
 
-        private void RefreshPrompt()
+        private void RefreshPrompt(float deltaTime = 0f)
         {
+            bool wasVisible = _promptVisible;
             bool visible = CanInteractNow();
             _promptVisible = visible;
             if (_promptIndicator != null && _promptIndicator.activeSelf != visible)
                 _promptIndicator.SetActive(visible);
+
+            if (visible && !wasVisible)
+                _promptFadeProgress = Application.isPlaying ? 0f : 1f;
+            else if (!visible)
+                _promptFadeProgress = 0f;
+
+            ApplyPromptFade(visible, deltaTime);
+        }
+
+        private void ResolvePromptCanvasGroup()
+        {
+            if (_promptCanvasGroup == null && _promptIndicator != null)
+                _promptCanvasGroup = _promptIndicator.GetComponent<CanvasGroup>();
+        }
+
+        private void HidePromptImmediate()
+        {
+            _promptVisible = false;
+            _promptFadeProgress = 0f;
+            if (_promptIndicator != null)
+                _promptIndicator.SetActive(false);
+            if (_promptCanvasGroup != null)
+            {
+                _promptCanvasGroup.alpha = 0f;
+                _promptCanvasGroup.blocksRaycasts = false;
+                _promptCanvasGroup.interactable = false;
+            }
+        }
+
+        private void ApplyPromptFade(bool visible, float deltaTime)
+        {
+            if (_promptCanvasGroup == null)
+                return;
+
+            _promptCanvasGroup.blocksRaycasts = false;
+            _promptCanvasGroup.interactable = false;
+            if (!visible)
+            {
+                _promptCanvasGroup.alpha = 0f;
+                return;
+            }
+
+            if (!Application.isPlaying)
+            {
+                _promptFadeProgress = 1f;
+                _promptCanvasGroup.alpha = 1f;
+                return;
+            }
+
+            if (deltaTime > 0f && _promptFadeProgress < 1f)
+                _promptFadeProgress = Mathf.Min(1f, _promptFadeProgress + deltaTime / PromptFadeDuration);
+
+            float inv = 1f - _promptFadeProgress;
+            _promptCanvasGroup.alpha = 1f - inv * inv * inv;
         }
 
         private bool CanInteractNow()
         {
             if (!_isUnlocked || _activeCoroutine != null || _run == null || !_run.IsPlaying)
+                return false;
+            if (MinimapHud.IsAnyFullMapOpen || Time.timeScale <= 0.001f)
                 return false;
             if (_fader != null && _fader.IsTransitioning)
                 return false;
