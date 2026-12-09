@@ -28,7 +28,7 @@ namespace DeadCells.BossDeath
         private const float ApproachSafetyTimeoutSeconds = 2.0f;
         private const float DefaultDownChargeSeconds = 2.0f;
         private const float DefaultUpChargeSeconds = 0.8f;
-        private const float ReFaceChargeRatio = 0.95f;
+        private const float ReFaceChargeRatio = 0.275f;
         private const float ChainUpPauseSeconds = 0.3f;
         private const float DefaultSweepWidthUnits = 12.0f;
         private const float DefaultSweepHeightUnits = 37.5f;
@@ -182,7 +182,7 @@ namespace DeadCells.BossDeath
             _ctx.PutSkillOnCooldown(DeathSkillId.BigScytheAtkDown);
 
             int dir = _ctx.Motor.FacingDirection;
-            _ctx.Animator.PlayState("fauchageDown_atk", downSkill != null ? downSkill.ExecAnimSpeed : 1f);
+            _ctx.Animator.PlayState("fauchageDown_end", downSkill != null ? downSkill.ExecAnimSpeed : 1f);
             if (downSkill != null)
             {
                 _ctx.PlaySfx(downSkill.SfxRelease);
@@ -246,6 +246,8 @@ namespace DeadCells.BossDeath
             {
                 _ctx.PlaySfx(upSkill.SfxCharge);
             }
+
+            SpawnWarningPillars();
         }
 
         private void TickChargeUp(float dt)
@@ -265,15 +267,26 @@ namespace DeadCells.BossDeath
             _ctx.PutSkillOnCooldown(DeathSkillId.BigScytheAtkUp);
 
             int dir = _ctx.Motor.FacingDirection;
-            _ctx.Animator.PlayState("fauchageUp_atk", upSkill != null ? upSkill.ExecAnimSpeed : 1f);
+            _ctx.Animator.PlayState("fauchageUp_end", upSkill != null ? upSkill.ExecAnimSpeed : 1f);
             if (upSkill != null)
             {
                 _ctx.PlaySfx(upSkill.SfxRelease);
             }
 
-            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.BigScytheUpVfx != null)
+            if (_ctx.Vfx != null && _ctx.Data != null)
             {
-                _ctx.Vfx.Play(_ctx.Data.Vfx.BigScytheUpVfx, _ctx.CenterPosition, flipX: dir < 0);
+                if (_ctx.Data.Vfx.BigScytheUpVfx != null)
+                {
+                    _ctx.Vfx.Play(_ctx.Data.Vfx.BigScytheUpVfx, _ctx.CenterPosition, flipX: dir < 0);
+                }
+
+                if (_ctx.Data.Vfx.BigScythePreshotStrikeVfx != null)
+                {
+                    for (int i = 0; i < _warningPillars.Length; i++)
+                    {
+                        _ctx.Vfx.Play(_ctx.Data.Vfx.BigScythePreshotStrikeVfx, _warningPillars[i], flipX: dir < 0);
+                    }
+                }
             }
 
             EvaluateSweepHitbox(upSkill, dir);
