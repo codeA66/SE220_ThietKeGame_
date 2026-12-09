@@ -70,7 +70,7 @@ TextureImporter:
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50
-  spriteMode: 1
+  spriteMode: 2
   spriteExtrude: 1
   spriteMeshType: 1
   alignment: 0
@@ -126,199 +126,133 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: skeleton_0
-      rect:
-        serializedVersion: 2
-        x: 1
-        y: 1872
-        width: 196
-        height: 168
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 0a2ccb447714c92f0800000000000000
-      internalID: -964824239653993824
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: skeleton_1
-      rect:
-        serializedVersion: 2
-        x: 807
-        y: 1149
-        width: 417
-        height: 736
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 95ac2330bbf51b2d0800000000000000
-      internalID: -3264722998049715623
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: skeleton_2
-      rect:
-        serializedVersion: 2
-        x: 1
-        y: 1127
-        width: 772
-        height: 737
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 1ae1454639cf81710800000000000000
-      internalID: 1664357772287024801
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: skeleton_3
-      rect:
-        serializedVersion: 2
-        x: 203
-        y: 870
-        width: 486
-        height: 257
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 3b44d1e7fcdfa26e0800000000000000
-      internalID: -1861396428348373837
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: skeleton_4
-      rect:
-        serializedVersion: 2
-        x: 1248
-        y: 724
-        width: 646
-        height: 641
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 292c22d2bd1c2ba00800000000000000
-      internalID: 770891633333027474
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: skeleton_5
+      name: vortex
       rect:
         serializedVersion: 2
         x: 2
-        y: 130
-        width: 611
-        height: 732
+        y: 1128
+        width: 770
+        height: 735
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 7a8374a0daf12c780800000000000000
-      internalID: -8664327905045170009
+      spriteID: 7033900f0c067d4458071d9a22811fb5
+      internalID: 1378042288
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: skeleton_6
+      name: cloud0
       rect:
         serializedVersion: 2
-        x: 611
-        y: 174
-        width: 316
-        height: 368
+        x: 2
+        y: 131
+        width: 977
+        height: 995
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: a9648b61da30bf890800000000000000
-      internalID: -7423335518844729702
+      spriteID: eb01a9c9f2bb50a47b1bad019e3ff103
+      internalID: -1878934733
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: skeleton_7
+      name: cloud1
       rect:
         serializedVersion: 2
-        x: 680
-        y: 494
-        width: 300
-        height: 313
+        x: 774
+        y: 1128
+        width: 472
+        height: 766
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: b26cd99d39882e460800000000000000
-      internalID: 7269522917121967659
+      spriteID: 3024deb1cfeba114ea92a05a3eba37ff
+      internalID: -238244450
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: skeleton_8
+      name: cloud2
       rect:
         serializedVersion: 2
-        x: 1018
-        y: 142
-        width: 722
-        height: 557
+        x: 981
+        y: 131
+        width: 811
+        height: 592
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: f35c18c8a0369ad60800000000000000
-      internalID: 7901955918156383551
+      spriteID: 3cbab3ba1c3b39348be3613cf0339f43
+      internalID: -1693199407
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: cloud4
+      rect:
+        serializedVersion: 2
+        x: 1248
+        y: 725
+        width: 645
+        height: 639
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 5d8eb3ccccdcf7d468df8aced34a06ca
+      internalID: 440839758
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: cloud5
+      rect:
+        serializedVersion: 2
+        x: 2
+        y: 1865
+        width: 194
+        height: 181
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 0a1bf167917d1704a92628745601de31
+      internalID: 912567062
       vertices: []
       indices: 
       edges: []
@@ -337,15 +271,12 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      skeleton_0: -964824239653993824
-      skeleton_1: -3264722998049715623
-      skeleton_2: 1664357772287024801
-      skeleton_3: -1861396428348373837
-      skeleton_4: 770891633333027474
-      skeleton_5: -8664327905045170009
-      skeleton_6: -7423335518844729702
-      skeleton_7: 7269522917121967659
-      skeleton_8: 7901955918156383551
+      cloud0: -1878934733
+      cloud1: -238244450
+      cloud2: -1693199407
+      cloud4: 440839758
+      cloud5: 912567062
+      vortex: 1378042288
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 
