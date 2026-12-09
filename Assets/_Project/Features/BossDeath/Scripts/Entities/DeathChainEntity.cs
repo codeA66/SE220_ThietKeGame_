@@ -56,6 +56,7 @@ namespace DeadCells.BossDeath
 
         public bool AutoTickInUnityLifecycle { get; set; } = true;
         public bool SelfCleanWhenTargetDead { get; set; } = true;
+        public bool SuppressGrabEffects { get; set; }
 
         public Vector2 OriginPosition => _originPosition;
         public Vector2 TipPosition => _tipPosition;
@@ -219,13 +220,13 @@ namespace DeadCells.BossDeath
                         _sfxSource.Stop();
                     }
 
-                    if (_grabSfx != null)
+                    if (!SuppressGrabEffects && _grabSfx != null)
                     {
                         _sfxSource.PlayOneShot(_grabSfx);
                     }
                 }
 
-                if (_vfxSpawner != null && _grabVfx != null)
+                if (!SuppressGrabEffects && _vfxSpawner != null && _grabVfx != null)
                 {
                     _vfxSpawner.Play(_grabVfx, new Vector3(_tipPosition.x, _tipPosition.y, transform.position.z));
                 }

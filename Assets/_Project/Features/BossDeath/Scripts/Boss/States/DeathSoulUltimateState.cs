@@ -107,7 +107,7 @@ namespace DeadCells.BossDeath
             _ctx.IsChargingSkill = false;
             _ctx.ActiveSkillInterruptCallback = null;
             _ctx.Motor.ResetForSkillCharge(zeroVelocity: true);
-            _ctx.Animator.PlayState("ulti_chains");
+            _ctx.Animator.PlayState("drain_load");
 
             if (_ctx.Data != null)
             {
@@ -118,8 +118,6 @@ namespace DeadCells.BossDeath
                 ? _ctx.Data.ChainGrabRadiusUnits
                 : DeathChainEntity.DefaultGrabRadiusUnits;
             Transform target = _ctx.Player.transform;
-            VfxDefinition grabVfx = _ctx.Data != null ? _ctx.Data.Vfx.ChainGrabVfx : null;
-            AudioClip grabSfx = _ctx.Data != null ? _ctx.Data.Audio.ChainGrabSfx : null;
 
             for (int i = 0; i < ChainCount; i++)
             {
@@ -131,8 +129,9 @@ namespace DeadCells.BossDeath
                     grabRadius,
                     OnChainGrabbed,
                     targetOffset: new Vector2(0f, HeroCenterOffsetY),
-                    grabVfx: grabVfx,
-                    grabSfx: grabSfx);
+                    grabVfx: null,
+                    grabSfx: null);
+                chain.SuppressGrabEffects = true;
                 _chains.Add(chain);
             }
 
@@ -241,6 +240,10 @@ namespace DeadCells.BossDeath
                 }
 
                 _ctx.PlaySfx(_ctx.Data.Audio.ChainGrabSfx);
+                if (_ctx.Data.SoulUltimate != null)
+                {
+                    _ctx.PlaySfx(_ctx.Data.SoulUltimate.SfxCharge);
+                }
             }
 
             _ctx.DestroyActiveSickles();
