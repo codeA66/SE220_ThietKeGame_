@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 849777d5e4a0ac44b813409b626d866a, type: 3}
+  m_Name: Vfx_Death_ChainGrab
+  m_EditorClassIdentifier: VFX::DeadCells.VFX.VfxDefinition
+  _frames:
+  - {fileID: 21300000, guid: c8db17e0be3cad442a1ad2b1aea5e57b, type: 3}
+  - {fileID: 21300000, guid: 8a430b66d482c2348b9001b345ca2b69, type: 3}
+  - {fileID: 21300000, guid: 580b430e307c8c44e8fe051b763a5491, type: 3}
+  - {fileID: 21300000, guid: dd57c3b9a3c6b2c44ae03cae245758f5, type: 3}
+  - {fileID: 21300000, guid: cbeff23186c02874f916ee0f0c9be819, type: 3}
+  - {fileID: 21300000, guid: 6b684909d3520ce4db510f20a9fa7b3d, type: 3}
+  - {fileID: 21300000, guid: a949f1058fb05d64b8b32c9c526fd34d, type: 3}
+  - {fileID: 21300000, guid: c14fd339c5b32084598d20226127340f, type: 3}
+  - {fileID: 21300000, guid: 0b822573586cf43409062e2d2e9e31a0, type: 3}
+  - {fileID: 21300000, guid: 6d655e7c9daade9428fe42780a81e385, type: 3}
+  - {fileID: 21300000, guid: e317ecb9be242024ea69d1944ff0d9a0, type: 3}
+  - {fileID: 21300000, guid: 087cc8ca11192e0468feb88b4d2dac14, type: 3}
+  - {fileID: 21300000, guid: 7c3355d9cfa774e458c624a2eebbb160, type: 3}
+  - {fileID: 21300000, guid: 3802907ea0f8f2f46b3c7d757e9fa12c, type: 3}
+  - {fileID: 21300000, guid: ccc4d2c7c3afce744ada7af31e06fd27, type: 3}
+  - {fileID: 21300000, guid: 9632ca66404c791429b9ecce10657c78, type: 3}
+  - {fileID: 21300000, guid: c8498a5fe4beb304bbd6cf8b8c880e90, type: 3}
+  - {fileID: 21300000, guid: 4e6d30705118a874897561fcb589c859, type: 3}
+  - {fileID: 21300000, guid: 4350bd4b846d6d6419f0085df4759491, type: 3}
+  _fps: 24
+  _tint: {r: 1, g: 1, b: 1, a: 1}
+  _scale: 1
+  _sortingOrder: 5
+  _prewarmCount: 3
+  _unlit: 1

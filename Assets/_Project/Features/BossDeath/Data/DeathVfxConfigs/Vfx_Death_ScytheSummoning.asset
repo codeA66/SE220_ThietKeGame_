@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 849777d5e4a0ac44b813409b626d866a, type: 3}
+  m_Name: Vfx_Death_ScytheSummoning
+  m_EditorClassIdentifier: VFX::DeadCells.VFX.VfxDefinition
+  _frames:
+  - {fileID: 21300000, guid: 6fead397858a6c9468d7affcdce1f07f, type: 3}
+  - {fileID: 21300000, guid: 834febcbb83e8a948a0721643f65ef7b, type: 3}
+  - {fileID: 21300000, guid: 0c89e37e225991e4bb00c18dfd82ada7, type: 3}
+  - {fileID: 21300000, guid: a3b21df203f6a6d479ecfb566548d5cd, type: 3}
+  - {fileID: 21300000, guid: edd00fbdf43880a4f9698a4d6a757460, type: 3}
+  - {fileID: 21300000, guid: 147896ba443d8084280e8cb0300f9b8e, type: 3}
+  - {fileID: 21300000, guid: 8a57391bc52fb8240b09c8386397a843, type: 3}
+  - {fileID: 21300000, guid: b3a27d5015ffa9a42900857fccd79571, type: 3}
+  - {fileID: 21300000, guid: 5978aa46b5946f24597f6f6ca965dd8e, type: 3}
+  - {fileID: 21300000, guid: fb4c293eb793d294d83fdbe56b5214fa, type: 3}
+  - {fileID: 21300000, guid: 89ffc2f814ec54e42abaeb90835df736, type: 3}
+  - {fileID: 21300000, guid: b2989d63c8187c243af1c7f1183cb3aa, type: 3}
+  - {fileID: 21300000, guid: b7d1bc471e1e22246bf83b58de925a06, type: 3}
+  - {fileID: 21300000, guid: 2c2fa10051e591540998830cbaa96760, type: 3}
+  - {fileID: 21300000, guid: 65485809a0375864e95ef168bf6ae54f, type: 3}
+  - {fileID: 21300000, guid: 878ff83487c25aa44830c928f13206e0, type: 3}
+  - {fileID: 21300000, guid: c38dc5a7bc4d5f149800a505ed8c7068, type: 3}
+  - {fileID: 21300000, guid: 0cffe1cc0269fdc439cc44c41eace987, type: 3}
+  - {fileID: 21300000, guid: fc11d071a66f6c34bb7fa92ef819657e, type: 3}
+  - {fileID: 21300000, guid: a1c36b3ff56522a4297971b3e8c412bf, type: 3}
+  - {fileID: 21300000, guid: 00bf93d553119b441bfb5e300303ece9, type: 3}
+  _fps: 24
+  _tint: {r: 1, g: 1, b: 1, a: 1}
+  _scale: 1
+  _sortingOrder: 3
+  _prewarmCount: 3
+  _unlit: 1
