@@ -362,7 +362,7 @@ namespace DeadCells.BossDeath.Editor
                 {
                     ultiDarknessGo.SetActive(true);
                     CanvasGroup cg = ultiDarknessGo.GetComponent<CanvasGroup>();
-                    if (cg != null) cg.alpha = 0.24f;
+                    if (cg != null) cg.alpha = 0.08f;
                 }
 
                 PositionCameraAndParallax(cam, parallaxLayers, new Vector3(0.0f, 5.2f, -10f), 7.8f);
@@ -988,8 +988,8 @@ namespace DeadCells.BossDeath.Editor
             var globalLightGo = new GameObject("Global Light 2D");
             Light2D globalLight = globalLightGo.AddComponent<Light2D>();
             globalLight.lightType = Light2D.LightType.Global;
-            globalLight.intensity = 0.54f;
-            globalLight.color = new Color(0.64f, 0.70f, 0.88f, 1f);
+            globalLight.intensity = 0.92f;
+            globalLight.color = new Color(0.76f, 0.80f, 0.95f, 1f);
 
             VolumeProfile postProfile = LoadRequired<VolumeProfile>(PostProcessProfilePath);
             var volGo = new GameObject("Global Volume") { layer = 0 };
@@ -999,14 +999,14 @@ namespace DeadCells.BossDeath.Editor
             globalVol.weight = 1f;
             globalVol.sharedProfile = postProfile;
 
-            // 2. Main Camera + CameraFollow2D (dark gothic #0C0A14, never #314D79)
+            // 2. Main Camera + CameraFollow2D (dark gothic twilight #181626, sum=84 < 90, never #314D79)
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             camGo.transform.position = new Vector3(-19f, 2.5f, -10f);
             Camera cam = camGo.AddComponent<Camera>();
             cam.orthographic = true;
             cam.orthographicSize = 7.0f;
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color32(12, 10, 20, 255);
+            cam.backgroundColor = new Color32(24, 22, 38, 255);
             camGo.AddComponent<AudioListener>();
             UniversalAdditionalCameraData uacd = camGo.AddComponent<UniversalAdditionalCameraData>();
             uacd.renderPostProcessing = true;
@@ -1292,7 +1292,7 @@ namespace DeadCells.BossDeath.Editor
             bgRenderer.sharedMaterial = spriteLit;
             bgRenderer.sortingLayerName = "Background";
             bgRenderer.sortingOrder = -2;
-            bgMap.color = new Color(0.55f, 0.56f, 0.68f, 1f);
+            bgMap.color = new Color(0.84f, 0.85f, 0.94f, 1f);
 
             if (wallPanelTiles.Length > 0)
             {
@@ -1397,10 +1397,11 @@ namespace DeadCells.BossDeath.Editor
                 SortingLayer.NameToID("VFX")
             };
 
-            CreateAccentPointLight(lightsRoot.transform, "Light_EntranceSconce", new Vector3(-19f, 4.5f, 0f), new Color(0.42f, 0.85f, 1f, 1f), 1.35f, 9f, allowedLayers);
-            CreateAccentPointLight(lightsRoot.transform, "Light_ArenaLeft", new Vector3(-8.5f, 5.5f, 0f), new Color(0.50f, 0.72f, 1f, 1f), 1.25f, 11f, allowedLayers);
-            CreateAccentPointLight(lightsRoot.transform, "Light_ArenaRight", new Vector3(8.5f, 5.5f, 0f), new Color(0.62f, 0.50f, 1f, 1f), 1.25f, 11f, allowedLayers);
-            CreateAccentPointLight(lightsRoot.transform, "Light_ExitBeacon", new Vector3(21f, 3.5f, 0f), new Color(0.95f, 0.82f, 0.45f, 1f), 1.45f, 8.5f, allowedLayers);
+            CreateAccentPointLight(lightsRoot.transform, "Light_EntranceSconce", new Vector3(-19f, 4.5f, 0f), new Color(0.55f, 0.88f, 1f, 1f), 1.65f, 13f, allowedLayers);
+            CreateAccentPointLight(lightsRoot.transform, "Light_ArenaLeft", new Vector3(-9.0f, 5.5f, 0f), new Color(0.58f, 0.78f, 1f, 1f), 1.55f, 14f, allowedLayers);
+            CreateAccentPointLight(lightsRoot.transform, "Light_ArenaCenter", new Vector3(0.0f, 6.0f, 0f), new Color(0.56f, 0.68f, 0.96f, 1f), 1.05f, 14f, allowedLayers);
+            CreateAccentPointLight(lightsRoot.transform, "Light_ArenaRight", new Vector3(9.0f, 5.5f, 0f), new Color(0.72f, 0.60f, 1f, 1f), 1.55f, 14f, allowedLayers);
+            CreateAccentPointLight(lightsRoot.transform, "Light_ExitBeacon", new Vector3(20.5f, 4.0f, 0f), new Color(1.0f, 0.84f, 0.52f, 1f), 2.0f, 13f, allowedLayers);
         }
 
         private static void CreateAccentPointLight(
@@ -1457,12 +1458,12 @@ namespace DeadCells.BossDeath.Editor
 
             var skyPlacements = new[]
             {
-                (name: "vortex", pos: new Vector3(0f, 3.0f, 0f), scale: 1.0f, order: -20, tint: new Color(0.55f, 0.62f, 0.85f, 0.85f)),
-                (name: "cloud0", pos: new Vector3(-11f, -0.5f, 0f), scale: 0.9f, order: -18, tint: new Color(0.45f, 0.48f, 0.72f, 0.75f)),
-                (name: "cloud1", pos: new Vector3(11.5f, 1.5f, 0f), scale: 0.9f, order: -17, tint: new Color(0.45f, 0.48f, 0.72f, 0.75f)),
-                (name: "cloud2", pos: new Vector3(-4.5f, -2.5f, 0f), scale: 0.85f, order: -16, tint: new Color(0.38f, 0.44f, 0.68f, 0.65f)),
-                (name: "cloud4", pos: new Vector3(6.5f, -1.8f, 0f), scale: 0.85f, order: -15, tint: new Color(0.38f, 0.44f, 0.68f, 0.65f)),
-                (name: "cloud5", pos: new Vector3(-1.5f, 5.0f, 0f), scale: 1.0f, order: -14, tint: new Color(0.52f, 0.60f, 0.82f, 0.70f))
+                (name: "vortex", pos: new Vector3(0f, 3.0f, 0f), scale: 1.0f, order: -20, tint: new Color(0.76f, 0.82f, 0.98f, 0.92f)),
+                (name: "cloud0", pos: new Vector3(-11f, -0.5f, 0f), scale: 0.9f, order: -18, tint: new Color(0.66f, 0.72f, 0.92f, 0.86f)),
+                (name: "cloud1", pos: new Vector3(11.5f, 1.5f, 0f), scale: 0.9f, order: -17, tint: new Color(0.66f, 0.72f, 0.92f, 0.86f)),
+                (name: "cloud2", pos: new Vector3(-4.5f, -2.5f, 0f), scale: 0.85f, order: -16, tint: new Color(0.62f, 0.68f, 0.88f, 0.80f)),
+                (name: "cloud4", pos: new Vector3(6.5f, -1.8f, 0f), scale: 0.85f, order: -15, tint: new Color(0.62f, 0.68f, 0.88f, 0.80f)),
+                (name: "cloud5", pos: new Vector3(-1.5f, 5.0f, 0f), scale: 1.0f, order: -14, tint: new Color(0.74f, 0.80f, 0.96f, 0.84f))
             };
 
             for (int i = 0; i < skyPlacements.Length; i++)
@@ -1745,13 +1746,13 @@ namespace DeadCells.BossDeath.Editor
 
             GameObject panelGo = CreateUiChild(root.transform, "Panel", Vector2.zero, Vector2.one);
             Image backdrop = panelGo.AddComponent<Image>();
-            backdrop.color = new Color32(10, 8, 16, 178);
+            backdrop.color = new Color32(18, 16, 30, 100);
 
             GameObject cardGo = CreateUiChild(panelGo.transform, "DialogCard", new Vector2(0.28f, 0.30f), new Vector2(0.72f, 0.70f));
             Image cardBg = cardGo.AddComponent<Image>();
-            cardBg.color = new Color32(18, 14, 24, 245);
+            cardBg.color = new Color32(74, 62, 92, 248);
             Outline cardBorder = cardGo.AddComponent<Outline>();
-            cardBorder.effectColor = new Color32(176, 138, 64, 220);
+            cardBorder.effectColor = new Color32(236, 190, 86, 255);
             cardBorder.effectDistance = new Vector2(2f, -2f);
 
             GameObject headingGo = CreateUiChild(cardGo.transform, "Heading", new Vector2(0.08f, 0.64f), new Vector2(0.92f, 0.90f));
@@ -1777,7 +1778,7 @@ namespace DeadCells.BossDeath.Editor
 
             GameObject retryGo = CreateUiChild(cardGo.transform, "RetryButton", new Vector2(0.32f, 0.10f), new Vector2(0.68f, 0.28f));
             Image retryImg = retryGo.AddComponent<Image>();
-            retryImg.color = new Color32(138, 28, 38, 255);
+            retryImg.color = new Color32(168, 36, 48, 255);
             Button retryBtn = retryGo.AddComponent<Button>();
             retryBtn.targetGraphic = retryImg;
 
