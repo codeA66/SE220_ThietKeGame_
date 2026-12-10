@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 4db89e3f844286f4badd4865f3c4d734
+guid: 8d394e0f7fe6ec943bb3c5d3a02a005c
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 3571288048721665090
-    second: UI_DeathButton_Normal_0
+      213: -1972902099893415115
+    second: UI_DeathButton_Idle_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -102,7 +102,7 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: UI_DeathButton_Normal_0
+      name: UI_DeathButton_Idle_0
       rect:
         serializedVersion: 2
         x: 0
@@ -117,8 +117,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 24c17ae0f83cf8130800000000000000
-      internalID: 3571288048721665090
+      spriteID: 5331b373ef7de94e0800000000000000
+      internalID: -1972902099893415115
       vertices: []
       indices: 
       edges: []
@@ -137,7 +137,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      UI_DeathButton_Normal_0: 3571288048721665090
+      UI_DeathButton_Idle_0: -1972902099893415115
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

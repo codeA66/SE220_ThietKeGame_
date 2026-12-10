@@ -90,7 +90,7 @@ namespace DeadCells.BossDeath.Editor
             ("UI_BossBar_Fill.png", new Vector4(4f, 3f, 4f, 3f)),
             ("UI_BossBar_Trail.png", new Vector4(4f, 3f, 4f, 3f)),
             ("UI_DeathModal_Frame.png", new Vector4(28f, 28f, 28f, 28f)),
-            ("UI_DeathButton_Normal.png", new Vector4(18f, 10f, 18f, 10f)),
+            ("UI_DeathButton_Idle.png", new Vector4(18f, 10f, 18f, 10f)),
             ("UI_DeathButton_Focused.png", new Vector4(18f, 10f, 18f, 10f)),
             ("UI_BossTitle_Ribbon.png", new Vector4(48f, 8f, 48f, 8f))
         };

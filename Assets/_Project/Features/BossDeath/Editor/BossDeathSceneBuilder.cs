@@ -2453,7 +2453,7 @@ namespace DeadCells.BossDeath.Editor
         private static DefeatScreen CreateDefeatScreenRoot(RunSession runSession, Font displayFont, Font bodyFont)
         {
             Sprite modalFrameSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_DeathModal_Frame.png");
-            Sprite buttonNormalSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_DeathButton_Normal.png");
+            Sprite buttonNormalSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_DeathButton_Idle.png");
             Sprite buttonFocusedSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_DeathButton_Focused.png");
             Sprite whitePixel = LoadRequired<Sprite>(WhitePixelSpritePath);
 
