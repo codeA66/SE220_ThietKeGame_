@@ -24,6 +24,8 @@ namespace DeadCells.BossDeath
         private static readonly int ColorPropertyId = Shader.PropertyToID("_Color");
         private static readonly Color NormalHitColor = new Color32(236, 224, 198, 255);
         private static readonly Color CriticalHitColor = new Color32(255, 190, 86, 255);
+        private static readonly Color ShadowBaseColor = new Color32(10, 6, 14, 230); // #0A060E @ 0.90 alpha
+        private static readonly Vector3 ShadowLocalOffset = new Vector3(0.045f, -0.055f, 0.01f);
 
         private static Font s_customFont;
         private static Font s_resolvedFont;
@@ -31,6 +33,8 @@ namespace DeadCells.BossDeath
 
         private TextMesh _textMesh;
         private MeshRenderer _meshRenderer;
+        private TextMesh _shadowTextMesh;
+        private MeshRenderer _shadowMeshRenderer;
         private Transform _cachedTransform;
         private Vector2 _velocity;
         private Color _baseColor;
@@ -182,7 +186,22 @@ namespace DeadCells.BossDeath
                 }
             }
 
-            _textMesh.text = isCritical ? $"{amount}!" : amount.ToString();
+            if (_shadowTextMesh != null && _shadowTextMesh.font != font && font != null)
+            {
+                _shadowTextMesh.font = font;
+                if (_shadowMeshRenderer != null && font.material != null)
+                {
+                    _shadowMeshRenderer.sharedMaterial = font.material;
+                }
+            }
+
+            string label = isCritical ? $"{amount}!" : amount.ToString();
+            _textMesh.text = label;
+            if (_shadowTextMesh != null)
+            {
+                _shadowTextMesh.text = label;
+            }
+
             gameObject.SetActive(true);
             ApplyColor(_baseColor);
             s_active.Add(this);
@@ -211,19 +230,31 @@ namespace DeadCells.BossDeath
                 _textMesh.color = color;
             }
 
-            if (_meshRenderer == null)
-            {
-                return;
-            }
-
             if (s_propertyBlock == null)
             {
                 s_propertyBlock = new MaterialPropertyBlock();
             }
 
-            _meshRenderer.GetPropertyBlock(s_propertyBlock);
-            s_propertyBlock.SetColor(ColorPropertyId, color);
-            _meshRenderer.SetPropertyBlock(s_propertyBlock);
+            if (_meshRenderer != null)
+            {
+                _meshRenderer.GetPropertyBlock(s_propertyBlock);
+                s_propertyBlock.SetColor(ColorPropertyId, color);
+                _meshRenderer.SetPropertyBlock(s_propertyBlock);
+            }
+
+            Color shadowColor = ShadowBaseColor;
+            shadowColor.a = ShadowBaseColor.a * color.a;
+            if (_shadowTextMesh != null)
+            {
+                _shadowTextMesh.color = shadowColor;
+            }
+
+            if (_shadowMeshRenderer != null)
+            {
+                _shadowMeshRenderer.GetPropertyBlock(s_propertyBlock);
+                s_propertyBlock.SetColor(ColorPropertyId, shadowColor);
+                _shadowMeshRenderer.SetPropertyBlock(s_propertyBlock);
+            }
         }
 
         private static void EnsureInitialized()
@@ -290,9 +321,36 @@ namespace DeadCells.BossDeath
                 renderer.sortingOrder = VfxSortingOrder;
             }
 
+            var shadowGo = new GameObject("ShadowText");
+            shadowGo.transform.SetParent(go.transform, false);
+            shadowGo.transform.localPosition = ShadowLocalOffset;
+            TextMesh shadowText = shadowGo.AddComponent<TextMesh>();
+            shadowText.font = font;
+            shadowText.fontSize = DefaultFontSize;
+            shadowText.characterSize = 0.08f;
+            shadowText.anchor = TextAnchor.MiddleCenter;
+            shadowText.alignment = TextAlignment.Center;
+            shadowText.fontStyle = FontStyle.Bold;
+            shadowText.color = ShadowBaseColor;
+
+            MeshRenderer shadowRenderer = shadowGo.GetComponent<MeshRenderer>();
+            if (shadowRenderer != null && font != null && font.material != null)
+            {
+                shadowRenderer.sharedMaterial = font.material;
+                int vfxLayerId = SortingLayer.NameToID("VFX");
+                if (vfxLayerId != 0)
+                {
+                    shadowRenderer.sortingLayerID = vfxLayerId;
+                }
+
+                shadowRenderer.sortingOrder = VfxSortingOrder - 1;
+            }
+
             BossDamagePopup popup = go.AddComponent<BossDamagePopup>();
             popup._textMesh = text;
             popup._meshRenderer = renderer;
+            popup._shadowTextMesh = shadowText;
+            popup._shadowMeshRenderer = shadowRenderer;
             popup._cachedTransform = go.transform;
             go.SetActive(false);
             return popup;
