@@ -156,11 +156,11 @@ namespace DeadCells.BossDeath.Tests.Play
                 DarkFantasyHud.SetVisible(true);
                 bossHud.SetVisible(false, immediate: true);
                 boss.Context.SetUltiDarknessAlpha(0f);
-                PlacePlayerGrounded(player, new Vector3(-19.0f, bounds.FloorY, 0f));
+                PlacePlayerGrounded(player, new Vector3(-18.0f, bounds.FloorY, 0f));
                 yield return new WaitForFixedUpdate();
                 yield return null;
 
-                FrameCameraAndParallax(cam, parallaxLayers, new Vector3(-18.5f, 3.8f, -10f), 7.0f);
+                FrameCameraAndParallax(cam, parallaxLayers, new Vector3(-13.5f, 4.4f, -10f), 7.0f);
                 yield return null;
                 RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "01_da_entrance.png"));
 

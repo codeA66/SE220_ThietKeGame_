@@ -557,6 +557,24 @@ namespace DeadCells.BossDeath.Tests
                     $"FloorSlab '{slab.name}' top visual edge ({slab.bounds.max.y:F3}) must match FloorY ({bounds.FloorY:F3}) with zero player sinking.");
             }
 
+            GameObject corpses5 = GameObject.Find("DeathArena_corpses5");
+            Assert.IsNotNull(corpses5, "Missing DeathArena_corpses5 foreground walkway curb.");
+            SpriteRenderer[] corpses5Renderers = corpses5.GetComponentsInChildren<SpriteRenderer>(true);
+            Assert.GreaterOrEqual(corpses5Renderers.Length, 2, "Expected tiled DeathArena_corpses5 walkway sprites across the arena.");
+            foreach (SpriteRenderer curb in corpses5Renderers)
+            {
+                Assert.LessOrEqual(curb.bounds.max.y, bounds.FloorY + 0.05f,
+                    $"DeathArena_corpses5 '{curb.name}' top edge ({curb.bounds.max.y:F3}) must not rise above FloorY ({bounds.FloorY:F3}) and sink the player.");
+                Assert.GreaterOrEqual(curb.bounds.max.y, bounds.FloorY - 0.10f,
+                    $"DeathArena_corpses5 '{curb.name}' top edge ({curb.bounds.max.y:F3}) should sit flush with FloorY ({bounds.FloorY:F3}).");
+            }
+
+            SpriteRenderer skyFill = GameObject.Find("DeathArena_sky")?.transform.Find("SkyFill")?.GetComponent<SpriteRenderer>();
+            Assert.IsNotNull(skyFill, "Missing DeathArena_sky/SkyFill SpriteRenderer.");
+            Assert.GreaterOrEqual(skyFill.color.r, 0.9f, "SkyFill must not double-multiply sky.png into crushed black.");
+            Assert.GreaterOrEqual(skyFill.color.g, 0.9f, "SkyFill must not double-multiply sky.png into crushed black.");
+            Assert.GreaterOrEqual(skyFill.color.b, 0.9f, "SkyFill must not double-multiply sky.png into crushed black.");
+
             PlatformEffector2D[] oneWayPlatforms = UnityEngine.Object.FindObjectsByType<PlatformEffector2D>(FindObjectsInactive.Include);
             Assert.AreEqual(2, oneWayPlatforms.Length, "DAMiddle must provide exactly 2 authentic wooden one-way platforms (DAMiddle.tmx).");
             foreach (PlatformEffector2D eff in oneWayPlatforms)
