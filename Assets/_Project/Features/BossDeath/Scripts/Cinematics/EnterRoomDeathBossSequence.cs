@@ -10,22 +10,33 @@ using UnityEngine;
 namespace DeadCells.BossDeath
 {
     /// <summary>
-    /// One-shot room intro sequence owned by BossEncounterController on roomDeathTrigger.
-    /// Supports 0.6s unscaled Hold-to-Skip via PlayerInputReader.IsSkipHeld, snapping atomically
-    /// to final arena lock + boss position + HUD + music + camera, and always restores input,
-    /// HUD, camera, non-menu HitStop, and 0.5s post-cutscene grace in finally.
+    /// One-shot cinematic room intro sequence owned by BossEncounterController on roomDeathTrigger
+    /// (EnterRoomDeathBoss.hx choreography + AGS v4.0 Cutscene Sandbox Contract).
+    /// Supports widescreen 2.35:1 letterbox bars, sequential background -> foreground phantom shadow fly-bys,
+    /// horizontal off-screen right Boss emergence with arrival scream + title stinger, 0.6s unscaled
+    /// Hold-to-Skip progress pill, atomic skip snap, smooth 0.45s gameplay camera handoff, and
+    /// guaranteed cleanup + 0.5s post-cutscene grace in finally.
     /// </summary>
     public sealed class EnterRoomDeathBossSequence
     {
         public const float HoldToSkipDurationSeconds = 0.6f;
         public const float PostCutsceneGraceSeconds = 0.5f;
-        public const float TitleFadeDurationSeconds = 0.15f;
-        public const float DefaultShadowFlyDurationSeconds = 0.8f;
-        public const float DefaultBossEntryDurationSeconds = 0.75f;
-        public const float DefaultTitleHoldDurationSeconds = 0.55f;
-        public const float DefaultWallLockDurationSeconds = 0.35f;
+        public const float TitleFadeDurationSeconds = 0.20f;
+        public const float DefaultEstablishingHoldSeconds = 0.35f;
+        public const float DefaultShadowFlyDurationSeconds = 0.96f;
+        public const float DefaultShadowBgFlyDurationSeconds = 0.52f;
+        public const float DefaultShadowPauseDurationSeconds = 0.24f;
+        public const float DefaultShadowFgFlyDurationSeconds = 0.44f;
+        public const float DefaultBossEntryDurationSeconds = 0.78f;
+        public const float DefaultTitleHoldDurationSeconds = 0.72f;
+        public const float DefaultWallLockDurationSeconds = 0.38f;
         private const float SyncStepFallbackSeconds = 0.1f;
-        private const float TitleEntranceStartScale = 1.06f;
+        private const float TitleEntranceStartScale = 1.08f;
+        private const float DefaultBaseOrthoSize = 7.0f;
+        private const float BossSpawnOffscreenRightOffset = 7.5f;
+        private const float BossSpawnHeightOffset = 1.8f;
+
+        private static readonly Color IntroArrivalFlashColor = new Color(0.55f, 0.92f, 1.0f, 1f);
 
         public sealed class Settings
         {
@@ -40,6 +51,8 @@ namespace DeadCells.BossDeath
             public Action LockBossDoor;
             public BossHealthBarHud BossHealthBarHud;
             public CanvasGroup BossTitleCanvasGroup;
+            public BossCinematicLetterboxOverlay Letterbox;
+            public BossScreenFlashOverlay ScreenFlashOverlay;
             public CameraFollow2D CameraFollow;
             public HitStop HitStop;
             public Transform ShadowBackground;
@@ -47,8 +60,14 @@ namespace DeadCells.BossDeath
             public Action<bool> StartBossMusic;
             public AudioSource SfxSource;
             public AudioClip BossIntroSfx;
+            public AudioClip ShadowSwooshSfx;
+            public AudioClip WallCloseSfx;
             public Action ClearStrayProjectiles;
+            public float EstablishingHoldDurationSeconds = DefaultEstablishingHoldSeconds;
             public float ShadowFlyDurationSeconds = DefaultShadowFlyDurationSeconds;
+            public float ShadowBackgroundFlyDurationSeconds = DefaultShadowBgFlyDurationSeconds;
+            public float ShadowPauseDurationSeconds = DefaultShadowPauseDurationSeconds;
+            public float ShadowForegroundFlyDurationSeconds = DefaultShadowFgFlyDurationSeconds;
             public float BossEntryDurationSeconds = DefaultBossEntryDurationSeconds;
             public float TitleFadeDurationSeconds = EnterRoomDeathBossSequence.TitleFadeDurationSeconds;
             public float TitleHoldDurationSeconds = DefaultTitleHoldDurationSeconds;
@@ -62,6 +81,8 @@ namespace DeadCells.BossDeath
         public bool WasSkipped { get; private set; }
         public bool CompletedSuccessfully { get; private set; }
         public bool MusicStarted { get; private set; }
+        public bool PlayedSequentialShadows { get; private set; }
+        public bool PlayedArrivalScream { get; private set; }
 
         public async Awaitable<bool> RunAsync(Settings settings, CancellationToken ct)
         {
@@ -69,6 +90,8 @@ namespace DeadCells.BossDeath
             WasSkipped = false;
             CompletedSuccessfully = false;
             MusicStarted = false;
+            PlayedSequentialShadows = false;
+            PlayedArrivalScream = false;
 
             if (settings == null)
             {
@@ -76,6 +99,7 @@ namespace DeadCells.BossDeath
             }
 
             bool canceled = false;
+            float baseOrtho = ResolveBaseOrthoSize(settings.CameraFollow);
 
             try
             {
@@ -91,33 +115,81 @@ namespace DeadCells.BossDeath
                 Vector2 bossSpot = settings.Bounds != null
                     ? settings.Bounds.BossSpotPosition
                     : (settings.BossTransform != null ? (Vector2)settings.BossTransform.position : Vector2.zero);
-                Vector2 bossStartPos = bossSpot + new Vector2(0f, 6.5f);
 
+                float rightOffscreenX = settings.Bounds != null
+                    ? settings.Bounds.ArenaRightX + BossSpawnOffscreenRightOffset
+                    : bossSpot.x + 15.0f;
+                Vector2 bossStartPos = new Vector2(rightOffscreenX, bossSpot.y + BossSpawnHeightOffset);
+
+                // Stage Boss hidden off-screen right and ensure shadows start hidden before Shot C1
+                SetShadowsActive(settings, false);
+                SetBossVisible(settings, false);
                 if (settings.BossTransform != null)
                 {
-                    PositionBoss(settings, bossStartPos);
+                    PositionBoss(settings, bossStartPos, facing: -1);
                 }
 
-                // 1. Fly AdeleShadow_background and AdeleShadow_foreground across the room.
-                await RunShadowFlyByAsync(settings, bossSpot, ct);
+                // Shot C1: Widescreen 2.35:1 letterbox slide-in + wide establishing glide onto cathedral altar + lock BossDoor
+                settings.Letterbox?.Show(BossCinematicLetterboxOverlay.DefaultShowDurationSeconds, showSkipPrompt: true);
+                settings.LockBossDoor?.Invoke();
+                settings.CameraFollow?.BeginFocusOverride(
+                    bossSpot + new Vector2(0f, 0.6f),
+                    smoothTime: 0.55f,
+                    targetOrthoSize: baseOrtho * 1.04f,
+                    bypassBounds: false);
+                settings.CameraFollow?.Shake(0.12f, 0.25f);
 
-                // 2. Focus camera on BossSpot and fly Death into position.
+                await WaitSkippableAsync(settings, settings.EstablishingHoldDurationSeconds, ct, onStep: null);
+
+                // Shot C2 -> C3 -> C4: Sequential background phantom -> silent suspense beat -> foreground lens slash!
                 if (!WasSkipped)
                 {
-                    settings.CameraFollow?.BeginFocusOverride(bossSpot, smoothTime: 0.45f, targetOrthoSize: null, bypassBounds: false);
+                    await RunSequentialShadowFlyByAsync(settings, bossSpot, baseOrtho, ct);
+                }
+
+                // Shot C5: Boss Death materializes off-screen right, sweeps horizontally into BossSpot, and unleashes arrival scream!
+                if (!WasSkipped)
+                {
+                    SetBossVisible(settings, true);
+                    PlayBossAnimation(settings, "idle", facing: -1);
+                    settings.CameraFollow?.BeginFocusOverride(
+                        bossSpot + new Vector2(0f, 0.3f),
+                        smoothTime: 0.45f,
+                        targetOrthoSize: baseOrtho * 0.96f,
+                        bypassBounds: false);
+
+                    await RunBossHorizontalEmergenceAsync(settings, bossStartPos, bossSpot, ct);
+                }
+
+                if (!WasSkipped)
+                {
+                    PlayedArrivalScream = true;
+                    PlayBossAnimation(settings, "scream", facing: -1);
+                    settings.DeathBossController?.Context?.BurstCloakWisps(22);
+                    settings.CameraFollow?.BeginFocusOverride(
+                        bossSpot + new Vector2(0f, 0.2f),
+                        smoothTime: 0.22f,
+                        targetOrthoSize: baseOrtho * 0.88f,
+                        bypassBounds: false);
+                    settings.CameraFollow?.Shake(0.34f, 0.38f);
+                    settings.ScreenFlashOverlay?.TryPulse(IntroArrivalFlashColor, 0.22f, 0.28f);
                     PlayIntroSfx(settings);
-                    await RunBossFlyInAsync(settings, bossStartPos, bossSpot, ct);
+                    StartMusicOnce(settings, skipIntro: false);
                 }
 
-                // 3. Fade Boss title card (0.15s unscaled) & start DeathArena_intro -> DeathArena_loop music.
+                // Shot C6: Ornate gothic BossTitleCard ("DEATH / Tử Thần") reveal + hold + fade
                 if (!WasSkipped)
                 {
-                    StartMusicOnce(settings, skipIntro: false);
                     await FadeTitleCardAsync(settings, 0f, 1f, settings.TitleFadeDurationSeconds, ct);
                 }
 
                 if (!WasSkipped)
                 {
+                    settings.CameraFollow?.BeginFocusOverride(
+                        bossSpot + new Vector2(0f, 0.2f),
+                        smoothTime: 0.60f,
+                        targetOrthoSize: baseOrtho * 0.94f,
+                        bypassBounds: false);
                     await WaitSkippableAsync(settings, settings.TitleHoldDurationSeconds, ct, onStep: null);
                 }
 
@@ -126,22 +198,25 @@ namespace DeadCells.BossDeath
                     await FadeTitleCardAsync(settings, 1f, 0f, settings.TitleFadeDurationSeconds, ct);
                 }
 
-                // 4. Close both DeathArenaWalls and lock BossDoor, then bind and fade in BossHealthBarHud.
+                // Slam both DeathArenaWalls shut with dust/camera shake, then fade in BossHealthBarHud
                 if (!WasSkipped)
                 {
                     CloseWallsAndDoor(settings, animateWalls: true);
+                    PlaySfxClip(settings, settings.WallCloseSfx, 0.9f);
+                    settings.CameraFollow?.Shake(0.22f, 0.25f);
                     BindHealthBar(settings, immediate: false);
                     await WaitSkippableAsync(settings, settings.WallLockDurationSeconds, ct, onStep: null);
                 }
 
-                // 5. Atomic snap on 0.6s Hold-to-Skip.
+                // Atomic snap on 0.6s Hold-to-Skip vs smooth finish
                 if (WasSkipped)
                 {
                     SnapToFinalState(settings, bossSpot);
                 }
                 else
                 {
-                    PositionBoss(settings, bossSpot);
+                    SetBossVisible(settings, true);
+                    PositionBoss(settings, bossSpot, facing: -1);
                     SetShadowsActive(settings, false);
                     SetTitleCardAlpha(settings.BossTitleCanvasGroup, 0f);
                 }
@@ -157,8 +232,26 @@ namespace DeadCells.BossDeath
                 SetShadowsActive(settings, false);
                 SetTitleCardAlpha(settings.BossTitleCanvasGroup, 0f);
                 BossEncounterController.ResetNonMenuHitStop(settings.HitStop);
-                settings.CameraFollow?.EndFocusOverride(0f);
-                settings.CameraFollow?.SnapToTarget();
+
+                bool snapImmediately = WasSkipped || canceled || ct.IsCancellationRequested || settings.WaitUnscaled != null;
+                if (snapImmediately)
+                {
+                    settings.Letterbox?.ResetImmediate();
+                    settings.CameraFollow?.EndFocusOverride(0f);
+                    settings.CameraFollow?.SnapToTarget();
+                }
+                else
+                {
+                    // Shot C7: Smooth 0.45s cinematic blend back to gameplay + smooth letterbox retract
+                    settings.Letterbox?.Hide(BossCinematicLetterboxOverlay.DefaultHideDurationSeconds);
+                    settings.CameraFollow?.EndFocusOverride(0.45f);
+                }
+
+                if (!canceled && !ct.IsCancellationRequested)
+                {
+                    SetBossVisible(settings, true);
+                }
+
                 DarkFantasyHud.SetVisible(true);
                 MinimapHud.SetSequenceBlocked(false);
                 settings.Player?.RestorePlayerControlAndPhysics();
@@ -178,7 +271,10 @@ namespace DeadCells.BossDeath
         {
             SetShadowsActive(settings, false);
             SetTitleCardAlpha(settings.BossTitleCanvasGroup, 0f);
-            PositionBoss(settings, bossSpot);
+            settings.Letterbox?.ResetImmediate();
+            SetBossVisible(settings, true);
+            PositionBoss(settings, bossSpot, facing: -1);
+            PlayBossAnimation(settings, "idle", facing: -1);
             CloseWallsAndDoor(settings, animateWalls: false);
             StartMusicOnce(settings, skipIntro: true);
             BindHealthBar(settings, immediate: true);
@@ -187,36 +283,112 @@ namespace DeadCells.BossDeath
             settings.CameraFollow?.SnapToTarget();
         }
 
-        private async Awaitable RunShadowFlyByAsync(Settings settings, Vector2 bossSpot, CancellationToken ct)
+        private async Awaitable RunSequentialShadowFlyByAsync(
+            Settings settings,
+            Vector2 bossSpot,
+            float baseOrtho,
+            CancellationToken ct)
         {
-            float leftX = settings.Bounds != null ? settings.Bounds.ArenaLeftX - 4f : bossSpot.x - 14f;
-            float rightX = settings.Bounds != null ? settings.Bounds.ArenaRightX + 4f : bossSpot.x + 14f;
-            float bgY = bossSpot.y + 1.5f;
-            float fgY = bossSpot.y - 0.5f;
+            float leftX = settings.Bounds != null ? settings.Bounds.ArenaLeftX - 5.5f : bossSpot.x - 16f;
+            float rightX = settings.Bounds != null ? settings.Bounds.ArenaRightX + 5.5f : bossSpot.x + 16f;
+            float bgY = bossSpot.y + 1.6f;
+            float fgY = bossSpot.y - 0.35f;
 
-            SetShadowsActive(settings, true);
+            float bgDur = Mathf.Max(0.05f, settings.ShadowBackgroundFlyDurationSeconds);
+            float pauseDur = Mathf.Max(0f, settings.ShadowPauseDurationSeconds);
+            float fgDur = Mathf.Max(0.05f, settings.ShadowForegroundFlyDurationSeconds);
+
+            // Pass A: Distant phantom silhouette glides Left -> Right behind cathedral ruins
+            SetShadowActive(settings.ShadowBackground, true);
+            SetShadowActive(settings.ShadowForeground, false);
+            PlaySfxClip(settings, settings.ShadowSwooshSfx, 0.55f);
+
             await WaitSkippableAsync(
                 settings,
-                settings.ShadowFlyDurationSeconds,
+                bgDur,
                 ct,
                 progress =>
                 {
                     if (settings.ShadowBackground != null)
                     {
-                        float x = Mathf.Lerp(leftX, rightX, progress);
-                        settings.ShadowBackground.position = new Vector3(x, bgY, settings.ShadowBackground.position.z);
-                    }
-
-                    if (settings.ShadowForeground != null)
-                    {
-                        float x = Mathf.Lerp(rightX, leftX, progress);
-                        settings.ShadowForeground.position = new Vector3(x, fgY, settings.ShadowForeground.position.z);
+                        float eased = progress * progress * (3f - 2f * progress);
+                        float x = Mathf.Lerp(leftX, rightX, eased);
+                        float y = bgY + Mathf.Sin(progress * Mathf.PI) * 0.65f;
+                        settings.ShadowBackground.position = new Vector3(x, y, settings.ShadowBackground.position.z);
+                        SetShadowAlpha(settings.ShadowBackground, Mathf.Clamp01(Mathf.Sin(progress * Mathf.PI) * 1.85f) * 0.88f);
                     }
                 });
-            SetShadowsActive(settings, false);
+
+            SetShadowActive(settings.ShadowBackground, false);
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            // Suspense beat: brief dead silence while camera tightens onto the altar
+            settings.CameraFollow?.BeginFocusOverride(
+                bossSpot + new Vector2(0f, 0.4f),
+                smoothTime: 0.45f,
+                targetOrthoSize: baseOrtho * 0.96f,
+                bypassBounds: false);
+            await WaitSkippableAsync(settings, pauseDur, ct, onStep: null);
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            // Pass B: Aggressive foreground phantom slashes Right -> Left right across the camera lens!
+            Vector3 originalFgScale = settings.ShadowForeground != null ? settings.ShadowForeground.localScale : Vector3.one;
+            if (settings.ShadowForeground != null)
+            {
+                settings.ShadowForeground.localScale = new Vector3(originalFgScale.x * 1.15f, originalFgScale.y * 1.15f, originalFgScale.z);
+            }
+
+            SetShadowActive(settings.ShadowForeground, true);
+            PlaySfxClip(settings, settings.ShadowSwooshSfx, 0.85f);
+            settings.CameraFollow?.Shake(0.16f, 0.22f);
+
+            try
+            {
+                await WaitSkippableAsync(
+                    settings,
+                    fgDur,
+                    ct,
+                    progress =>
+                    {
+                        if (settings.ShadowForeground != null)
+                        {
+                            float eased = progress < 0.5f
+                                ? 4f * progress * progress * progress
+                                : 1f - Mathf.Pow(-2f * progress + 2f, 3f) * 0.5f;
+                            float x = Mathf.Lerp(rightX, leftX, eased);
+                            float y = fgY - Mathf.Sin(progress * Mathf.PI) * 0.35f;
+                            settings.ShadowForeground.position = new Vector3(x, y, settings.ShadowForeground.position.z);
+                            SetShadowAlpha(settings.ShadowForeground, Mathf.Clamp01(Mathf.Sin(progress * Mathf.PI) * 2.2f) * 0.94f);
+                        }
+                    });
+            }
+            finally
+            {
+                if (settings.ShadowForeground != null)
+                {
+                    settings.ShadowForeground.localScale = originalFgScale;
+                }
+
+                SetShadowActive(settings.ShadowForeground, false);
+            }
+
+            if (!WasSkipped)
+            {
+                PlayedSequentialShadows = true;
+            }
         }
 
-        private async Awaitable RunBossFlyInAsync(Settings settings, Vector2 startPos, Vector2 bossSpot, CancellationToken ct)
+        private async Awaitable RunBossHorizontalEmergenceAsync(
+            Settings settings,
+            Vector2 startPos,
+            Vector2 bossSpot,
+            CancellationToken ct)
         {
             await WaitSkippableAsync(
                 settings,
@@ -224,13 +396,17 @@ namespace DeadCells.BossDeath
                 ct,
                 progress =>
                 {
-                    float eased = 1f - Mathf.Pow(1f - Mathf.Clamp01(progress), 2f);
-                    PositionBoss(settings, Vector2.Lerp(startPos, bossSpot, eased));
+                    float p = Mathf.Clamp01(progress);
+                    // Quartic ease-out horizontal sweep with subtle descending cloak arc
+                    float eased = 1f - Mathf.Pow(1f - p, 4f);
+                    Vector2 pos = Vector2.Lerp(startPos, bossSpot, eased);
+                    pos.y += Mathf.Sin(p * Mathf.PI) * 0.45f;
+                    PositionBoss(settings, pos, facing: -1);
                 });
 
             if (!WasSkipped)
             {
-                PositionBoss(settings, bossSpot);
+                PositionBoss(settings, bossSpot, facing: -1);
             }
         }
 
@@ -292,16 +468,25 @@ namespace DeadCells.BossDeath
 
             float elapsed = 0f;
             int guard = 0;
+            bool useSyncGuard = settings.WaitUnscaled != null;
 
-            while (elapsed < durationSeconds && !WasSkipped && guard < 360)
+            while (elapsed < durationSeconds && !WasSkipped && (!useSyncGuard || guard < 360))
             {
                 ct.ThrowIfCancellationRequested();
-                guard++;
+                if (useSyncGuard)
+                {
+                    guard++;
+                }
 
                 float dt = await StepFrameUnscaledAsync(settings, durationSeconds - elapsed, ct);
                 float nextElapsed = BossUnscaledWait.AccumulateUnscaledDelta(elapsed, dt, settings.HitStop);
                 float effectiveDt = Mathf.Max(0f, nextElapsed - elapsed);
                 elapsed = nextElapsed;
+
+                if (effectiveDt <= 0f)
+                {
+                    continue;
+                }
 
                 UpdateHoldToSkip(settings, effectiveDt);
                 if (WasSkipped)
@@ -323,6 +508,8 @@ namespace DeadCells.BossDeath
             if (settings.PlayerInput.IsSkipHeld)
             {
                 _skipHoldElapsed += effectiveUnscaledDt;
+                float progress = Mathf.Clamp01(_skipHoldElapsed / HoldToSkipDurationSeconds);
+                settings.Letterbox?.SetSkipProgress(progress, visible: true);
                 if (_skipHoldElapsed >= HoldToSkipDurationSeconds - 1e-5f)
                 {
                     WasSkipped = true;
@@ -330,7 +517,11 @@ namespace DeadCells.BossDeath
             }
             else
             {
-                _skipHoldElapsed = 0f;
+                if (_skipHoldElapsed > 0f)
+                {
+                    _skipHoldElapsed = 0f;
+                    settings.Letterbox?.SetSkipProgress(0f, visible: true);
+                }
             }
         }
 
@@ -387,7 +578,24 @@ namespace DeadCells.BossDeath
             settings.BossHealthBarHud.SetVisible(true, immediate: immediate);
         }
 
-        private static void PositionBoss(Settings settings, Vector2 position)
+        private static void SetBossVisible(Settings settings, bool visible)
+        {
+            settings.DeathBossController?.Context?.SetBossVisualVisible(visible);
+        }
+
+        private static void PlayBossAnimation(Settings settings, string stateName, int facing)
+        {
+            if (settings.DeathBossController?.Context == null)
+            {
+                return;
+            }
+
+            settings.DeathBossController.Context.Motor.SetFacing(facing);
+            settings.DeathBossController.Context.Animator.SetFacing(facing);
+            settings.DeathBossController.Context.Animator.PlayState(stateName);
+        }
+
+        private static void PositionBoss(Settings settings, Vector2 position, int facing)
         {
             if (settings.BossTransform != null)
             {
@@ -397,19 +605,38 @@ namespace DeadCells.BossDeath
             if (settings.DeathBossController != null && settings.DeathBossController.Context != null)
             {
                 settings.DeathBossController.Context.Motor.SnapTo(position);
+                settings.DeathBossController.Context.Motor.SetFacing(facing);
+                settings.DeathBossController.Context.Animator.SetFacing(facing);
             }
         }
 
         private static void SetShadowsActive(Settings settings, bool active)
         {
-            if (settings.ShadowBackground != null)
+            SetShadowActive(settings.ShadowBackground, active);
+            SetShadowActive(settings.ShadowForeground, active);
+        }
+
+        private static void SetShadowActive(Transform shadow, bool active)
+        {
+            if (shadow == null)
             {
-                settings.ShadowBackground.gameObject.SetActive(active);
+                return;
             }
 
-            if (settings.ShadowForeground != null)
+            shadow.gameObject.SetActive(active);
+            if (!active)
             {
-                settings.ShadowForeground.gameObject.SetActive(active);
+                SetShadowAlpha(shadow, 0.85f);
+            }
+        }
+
+        private static void SetShadowAlpha(Transform shadow, float alpha)
+        {
+            if (shadow != null && shadow.TryGetComponent(out SpriteRenderer sr))
+            {
+                Color c = sr.color;
+                c.a = Mathf.Clamp01(alpha);
+                sr.color = c;
             }
         }
 
@@ -431,6 +658,16 @@ namespace DeadCells.BossDeath
             titleGroup.transform.localScale = new Vector3(uniformScale, uniformScale, 1f);
         }
 
+        private static float ResolveBaseOrthoSize(CameraFollow2D camFollow)
+        {
+            if (camFollow != null && camFollow.TryGetComponent(out Camera cam) && cam.orthographic && cam.orthographicSize > 0f)
+            {
+                return cam.orthographicSize;
+            }
+
+            return DefaultBaseOrthoSize;
+        }
+
         private static void PlayIntroSfx(Settings settings)
         {
             if (settings.BossIntroSfx != null && settings.SfxSource != null && settings.SfxSource.isActiveAndEnabled)
@@ -440,6 +677,14 @@ namespace DeadCells.BossDeath
             else
             {
                 CombatAudioHub.Play(SfxId.TeleportWarp, 0.7f);
+            }
+        }
+
+        private static void PlaySfxClip(Settings settings, AudioClip clip, float volume)
+        {
+            if (clip != null && settings.SfxSource != null && settings.SfxSource.isActiveAndEnabled)
+            {
+                settings.SfxSource.PlayOneShot(clip, Mathf.Clamp01(volume));
             }
         }
     }

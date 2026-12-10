@@ -7,6 +7,7 @@ using DeadCells.Player;
 using DeadCells.RunFlow;
 using DeadCells.VFX;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace DeadCells.BossDeath
 {
@@ -31,6 +32,7 @@ namespace DeadCells.BossDeath
 
         private Camera _cachedCamera;
         private CameraFollow2D _cachedCameraSource;
+        private float _baseBossRimIntensity = 1.15f;
 
         public DeathBossController Controller { get; }
         public BossDeathData Data { get; }
@@ -54,6 +56,9 @@ namespace DeadCells.BossDeath
         public float UltiEdgeVignetteMaxAlpha { get; set; } = DefaultUltiEdgeVignetteMaxAlpha;
         public SpriteRenderer ChestVortexHalo { get; set; }
         public ParticleSystem CloakWisps { get; set; }
+        public Light2D BossRimLight { get; set; }
+        public BossCinematicLetterboxOverlay CinematicLetterbox { get; set; }
+        public DeathDefeatLightningFx DefeatLightningFx { get; set; }
         public DeathArenaWall[] ArenaWalls { get; set; }
         public Collider2D BossDoor { get; set; }
         public RunSession RunSession { get; set; }
@@ -454,12 +459,38 @@ namespace DeadCells.BossDeath
             }
         }
 
+        public void SyncBaseBossRimIntensity(float intensity)
+        {
+            _baseBossRimIntensity = Mathf.Max(0.1f, intensity);
+            if (BossRimLight != null && !IsBossVisualHidden)
+            {
+                BossRimLight.intensity = _baseBossRimIntensity;
+            }
+        }
+
+        public void SetBossRimIntensityMultiplier(float multiplier)
+        {
+            if (BossRimLight != null && !IsBossVisualHidden)
+            {
+                BossRimLight.intensity = _baseBossRimIntensity * Mathf.Max(0f, multiplier);
+            }
+        }
+
         public void SetBossVisualVisible(bool visible)
         {
             IsBossVisualHidden = !visible;
             if (Animator != null && Animator.SpriteRenderer != null)
             {
                 Animator.SpriteRenderer.enabled = visible;
+            }
+
+            if (BossRimLight != null)
+            {
+                BossRimLight.enabled = visible;
+                if (visible)
+                {
+                    BossRimLight.intensity = _baseBossRimIntensity;
+                }
             }
 
             if (!visible)

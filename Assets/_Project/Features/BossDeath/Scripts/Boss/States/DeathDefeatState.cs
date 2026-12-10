@@ -7,8 +7,10 @@ using UnityEngine;
 namespace DeadCells.BossDeath
 {
     /// <summary>
-    /// Phase 1 defeat cinematic sequence (Death.hx) driven strictly on unscaled time via BossUnscaledWait
-    /// with 0.6s Hold-to-Skip via PlayerInputReader.IsSkipHeld and guaranteed cleanup on skip or cancel.
+    /// Phase 1 defeat cinematic sequence (Death.hx:2400-2541) driven strictly on unscaled time
+    /// via BossUnscaledWait with widescreen letterbox bars, progressive rim-light crescendo,
+    /// dramatic sky-vortex lightning strike (DeathDefeatLightningFx), 0.6s Hold-to-Skip progress pill,
+    /// and guaranteed cleanup on skip or cancel.
     /// </summary>
     public sealed class DeathDefeatState : IState
     {
@@ -23,7 +25,11 @@ namespace DeadCells.BossDeath
         private const float DeathStartClipDurationSeconds = 0.5f;
         private const float DeathZoomDurationSeconds = 4.0f;
         private const float DeathVfxWaitSeconds = 1.0f;
+        private const float LightningImpactVisibleHoldSeconds = 0.18f;
         private const float FinalTailWaitSeconds = 0.5f;
+        private const float TremorPulseIntervalSeconds = 0.65f;
+
+        private static readonly Color LightningFlashColor = new Color(0.84f, 0.97f, 1.0f, 1f);
 
         private readonly DeathContext _ctx;
 
@@ -39,6 +45,7 @@ namespace DeadCells.BossDeath
         public bool IsSequenceCompleted { get; private set; }
         public Vector2 DefeatFlightTarget { get; private set; }
         public Vector2 LightningPosition { get; private set; }
+        public bool LightningFired { get; private set; }
         public bool OpenedArenaWalls { get; private set; }
         public bool OpenedBossDoor { get; private set; }
         public bool PlayedWinJingle { get; private set; }
@@ -79,14 +86,30 @@ namespace DeadCells.BossDeath
             IsSequenceCompleted = false;
             _skipped = false;
             _skipHoldElapsed = 0f;
+            LightningFired = false;
             OpenedArenaWalls = false;
             OpenedBossDoor = false;
             PlayedWinJingle = false;
+            bool canceled = false;
 
             try
             {
-                // Beat 1: rtc_death_die1 + implosion VFX
+                // Cutscene Sandbox Contract: lock Player control/immunity so holding [Space] to skip never triggers jump
+                _ctx.Player?.EnterTransitionLock();
+
+                // Widescreen cinema framing + hide combat HUD during finale
+                DarkFantasyHud.SetVisible(false);
+                if (_ctx.BossHealthBarHud != null)
+                {
+                    _ctx.BossHealthBarHud.SetVisible(false, immediate: false);
+                }
+
+                _ctx.CinematicLetterbox?.Show(BossCinematicLetterboxOverlay.DefaultShowDurationSeconds, showSkipPrompt: true);
+
+                // Beat 1: rtc_death_die1 + implosion VFX + cloak wisps burst + camera impact pull
                 _ctx.Animator.PlayState("implosion");
+                _ctx.BurstCloakWisps(24);
+                _ctx.SetBossRimIntensityMultiplier(1.35f);
                 if (_ctx.Data != null)
                 {
                     _ctx.PlaySfx(_ctx.Data.Audio.DieIntroSfx);
@@ -96,7 +119,21 @@ namespace DeadCells.BossDeath
                     }
                 }
 
-                // Beat 2: linear fly at 3.825 u/s to BossSpot + (0, 2.25u)
+                if (_ctx.CameraFollow != null)
+                {
+                    if (!_ctx.CameraFollow.IsFocusOverrideActive)
+                    {
+                        Camera cam = _ctx.CameraFollow.GetComponent<Camera>();
+                        _cachedBaseOrtho = cam != null && cam.orthographic && cam.orthographicSize > 0f
+                            ? cam.orthographicSize
+                            : DefaultBaseOrthoSize;
+                    }
+
+                    _ctx.CameraFollow.BeginFocusOverride(_ctx.CenterPosition, smoothTime: 0.40f, targetOrthoSize: _cachedBaseOrtho);
+                    _ctx.CameraFollow.Shake(0.30f, 0.32f);
+                }
+
+                // Beat 2: linear ascension at 3.825 u/s to BossSpot + (0, 2.25u)
                 Vector2 bossSpot = _ctx.Bounds != null ? _ctx.Bounds.BossSpotPosition : _ctx.CenterPosition;
                 DefeatFlightTarget = bossSpot + new Vector2(0f, BossSpotHoverOffsetY);
                 float flySpeed = _ctx.Data != null && _ctx.Data.DefeatFlySpeedUnitsPerSec > 0f
@@ -110,7 +147,7 @@ namespace DeadCells.BossDeath
                     return;
                 }
 
-                // Beat 3: wait 0.5s
+                // Beat 3: wait 0.5s hover
                 await WaitWithSkipAsync(WaitAfterFlightSeconds, ct);
                 if (_skipped)
                 {
@@ -118,13 +155,13 @@ namespace DeadCells.BossDeath
                     return;
                 }
 
-                // Beat 4: open both DeathArenaWalls, face +1
+                // Beat 4: retract both DeathArenaWalls, face +1 toward altar
                 _ctx.OpenArenaWalls();
                 OpenedArenaWalls = true;
                 _ctx.Motor.SetFacing(1);
                 _ctx.Animator.SetFacing(1);
 
-                // Beat 5: death_start / death_loop + rtc_death_die2 + zoom 0.85x over 4.0s
+                // Beat 5: death_start / death_loop + rtc_death_die2 + epic 0.85x zoom-out over 4.0s + rising tremor & rim flare
                 _ctx.Animator.PlayState("death_start");
                 if (_ctx.Data != null)
                 {
@@ -133,14 +170,6 @@ namespace DeadCells.BossDeath
 
                 if (_ctx.CameraFollow != null)
                 {
-                    if (!_ctx.CameraFollow.IsFocusOverrideActive)
-                    {
-                        Camera cam = _ctx.CameraFollow.GetComponent<Camera>();
-                        _cachedBaseOrtho = cam != null && cam.orthographic && cam.orthographicSize > 0f
-                            ? cam.orthographicSize
-                            : DefaultBaseOrthoSize;
-                    }
-
                     _ctx.CameraFollow.BeginFocusOverride(
                         _ctx.CenterPosition,
                         smoothTime: DeathZoomDurationSeconds,
@@ -156,14 +185,30 @@ namespace DeadCells.BossDeath
 
                 _ctx.Animator.PlayState("death_loop");
 
-                await WaitWithSkipAsync(DeathZoomDurationSeconds - DeathStartClipDurationSeconds, ct);
+                float nextTremorAt = 0f;
+                float loopDuration = DeathZoomDurationSeconds - DeathStartClipDurationSeconds;
+                await WaitWithSkipAsync(
+                    loopDuration,
+                    ct,
+                    progress =>
+                    {
+                        _ctx.SetBossRimIntensityMultiplier(Mathf.Lerp(1.35f, 2.35f, progress));
+                        float elapsedInLoop = progress * loopDuration;
+                        if (elapsedInLoop >= nextTremorAt)
+                        {
+                            nextTremorAt = elapsedInLoop + TremorPulseIntervalSeconds;
+                            float amp = Mathf.Lerp(0.08f, 0.19f, progress);
+                            _ctx.CameraFollow?.Shake(amp, 0.35f);
+                        }
+                    });
                 if (_skipped)
                 {
                     ApplySnapFinalState();
                     return;
                 }
 
-                // Beat 6: fx_adeleDeath + wait 1.0s
+                // Beat 6: fx_adeleDeath + cloak wisp eruption + wait 1.0s
+                _ctx.BurstCloakWisps(30);
                 if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.DeathDefeatVfx != null)
                 {
                     _ctx.Vfx.Play(_ctx.Data.Vfx.DeathDefeatVfx, _ctx.CenterPosition);
@@ -176,12 +221,20 @@ namespace DeadCells.BossDeath
                     return;
                 }
 
-                // Beat 7: lightning at (x + 3.0u, centerY + 6.0u) + flash + win jingle + beholder die + HitStop.Slow(1.5, 0.35) + re-track + open BossDoor
+                // Beat 7: Sky-Vortex Lightning Bolt at (x + 3.0u, centerY + 6.0u) + flash + impact shake + win jingle + HitStop.Slow + vanish + open BossDoor
                 LightningPosition = new Vector2(_ctx.CenterPosition.x + 3.0f, _ctx.CenterPosition.y + 6.0f);
+                LightningFired = true;
+                _ctx.DefeatLightningFx?.PlayStrike(
+                    _ctx.CenterPosition,
+                    LightningPosition,
+                    DeathDefeatLightningFx.DefaultStrikeDurationSeconds);
+
                 if (_ctx.ScreenFlashOverlay != null)
                 {
-                    _ctx.ScreenFlashOverlay.TryPulse(Color.white, 0.3f, 0.8f);
+                    _ctx.ScreenFlashOverlay.TryPulse(LightningFlashColor, 0.30f, 0.72f);
                 }
+
+                _ctx.CameraFollow?.Shake(0.45f, 0.45f);
 
                 if (_ctx.Data != null)
                 {
@@ -200,6 +253,18 @@ namespace DeadCells.BossDeath
                     _ctx.HitStop.Slow(1.5f, 0.35f);
                 }
 
+                // Hold Boss Death visible briefly inside the plasma strike so the player sees the bolt impact his body
+                if (WaitUnscaled == null)
+                {
+                    await WaitWithSkipAsync(LightningImpactVisibleHoldSeconds, ct);
+                    if (_skipped)
+                    {
+                        ApplySnapFinalState();
+                        return;
+                    }
+                }
+
+                _ctx.SetBossRimIntensityMultiplier(1f);
                 _ctx.SetBossVisualVisible(false);
 
                 if (_ctx.CameraFollow != null)
@@ -210,6 +275,15 @@ namespace DeadCells.BossDeath
                 _ctx.OpenBossDoor();
                 OpenedBossDoor = true;
 
+                if (WaitUnscaled != null)
+                {
+                    _ctx.CinematicLetterbox?.ResetImmediate();
+                }
+                else
+                {
+                    _ctx.CinematicLetterbox?.Hide(0.45f);
+                }
+
                 await WaitWithSkipAsync(FinalTailWaitSeconds, ct);
                 if (_skipped)
                 {
@@ -217,21 +291,29 @@ namespace DeadCells.BossDeath
                     return;
                 }
 
-                if (_ctx.Player != null)
-                {
-                    _ctx.Player.GrantBriefInvulnerability(PostDefeatGraceSeconds);
-                }
-
+                DarkFantasyHud.SetVisible(true);
                 IsSequenceCompleted = true;
             }
             catch (OperationCanceledException)
             {
+                canceled = true;
                 ApplySnapFinalState();
                 throw;
             }
             finally
             {
                 IsRunning = false;
+                _ctx.SetBossRimIntensityMultiplier(1f);
+                _ctx.CinematicLetterbox?.SetSkipProgress(0f, visible: false);
+                _ctx.Player?.RestorePlayerControlAndPhysics();
+                if (!canceled && !ct.IsCancellationRequested &&
+                    _ctx.Player != null &&
+                    (_ctx.Player.Health == null || _ctx.Player.Health.IsAlive))
+                {
+                    _ctx.Player.GrantBriefInvulnerability(PostDefeatGraceSeconds);
+                }
+
+                DarkFantasyHud.SetVisible(true);
             }
         }
 
@@ -276,19 +358,22 @@ namespace DeadCells.BossDeath
 
                 elapsed += Mathf.Max(0f, rawDt);
                 float t = Mathf.Clamp01(elapsed / duration);
-                _ctx.Motor.SnapTo(Vector2.Lerp(start, target, t));
+                Vector2 pos = Vector2.Lerp(start, target, t);
+                _ctx.Motor.SnapTo(pos);
                 _ctx.Controller.SyncTransformToMotor();
+                _ctx.CameraFollow?.BeginFocusOverride(pos, smoothTime: 0.25f, targetOrthoSize: _cachedBaseOrtho);
             }
 
             _ctx.Motor.SnapTo(target);
             _ctx.Controller.SyncTransformToMotor();
         }
 
-        private async Awaitable WaitWithSkipAsync(float seconds, CancellationToken ct)
+        private async Awaitable WaitWithSkipAsync(float seconds, CancellationToken ct, Action<float> onStep = null)
         {
             ct.ThrowIfCancellationRequested();
             if (seconds <= 0f)
             {
+                onStep?.Invoke(1f);
                 return;
             }
 
@@ -300,6 +385,7 @@ namespace DeadCells.BossDeath
                 }
 
                 await WaitUnscaled(seconds, ct);
+                onStep?.Invoke(1f);
                 return;
             }
 
@@ -321,6 +407,7 @@ namespace DeadCells.BossDeath
                 }
 
                 elapsed += Mathf.Max(0f, rawDt);
+                onStep?.Invoke(Mathf.Clamp01(elapsed / seconds));
             }
         }
 
@@ -329,15 +416,19 @@ namespace DeadCells.BossDeath
             if (IsSkipInputHeld())
             {
                 _skipHoldElapsed += Mathf.Max(0f, dt);
+                _ctx.CinematicLetterbox?.SetSkipProgress(
+                    Mathf.Clamp01(_skipHoldElapsed / HoldToSkipDurationSeconds),
+                    visible: true);
                 if (_skipHoldElapsed >= HoldToSkipDurationSeconds)
                 {
                     _skipped = true;
                     return true;
                 }
             }
-            else
+            else if (_skipHoldElapsed > 0f)
             {
                 _skipHoldElapsed = 0f;
+                _ctx.CinematicLetterbox?.SetSkipProgress(0f, visible: true);
             }
 
             return false;
@@ -353,7 +444,10 @@ namespace DeadCells.BossDeath
 
         private void ApplySnapFinalState()
         {
+            _ctx.SetBossRimIntensityMultiplier(1f);
             _ctx.SetBossVisualVisible(false);
+            _ctx.DefeatLightningFx?.ClearImmediate();
+            _ctx.CinematicLetterbox?.ResetImmediate();
             _ctx.OpenArenaWalls();
             OpenedArenaWalls = true;
             _ctx.OpenBossDoor();
@@ -373,6 +467,7 @@ namespace DeadCells.BossDeath
 
             if (_ctx.Player != null)
             {
+                _ctx.Player.RestorePlayerControlAndPhysics();
                 _ctx.Player.GrantBriefInvulnerability(PostDefeatGraceSeconds);
             }
 

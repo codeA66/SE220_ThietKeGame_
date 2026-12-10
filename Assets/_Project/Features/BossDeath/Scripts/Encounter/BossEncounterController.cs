@@ -53,6 +53,8 @@ namespace DeadCells.BossDeath
         [SerializeField] private SpriteRenderer _ultiDarknessBackdrop;
         [SerializeField] private CanvasGroup _ultiEdgeVignette;
         [SerializeField] private CanvasGroup _bossTitleCanvasGroup;
+        [SerializeField] private BossCinematicLetterboxOverlay _cinematicLetterbox;
+        [SerializeField] private DeathDefeatLightningFx _defeatLightningFx;
         [SerializeField] private DefeatScreen _defeatScreen;
 
         [Header("Cinematics & Audio")]
@@ -153,6 +155,7 @@ namespace DeadCells.BossDeath
             BindDefeatScreenEvent();
             ResolvePlayerInput();
             LockExitAndBossDoor();
+            HideBossForPreIntroIfNeeded();
             BeginArrivalIfNeeded();
         }
 
@@ -206,7 +209,9 @@ namespace DeadCells.BossDeath
             VfxSpawner vfxSpawner = null,
             DeathChainEntity chainPrefab = null,
             SpriteRenderer ultiDarknessBackdrop = null,
-            DefeatScreen defeatScreen = null)
+            DefeatScreen defeatScreen = null,
+            BossCinematicLetterboxOverlay cinematicLetterbox = null,
+            DeathDefeatLightningFx defeatLightningFx = null)
         {
             UnbindTerminationEvents();
 
@@ -229,6 +234,8 @@ namespace DeadCells.BossDeath
             _ultiDarknessObject = ultiDarknessObject;
             _ultiDarknessBackdrop = ultiDarknessBackdrop;
             _bossTitleCanvasGroup = bossTitleCanvasGroup;
+            _cinematicLetterbox = cinematicLetterbox;
+            _defeatLightningFx = defeatLightningFx;
             _defeatScreen = defeatScreen;
             _shadowBackground = shadowBackground;
             _shadowForeground = shadowForeground;
@@ -441,6 +448,8 @@ namespace DeadCells.BossDeath
 
             _fadeOverlay?.ResetImmediate();
             _flashOverlay?.ClearImmediate();
+            _cinematicLetterbox?.ResetImmediate();
+            _defeatLightningFx?.ClearImmediate();
             ClearUltiDarkness();
 
             if (_bossTitleCanvasGroup != null)
@@ -489,7 +498,10 @@ namespace DeadCells.BossDeath
                     HitStop = _hitStop,
                     VfxSpawner = _vfxSpawner,
                     ChainPrefab = _chainPrefab,
+                    LandingVfx = _data != null ? _data.Vfx.ChainGrabVfx : null,
                     ChainGrabSfx = _data != null ? _data.Audio.ChainGrabSfx : null,
+                    LandingSfx = _data != null ? _data.Audio.ChainHookSfx : null,
+                    SfxSource = _sfxSource,
                     DiveSpeed = _arrivalDiveSpeed,
                     WaitUnscaled = WaitUnscaled,
                     UnscaledDeltaTimeProvider = UnscaledDeltaTimeProvider
@@ -528,6 +540,8 @@ namespace DeadCells.BossDeath
                     LockBossDoor = LockBossDoor,
                     BossHealthBarHud = _bossHealthBarHud,
                     BossTitleCanvasGroup = _bossTitleCanvasGroup,
+                    Letterbox = _cinematicLetterbox,
+                    ScreenFlashOverlay = _flashOverlay,
                     CameraFollow = _cameraFollow,
                     HitStop = _hitStop,
                     ShadowBackground = _shadowBackground,
@@ -535,6 +549,8 @@ namespace DeadCells.BossDeath
                     StartBossMusic = StartBossMusic,
                     SfxSource = _sfxSource,
                     BossIntroSfx = _data != null ? _data.Audio.BossIntroSfx : null,
+                    ShadowSwooshSfx = _data != null ? _data.Audio.SickleSpawnSfx : null,
+                    WallCloseSfx = _data != null ? _data.Audio.ArenaWallCloseSfx : null,
                     ClearStrayProjectiles = ClearStrayProjectilesCallback,
                     WaitUnscaled = WaitUnscaled,
                     UnscaledDeltaTimeProvider = UnscaledDeltaTimeProvider
@@ -670,15 +686,31 @@ namespace DeadCells.BossDeath
             }
             finally
             {
+                bool phaseWasSkipped = finalPhase is DeathBossController finishedBoss &&
+                                       finishedBoss.DefeatState != null &&
+                                       finishedBoss.DefeatState.WasSkipped;
+                bool snapImmediately = canceled || ct.IsCancellationRequested || phaseWasSkipped;
+
                 IsSequenceRunning = false;
                 ClearUltiDarkness();
                 _flashOverlay?.ClearImmediate();
-                ResetNonMenuHitStop(_hitStop);
 
-                if (_cameraFollow != null)
+                if (snapImmediately)
                 {
-                    _cameraFollow.EndFocusOverride(0f);
-                    _cameraFollow.SnapToTarget();
+                    _cinematicLetterbox?.ResetImmediate();
+                    _defeatLightningFx?.ClearImmediate();
+                    ResetNonMenuHitStop(_hitStop);
+
+                    if (_cameraFollow != null)
+                    {
+                        _cameraFollow.EndFocusOverride(0f);
+                        _cameraFollow.SnapToTarget();
+                    }
+                }
+                else
+                {
+                    // Preserve Beat 7's 1.5s 0.35x slow-mo decay and smooth 1.0s camera glide back to the victorious Hero
+                    _cinematicLetterbox?.SetSkipProgress(0f, visible: false);
                 }
 
                 DarkFantasyHud.SetVisible(true);
@@ -711,6 +743,19 @@ namespace DeadCells.BossDeath
             if (_player != null && _player.IsInForcedLock)
             {
                 _player.RestorePlayerControlAndPhysics();
+            }
+        }
+
+        private void HideBossForPreIntroIfNeeded()
+        {
+            if (!Application.isPlaying || _encounterStarted || _phases.Count == 0)
+            {
+                return;
+            }
+
+            if (_phases[0] is DeathBossController deathBoss)
+            {
+                deathBoss.HideForPreIntroSuspense();
             }
         }
 

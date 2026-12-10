@@ -54,6 +54,8 @@ namespace DeadCells.BossDeath
         [SerializeField] private Light2D _bossRimLight;
         [SerializeField] private ParticleSystem _cloakWisps;
         [SerializeField] private SpriteRenderer _chestVortexHalo;
+        [SerializeField] private BossCinematicLetterboxOverlay _cinematicLetterbox;
+        [SerializeField] private DeathDefeatLightningFx _defeatLightningFx;
         [SerializeField] private DeathArenaWall[] _arenaWalls = Array.Empty<DeathArenaWall>();
         [SerializeField] private Collider2D _bossDoor;
         [SerializeField] private RunSession _runSession;
@@ -247,6 +249,14 @@ namespace DeadCells.BossDeath
             }
         }
 
+        public void HideForPreIntroSuspense()
+        {
+            EnsureInitialized();
+            Context.IsCinematicActive = true;
+            Context.SetBossVisualVisible(false);
+            _fsm.ForceChangeState(DormantState);
+        }
+
         public void PrepareForIntro()
         {
             EnsureInitialized();
@@ -340,6 +350,9 @@ namespace DeadCells.BossDeath
                 Context.ClearAiLock();
                 Context.ReleasePlayerChokeIfActive();
                 Context.RestoreCameraAndHud(snapCamera: true, restoreBossHud: false);
+                Context.SetBossRimIntensityMultiplier(1f);
+                Context.DefeatLightningFx?.ClearImmediate();
+                Context.CinematicLetterbox?.ResetImmediate();
                 Context.DestroyAllSubEntities();
                 Context.Souls.ClearAll();
                 Context.Motor.StopImmediate();
@@ -734,6 +747,9 @@ namespace DeadCells.BossDeath
                 UltiEdgeVignette = _ultiEdgeVignette,
                 ChestVortexHalo = _chestVortexHalo,
                 CloakWisps = _cloakWisps,
+                BossRimLight = _bossRimLight,
+                CinematicLetterbox = _cinematicLetterbox,
+                DefeatLightningFx = _defeatLightningFx,
                 ArenaWalls = _arenaWalls,
                 BossDoor = _bossDoor,
                 RunSession = _runSession,
@@ -806,6 +822,8 @@ namespace DeadCells.BossDeath
                     _bossRimLight.intensity = 1.15f;
                     _bossRimLight.pointLightOuterRadius = 4.2f;
                 }
+
+                Context?.SyncBaseBossRimIntensity(_bossRimLight.intensity);
             }
 
             if (_cloakWisps != null)

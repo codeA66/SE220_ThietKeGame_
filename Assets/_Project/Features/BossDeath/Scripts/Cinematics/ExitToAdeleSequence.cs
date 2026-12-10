@@ -70,6 +70,8 @@ namespace DeadCells.BossDeath
             DeathChainEntity activeChain = null;
             bool hadGradient = settings.WhiteGradientOverlay != null;
             bool gradientWasActive = hadGradient && settings.WhiteGradientOverlay.gameObject.activeSelf;
+            Vector3 originalGradientScale = hadGradient ? settings.WhiteGradientOverlay.transform.localScale : Vector3.one;
+            float baseOrtho = ResolveBaseOrthoSize(settings.CameraFollow);
 
             try
             {
@@ -78,10 +80,18 @@ namespace DeadCells.BossDeath
                 settings.Player?.EnterTransitionLock();
                 MinimapHud.SetSequenceBlocked(true);
 
-                ShowCyanGradient(settings.WhiteGradientOverlay);
-                settings.CameraFollow?.Shake(0.32f, 0.45f);
+                if (settings.Player != null)
+                {
+                    Vector2 p = settings.Player.transform.position;
+                    settings.CameraFollow?.BeginFocusOverride(
+                        p + new Vector2(0f, -0.5f),
+                        smoothTime: 0.35f,
+                        targetOrthoSize: baseOrtho * 0.92f,
+                        bypassBounds: false);
+                }
 
-                await WaitDurationAsync(settings, settings.PreGrabDelaySeconds, ct);
+                settings.CameraFollow?.Shake(0.32f, 0.45f);
+                await RampCyanGradientAsync(settings, originalGradientScale, settings.PreGrabDelaySeconds, ct);
 
                 if (settings.Player != null)
                 {
@@ -110,7 +120,13 @@ namespace DeadCells.BossDeath
                     }
 
                     ct.ThrowIfCancellationRequested();
+                    settings.CameraFollow?.Punch(Vector2.down, 0.38f, 0.24f);
                     settings.CameraFollow?.Shake(0.42f, 0.35f);
+                    settings.CameraFollow?.BeginFocusOverride(
+                        playerPos + new Vector2(0f, -3.5f),
+                        smoothTime: 0.40f,
+                        targetOrthoSize: baseOrtho * 0.90f,
+                        bypassBounds: true);
                     settings.Player.BeginForcedDive(Mathf.Max(1f, settings.DiveSpeed), noclipGround: true);
                 }
 
@@ -152,12 +168,15 @@ namespace DeadCells.BossDeath
 
                 if (hadGradient && settings.WhiteGradientOverlay != null)
                 {
+                    settings.WhiteGradientOverlay.transform.localScale = originalGradientScale;
                     settings.WhiteGradientOverlay.gameObject.SetActive(sceneLoadStarted && gradientWasActive);
                 }
 
                 if (!sceneLoadStarted)
                 {
                     BossEncounterController.ResetNonMenuHitStop(settings.HitStop);
+                    settings.CameraFollow?.EndFocusOverride(0f);
+                    settings.CameraFollow?.SnapToTarget();
                     settings.FadeOverlay?.ResetImmediate();
                     MinimapHud.SetSequenceBlocked(false);
                     settings.Player?.RestorePlayerControlAndPhysics();
@@ -187,12 +206,13 @@ namespace DeadCells.BossDeath
 
         private static int ResolveDeathArenaBuildIndex(int configuredBuildIndex)
         {
-            if (configuredBuildIndex >= 0)
+            int byPath = SceneUtility.GetBuildIndexByScenePath(RunSession.ThirdStagePath);
+            if (byPath >= 0)
             {
-                return configuredBuildIndex;
+                return byPath;
             }
 
-            return SceneUtility.GetBuildIndexByScenePath(RunSession.ThirdStagePath);
+            return configuredBuildIndex;
         }
 
         private static bool TryStartSceneLoad(Func<int, bool> customLoader, int buildIndex)
@@ -202,12 +222,19 @@ namespace DeadCells.BossDeath
                 return customLoader(buildIndex);
             }
 
-            if (buildIndex < 0 || !Application.isPlaying)
+            if (!Application.isPlaying)
             {
                 return false;
             }
 
-            AsyncOperation op = SceneManager.LoadSceneAsync(buildIndex, LoadSceneMode.Single);
+            AsyncOperation op = buildIndex >= 0
+                ? SceneManager.LoadSceneAsync(buildIndex, LoadSceneMode.Single)
+                : null;
+            if (op == null)
+            {
+                op = SceneManager.LoadSceneAsync("DeathArena", LoadSceneMode.Single);
+            }
+
             return op != null;
         }
 
@@ -223,15 +250,67 @@ namespace DeadCells.BossDeath
             return runtimeGo.AddComponent<DeathChainEntity>();
         }
 
-        private static void ShowCyanGradient(SpriteRenderer renderer)
+        private static void ShowCyanGradient(SpriteRenderer renderer, float alphaScale = 1f)
         {
             if (renderer == null)
             {
                 return;
             }
 
-            renderer.color = CyanGradientColor;
+            Color c = CyanGradientColor;
+            c.a = CyanGradientColor.a * Mathf.Clamp01(alphaScale);
+            renderer.color = c;
             renderer.gameObject.SetActive(true);
+        }
+
+        private static async Awaitable RampCyanGradientAsync(
+            Settings settings,
+            Vector3 targetScale,
+            float durationSeconds,
+            CancellationToken ct)
+        {
+            SpriteRenderer renderer = settings.WhiteGradientOverlay;
+            if (renderer == null || durationSeconds <= 0f || settings.WaitUnscaled != null)
+            {
+                ShowCyanGradient(renderer, 1f);
+                await WaitDurationAsync(settings, durationSeconds, ct);
+                return;
+            }
+
+            ShowCyanGradient(renderer, 0f);
+            float elapsed = 0f;
+            while (elapsed < durationSeconds)
+            {
+                ct.ThrowIfCancellationRequested();
+                float dt = await StepFrameUnscaledAsync(settings, ct);
+                float nextElapsed = BossUnscaledWait.AccumulateUnscaledDelta(elapsed, dt, settings.HitStop);
+                if (Mathf.Approximately(nextElapsed, elapsed))
+                {
+                    continue;
+                }
+
+                elapsed = nextElapsed;
+                float p = Mathf.Clamp01(elapsed / durationSeconds);
+                float eased = 1f - Mathf.Pow(1f - p, 2f);
+                ShowCyanGradient(renderer, eased);
+                renderer.transform.localScale = new Vector3(
+                    targetScale.x,
+                    targetScale.y * Mathf.Lerp(0.35f, 1f, eased),
+                    targetScale.z);
+            }
+
+            ShowCyanGradient(renderer, 1f);
+            renderer.transform.localScale = targetScale;
+        }
+
+        private static float ResolveBaseOrthoSize(CameraFollow2D camFollow)
+        {
+            if (camFollow != null && camFollow.TryGetComponent(out Camera cam) && cam.orthographic && cam.orthographicSize > 0f)
+            {
+                return cam.orthographicSize;
+            }
+
+            return 7f;
         }
 
         private static async Awaitable WaitUntilChainGrabsAsync(
@@ -243,19 +322,29 @@ namespace DeadCells.BossDeath
             float maxWait = Mathf.Max(0.05f, settings.ChainMaxTravelSeconds);
             float elapsed = 0f;
             int guard = 0;
+            bool useSyncGuard = settings.WaitUnscaled != null;
 
-            while (elapsed < maxWait && !isGrabbed() && chain != null && !chain.IsDisposed && guard < 240)
+            while (elapsed < maxWait && !isGrabbed() && chain != null && !chain.IsDisposed && (!useSyncGuard || guard < 240))
             {
                 ct.ThrowIfCancellationRequested();
-                guard++;
+                if (useSyncGuard)
+                {
+                    guard++;
+                }
 
                 float dt = await StepFrameUnscaledAsync(settings, ct);
+                float nextElapsed = BossUnscaledWait.AccumulateUnscaledDelta(elapsed, dt, settings.HitStop);
+                if (Mathf.Approximately(nextElapsed, elapsed))
+                {
+                    continue;
+                }
+
                 if (!chain.AutoTickInUnityLifecycle && dt > 0f)
                 {
                     chain.Tick(dt);
                 }
 
-                elapsed = BossUnscaledWait.AccumulateUnscaledDelta(elapsed, dt, settings.HitStop);
+                elapsed = nextElapsed;
             }
         }
 
@@ -278,18 +367,28 @@ namespace DeadCells.BossDeath
 
             float elapsed = 0f;
             int guard = 0;
-            while (elapsed < duration && guard < 240)
+            bool useSyncGuard = settings.WaitUnscaled != null;
+            while (elapsed < duration && (!useSyncGuard || guard < 240))
             {
                 ct.ThrowIfCancellationRequested();
-                guard++;
+                if (useSyncGuard)
+                {
+                    guard++;
+                }
 
                 float dt = await StepFrameUnscaledAsync(settings, ct);
+                float nextElapsed = BossUnscaledWait.AccumulateUnscaledDelta(elapsed, dt, settings.HitStop);
+                if (Mathf.Approximately(nextElapsed, elapsed))
+                {
+                    continue;
+                }
+
                 if (chain != null && !chain.IsDisposed && dt > 0f)
                 {
                     chain.Tick(dt);
                 }
 
-                elapsed = BossUnscaledWait.AccumulateUnscaledDelta(elapsed, dt, settings.HitStop);
+                elapsed = nextElapsed;
             }
         }
 

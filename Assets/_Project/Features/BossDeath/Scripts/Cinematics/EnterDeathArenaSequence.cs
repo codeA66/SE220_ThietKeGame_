@@ -22,6 +22,7 @@ namespace DeadCells.BossDeath
         public const float PostArrivalGraceSeconds = 0.5f;
         public const float DefaultDiveSpeed = 24f;
         public const float DefaultLandingTimeoutSeconds = 2.5f;
+        public const float DefaultPostLandingSettleSeconds = 0.16f;
         private const float ChainFloorDepthOffsetUnits = 2.0f;
         private const float SyncStepFallbackSeconds = 0.05f;
 
@@ -37,9 +38,12 @@ namespace DeadCells.BossDeath
             public DeathChainEntity ChainPrefab;
             public VfxDefinition LandingVfx;
             public AudioClip ChainGrabSfx;
+            public AudioClip LandingSfx;
+            public AudioSource SfxSource;
             public float DiveSpeed = DefaultDiveSpeed;
             public float FadeInDurationSeconds = EnterDeathArenaSequence.FadeInDurationSeconds;
             public float LandingTimeoutSeconds = DefaultLandingTimeoutSeconds;
+            public float PostLandingSettleSeconds = DefaultPostLandingSettleSeconds;
             public Func<float, CancellationToken, Awaitable> WaitUnscaled;
             public Func<float> UnscaledDeltaTimeProvider;
         }
@@ -133,10 +137,22 @@ namespace DeadCells.BossDeath
                     activeChain = null;
                 }
 
-                settings.CameraFollow?.Shake(0.22f, 0.2f);
+                settings.CameraFollow?.Punch(Vector2.down, 0.40f, 0.25f);
+                settings.CameraFollow?.Shake(0.32f, 0.28f);
+                AudioClip impactClip = settings.LandingSfx != null ? settings.LandingSfx : settings.ChainGrabSfx;
+                if (impactClip != null && settings.SfxSource != null && settings.SfxSource.isActiveAndEnabled)
+                {
+                    settings.SfxSource.PlayOneShot(impactClip, 0.80f);
+                }
+
                 if (settings.VfxSpawner != null && settings.LandingVfx != null && settings.Player != null)
                 {
                     settings.VfxSpawner.Play(settings.LandingVfx, settings.Player.transform.position);
+                }
+
+                if (settings.PostLandingSettleSeconds > 0f && settings.WaitUnscaled == null)
+                {
+                    await BossUnscaledWait.WaitForUnscaledSecondsAsync(settings.PostLandingSettleSeconds, ct, hitStop: settings.HitStop);
                 }
 
                 CompletedDropIn = true;
@@ -207,19 +223,29 @@ namespace DeadCells.BossDeath
             float timeout = Mathf.Max(0.1f, settings.LandingTimeoutSeconds);
             float elapsed = 0f;
             int guard = 0;
+            bool useSyncGuard = settings.WaitUnscaled != null;
 
-            while (!settings.Player.IsForcedDiveLanded && elapsed < timeout && guard < 240)
+            while (!settings.Player.IsForcedDiveLanded && elapsed < timeout && (!useSyncGuard || guard < 240))
             {
                 ct.ThrowIfCancellationRequested();
-                guard++;
+                if (useSyncGuard)
+                {
+                    guard++;
+                }
 
                 float dt = await StepFrameUnscaledAsync(settings, ct);
+                float nextElapsed = BossUnscaledWait.AccumulateUnscaledDelta(elapsed, dt, settings.HitStop);
+                if (Mathf.Approximately(nextElapsed, elapsed))
+                {
+                    continue;
+                }
+
                 if (chain != null && !chain.IsDisposed && !chain.AutoTickInUnityLifecycle && dt > 0f)
                 {
                     chain.Tick(dt);
                 }
 
-                elapsed = BossUnscaledWait.AccumulateUnscaledDelta(elapsed, dt, settings.HitStop);
+                elapsed = nextElapsed;
             }
         }
 
