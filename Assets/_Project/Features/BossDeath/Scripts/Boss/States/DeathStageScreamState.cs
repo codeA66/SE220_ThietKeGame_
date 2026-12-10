@@ -40,6 +40,7 @@ namespace DeadCells.BossDeath
             _ctx.DestroyActiveSickles();
 
             _ctx.Animator.PlayState("scream");
+            _ctx.BurstCloakWisps(14);
             if (_ctx.Data != null)
             {
                 _ctx.PlaySfx(_ctx.Data.Audio.InterphaseScreamSfx);

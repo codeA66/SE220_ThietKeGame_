@@ -315,6 +315,7 @@ namespace DeadCells.BossDeath
             float ratio = chargeDuration > 0f ? Mathf.Clamp01(_chargeTimer / chargeDuration) : 1f;
             CurrentDarknessAlpha = Mathf.Clamp(ratio * 3f, 0.05f, 1f);
             _ctx.SetUltiDarknessAlpha(CurrentDarknessAlpha);
+            _ctx.TickChestVortex(dt, CurrentDarknessAlpha);
 
             if (!_drainEndPlayed && _chargeTimer >= drainEndAt)
             {

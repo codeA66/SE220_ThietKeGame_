@@ -51,6 +51,7 @@ namespace DeadCells.BossDeath
         [SerializeField] private CanvasGroup _ultiDarknessOverlay;
         [SerializeField] private GameObject _ultiDarknessObject;
         [SerializeField] private SpriteRenderer _ultiDarknessBackdrop;
+        [SerializeField] private CanvasGroup _ultiEdgeVignette;
         [SerializeField] private CanvasGroup _bossTitleCanvasGroup;
         [SerializeField] private DefeatScreen _defeatScreen;
 
@@ -407,6 +408,13 @@ namespace DeadCells.BossDeath
             {
                 _ultiDarknessObject.SetActive(false);
             }
+
+            if (_ultiEdgeVignette != null)
+            {
+                _ultiEdgeVignette.alpha = 0f;
+                _ultiEdgeVignette.blocksRaycasts = false;
+                _ultiEdgeVignette.interactable = false;
+            }
         }
 
         public void AbortAndCleanup()
@@ -714,6 +722,13 @@ namespace DeadCells.BossDeath
                 c.a = 0f;
                 _ultiDarknessBackdrop.color = c;
                 _ultiDarknessBackdrop.enabled = false;
+            }
+
+            if (_ultiEdgeVignette != null)
+            {
+                _ultiEdgeVignette.alpha = 0f;
+                _ultiEdgeVignette.blocksRaycasts = false;
+                _ultiEdgeVignette.interactable = false;
             }
         }
 

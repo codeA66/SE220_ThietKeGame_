@@ -8,6 +8,7 @@ using DeadCells.Player;
 using DeadCells.RunFlow;
 using DeadCells.VFX;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace DeadCells.BossDeath
 {
@@ -40,11 +41,19 @@ namespace DeadCells.BossDeath
         [SerializeField] private CameraFollow2D _cameraFollow;
         [SerializeField] private AudioSource _sfxSource;
 
+        private static readonly Color Stage0RimColor = new Color32(126, 239, 255, 255); // #7EEFFF
+        private static readonly Color Stage2RimColor = new Color32(157, 120, 255, 255); // #9D78FF
+        private static readonly Color Stage3RimColor = new Color32(216, 104, 255, 255); // #D868FF
+
         [Header("UI, Arena & Sub-Entity Wiring")]
         [SerializeField] private BossHealthBarHud _bossHealthBarHud;
         [SerializeField] private BossScreenFlashOverlay _screenFlashOverlay;
         [SerializeField] private CanvasGroup _ultiDarkness;
         [SerializeField] private SpriteRenderer _ultiDarknessBackdrop;
+        [SerializeField] private CanvasGroup _ultiEdgeVignette;
+        [SerializeField] private Light2D _bossRimLight;
+        [SerializeField] private ParticleSystem _cloakWisps;
+        [SerializeField] private SpriteRenderer _chestVortexHalo;
         [SerializeField] private DeathArenaWall[] _arenaWalls = Array.Empty<DeathArenaWall>();
         [SerializeField] private Collider2D _bossDoor;
         [SerializeField] private RunSession _runSession;
@@ -223,6 +232,7 @@ namespace DeadCells.BossDeath
             EnsureInitialized();
             int maxStage = Mathf.Max(0, _data.StageCount - 1);
             CurrentStage = Mathf.Clamp(stageIndex, 0, maxStage);
+            ApplyStageVisualAura(CurrentStage);
             BossDeathData.EscalationStageConfig stage = _data.GetStage(CurrentStage);
             ForcedAction = clearForcedAction || stage == null ? DeathAction.None : stage.ForcedAction;
             CurrentAction = DeathAction.None;
@@ -244,6 +254,7 @@ namespace DeadCells.BossDeath
             _phaseCompletedRaised = false;
             _pendingPhaseCompleted = false;
             CurrentStage = 0;
+            ApplyStageVisualAura(CurrentStage);
             ForcedAction = DeathAction.None;
             CurrentAction = DeathAction.None;
             _stunHitCount = 0;
@@ -271,6 +282,7 @@ namespace DeadCells.BossDeath
             _phaseCompletedRaised = false;
             _pendingPhaseCompleted = false;
             CurrentStage = 0;
+            ApplyStageVisualAura(CurrentStage);
             ForcedAction = DeathAction.None;
             CurrentAction = DeathAction.None;
 
@@ -421,6 +433,7 @@ namespace DeadCells.BossDeath
             }
 
             CurrentStage++;
+            ApplyStageVisualAura(CurrentStage);
             BossDeathData.EscalationStageConfig stage = _data.GetStage(CurrentStage);
             ForcedAction = stage != null ? stage.ForcedAction : DeathAction.None;
             CurrentAction = DeathAction.None;
@@ -673,6 +686,33 @@ namespace DeadCells.BossDeath
             var animatorBridge = new DeathAnimatorBridge(_visualAnimator, _visualRenderer);
             var soulTracker = new DeathSoulTracker(_data);
 
+            if (_bossRimLight == null)
+            {
+                Transform rimTr = transform.Find("BossRimLight");
+                if (rimTr != null)
+                {
+                    rimTr.TryGetComponent(out _bossRimLight);
+                }
+            }
+
+            if (_cloakWisps == null)
+            {
+                Transform wispsTr = transform.Find("CloakWisps");
+                if (wispsTr != null)
+                {
+                    wispsTr.TryGetComponent(out _cloakWisps);
+                }
+            }
+
+            if (_chestVortexHalo == null)
+            {
+                Transform vortexTr = transform.Find("ChestAnchor/ChestVortexHalo");
+                if (vortexTr != null)
+                {
+                    vortexTr.TryGetComponent(out _chestVortexHalo);
+                }
+            }
+
             Context = new DeathContext(
                 this,
                 _data,
@@ -691,6 +731,9 @@ namespace DeadCells.BossDeath
                 ScreenFlashOverlay = _screenFlashOverlay,
                 UltiDarkness = _ultiDarkness,
                 UltiDarknessBackdrop = _ultiDarknessBackdrop,
+                UltiEdgeVignette = _ultiEdgeVignette,
+                ChestVortexHalo = _chestVortexHalo,
+                CloakWisps = _cloakWisps,
                 ArenaWalls = _arenaWalls,
                 BossDoor = _bossDoor,
                 RunSession = _runSession,
@@ -702,13 +745,7 @@ namespace DeadCells.BossDeath
                 SoulOrbPrefab = _soulOrbPrefab
             };
 
-            if (_ultiDarknessBackdrop != null)
-            {
-                Color c = _ultiDarknessBackdrop.color;
-                c.a = 0f;
-                _ultiDarknessBackdrop.color = c;
-                _ultiDarknessBackdrop.enabled = false;
-            }
+            Context.SetUltiDarknessAlpha(0f);
 
             soulTracker.OrbSpawner = Context.SpawnSoulOrb;
             Context.SickleWaveSpawner = (spawnPos, _) => Context.SpawnSickle(spawnPos);
@@ -742,8 +779,40 @@ namespace DeadCells.BossDeath
             CurrentStage = 0;
             ForcedAction = DeathAction.None;
             CurrentAction = DeathAction.None;
+            ApplyStageVisualAura(CurrentStage);
 
             _fsm.ForceChangeState(DormantState);
+        }
+
+        public void ApplyStageVisualAura(int stage)
+        {
+            if (_bossRimLight != null)
+            {
+                if (stage >= 3)
+                {
+                    _bossRimLight.color = Stage3RimColor;
+                    _bossRimLight.intensity = 1.35f;
+                    _bossRimLight.pointLightOuterRadius = 4.6f;
+                }
+                else if (stage >= 2)
+                {
+                    _bossRimLight.color = Stage2RimColor;
+                    _bossRimLight.intensity = 1.25f;
+                    _bossRimLight.pointLightOuterRadius = 4.4f;
+                }
+                else
+                {
+                    _bossRimLight.color = Stage0RimColor;
+                    _bossRimLight.intensity = 1.15f;
+                    _bossRimLight.pointLightOuterRadius = 4.2f;
+                }
+            }
+
+            if (_cloakWisps != null)
+            {
+                var emission = _cloakWisps.emission;
+                emission.rateOverTime = stage >= 3 ? 16f : (stage >= 2 ? 12f : 8f);
+            }
         }
 
         private void UnhookHealthEvents()

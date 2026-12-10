@@ -20,6 +20,7 @@ namespace DeadCells.BossDeath
         private const float DefaultHeroHeadHeightOffset = 1.60f;
         private const float DefaultHeroCenterHeightOffset = 0.80f;
         private const float DefaultUltiDarknessBackdropMaxAlpha = 0.93f;
+        private const float DefaultUltiEdgeVignetteMaxAlpha = 0.65f;
         private const float UltiBackdropViewportPaddingUnits = 4f;
         public const int DefaultPlayerLayer = 7;
 
@@ -49,6 +50,10 @@ namespace DeadCells.BossDeath
         public CanvasGroup UltiDarkness { get; set; }
         public SpriteRenderer UltiDarknessBackdrop { get; set; }
         public float UltiDarknessBackdropMaxAlpha { get; set; } = DefaultUltiDarknessBackdropMaxAlpha;
+        public CanvasGroup UltiEdgeVignette { get; set; }
+        public float UltiEdgeVignetteMaxAlpha { get; set; } = DefaultUltiEdgeVignetteMaxAlpha;
+        public SpriteRenderer ChestVortexHalo { get; set; }
+        public ParticleSystem CloakWisps { get; set; }
         public DeathArenaWall[] ArenaWalls { get; set; }
         public Collider2D BossDoor { get; set; }
         public RunSession RunSession { get; set; }
@@ -271,6 +276,65 @@ namespace DeadCells.BossDeath
                 UltiDarkness.blocksRaycasts = false;
                 UltiDarkness.interactable = false;
             }
+
+            if (UltiEdgeVignette != null)
+            {
+                float vignetteAlpha = clamped * Mathf.Clamp01(UltiEdgeVignetteMaxAlpha);
+                UltiEdgeVignette.alpha = vignetteAlpha;
+                UltiEdgeVignette.blocksRaycasts = false;
+                UltiEdgeVignette.interactable = false;
+            }
+
+            ApplyChestVortexAlpha(clamped);
+        }
+
+        public void TickChestVortex(float dt, float darknessAlpha)
+        {
+            if (ChestVortexHalo == null)
+            {
+                return;
+            }
+
+            float clamped = Mathf.Clamp01(darknessAlpha);
+            ApplyChestVortexAlpha(clamped);
+            if (clamped > 0.001f && dt > 0f)
+            {
+                ChestVortexHalo.transform.Rotate(0f, 0f, -135f * dt);
+            }
+        }
+
+        public void BurstCloakWisps(int count = 14)
+        {
+            if (CloakWisps != null && count > 0 && Application.isPlaying)
+            {
+                CloakWisps.Emit(count);
+            }
+        }
+
+        private void ApplyChestVortexAlpha(float darknessAlpha)
+        {
+            if (ChestVortexHalo == null)
+            {
+                return;
+            }
+
+            bool active = darknessAlpha > 0.001f && !IsBossVisualHidden;
+            ChestVortexHalo.enabled = active;
+            if (!active)
+            {
+                Color cOff = ChestVortexHalo.color;
+                cOff.a = 0f;
+                ChestVortexHalo.color = cOff;
+                ChestVortexHalo.transform.localScale = new Vector3(0.20f, 0.20f, 1f);
+                ChestVortexHalo.transform.localRotation = Quaternion.identity;
+                return;
+            }
+
+            float scale = Mathf.Lerp(0.18f, 0.54f, darknessAlpha);
+            ChestVortexHalo.transform.localScale = new Vector3(scale, scale, 1f);
+            Color c = ChestVortexHalo.color;
+            c.a = Mathf.Clamp01(darknessAlpha * 0.62f);
+            ChestVortexHalo.color = c;
         }
 
         public void SyncUltiDarknessBackdropToCamera()
@@ -396,6 +460,19 @@ namespace DeadCells.BossDeath
             if (Animator != null && Animator.SpriteRenderer != null)
             {
                 Animator.SpriteRenderer.enabled = visible;
+            }
+
+            if (!visible)
+            {
+                ApplyChestVortexAlpha(0f);
+                if (CloakWisps != null)
+                {
+                    CloakWisps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
+            }
+            else if (CloakWisps != null && Application.isPlaying && !CloakWisps.isPlaying)
+            {
+                CloakWisps.Play(true);
             }
         }
 
