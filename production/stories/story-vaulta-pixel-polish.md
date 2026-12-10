@@ -51,10 +51,11 @@
 
 ## Test Evidence
 
-- **Verification Method**: Live D3D11 URP 2D GPU captures (5 BEFORE vs 6 AFTER `1280x720`, incl. `PromptIndicator` & player silhouette shot) + `ags media check sprite/shader/font/value/all` + `dotnet build` + FULL Unity EditMode suite (`267/267`, incl. `A12` volumetric cap) + Unity PlayMode (`1/1` `VaultAPlayTests`) + `ags verify` (`FULL`).
+- **Verification Method**: Live RTX 2050 D3D11 URP 2D GPU captures (5 BEFORE vs 7 AFTER `1280x720`, incl. dais `[E] Quan sát` and West return fissure `[E] Quay lại` shots) + `ags media check sprite/shader/font/value/all` + `dotnet build` (`0 errors`, `0 warnings` in modified VaultA files) + FULL unfiltered Unity EditMode suite (`268/268`, incl. `A12` volumetric cap, zero intra-flame phase seam, mirrored garland unified wind direction, and elevated world-canvas prompt guards) + Unity PlayMode (`1/1` `VaultAPlayTests`) + `ags verify` (`FULL`).
 - **Story Type**: `Visual/Feel`
-- **Status**: `In Progress (Round 3 Review & Polish complete — awaiting user Playtest Checkpoint #2 Accept)`
+- **Status**: `In Progress (Continuation Round complete — awaiting user Playtest Checkpoint #2 Accept)`
 - **BEFORE/AFTER Live GPU Comparison**: `production/qa/evidence/vaulta-polish/vaulta_before_vs_after_contact.png`
 - **6-Shot Live GPU Review Sheet**: `production/qa/evidence/vaulta-polish/r3_review_6up_contact.png`
-- **AFTER Live GPU Shots**: `production/qa/evidence/vaulta-polish/after_01_sanctuary_wide.png` .. `after_06_dais_prompt_player.png` (`6/6` `ags media check value` PASS, `0.000%` clip>=250, `0` shader errors on D3D11).
+- **7-Shot Live GPU Grid**: `production/qa/evidence/vaulta-polish/after_gpu_grid_contact.png`
+- **AFTER Live GPU Shots**: `production/qa/evidence/vaulta-polish/after_01_sanctuary_wide.png` .. `after_07_west_return_fissure.png` (`7/7` `ags media check value` PASS, `0.000%` clip>=250, `0` shader errors and `0` shader warnings on D3D11).
 - **AFTER Sprite Sheet**: `production/qa/evidence/vaulta-polish/after_r2_sprites_contact.png` (`15/15` `ags media check sprite` PASS, `100.0%` palette match, `0` bright fringes, incl. `VaultA_UiFrame9Slice.png` 9-slice Gothic UI frame).

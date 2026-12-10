@@ -46,17 +46,17 @@ Shader "DeadCells/VaultACandleFlame2D"
             struct Attributes
             {
                 float3 positionOS : POSITION;
-                float4 color      : COLOR;
+                half4  color      : COLOR;
                 float2 uv         : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
             {
-                float4 positionCS : SV_POSITION;
-                half4  color      : COLOR;
-                float2 uv         : TEXCOORD0;
-                float2 worldXY    : TEXCOORD1;
+                float4 positionCS     : SV_POSITION;
+                half4  color          : COLOR;
+                float2 uv             : TEXCOORD0;
+                float  candelabraSeed : TEXCOORD1;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -81,18 +81,18 @@ Shader "DeadCells/VaultACandleFlame2D"
                 SetUpSpriteInstanceProperties();
                 input.positionOS = UnityFlipSprite(input.positionOS, unity_SpriteProps.xy);
 
-                float3 posWS = TransformObjectToWorld(input.positionOS);
+                float originWorldX = TransformObjectToWorld(float3(0.0, 0.0, 0.0)).x;
                 output.positionCS = TransformObjectToHClip(input.positionOS);
                 output.uv = input.uv;
-                output.worldXY = posWS.xy;
-                output.color = input.color * unity_SpriteColor;
+                output.candelabraSeed = floor(originWorldX * 0.5) * 3.1;
+                output.color = input.color * (half4)unity_SpriteColor;
                 return output;
             }
 
             half4 Frag(Varyings input) : SV_Target
             {
-                // Per-candle horizontal phase based on quantized world X so all 5 candles dance organically out of sync
-                float candleSlot = floor(input.uv.x * 5.0) + floor(input.worldXY.x * 0.5) * 3.1;
+                // Per-candle phase using per-object world seed from Vert so no single flame splits across a world-X boundary
+                float candleSlot = min(floor(input.uv.x * 5.0), 4.0) + input.candelabraSeed;
                 float t = _Time.y * _FlickerSpeed + candleSlot * 1.93;
 
                 // Exact arched wick baseline: 0.00 right on every wick base, smoothly 1.00 at every flame tip

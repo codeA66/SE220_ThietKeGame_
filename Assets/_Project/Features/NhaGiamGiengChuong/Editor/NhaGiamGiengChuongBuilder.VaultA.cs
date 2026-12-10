@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DeadCells.CameraSystem;
@@ -12,7 +11,6 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.Tilemaps;
 using UnityEngine.UI;
@@ -180,7 +178,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             EditorUtility.SetDirty(sanctuaryMist);
 
             var prisonMistSpill = GetOrCreate("Mat_VaultA_PrisonMistSpill.mat", "DeadCells/GroundMist2D");
-            prisonMistSpill.SetColor("_MistColor", new Color(0.36f, 0.68f, 0.74f, 0.26f));
+            prisonMistSpill.SetColor("_MistColor", new Color(0.38f, 0.74f, 0.82f, 0.30f));
             prisonMistSpill.SetFloat("_ScrollSpeed", 0.025f);
             prisonMistSpill.SetFloat("_NoiseScale", 3.2f);
             EditorUtility.SetDirty(prisonMistSpill);
@@ -200,7 +198,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
         }
 
         /// <summary>
-        /// Reimports the 13 VaultA pixel-art sprites at 24 PPU Point, rebuilds VaultA.prefab,
+        /// Reimports the 15 VaultA pixel-art sprites at 24 PPU Point, rebuilds VaultA.prefab,
         /// and surgically refreshes the VaultA objects in NhaGiamGiengChuong.unity without
         /// modifying unrelated room prefabs or scene entries.
         /// </summary>
@@ -533,7 +531,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             if (pal.WhitePixel != null)
             {
                 PlaceVaultASlicedMist(artRoot, "VaultA_SanctuaryMist", pal.WhitePixel, vaultMats.SanctuaryMist, bgLayerId, -8, new Vector3(190.0f, 29.95f, 0f), new Vector2(26.0f, 1.9f), Color.white);
-                PlaceVaultASlicedMist(artRoot, "VaultA_ReturnMistSpill", pal.WhitePixel, vaultMats.PrisonMistSpill, bgLayerId, -8, new Vector3(178.8f, 29.90f, 0f), new Vector2(5.6f, 1.8f), Color.white);
+                PlaceVaultASlicedMist(artRoot, "VaultA_ReturnMistSpill", pal.WhitePixel, vaultMats.PrisonMistSpill, bgLayerId, -8, new Vector3(178.4f, 30.05f, 0f), new Vector2(5.8f, 2.1f), Color.white);
             }
 
             // 14. Sculpted 9-Light Theatrical Sanctuary Rig (Warm Celestial/Candle Key vs Cool Twilight Wing Fill, all volumeIntensity <= 0.08f for A12!)
@@ -545,14 +543,15 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             AddVaultAPointLight(artRoot, "VaultA_CandleLight_E", new Vector3(195.4f, 33.4f, 0f), new Color(1.00f, 0.66f, 0.27f, 1f), 0.84f, 0.6f, 6.2f, 0.62f, flicker: true, seed: 4.3f, enableVolumetric: true, volumeIntensity: 0.07f);
             AddVaultAPointLight(artRoot, "VaultA_WingTwilight_W", new Vector3(179.4f, 41.0f, 0f), new Color(0.32f, 0.52f, 0.72f, 1f), 0.58f, 2.2f, 11.5f, 0.50f, flicker: false, seed: 0f);
             AddVaultAPointLight(artRoot, "VaultA_WingTwilight_E", new Vector3(200.6f, 41.0f, 0f), new Color(0.32f, 0.52f, 0.72f, 1f), 0.58f, 2.2f, 11.5f, 0.50f, flicker: false, seed: 0f);
-            AddVaultAPointLight(artRoot, "VaultA_ReturnFissureSpill", new Vector3(178.2f, 30.4f, 0f), new Color(0.24f, 0.52f, 0.58f, 1f), 0.60f, 0.5f, 4.6f, 0.60f, flicker: false, seed: 0f, enableVolumetric: true, volumeIntensity: 0.06f);
+            AddVaultAPointLight(artRoot, "VaultA_ReturnFissureSpill", new Vector3(178.2f, 30.65f, 0f), new Color(0.32f, 0.72f, 0.80f, 1f), 1.24f, 1.2f, 6.2f, 0.56f, flicker: false, seed: 0f, enableVolumetric: true, volumeIntensity: 0.08f);
             AddVaultAPointLight(artRoot, "VaultA_RelicAlcoveGlow", new Vector3(201.0f, 30.2f, 0f), new Color(0.92f, 0.74f, 0.45f, 1f), 0.36f, 0.7f, 4.8f, 0.60f, flicker: false, seed: 0f);
 
-            // 15. Living Atmospheric Golden Sunbeam Dust Motes, Tumbling Sanctuary Rose Petals & Rising Candle Sparks
+            // 15. Living Atmospheric Golden Sunbeam Dust Motes, Tumbling Sanctuary Rose Petals, Rising Candle Sparks & Cold Return-Breach Mist Motes
             CreateVaultAAmbientParticles(artRoot, "VaultA_SunMotes", particlesUnlit, vfxLayerId, new Vector3(190.0f, 39.5f, 0f), new Vector3(15f, 13f, 0.1f), new Color(1.00f, 0.91f, 0.68f, 0.72f), 0.072f, 20f, rising: false, tumbling: false);
             CreateVaultAAmbientParticles(artRoot, "VaultA_Petals", particlesUnlit, vfxLayerId, new Vector3(190.0f, 45.4f, 0f), new Vector3(18f, 3.2f, 0.1f), new Color(0.76f, 0.22f, 0.28f, 0.82f), 0.115f, 5.5f, rising: false, tumbling: true);
             CreateVaultAAmbientParticles(artRoot, "VaultA_CandleEmbers_W", particlesUnlit, vfxLayerId, new Vector3(184.6f, 33.7f, 0f), new Vector3(1.8f, 0.4f, 0.1f), new Color(1.00f, 0.76f, 0.34f, 0.86f), 0.052f, 6.0f, rising: true, tumbling: false);
             CreateVaultAAmbientParticles(artRoot, "VaultA_CandleEmbers_E", particlesUnlit, vfxLayerId, new Vector3(195.4f, 33.7f, 0f), new Vector3(1.8f, 0.4f, 0.1f), new Color(1.00f, 0.76f, 0.34f, 0.86f), 0.052f, 6.0f, rising: true, tumbling: false);
+            CreateVaultAAmbientParticles(artRoot, "VaultA_ReturnFissureMotes", particlesUnlit, vfxLayerId, new Vector3(178.2f, 30.4f, 0f), new Vector3(1.4f, 1.8f, 0.1f), new Color(0.45f, 0.84f, 0.90f, 0.74f), 0.052f, 4.5f, rising: true, tumbling: false);
         }
 
         private static void BuildVaultAInScene(
@@ -656,7 +655,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 dungeonParallaxRoot: parallaxRoot,
                 chamberAudio: chamberAudio,
                 framingSequence: framingSeq,
-                startsUnlocked: true);
+                startsUnlocked: true,
+                promptLocalY: 2.85f);
 
             // 7. I22_WallA_Masonry on Room A West Wall (x=0, behind spawn & Art_A_Bed)
             CreateRoomACrackedMasonry(interactionsRoot, entryPassage, spriteLit, particlesUnlit);
@@ -748,12 +748,12 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
 
             var promptGo = CreateChild(root, "PromptIndicator");
             var promptGroup = BuildVaultAPromptBadge(promptGo, "E", "Quan sát", 246f);
-            promptGo.transform.localPosition = new Vector3(0f, 2.35f, 0f);
+            SetVaultAWorldCanvasLocalOffset(promptGo, new Vector3(0f, 2.35f, 0f));
             promptGo.SetActive(false);
 
             var bannerGo = CreateChild(root, "InscriptionBanner");
             var bannerGroup = BuildVaultAInscriptionBanner(bannerGo, VaultAInscriptionTitle, VaultAInscriptionBody, out Text titleText, out Text bodyText);
-            bannerGo.transform.localPosition = new Vector3(0f, 1.85f, 0f);
+            SetVaultAWorldCanvasLocalOffset(bannerGo, new Vector3(0f, 1.85f, 0f));
             bannerGo.SetActive(false);
 
             var ins = root.AddComponent<WallInscription>();
@@ -846,7 +846,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             GameObject dungeonParallaxRoot,
             AudioSource chamberAudio,
             ChamberFramingSequence framingSequence,
-            bool startsUnlocked)
+            bool startsUnlocked,
+            float promptLocalY = 2.55f)
         {
             var root = CreateChild(parent, name);
             root.transform.position = new Vector3(floorPos.x, floorPos.y, 0f);
@@ -858,7 +859,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
 
             var promptGo = CreateChild(root, "PromptIndicator");
             var promptGroup = BuildVaultAPromptBadge(promptGo, keyGlyph, actionLabel, promptWidth);
-            promptGo.transform.localPosition = new Vector3(0f, 2.55f, 0f);
+            SetVaultAWorldCanvasLocalOffset(promptGo, new Vector3(0f, promptLocalY, 0f));
             promptGo.SetActive(false);
 
             var passage = root.AddComponent<PassageTransition>();
@@ -1189,6 +1190,24 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             return group;
         }
 
+        private static void SetVaultAWorldCanvasLocalOffset(GameObject canvasGo, Vector3 localOffset)
+        {
+            var rect = canvasGo.GetComponent<RectTransform>();
+            if (rect != null)
+            {
+                rect.anchorMin = new Vector2(0.5f, 0.5f);
+                rect.anchorMax = new Vector2(0.5f, 0.5f);
+                rect.pivot = new Vector2(0.5f, 0.5f);
+                rect.anchoredPosition3D = localOffset;
+                rect.localPosition = localOffset;
+                EditorUtility.SetDirty(rect);
+            }
+            else
+            {
+                canvasGo.transform.localPosition = localOffset;
+            }
+        }
+
         private static RectTransform CreateVaultAUiRect(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform));
@@ -1443,6 +1462,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 "DeadCells/GroundMist2D",
             };
             int shaderErrors = 0;
+            int shaderWarnings = 0;
             foreach (string sn in vaultShaders)
             {
                 var sh = Shader.Find(sn);
@@ -1450,9 +1470,18 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 {
                     shaderErrors++;
                     Debug.LogError($"[VAULTA_GPU_CAPTURE] Shader missing or compile error: {sn}");
+                    continue;
+                }
+                foreach (var msg in ShaderUtil.GetShaderMessages(sh))
+                {
+                    if (msg.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+                        shaderErrors++;
+                    else if (msg.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Warning)
+                        shaderWarnings++;
+                    Debug.Log($"[VAULTA_GPU_CAPTURE] ShaderMsg({sn}) [{msg.severity}] line={msg.line}: {msg.message}");
                 }
             }
-            Debug.Log($"[VAULTA_GPU_CAPTURE] gfxDevice={SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}) vaultShaderErrors={shaderErrors}");
+            Debug.Log($"[VAULTA_GPU_CAPTURE] gfxDevice={SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}) vaultShaderErrors={shaderErrors} vaultShaderWarnings={shaderWarnings}");
 
             string outDir = Environment.GetEnvironmentVariable("VAULTA_GPU_CAPTURE_DIR");
             if (string.IsNullOrWhiteSpace(outDir))
@@ -1479,12 +1508,15 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             var parallaxGo = GameObject.Find("Prison_Parallax_R5");
             var playerCtrl = UnityEngine.Object.FindAnyObjectByType<PlayerController>(FindObjectsInactive.Include);
             var inscription = UnityEngine.Object.FindAnyObjectByType<WallInscription>(FindObjectsInactive.Include);
+            var exitPassage = UnityEngine.Object.FindObjectsByType<PassageTransition>(FindObjectsInactive.Include)
+                .SingleOrDefault(p => p.name == "I23_VaultA_Exit");
 
             bool origVaultActive = vaultGo.activeSelf;
             bool origParallaxActive = parallaxGo != null && parallaxGo.activeSelf;
             Vector3 origPlayerPos = playerCtrl != null ? playerCtrl.transform.position : Vector3.zero;
             bool origBannerActive = inscription != null && inscription.BannerRoot != null && inscription.BannerRoot.activeSelf;
             bool origPromptActive = inscription != null && inscription.PromptIndicator != null && inscription.PromptIndicator.activeSelf;
+            bool origExitPromptActive = exitPassage != null && exitPassage.PromptIndicator != null && exitPassage.PromptIndicator.activeSelf;
             Vector3 origCamPos = cam.transform.position;
             float origOrtho = cam.orthographicSize;
             var origTarget = cam.targetTexture;
@@ -1565,6 +1597,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                     if (inscription.BannerRoot != null) inscription.BannerRoot.SetActive(false);
                     if (inscription.PromptIndicator != null) inscription.PromptIndicator.SetActive(false);
                 }
+                if (exitPassage != null && exitPassage.PromptIndicator != null)
+                    exitPassage.PromptIndicator.SetActive(false);
                 RefreshSceneLightsAndFx();
 
                 // Warmup render pass
@@ -1606,6 +1640,18 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 }
                 CaptureShot($"{prefix}_04_east_plinths.png", new Vector3(197.4f, 33.6f, -10f), 5.4f);
 
+                // Shot 7: Far-west Return Fissure + player + live [E] Quay lại 9-slice exit prompt badge
+                if (playerCtrl != null) playerCtrl.transform.position = new Vector3(178.9f, 29.0f, 0f);
+                if (exitPassage != null && exitPassage.PromptIndicator != null)
+                {
+                    exitPassage.PromptIndicator.SetActive(true);
+                    var ecg = exitPassage.PromptIndicator.GetComponent<CanvasGroup>();
+                    if (ecg != null) ecg.alpha = 1f;
+                }
+                CaptureShot($"{prefix}_07_west_return_fissure.png", new Vector3(184.6f, 33.0f, -10f), 4.8f);
+                if (exitPassage != null && exitPassage.PromptIndicator != null)
+                    exitPassage.PromptIndicator.SetActive(false);
+
                 // Shot 5: Room A secret cracked wall (VaultA inactive, parallax active)
                 vaultGo.SetActive(false);
                 if (parallaxGo != null) parallaxGo.SetActive(true);
@@ -1627,6 +1673,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                     if (inscription.BannerRoot != null) inscription.BannerRoot.SetActive(origBannerActive);
                     if (inscription.PromptIndicator != null) inscription.PromptIndicator.SetActive(origPromptActive);
                 }
+                if (exitPassage != null && exitPassage.PromptIndicator != null)
+                    exitPassage.PromptIndicator.SetActive(origExitPromptActive);
                 UnityEngine.Object.DestroyImmediate(readTex);
                 rt.Release();
                 UnityEngine.Object.DestroyImmediate(rt);

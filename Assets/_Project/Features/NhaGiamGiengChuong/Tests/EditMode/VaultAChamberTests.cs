@@ -951,6 +951,145 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             var dismissText = sceneInscription.BannerRoot.transform.Find("DismissHint")?.GetComponent<Text>();
             Assert.IsNotNull(dismissText);
             Assert.GreaterOrEqual(dismissText.fontSize, 16, "DismissHint must obey style-bible.yaml min_body_px: 16.");
+
+            // 6. Verify West return-fissure prompt badge ([E] Quay lại) binds 9-slice frame and ReturnFissureSpill legibility
+            var returnLight = lights["VaultA_ReturnFissureSpill"];
+            Assert.Greater(returnLight.color.b, returnLight.color.r, "VaultA_ReturnFissureSpill must preserve cool teal dungeon polarity.");
+            Assert.GreaterOrEqual(returnLight.intensity, 1.0f, "VaultA_ReturnFissureSpill must illuminate the far-west return fissure clearly.");
+            Assert.LessOrEqual(returnLight.intensity, 1.50f, "VaultA_ReturnFissureSpill must obey A12 intensity <= 1.50f cap.");
+            Assert.GreaterOrEqual(returnLight.pointLightOuterRadius, 5.5f, "VaultA_ReturnFissureSpill outer radius must span the west fissure alcove.");
+            Assert.LessOrEqual(returnLight.volumeIntensity, 0.08f + 1e-4f, "VaultA_ReturnFissureSpill volumetric intensity must stay <= 0.08f.");
+
+            var sceneEntry = Object.FindObjectsByType<PassageTransition>(FindObjectsInactive.Include)
+                .Single(p => p.name == "I22_VaultA_Entry");
+            var sceneExit = Object.FindObjectsByType<PassageTransition>(FindObjectsInactive.Include)
+                .Single(p => p.name == "I23_VaultA_Exit");
+            var exitPromptFrame = sceneExit.PromptIndicator.transform.Find("OuterGoldFrame")?.GetComponent<Image>();
+            Assert.IsNotNull(exitPromptFrame);
+            Assert.IsNotNull(exitPromptFrame.sprite, "I23_VaultA_Exit prompt must bind VaultA_UiFrame9Slice.");
+            Assert.AreEqual("VaultA_UiFrame9Slice", exitPromptFrame.sprite.name);
+            Assert.AreEqual(Image.Type.Sliced, exitPromptFrame.type);
+            var exitLabel = sceneExit.PromptIndicator.transform.Find("ActionLabel")?.GetComponent<Text>();
+            Assert.IsNotNull(exitLabel);
+            Assert.AreEqual("Quay lại", exitLabel.text);
+
+            // Guard against world-space Canvas RectTransform anchoredPosition collapse to floor level (0, 0)
+            foreach (var (label, rootTr, promptGo) in new (string, Transform, GameObject)[]
+            {
+                ("I22_VaultA_Entry", sceneEntry.transform, sceneEntry.PromptIndicator),
+                ("I23_VaultA_Exit", sceneExit.transform, sceneExit.PromptIndicator),
+                ("I24_VaultA_Inscription", sceneInscription.transform, sceneInscription.PromptIndicator),
+            })
+            {
+                var pRect = promptGo.GetComponent<RectTransform>();
+                Assert.IsNotNull(pRect, $"[{label}] PromptIndicator must have a RectTransform.");
+                Assert.GreaterOrEqual(pRect.anchoredPosition.y, 2.2f,
+                    $"[{label}] PromptIndicator anchoredPosition.y ({pRect.anchoredPosition.y:F2}) must float cleanly above floor/player.");
+                Assert.GreaterOrEqual(promptGo.transform.position.y, rootTr.position.y + 2.2f,
+                    $"[{label}] PromptIndicator world Y ({promptGo.transform.position.y:F2}) must sit >= 2.2u above root ({rootTr.position.y:F2}).");
+            }
+        }
+
+        [Test]
+        public void VaultAShaders_ZeroIntraFlamePhaseSeam_AndMirroredGarlandsUnifiedWindDirection()
+        {
+            // 1. VaultACandleFlame2D must compute per-object candelabra seed in Vert (not per-fragment floor(worldXY.x))
+            const string flameShaderPath = "Assets/_Project/Art/Shaders/VaultACandleFlame2D.shader";
+            string flameSource = File.ReadAllText(flameShaderPath);
+            StringAssert.Contains("TransformObjectToWorld(float3(0.0, 0.0, 0.0))", flameSource,
+                "VaultACandleFlame2D must compute the candelabra world seed once per object origin in Vert.");
+            StringAssert.DoesNotContain("floor(input.worldXY.x", flameSource,
+                "VaultACandleFlame2D must not quantize per-fragment worldXY.x inside Frag (prevents intra-flame phase seam).");
+            Shader flameShader = Shader.Find("DeadCells/VaultACandleFlame2D");
+            Assert.IsNotNull(flameShader);
+            Assert.IsFalse(ShaderUtil.ShaderHasError(flameShader), "VaultACandleFlame2D must compile with zero errors.");
+
+            // 2. Every connected flame in VaultA_CandleFlames.png (even padded by +/- _SwayAmount) must stay strictly within one floor(u * 5) bucket
+            const string flameSpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_CandleFlames.png";
+            Material flameMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Art/Materials/Environment/Mat_VaultA_CandleFlame.mat");
+            Assert.IsNotNull(flameMat);
+            float swayPad = flameMat.GetFloat("_SwayAmount");
+
+            Texture2D flameTex = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+            try
+            {
+                Assert.IsTrue(ImageConversion.LoadImage(flameTex, File.ReadAllBytes(flameSpritePath), false));
+                Color32[] pixels = flameTex.GetPixels32();
+                int w = flameTex.width;
+                int h = flameTex.height;
+                var flameSpans = new List<(int xMin, int xMax)>();
+                int spanStart = -1;
+                for (int x = 0; x < w; x++)
+                {
+                    bool colOpaque = false;
+                    for (int y = 0; y < h; y++)
+                    {
+                        if (pixels[y * w + x].a > 0)
+                        {
+                            colOpaque = true;
+                            break;
+                        }
+                    }
+                    if (colOpaque && spanStart < 0)
+                        spanStart = x;
+                    else if (!colOpaque && spanStart >= 0)
+                    {
+                        flameSpans.Add((spanStart, x - 1));
+                        spanStart = -1;
+                    }
+                }
+                if (spanStart >= 0)
+                    flameSpans.Add((spanStart, w - 1));
+
+                Assert.AreEqual(5, flameSpans.Count, "VaultA_CandleFlames.png must contain exactly 5 distinct candle flames.");
+                for (int i = 0; i < flameSpans.Count; i++)
+                {
+                    float uMin = Mathf.Clamp01(flameSpans[i].xMin / (float)w - swayPad);
+                    float uMax = Mathf.Clamp01(((flameSpans[i].xMax + 1) / (float)w) + swayPad - 1e-5f);
+                    int slotMin = Mathf.Min(Mathf.FloorToInt(uMin * 5f), 4);
+                    int slotMax = Mathf.Min(Mathf.FloorToInt(uMax * 5f), 4);
+                    Assert.AreEqual(slotMin, slotMax,
+                        $"Flame {i} (px [{flameSpans[i].xMin}..{flameSpans[i].xMax}], sway-padded u [{uMin:F4}..{uMax:F4}]) crosses a floor(u*5) phase boundary.");
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(flameTex);
+            }
+
+            // 3. West and East candelabra instances in VaultA.prefab produce distinct per-object world seeds
+            var vaultPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Features/NhaGiamGiengChuong/Rooms/VaultA.prefab");
+            Assert.IsNotNull(vaultPrefab);
+            Transform flameW = vaultPrefab.GetComponentsInChildren<Transform>(true).Single(t => t.name == "VaultA_CandleFlames_W");
+            Transform flameE = vaultPrefab.GetComponentsInChildren<Transform>(true).Single(t => t.name == "VaultA_CandleFlames_E");
+            Assert.AreNotEqual(
+                Mathf.FloorToInt(flameW.position.x * 0.5f),
+                Mathf.FloorToInt(flameE.position.x * 0.5f),
+                "West and East candelabras must evaluate distinct per-object world seeds.");
+
+            // 4. VertexSway2D compensates negative X object scale in both Universal2D and NormalsRendering passes
+            const string swayShaderPath = "Assets/_Project/Art/Shaders/VertexSway2D.shader";
+            string swaySource = File.ReadAllText(swayShaderPath);
+            int signChecks = 0;
+            int idx = 0;
+            while ((idx = swaySource.IndexOf("_m00 < 0.0", idx, StringComparison.Ordinal)) >= 0)
+            {
+                signChecks++;
+                idx += "_m00 < 0.0".Length;
+            }
+            Assert.GreaterOrEqual(signChecks, 2,
+                "VertexSway2D must compensate negative X object scale in both LitVertex and NormalsRenderingVertex passes.");
+            Shader swayShader = Shader.Find("DeadCells/VertexSway2D");
+            Assert.IsNotNull(swayShader);
+            Assert.IsFalse(ShaderUtil.ShaderHasError(swayShader), "VertexSway2D must compile with zero errors.");
+
+            // Verify mirrored garlands in VaultA.prefab use Mat_VaultA_IvySway (DeadCells/VertexSway2D)
+            foreach (string ivyName in new[] { "VaultA_Ivy_TopR", "VaultA_Ivy_CeilE" })
+            {
+                var ivySr = vaultPrefab.GetComponentsInChildren<SpriteRenderer>(true).Single(sr => sr.name == ivyName);
+                Assert.Less(ivySr.transform.localScale.x, 0f, $"{ivyName} is mirrored on X.");
+                Assert.AreEqual("DeadCells/VertexSway2D", ivySr.sharedMaterial.shader.name);
+            }
         }
     }
 }

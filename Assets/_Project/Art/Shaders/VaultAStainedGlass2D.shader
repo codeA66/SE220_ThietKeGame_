@@ -85,7 +85,7 @@ Shader "DeadCells/VaultAStainedGlass2D"
                 input.positionOS = UnityFlipSprite(input.positionOS, unity_SpriteProps.xy);
 
                 Varyings o = CommonLitVertex(input);
-                o.color = input.color * _Color * unity_SpriteColor;
+                o.color = input.color * _Color * (half4)unity_SpriteColor;
                 return o;
             }
 
@@ -118,7 +118,8 @@ Shader "DeadCells/VaultAStainedGlass2D"
                     // Mode 0: Pointed Gothic Rose Skylight interior (preserves apex + lower lancets, excludes sandstone voussoirs)
                     half dx = abs((half)input.uv.x - 0.5h);
                     // Pointed gothic arch boundary in UV space (sill v >= 0.095, spring v = 0.45, apex v = 0.87, halfW = 0.345)
-                    half archMaxV = 0.875h - 0.425h * saturate(dx / 0.345h) * saturate(dx / 0.345h);
+                    half archT = saturate(dx / 0.345h);
+                    half archMaxV = 0.875h - 0.425h * archT * archT;
                     half insideX = 1.0h - smoothstep(0.325h, 0.355h, dx);
                     half insideTop = 1.0h - smoothstep(archMaxV - 0.025h, archMaxV + 0.015h, (half)input.uv.y);
                     half insideBot = smoothstep(0.090h, 0.115h, (half)input.uv.y);
@@ -167,7 +168,7 @@ Shader "DeadCells/VaultAStainedGlass2D"
             struct Attributes
             {
                 COMMON_2D_NORMALS_INPUTS
-                float4 color : COLOR;
+                half4 color : COLOR;
                 UNITY_SKINNED_VERTEX_INPUTS
             };
 
@@ -196,7 +197,7 @@ Shader "DeadCells/VaultAStainedGlass2D"
                 input.positionOS = UnityFlipSprite(input.positionOS, unity_SpriteProps.xy);
 
                 Varyings o = CommonNormalsVertex(input);
-                o.color = input.color * _Color * unity_SpriteColor;
+                o.color = input.color * _Color * (half4)unity_SpriteColor;
                 return o;
             }
 

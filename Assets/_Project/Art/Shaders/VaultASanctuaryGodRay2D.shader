@@ -44,7 +44,7 @@ Shader "DeadCells/VaultASanctuaryGodRay2D"
             struct Attributes
             {
                 float3 positionOS : POSITION;
-                float4 color      : COLOR;
+                half4  color      : COLOR;
                 float2 uv         : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -82,7 +82,7 @@ Shader "DeadCells/VaultASanctuaryGodRay2D"
                 output.positionCS = TransformObjectToHClip(input.positionOS);
                 output.uv = input.uv;
                 output.worldXY = posWS.xy;
-                output.color = input.color * unity_SpriteColor;
+                output.color = input.color * (half4)unity_SpriteColor;
                 return output;
             }
 
@@ -107,7 +107,7 @@ Shader "DeadCells/VaultASanctuaryGodRay2D"
                 // Rounded-box SDF clearance over WallTapestry_04 so faces, crowns & dark oil background stay razor sharp
                 float2 halfExt = max(_PortraitBounds.zw, float2(0.1, 0.1));
                 float2 q = abs(input.worldXY - _PortraitBounds.xy) - (halfExt - float2(0.55, 0.55));
-                float sdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.55;
+                float sdf = length(max(q, float2(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - 0.55;
                 half outsidePortrait = (half)smoothstep(-0.35, 1.35, sdf);
                 half portraitFactor = lerp(1.0h - _TapestryClearance, 1.0h, outsidePortrait);
 

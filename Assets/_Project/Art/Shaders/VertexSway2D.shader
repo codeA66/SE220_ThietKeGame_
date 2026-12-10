@@ -1,5 +1,6 @@
 // Full URP 2D Lit shader with top-pinned sinusoidal vertex sway for hanging banners and vines.
-// Both Universal2D and NormalsRendering apply identical sway and share the exact UnityPerMaterial CBUFFER.
+// Both Universal2D and NormalsRendering apply identical world-direction sway and share the exact UnityPerMaterial CBUFFER.
+// PSO warmup: preloaded via Mat_Banner_Sway.mat, Mat_Vine_Sway.mat, Mat_RoomBanner_Sway.mat, Mat_VaultA_BannerSway.mat, and Mat_VaultA_IvySway.mat.
 Shader "DeadCells/VertexSway2D"
 {
     Properties
@@ -85,10 +86,12 @@ Shader "DeadCells/VertexSway2D"
                     1.0 - input.uv.y,
                     saturate((_PinTopWorldY - worldPos.y) / max(_SwaySpanY, 1e-4)),
                     step(0.5, _UseWorldYPin));
-                input.positionOS.x += sin(_Time.y * _SwayFrequency + worldPos.x * _SwayPhaseScale) * _SwayAmplitude * pinWeight;
+                // Compensate negative X object scale so mirrored garlands/banners sway in a unified world-space breeze
+                float swaySign = (UNITY_MATRIX_M._m00 < 0.0) ? -1.0 : 1.0;
+                input.positionOS.x += sin(_Time.y * _SwayFrequency + worldPos.x * _SwayPhaseScale) * _SwayAmplitude * pinWeight * swaySign;
 
                 Varyings o = CommonLitVertex(input);
-                o.color = input.color * _Color * unity_SpriteColor;
+                o.color = input.color * _Color * (half4)unity_SpriteColor;
                 return o;
             }
 
@@ -115,7 +118,7 @@ Shader "DeadCells/VertexSway2D"
             struct Attributes
             {
                 COMMON_2D_NORMALS_INPUTS
-                float4 color : COLOR;
+                half4 color : COLOR;
                 UNITY_SKINNED_VERTEX_INPUTS
             };
 
@@ -149,10 +152,12 @@ Shader "DeadCells/VertexSway2D"
                     1.0 - input.uv.y,
                     saturate((_PinTopWorldY - worldPos.y) / max(_SwaySpanY, 1e-4)),
                     step(0.5, _UseWorldYPin));
-                input.positionOS.x += sin(_Time.y * _SwayFrequency + worldPos.x * _SwayPhaseScale) * _SwayAmplitude * pinWeight;
+                // Match Universal2D world-space sway sign so normal-map geometry stays locked to mirrored sprites
+                float swaySign = (UNITY_MATRIX_M._m00 < 0.0) ? -1.0 : 1.0;
+                input.positionOS.x += sin(_Time.y * _SwayFrequency + worldPos.x * _SwayPhaseScale) * _SwayAmplitude * pinWeight * swaySign;
 
                 Varyings o = CommonNormalsVertex(input);
-                o.color = input.color * _Color * unity_SpriteColor;
+                o.color = input.color * _Color * (half4)unity_SpriteColor;
                 return o;
             }
 
