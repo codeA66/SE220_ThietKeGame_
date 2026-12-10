@@ -76,6 +76,7 @@ namespace DeadCells.BossDeath.Tests.Play
             DarkFantasyHud darkHud = UnityEngine.Object.FindAnyObjectByType<DarkFantasyHud>(FindObjectsInactive.Include);
             DeathArenaSkyRig skyRig = UnityEngine.Object.FindAnyObjectByType<DeathArenaSkyRig>();
             ParallaxLayer2D[] parallaxLayers = UnityEngine.Object.FindObjectsByType<ParallaxLayer2D>(FindObjectsInactive.Include);
+            BossArenaContactShadow[] contactShadows = UnityEngine.Object.FindObjectsByType<BossArenaContactShadow>(FindObjectsInactive.Include);
 
             DeathArenaWall leftWall = GameObject.Find("LeftArenaWall")?.GetComponent<DeathArenaWall>();
             DeathArenaWall rightWall = GameObject.Find("RightArenaWall")?.GetComponent<DeathArenaWall>();
@@ -161,6 +162,7 @@ namespace DeadCells.BossDeath.Tests.Play
                 yield return null;
 
                 FrameCameraAndParallax(cam, parallaxLayers, new Vector3(-13.5f, 4.4f, -10f), 7.0f);
+                SyncContactShadows(contactShadows, 0.5f);
                 yield return null;
                 RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "01_da_entrance.png"));
 
@@ -182,16 +184,19 @@ namespace DeadCells.BossDeath.Tests.Play
                 yield return null;
 
                 FrameCameraAndParallax(cam, parallaxLayers, new Vector3(0.0f, 4.4f, -10f), 7.0f);
+                SyncContactShadows(contactShadows, 1.0f);
                 yield return null;
                 RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "02_da_middle_combat_hud.png"));
 
                 // =========================================================================
                 // SHOT 3: SoulUltimate climax at REAL PlayMode UltiDarkness alpha = 0.85f!
-                // Proves background darkens dramatically while Boss, Player, 4 lit chains (+1.25f),
-                // 6 animated SoulOrbs, fx_AdelechainGrab hold, and Boss HUD stay 100% sharp!
+                // Proves background darkens dramatically while Boss (Stage 3 aura + ChestVortexHalo),
+                // Player, 4 lit chains + GrabAuraHalo/Sparks, 6 orbiting SoulOrbs with glowing trails,
+                // UltiEdgeVignette, SpectralRimGlow walls, and Boss HUD stay 100% sharp!
                 // =========================================================================
                 DarkFantasyHud.SetVisible(true);
-                boss.Health.TakeDamage(new DamageInfo(675, 1, 0f, 0f, false, player.gameObject, bypassDamageFilter: true)); // 405 / 1350
+                boss.Health.TakeDamage(new DamageInfo(675, 1, 0f, 0f, false, player.gameObject, bypassDamageFilter: true)); // 405 / 1350 (30%)
+                boss.ApplyStageVisualAura(3);
                 boss.Context.Animator?.ClearHitFlash();
                 HideActiveDamagePopups();
                 bossHud.SetVisible(true, immediate: true);
@@ -200,19 +205,24 @@ namespace DeadCells.BossDeath.Tests.Play
                 PlacePlayerGrounded(player, new Vector3(-1.5f, bounds.FloorY, 0f));
                 boss.transform.position = new Vector3(3.8f, 4.9f, 0f);
 
-                // Spawn 6 animated orbiting SoulOrbs using Boss's live prefab
+                // Spawn 6 animated orbiting SoulOrbs using Boss's live prefab and advance along orbit so TrailRenderers draw curved ribbons
                 SoulOrbEntity orbPrefab = GetPrivateField<SoulOrbEntity>(boss, "_soulOrbPrefab");
                 DeathChainEntity chainPrefab = GetPrivateField<DeathChainEntity>(boss, "_chainPrefab");
                 Assert.IsNotNull(orbPrefab, "Boss_Death missing _soulOrbPrefab.");
                 Assert.IsNotNull(chainPrefab, "Boss_Death missing _chainPrefab.");
 
                 Vector2 bossPos = boss.transform.position;
+                var spawnedOrbs = new List<SoulOrbEntity>(6);
                 for (int i = 0; i < 6; i++)
                 {
-                    float ang = (Mathf.PI * 2f * i) / 6f + 0.35f;
+                    float ang = (Mathf.PI * 2f * i) / 6f + 0.10f;
                     Vector3 orbPos = new Vector3(bossPos.x + Mathf.Cos(ang) * 2.35f, bossPos.y + Mathf.Sin(ang) * 2.35f, 0f);
                     SoulOrbEntity orb = UnityEngine.Object.Instantiate(orbPrefab, orbPos, Quaternion.identity);
+                    orb.AutoTickInUnityLifecycle = false;
+                    orb.Initialize(boss.transform, orbPos + new Vector3(0f, SoulOrbEntity.DefaultSpawnDropUnits, 0f), ang, 2.35f, 3.0f, easeDurationSeconds: 0f);
+                    orb.BeginSpiral(4.0f);
                     _tempSpawned.Add(orb.gameObject);
+                    spawnedOrbs.Add(orb);
                 }
 
                 // Spawn 4 lit RottingCorps0..4 chains from authentic above-floor origins (+1.25f / +8.25f)
@@ -234,21 +244,28 @@ namespace DeadCells.BossDeath.Tests.Play
                     }
                 }
 
-                // Hold fx_AdelechainGrab last frame cleanly around the Hero
+                // Hold fx_AdelechainGrab last frame + violet GrabAuraHalo & ChainGrabSparks cleanly around the Hero
                 grabChain?.ShowGrabHold((Vector2)player.transform.position + new Vector2(0f, 0.95f), 1);
 
-                // Frame camera FIRST, then activate real PlayMode UltiDarkness at alpha = 0.85f!
+                // Frame camera FIRST, then activate real PlayMode UltiDarkness + ChestVortexHalo + UltiEdgeVignette at alpha = 0.85f!
                 FrameCameraAndParallax(cam, parallaxLayers, new Vector3(0.0f, 4.8f, -10f), 7.6f);
                 boss.Context.SetUltiDarknessAlpha(0.85f);
                 Assert.IsTrue(boss.Context.UltiDarknessBackdrop.enabled, "UltiDarknessBackdrop must enable at alpha=0.85.");
                 Assert.AreEqual("Background", boss.Context.UltiDarknessBackdrop.sortingLayerName);
 
-                // Step a couple live frames so SoulOrb Animators advance smoothly
-                for (int i = 0; i < 4; i++)
+                // Step live frames while orbiting SoulOrbs + spinning ChestVortexHalo so distinct comet tails & sparks render crisply
+                for (int step = 0; step < 5; step++)
                 {
+                    for (int o = 0; o < spawnedOrbs.Count; o++)
+                    {
+                        spawnedOrbs[o].TickOrb(0.018f, bossPos, boss.Context.ChestWorldPosition);
+                    }
+
+                    boss.Context.TickChestVortex(0.03f, 0.85f);
                     yield return null;
                 }
 
+                SyncContactShadows(contactShadows, 2.0f);
                 boss.Context.SyncUltiDarknessBackdropToCamera();
                 RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "03_soul_ultimate_chains.png"));
 
@@ -274,6 +291,7 @@ namespace DeadCells.BossDeath.Tests.Play
                 HideActiveDamagePopups();
 
                 PlacePlayerGrounded(player, new Vector3(19.6f, bounds.FloorY, 0f));
+                SyncContactShadows(contactShadows, 3.0f);
                 FrameCameraAndParallax(cam, parallaxLayers, new Vector3(13.5f, 5.1f, -10f), 7.0f);
 
                 // Trigger real RunSession victory -> DefeatScreen.PanelShown automatically hides PlayerHUD & BossHealthBarHud!
@@ -320,6 +338,22 @@ namespace DeadCells.BossDeath.Tests.Play
                 if (camFollow != null)
                 {
                     camFollow.enabled = true;
+                }
+            }
+        }
+
+        private static void SyncContactShadows(BossArenaContactShadow[] shadows, float unscaledTime)
+        {
+            if (shadows == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < shadows.Length; i++)
+            {
+                if (shadows[i] != null)
+                {
+                    shadows[i].SyncNow(unscaledTime);
                 }
             }
         }

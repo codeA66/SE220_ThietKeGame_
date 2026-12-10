@@ -29,6 +29,12 @@ namespace DeadCells.BossDeath.Tests
         private const string BossAddMatPath = "Assets/_Project/Features/BossDeath/Data/Mat_BossDeath_Additive.mat";
         private const string BossControllerPath = "Assets/_Project/Features/BossDeath/Animations/Boss_Death.controller";
         private const string DisplayFontPath = "Assets/_Project/Art/Fonts/crimson_pro_bold.ttf";
+        private const string MonoFontPath = "Assets/_Project/Art/Fonts/jetbrains_mono_regular.ttf";
+        private const string MoonRayMatPath = "Assets/_Project/Features/BossDeath/Data/Mat_DeathArena_MoonRay.mat";
+        private const string ExitRayMatPath = "Assets/_Project/Features/BossDeath/Data/Mat_DeathArena_ExitRay.mat";
+        private const string EmissiveCyanMatPath = "Assets/_Project/Features/BossDeath/Data/Mat_DeathArena_EmissiveCyan.mat";
+        private const string EmissiveAmberMatPath = "Assets/_Project/Features/BossDeath/Data/Mat_DeathArena_EmissiveAmber.mat";
+        private const string VertexSwayMatPath = "Assets/_Project/Features/BossDeath/Data/Mat_DeathArena_VertexSway.mat";
         private const string SkeletonSkyPath = "Assets/_Project/Art/Environment/DeathArena/skeleton.png";
         private const string AudioRoot = "Assets/_Project/Features/BossDeath/Audio";
         private const string PostProcessProfilePath = "Assets/_Project/Settings/DeadCells_PostProcessProfile.asset";
@@ -287,11 +293,14 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreSame(expectedController, bossAnim.runtimeAnimatorController);
 
             Assert.IsNotNull(bossPrefab.transform.Find("ChestAnchor"), "Boss_Death.prefab missing ChestAnchor child.");
+            Assert.IsNotNull(bossPrefab.transform.Find("ChestAnchor/ChestVortexHalo"), "Boss_Death.prefab missing ChestVortexHalo child.");
+            Assert.IsNotNull(bossPrefab.transform.Find("CloakWisps")?.GetComponent<ParticleSystem>(), "Boss_Death.prefab missing CloakWisps ParticleSystem.");
             Transform rimLightTr = bossPrefab.transform.Find("BossRimLight");
             Assert.IsNotNull(rimLightTr, "Boss_Death.prefab missing BossRimLight child.");
             Light2D rimLight = rimLightTr.GetComponent<Light2D>();
             Assert.IsNotNull(rimLight);
             Assert.AreEqual(Light2D.LightType.Point, rimLight.lightType);
+            Assert.GreaterOrEqual(rimLight.intensity, 1.1f, "BossRimLight intensity must be >= 1.1f for GOTY silhouette separation.");
 
             // 2. Death_Scythe.prefab
             GameObject scythePrefab = prefabs["Death_Scythe.prefab"];
@@ -328,6 +337,8 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(soChain.FindProperty("_handSprite").objectReferenceValue);
             Assert.IsNotNull(soChain.FindProperty("_grabHoldRenderer").objectReferenceValue, "Death_Chain must wire _grabHoldRenderer.");
             Assert.IsNotNull(soChain.FindProperty("_grabHoldLastFrameSprite").objectReferenceValue, "Death_Chain must wire fx_AdelechainGrab last frame.");
+            Assert.IsNotNull(soChain.FindProperty("_grabAuraHalo").objectReferenceValue, "Death_Chain must wire GrabAuraHalo.");
+            Assert.IsNotNull(soChain.FindProperty("_chainGrabSparks").objectReferenceValue, "Death_Chain must wire ChainGrabSparks.");
             Assert.AreEqual("Actors", soChain.FindProperty("_sortingLayerName").stringValue);
             Assert.AreEqual(-2, soChain.FindProperty("_sortingOrder").intValue);
             Assert.IsNotNull(soChain.FindProperty("_sfxSource").objectReferenceValue);
@@ -355,11 +366,15 @@ namespace DeadCells.BossDeath.Tests
             Animator orbAnim = orbPrefab.GetComponentInChildren<Animator>(true);
             Assert.IsNotNull(orbAnim, "Death_SoulOrb.prefab must carry a live Animator.");
             Assert.IsNotNull(orbAnim.runtimeAnimatorController, "Death_SoulOrb Animator must wire looping controller.");
+            Assert.IsNotNull(orbPrefab.transform.Find("OrbHalo"), "Death_SoulOrb.prefab must carry additive OrbHalo child.");
+            Assert.IsNotNull(orbPrefab.GetComponent<TrailRenderer>(), "Death_SoulOrb.prefab must carry glowing TrailRenderer.");
 
             // 7. Death_ArenaWall.prefab
             GameObject wallPrefab = prefabs["Death_ArenaWall.prefab"];
             Assert.AreEqual(DeathArenaWall.GroundLayer, wallPrefab.layer, "Death_ArenaWall.prefab must be on layer Ground (6).");
             Assert.IsNotNull(wallPrefab.GetComponent<DeathArenaWall>());
+            Assert.IsNotNull(wallPrefab.transform.Find("Visual/SpectralRimGlow"), "Death_ArenaWall.prefab must include SpectralRimGlow.");
+            Assert.IsNotNull(wallPrefab.transform.Find("WallSlamDust")?.GetComponent<ParticleSystem>(), "Death_ArenaWall.prefab must include WallSlamDust.");
             BoxCollider2D wallCol = wallPrefab.GetComponent<BoxCollider2D>();
             Assert.IsNotNull(wallCol);
             Assert.IsFalse(wallCol.isTrigger, "Death_ArenaWall BoxCollider2D must be solid.");
@@ -383,6 +398,15 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(bossHud);
             Assert.AreSame(expectedFont, bossHud.TitleFont,
                 "UI_BossHealthBar.prefab must wire _titleFont = crimson_pro_bold.ttf.");
+            Font expectedMonoFont = AssetDatabase.LoadAssetAtPath<Font>(MonoFontPath);
+            Assert.IsNotNull(expectedMonoFont);
+            Assert.AreSame(expectedMonoFont, bossHud.ValueFont,
+                "UI_BossHealthBar.prefab must wire _valueFont = jetbrains_mono_regular.ttf for tabular HP digits.");
+            Assert.IsNotNull(hudPrefab.transform.Find("SafeAreaContainer/BossTitlePlate"), "UI_BossHealthBar missing BossTitlePlate.");
+            Assert.IsNotNull(hudPrefab.transform.Find("SafeAreaContainer/BarFrame/BarTrack/Fill/FillSheen"), "UI_BossHealthBar missing FillSheen.");
+            Assert.IsNotNull(hudPrefab.transform.Find("SafeAreaContainer/BarFrame/BarTrack/Notch_30"), "UI_BossHealthBar missing 30% escalation notch.");
+            Assert.IsNotNull(hudPrefab.transform.Find("SafeAreaContainer/BarFrame/BarTrack/Notch_60"), "UI_BossHealthBar missing 60% escalation notch.");
+            Assert.IsNotNull(hudPrefab.transform.Find("SafeAreaContainer/BarFrame/BarTrack/Notch_80"), "UI_BossHealthBar missing 80% escalation notch.");
 
             Image[] hudImages = hudPrefab.GetComponentsInChildren<Image>(true);
             Assert.GreaterOrEqual(hudImages.Length, 3, "UI_BossHealthBar must render Frame, TrailFill, and Fill Images.");
@@ -821,6 +845,58 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(UnityEngine.Object.FindAnyObjectByType<BossScreenFlashOverlay>(FindObjectsInactive.Include));
             Assert.IsNotNull(UnityEngine.Object.FindAnyObjectByType<VfxSpawner>());
             Assert.IsNotNull(UnityEngine.Object.FindAnyObjectByType<HitStop>());
+
+            // 10. GOTY Polish Pass wiring (5 materials reusing existing shaders, TorchFlicker2D, GodRays, Foreground sway, Contact Shadows, Ambient motes <= 110, UltiEdgeVignette, DefeatScreen Crest + Juice)
+            Material moonRayMat = AssetDatabase.LoadAssetAtPath<Material>(MoonRayMatPath);
+            Material exitRayMat = AssetDatabase.LoadAssetAtPath<Material>(ExitRayMatPath);
+            Material emissiveCyanMat = AssetDatabase.LoadAssetAtPath<Material>(EmissiveCyanMatPath);
+            Material emissiveAmberMat = AssetDatabase.LoadAssetAtPath<Material>(EmissiveAmberMatPath);
+            Material vertexSwayMat = AssetDatabase.LoadAssetAtPath<Material>(VertexSwayMatPath);
+            Assert.IsNotNull(moonRayMat);
+            Assert.AreEqual("DeadCells/AdditiveGodRay2D", moonRayMat.shader.name);
+            Assert.IsNotNull(exitRayMat);
+            Assert.AreEqual("DeadCells/AdditiveGodRay2D", exitRayMat.shader.name);
+            Assert.IsNotNull(emissiveCyanMat);
+            Assert.AreEqual("DeadCells/EmissiveHdr2D", emissiveCyanMat.shader.name);
+            Assert.IsNotNull(emissiveAmberMat);
+            Assert.AreEqual("DeadCells/EmissiveHdr2D", emissiveAmberMat.shader.name);
+            Assert.IsNotNull(vertexSwayMat);
+            Assert.AreEqual("DeadCells/VertexSway2D", vertexSwayMat.shader.name);
+
+            TorchFlicker2D[] flickers = UnityEngine.Object.FindObjectsByType<TorchFlicker2D>(FindObjectsInactive.Include);
+            Assert.GreaterOrEqual(flickers.Length, 7, "All 6 BraseroLights + Light_ExitPortalBeacon must carry TorchFlicker2D.");
+
+            GameObject godRays = GameObject.Find("GodRays");
+            Assert.IsNotNull(godRays, "DeathArena missing volumetric GodRays container.");
+            Assert.GreaterOrEqual(godRays.GetComponentsInChildren<SpriteRenderer>(true).Length, 4, "Expected 3 moonlight + 1 exit god-ray shafts.");
+
+            GameObject fgFraming = GameObject.Find("DeathArena_ForegroundFraming");
+            Assert.IsNotNull(fgFraming, "DeathArena missing swaying Foreground silhouette framing.");
+            Assert.GreaterOrEqual(fgFraming.GetComponentsInChildren<SpriteRenderer>(true).Length, 10);
+
+            BossArenaContactShadow[] shadows = UnityEngine.Object.FindObjectsByType<BossArenaContactShadow>(FindObjectsInactive.Include);
+            Assert.AreEqual(2, shadows.Length, "DeathArena must wire grounded contact shadows for Player and Boss Death.");
+
+            Assert.IsNotNull(GameObject.Find("CathedralSoulMotes")?.GetComponent<ParticleSystem>(), "Missing CathedralSoulMotes.");
+            Assert.IsNotNull(GameObject.Find("DAExit_GoldenDust")?.GetComponent<ParticleSystem>(), "Missing DAExit_GoldenDust.");
+            int totalAmbientParticles = 0;
+            foreach (ParticleSystem ps in UnityEngine.Object.FindObjectsByType<ParticleSystem>(FindObjectsInactive.Include))
+            {
+                if (ps.main.playOnAwake && ps.main.loop)
+                {
+                    totalAmbientParticles += ps.main.maxParticles;
+                }
+            }
+
+            Assert.LessOrEqual(totalAmbientParticles, 110, $"Total looping ambient particles ({totalAmbientParticles}) must stay <= 110 budget.");
+
+            Assert.IsNotNull(GameObject.Find("BossCinematicOverlays")?.transform.Find("UltiEdgeVignette"), "Missing UltiEdgeVignette inside BossCinematicOverlays.");
+            Assert.IsNotNull(soSceneBoss.FindProperty("_ultiEdgeVignette").objectReferenceValue, "Boss_Death must wire _ultiEdgeVignette.");
+            Assert.IsNotNull(soEnc.FindProperty("_ultiEdgeVignette").objectReferenceValue, "BossEncounterController must wire _ultiEdgeVignette.");
+
+            Assert.IsNotNull(retryBtn.GetComponent<BossDeathModalJuice>(), "DefeatScreen RetryButton in DeathArena must carry BossDeathModalJuice.");
+            Assert.IsNotNull(defeatScreen.transform.Find("Panel/DialogCard/DividerCrest"), "DefeatScreen DialogCard missing DividerCrest.");
+            Assert.IsNotNull(defeatScreen.transform.Find("Panel/DialogCard/TopFinialCrest"), "DefeatScreen DialogCard missing TopFinialCrest.");
         }
 
         [Test]
