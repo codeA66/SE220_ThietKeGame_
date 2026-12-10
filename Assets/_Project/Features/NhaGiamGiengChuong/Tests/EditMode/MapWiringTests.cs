@@ -2927,7 +2927,10 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Assets
             Assert.IsNotNull(seq, "[A23/FramingSequence]");
             Assert.IsNotNull(seq.ChamberAudio, "[A23/ChamberAudio]");
             Assert.IsNotNull(seq.ChamberAudio.clip, "[A23/ChamberAudioClip]");
-            Assert.AreEqual("RoomAmbient_VaultA", seq.ChamberAudio.clip.name, "[A23/ChamberAudioClipName]");
+            Assert.AreEqual("music_vaulta_sanctuary_loop", seq.ChamberAudio.clip.name, "[A23/ChamberAudioClipName]");
+            Assert.IsNotNull(seq.IntroAudio, "[A23/IntroAudio]");
+            Assert.IsNotNull(seq.IntroAudio.clip, "[A23/IntroAudioClip]");
+            Assert.AreEqual("music_vaulta_sanctuary_intro", seq.IntroAudio.clip.name, "[A23/IntroAudioClipName]");
             Assert.AreEqual(190.0f, seq.CameraFocusPoint.x, 0.05f);
             Assert.AreEqual(37.6f, seq.CameraFocusPoint.y, 0.05f);
             Assert.AreEqual(6.6f, seq.FocusOrthoSize, 0.05f);

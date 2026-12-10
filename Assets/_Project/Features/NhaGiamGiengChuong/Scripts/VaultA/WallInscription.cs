@@ -17,6 +17,7 @@ namespace DeadCells.NhaGiamGiengChuong
     {
         private const float PromptFadeDuration = 0.14f;
         private const float BannerFadeDuration = 0.16f;
+        private const float MinUiSfxCooldown = 0.08f;
 
         [SerializeField] private string _title;
         [SerializeField, TextArea(2, 6)] private string _body;
@@ -35,6 +36,10 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private CanvasGroup _bannerCanvasGroup;
         [SerializeField] private Text _titleText;
         [SerializeField] private Text _bannerText;
+        [SerializeField] private AudioSource _uiAudioSource;
+        [SerializeField] private AudioClip _openSfx;
+        [SerializeField] private AudioClip _closeSfx;
+        [SerializeField] private float _uiSfxVolume = 0.68f;
 
         private InputAction _interactAction;
         private bool _isUnlocked;
@@ -42,6 +47,7 @@ namespace DeadCells.NhaGiamGiengChuong
         private bool _promptVisible;
         private float _promptFadeProgress;
         private float _bannerFadeProgress;
+        private float _lastSfxUnscaledTime = -10f;
 
         public bool IsUnlocked => _isUnlocked;
         public bool IsReading => _isReading;
@@ -53,6 +59,8 @@ namespace DeadCells.NhaGiamGiengChuong
         public GameObject BannerRoot => _bannerRoot;
         public Text TitleText => _titleText;
         public Text BannerText => _bannerText;
+        public AudioClip OpenSfx => _openSfx;
+        public AudioClip CloseSfx => _closeSfx;
 
         public void Configure(
             string title,
@@ -69,7 +77,10 @@ namespace DeadCells.NhaGiamGiengChuong
             bool startsUnlocked = false,
             Text titleText = null,
             CanvasGroup promptCanvasGroup = null,
-            CanvasGroup bannerCanvasGroup = null)
+            CanvasGroup bannerCanvasGroup = null,
+            AudioSource uiAudioSource = null,
+            AudioClip openSfx = null,
+            AudioClip closeSfx = null)
         {
             UnsubscribeInput();
             _title = title;
@@ -90,6 +101,9 @@ namespace DeadCells.NhaGiamGiengChuong
                 : (bannerRoot != null ? bannerRoot.GetComponent<CanvasGroup>() : null);
             _titleText = titleText;
             _bannerText = bannerText;
+            _uiAudioSource = uiAudioSource;
+            _openSfx = openSfx;
+            _closeSfx = closeSfx;
             _startsUnlocked = startsUnlocked;
             _isUnlocked = startsUnlocked;
             _isReading = false;
@@ -137,9 +151,21 @@ namespace DeadCells.NhaGiamGiengChuong
                 return false;
 
             _isReading = !_isReading;
+            PlayUiSfx(_isReading ? _openSfx : _closeSfx);
             ApplyBannerText();
             RefreshState(0f);
             return true;
+        }
+
+        private void PlayUiSfx(AudioClip clip)
+        {
+            if (!Application.isPlaying || _uiAudioSource == null || clip == null)
+                return;
+            if (Time.unscaledTime - _lastSfxUnscaledTime < MinUiSfxCooldown)
+                return;
+            _lastSfxUnscaledTime = Time.unscaledTime;
+            _uiAudioSource.pitch = Random.Range(0.97f, 1.03f);
+            _uiAudioSource.PlayOneShot(clip, Mathf.Clamp01(_uiSfxVolume));
         }
 
         public void RefreshState() => RefreshState(0f);
@@ -150,7 +176,10 @@ namespace DeadCells.NhaGiamGiengChuong
             bool wasReading = _isReading;
             bool canInteract = CanInteractNow();
             if (!canInteract && _isReading)
+            {
                 _isReading = false;
+                PlayUiSfx(_closeSfx);
+            }
 
             _promptVisible = canInteract && !_isReading;
             if (_promptIndicator != null && _promptIndicator.activeSelf != _promptVisible)

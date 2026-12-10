@@ -25,7 +25,8 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private CameraFollow2D _cameraFollow;
         [SerializeField] private ScreenFadeOverlay _fader;
         [SerializeField] private AudioSource _chamberAudio;
-        [SerializeField] private float _targetAudioVolume = 0.55f;
+        [SerializeField] private AudioSource _introAudio;
+        [SerializeField] private float _targetAudioVolume = 0.62f;
         [SerializeField] private Canvas _gameplayHud;
         [SerializeField] private GameObject _statsStrip;
         [SerializeField] private WallInscription _inscription;
@@ -53,6 +54,7 @@ namespace DeadCells.NhaGiamGiengChuong
         public bool IsPlaying => _isPlaying;
         public BoxCollider2D TriggerZone => _triggerZone;
         public AudioSource ChamberAudio => _chamberAudio;
+        public AudioSource IntroAudio => _introAudio;
         public Vector2 CameraFocusPoint => _cameraFocusPoint;
         public float FocusOrthoSize => _focusOrthoSize;
         public WallInscription Inscription => _inscription;
@@ -76,7 +78,8 @@ namespace DeadCells.NhaGiamGiengChuong
             float focusSmoothTime = 1.5f,
             float focusOrthoSize = 5.2f,
             float holdDuration = 3.2f,
-            float returnSmoothTime = 0.9f)
+            float returnSmoothTime = 0.9f,
+            AudioSource introAudio = null)
         {
             _run = run;
             _player = player;
@@ -86,6 +89,7 @@ namespace DeadCells.NhaGiamGiengChuong
             _cameraFollow = cameraFollow;
             _fader = fader;
             _chamberAudio = chamberAudio;
+            _introAudio = introAudio;
             _targetAudioVolume = Mathf.Clamp01(targetAudioVolume);
             _gameplayHud = gameplayHud;
             _statsStrip = statsStrip;
@@ -141,11 +145,11 @@ namespace DeadCells.NhaGiamGiengChuong
 
         public void FadeChamberAudio(float targetVolume, float duration, bool stopAtZero)
         {
-            if (_chamberAudio == null)
+            if (_chamberAudio == null && _introAudio == null)
                 return;
             StopAudioFade();
             float clamped = Mathf.Clamp01(targetVolume);
-            if (clamped > 0.001f && _chamberAudio.clip != null && !_chamberAudio.isPlaying)
+            if (clamped > 0.001f && _chamberAudio != null && _chamberAudio.clip != null && !_chamberAudio.isPlaying)
             {
                 _chamberAudio.loop = true;
                 _chamberAudio.volume = 0f;
@@ -154,9 +158,7 @@ namespace DeadCells.NhaGiamGiengChuong
 
             if (duration <= 0f || !isActiveAndEnabled || !Application.isPlaying)
             {
-                _chamberAudio.volume = clamped;
-                if (stopAtZero && clamped <= 0.001f)
-                    _chamberAudio.Stop();
+                ApplyMusicVolume(clamped, stopAtZero && clamped <= 0.001f);
                 return;
             }
             _audioFadeCoroutine = StartCoroutine(FadeAudioRoutine(clamped, duration, stopAtZero));
@@ -182,6 +184,8 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             StopAudioFade();
             StopLetterboxSlide();
+            if (_introAudio != null && _introAudio.isPlaying)
+                _introAudio.Stop();
             if (_chamberAudio != null && _chamberAudio.isPlaying)
                 _chamberAudio.Stop();
             if (_activeCoroutine != null)
@@ -364,8 +368,58 @@ namespace DeadCells.NhaGiamGiengChuong
             }
         }
 
-        private void StartChamberAudioFadeIn() =>
+        private void StartChamberAudioFadeIn()
+        {
+            // Sample-accurate 2-stage DSP handoff: Intro Reveal (AudioSettings.dspTime) -> Seamless Sanctuary Loop
+            if (Application.isPlaying
+                && isActiveAndEnabled
+                && _introAudio != null
+                && _introAudio.clip != null
+                && _chamberAudio != null
+                && _chamberAudio.clip != null)
+            {
+                StopAudioFade();
+                _introAudio.Stop();
+                _chamberAudio.Stop();
+
+                double dspStart = AudioSettings.dspTime + 0.05;
+                double introDuration = (double)_introAudio.clip.samples / Mathf.Max(1, _introAudio.clip.frequency);
+
+                _introAudio.loop = false;
+                _introAudio.volume = 0f;
+                _introAudio.PlayScheduled(dspStart);
+
+                _chamberAudio.loop = true;
+                _chamberAudio.volume = 0f;
+                _chamberAudio.PlayScheduled(dspStart + introDuration);
+
+                if (_audioFadeInDuration <= 0f)
+                {
+                    ApplyMusicVolume(_targetAudioVolume, stopAll: false);
+                    return;
+                }
+                _audioFadeCoroutine = StartCoroutine(FadeAudioRoutine(_targetAudioVolume, _audioFadeInDuration, stopAtZero: false));
+                return;
+            }
+
             FadeChamberAudio(_targetAudioVolume, _audioFadeInDuration, stopAtZero: false);
+        }
+
+        private void ApplyMusicVolume(float volume, bool stopAll)
+        {
+            if (_chamberAudio != null)
+            {
+                _chamberAudio.volume = volume;
+                if (stopAll && _chamberAudio.isPlaying)
+                    _chamberAudio.Stop();
+            }
+            if (_introAudio != null)
+            {
+                _introAudio.volume = volume;
+                if (stopAll && _introAudio.isPlaying)
+                    _introAudio.Stop();
+            }
+        }
 
         private void StopAudioFade()
         {
@@ -378,20 +432,20 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private IEnumerator FadeAudioRoutine(float targetVolume, float duration, bool stopAtZero)
         {
-            float start = _chamberAudio.volume;
+            float startChamber = _chamberAudio != null ? _chamberAudio.volume : 0f;
+            float startIntro = _introAudio != null ? _introAudio.volume : 0f;
             float elapsed = 0f;
-            while (elapsed < duration && _chamberAudio != null)
+            while (elapsed < duration && (_chamberAudio != null || _introAudio != null))
             {
                 elapsed += Time.unscaledDeltaTime;
-                _chamberAudio.volume = Mathf.Lerp(start, targetVolume, Mathf.Clamp01(elapsed / duration));
+                float t = Mathf.Clamp01(elapsed / duration);
+                if (_chamberAudio != null)
+                    _chamberAudio.volume = Mathf.Lerp(startChamber, targetVolume, t);
+                if (_introAudio != null)
+                    _introAudio.volume = Mathf.Lerp(startIntro, targetVolume, t);
                 yield return null;
             }
-            if (_chamberAudio != null)
-            {
-                _chamberAudio.volume = targetVolume;
-                if (stopAtZero && targetVolume <= 0.001f)
-                    _chamberAudio.Stop();
-            }
+            ApplyMusicVolume(targetVolume, stopAtZero && targetVolume <= 0.001f);
             _audioFadeCoroutine = null;
         }
     }

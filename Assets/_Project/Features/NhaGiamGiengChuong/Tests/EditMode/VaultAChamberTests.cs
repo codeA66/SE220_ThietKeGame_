@@ -1360,5 +1360,88 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                 Object.DestroyImmediate(rt);
             }
         }
+
+        [Test]
+        public void VaultAAudio_DspTwoStageMusic_SpatialAmbience_AndInteractiveSfx_AreWiredAndConfigured()
+        {
+            const string audioRoot = "Assets/_Project/Features/NhaGiamGiengChuong/Audio";
+            (string file, AudioClipLoadType expectedLoadType, bool expectMono)[] expectedAssets =
+            {
+                ("music_vaulta_sanctuary_intro.ogg", AudioClipLoadType.Streaming, false),
+                ("music_vaulta_sanctuary_loop.ogg", AudioClipLoadType.Streaming, false),
+                ("amb_vaulta_cathedral_loop.ogg", AudioClipLoadType.Streaming, false),
+                ("amb_vaulta_candle_crackle_loop.ogg", AudioClipLoadType.CompressedInMemory, true),
+                ("sfx_vaulta_secret_reveal_01.wav", AudioClipLoadType.DecompressOnLoad, false),
+                ("sfx_vaulta_passage_enter_01.wav", AudioClipLoadType.DecompressOnLoad, false),
+                ("sfx_vaulta_passage_exit_01.wav", AudioClipLoadType.DecompressOnLoad, false),
+                ("sfx_vaulta_inscription_open_01.wav", AudioClipLoadType.DecompressOnLoad, false),
+                ("sfx_vaulta_inscription_close_01.wav", AudioClipLoadType.DecompressOnLoad, false),
+            };
+
+            foreach (var spec in expectedAssets)
+            {
+                string path = $"{audioRoot}/{spec.file}";
+                var importer = AssetImporter.GetAtPath(path) as AudioImporter;
+                Assert.IsNotNull(importer, $"Missing AudioImporter for '{path}'.");
+                Assert.AreEqual(spec.expectedLoadType, importer.defaultSampleSettings.loadType, $"Unexpected LoadType on '{path}'.");
+                Assert.AreEqual(spec.expectMono, importer.forceToMono, $"Unexpected forceToMono on '{path}'.");
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+                Assert.IsNotNull(clip, $"Missing AudioClip asset '{path}'.");
+                Assert.Greater(clip.length, 0.3f, $"Clip '{path}' must have valid non-zero duration.");
+            }
+
+            var introClip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{audioRoot}/music_vaulta_sanctuary_intro.ogg");
+            var loopClip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{audioRoot}/music_vaulta_sanctuary_loop.ogg");
+            Assert.AreEqual(10.0f, introClip.length, 0.15f, "Sanctuary intro must match 4 bars @ 72 BPM 3/4 (10.0s).");
+            Assert.AreEqual(70.0f, loopClip.length, 0.20f, "Sanctuary main loop must match 28 bars @ 72 BPM 3/4 (70.0s).");
+
+            // Verify VaultA.prefab embeds diegetic cathedral room-tone & twin 3D spatial candle audio
+            var vaultPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Features/NhaGiamGiengChuong/Rooms/VaultA.prefab");
+            Assert.IsNotNull(vaultPrefab);
+            var ambTr = vaultPrefab.transform.Find("Art/VaultA_CathedralAmbience");
+            Assert.IsNotNull(ambTr, "VaultA.prefab must include VaultA_CathedralAmbience.");
+            var ambSrc = ambTr.GetComponent<AudioSource>();
+            Assert.IsNotNull(ambSrc);
+            Assert.IsNotNull(ambSrc.clip);
+            Assert.IsTrue(ambSrc.loop && ambSrc.playOnAwake);
+            Assert.AreEqual(0f, ambSrc.spatialBlend, 0.001f);
+
+            foreach (string candleName in new[] { "Art/VaultA_CandleAudio_W", "Art/VaultA_CandleAudio_E" })
+            {
+                var cTr = vaultPrefab.transform.Find(candleName);
+                Assert.IsNotNull(cTr, $"VaultA.prefab missing spatial candle audio '{candleName}'.");
+                var cSrc = cTr.GetComponent<AudioSource>();
+                Assert.IsNotNull(cSrc);
+                Assert.IsNotNull(cSrc.clip);
+                Assert.IsTrue(cSrc.loop && cSrc.playOnAwake);
+                Assert.AreEqual(1f, cSrc.spatialBlend, 0.001f, $"'{candleName}' must be 3D spatialized.");
+            }
+
+            // Verify live scene wiring (DSP 2-stage Intro -> Loop + 5 bespoke interactive SFX)
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/NhaGiamGiengChuong.unity", OpenSceneMode.Single);
+            var seq = Object.FindAnyObjectByType<ChamberFramingSequence>(FindObjectsInactive.Include);
+            Assert.IsNotNull(seq);
+            Assert.IsNotNull(seq.IntroAudio, "ChamberFramingSequence must wire VaultA_IntroAudio for DSP PlayScheduled handoff.");
+            Assert.AreEqual("music_vaulta_sanctuary_intro", seq.IntroAudio.clip.name);
+            Assert.AreEqual("music_vaulta_sanctuary_loop", seq.ChamberAudio.clip.name);
+
+            var masonry = Object.FindAnyObjectByType<CrackedMasonry>(FindObjectsInactive.Include);
+            Assert.IsNotNull(masonry);
+            Assert.IsNotNull(masonry.SecretRevealClip, "CrackedMasonry must wire sfx_vaulta_secret_reveal_01.");
+
+            var passages = Object.FindObjectsByType<PassageTransition>(FindObjectsInactive.Include);
+            foreach (var p in passages)
+                Assert.IsNotNull(p.TransitionSfx, $"PassageTransition '{p.name}' must wire transition SFX.");
+
+            var ins = Object.FindAnyObjectByType<WallInscription>(FindObjectsInactive.Include);
+            Assert.IsNotNull(ins);
+            Assert.IsNotNull(ins.OpenSfx, "WallInscription must wire OpenSfx.");
+            Assert.IsNotNull(ins.CloseSfx, "WallInscription must wire CloseSfx.");
+            var sfxAudioGo = GameObject.Find("VaultA_SfxAudio");
+            var uiAudioGo = GameObject.Find("VaultA_UiAudio");
+            Assert.IsNotNull(sfxAudioGo, "Scene must contain VaultA_SfxAudio.");
+            Assert.IsNotNull(uiAudioGo, "Scene must contain isolated VaultA_UiAudio so UI pitch jitter never leaks onto gameplay SFX.");
+            Assert.AreNotSame(sfxAudioGo, uiAudioGo);
+        }
     }
 }

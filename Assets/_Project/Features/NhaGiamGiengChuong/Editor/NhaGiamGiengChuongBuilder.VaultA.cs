@@ -20,7 +20,17 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
     public static partial class NhaGiamGiengChuongBuilder
     {
         private const string VaultASpriteFolder = "Assets/_Project/Art/Environment/Prison/Sprites";
-        private const string VaultAAudioPath = FeatureRoot + "/Audio/RoomAmbient_VaultA.wav";
+        private const string VaultAAudioFolder = FeatureRoot + "/Audio";
+        private const string VaultAAudioPath = VaultAAudioFolder + "/RoomAmbient_VaultA.wav";
+        private const string VaultAMusicIntroPath = VaultAAudioFolder + "/music_vaulta_sanctuary_intro.ogg";
+        private const string VaultAMusicLoopPath = VaultAAudioFolder + "/music_vaulta_sanctuary_loop.ogg";
+        private const string VaultAAmbienceCathedralPath = VaultAAudioFolder + "/amb_vaulta_cathedral_loop.ogg";
+        private const string VaultAAmbienceCandlePath = VaultAAudioFolder + "/amb_vaulta_candle_crackle_loop.ogg";
+        private const string VaultASfxSecretRevealPath = VaultAAudioFolder + "/sfx_vaulta_secret_reveal_01.wav";
+        private const string VaultASfxPassageEnterPath = VaultAAudioFolder + "/sfx_vaulta_passage_enter_01.wav";
+        private const string VaultASfxPassageExitPath = VaultAAudioFolder + "/sfx_vaulta_passage_exit_01.wav";
+        private const string VaultASfxInscriptionOpenPath = VaultAAudioFolder + "/sfx_vaulta_inscription_open_01.wav";
+        private const string VaultASfxInscriptionClosePath = VaultAAudioFolder + "/sfx_vaulta_inscription_close_01.wav";
         private const string VaultADisplayFontPath = "Assets/_Project/Art/Fonts/crimson_pro_bold.ttf";
         private const string VaultABodyFontPath = "Assets/_Project/Art/Fonts/crimson_pro_regular.ttf";
         private const string VaultAMonoFontPath = "Assets/_Project/Art/Fonts/jetbrains_mono_regular.ttf";
@@ -245,6 +255,9 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             string[] vaultInteractionNames =
             {
                 "VaultA_ChamberAudio",
+                "VaultA_IntroAudio",
+                "VaultA_SfxAudio",
+                "VaultA_UiAudio",
                 "I24_VaultA_Inscription",
                 "VaultA_FramingSequence",
                 "I22_VaultA_Entry",
@@ -352,6 +365,70 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             // Generate & bind crisp FilterMode.Point URP 2D _NormalMap secondary textures on all 12 lit/stained-glass VaultA sprites
             foreach (string fileName in VaultANormalSpriteNames)
                 PrisonNormalMapGenerator.GenerateAndBindNormalForSprite($"{VaultASpriteFolder}/{fileName}");
+
+            ConfigureVaultAAudioImporters();
+        }
+
+        private static void ConfigureVaultAAudioImporters()
+        {
+            ConfigureSingleAudioImporter(VaultAMusicIntroPath, AudioClipLoadType.Streaming, AudioCompressionFormat.Vorbis, 0.85f, forceToMono: false);
+            ConfigureSingleAudioImporter(VaultAMusicLoopPath, AudioClipLoadType.Streaming, AudioCompressionFormat.Vorbis, 0.85f, forceToMono: false);
+            ConfigureSingleAudioImporter(VaultAAmbienceCathedralPath, AudioClipLoadType.Streaming, AudioCompressionFormat.Vorbis, 0.80f, forceToMono: false);
+            ConfigureSingleAudioImporter(VaultAAmbienceCandlePath, AudioClipLoadType.CompressedInMemory, AudioCompressionFormat.Vorbis, 0.80f, forceToMono: true);
+            ConfigureSingleAudioImporter(VaultASfxSecretRevealPath, AudioClipLoadType.DecompressOnLoad, AudioCompressionFormat.PCM, 1.0f, forceToMono: false);
+            ConfigureSingleAudioImporter(VaultASfxPassageEnterPath, AudioClipLoadType.DecompressOnLoad, AudioCompressionFormat.PCM, 1.0f, forceToMono: false);
+            ConfigureSingleAudioImporter(VaultASfxPassageExitPath, AudioClipLoadType.DecompressOnLoad, AudioCompressionFormat.PCM, 1.0f, forceToMono: false);
+            ConfigureSingleAudioImporter(VaultASfxInscriptionOpenPath, AudioClipLoadType.DecompressOnLoad, AudioCompressionFormat.PCM, 1.0f, forceToMono: false);
+            ConfigureSingleAudioImporter(VaultASfxInscriptionClosePath, AudioClipLoadType.DecompressOnLoad, AudioCompressionFormat.PCM, 1.0f, forceToMono: false);
+            ConfigureSingleAudioImporter(VaultAAudioPath, AudioClipLoadType.CompressedInMemory, AudioCompressionFormat.Vorbis, 0.80f, forceToMono: false);
+        }
+
+        private static void ConfigureSingleAudioImporter(
+            string assetPath,
+            AudioClipLoadType loadType,
+            AudioCompressionFormat compressionFormat,
+            float quality,
+            bool forceToMono)
+        {
+            var importer = AssetImporter.GetAtPath(assetPath) as AudioImporter;
+            if (importer == null)
+                throw new InvalidOperationException($"Missing VaultA audio asset at: {assetPath}");
+
+            bool dirty = false;
+            if (importer.forceToMono != forceToMono)
+            {
+                importer.forceToMono = forceToMono;
+                dirty = true;
+            }
+            var settings = importer.defaultSampleSettings;
+            if (settings.loadType != loadType)
+            {
+                settings.loadType = loadType;
+                dirty = true;
+            }
+            if (settings.compressionFormat != compressionFormat)
+            {
+                settings.compressionFormat = compressionFormat;
+                dirty = true;
+            }
+            if (compressionFormat == AudioCompressionFormat.Vorbis && Mathf.Abs(settings.quality - quality) > 0.01f)
+            {
+                settings.quality = quality;
+                dirty = true;
+            }
+            if (dirty)
+            {
+                importer.defaultSampleSettings = settings;
+                importer.SaveAndReimport();
+            }
+        }
+
+        private static AudioClip LoadVaultAAudioClip(string assetPath)
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(assetPath);
+            if (clip == null)
+                throw new InvalidOperationException($"Missing VaultA AudioClip at: {assetPath}");
+            return clip;
         }
 
         private static void ConfigureSingleSpriteImporter(string assetPath, float ppu, FilterMode filterMode = FilterMode.Point, int maxTextureSize = 2048, Vector4? spriteBorder = null)
@@ -552,6 +629,38 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             CreateVaultAAmbientParticles(artRoot, "VaultA_CandleEmbers_W", particlesUnlit, vfxLayerId, new Vector3(184.6f, 33.7f, 0f), new Vector3(1.8f, 0.4f, 0.1f), new Color(1.00f, 0.76f, 0.34f, 0.86f), 0.052f, 6.0f, rising: true, tumbling: false);
             CreateVaultAAmbientParticles(artRoot, "VaultA_CandleEmbers_E", particlesUnlit, vfxLayerId, new Vector3(195.4f, 33.7f, 0f), new Vector3(1.8f, 0.4f, 0.1f), new Color(1.00f, 0.76f, 0.34f, 0.86f), 0.052f, 6.0f, rising: true, tumbling: false);
             CreateVaultAAmbientParticles(artRoot, "VaultA_ReturnFissureMotes", particlesUnlit, vfxLayerId, new Vector3(178.2f, 30.4f, 0f), new Vector3(1.4f, 1.8f, 0.1f), new Color(0.45f, 0.84f, 0.90f, 0.74f), 0.052f, 4.5f, rising: true, tumbling: false);
+
+            // 16. Diegetic Sanctuary Room-Tone Ambience & Twin 3D Spatial Candelabra Crackle (auto-toggles with Room_VaultA!)
+            var ambGo = CreateChild(artRoot, "VaultA_CathedralAmbience");
+            ambGo.transform.position = new Vector3(190.0f, 35.0f, 0f);
+            var ambSrc = ambGo.AddComponent<AudioSource>();
+            ambSrc.clip = LoadVaultAAudioClip(VaultAAmbienceCathedralPath);
+            ambSrc.playOnAwake = true;
+            ambSrc.loop = true;
+            ambSrc.spatialBlend = 0f;
+            ambSrc.volume = 0.34f;
+            ambSrc.priority = 200;
+
+            var candleClip = LoadVaultAAudioClip(VaultAAmbienceCandlePath);
+            AddVaultASpatialCandleAudio(artRoot, "VaultA_CandleAudio_W", candleClip, new Vector3(184.6f, 33.2f, 0f), 0.98f);
+            AddVaultASpatialCandleAudio(artRoot, "VaultA_CandleAudio_E", candleClip, new Vector3(195.4f, 33.2f, 0f), 1.03f);
+        }
+
+        private static void AddVaultASpatialCandleAudio(GameObject parent, string name, AudioClip clip, Vector3 pos, float pitch)
+        {
+            var go = CreateChild(parent, name);
+            go.transform.position = pos;
+            var src = go.AddComponent<AudioSource>();
+            src.clip = clip;
+            src.playOnAwake = true;
+            src.loop = true;
+            src.spatialBlend = 1f;
+            src.rolloffMode = AudioRolloffMode.Logarithmic;
+            src.minDistance = 0.9f;
+            src.maxDistance = 5.8f;
+            src.volume = 0.42f;
+            src.pitch = pitch;
+            src.priority = 210;
         }
 
         private static void BuildVaultAInScene(
@@ -582,20 +691,43 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             // 2. Full-screen ScreenFadeOverlay + Letterbox Canvas (sortingOrder 85, strictly below PauseMenu 90)
             var fader = CreateVaultAScreenFadeOverlay();
 
-            // 3. Dedicated Sanctuary Felt-Piano AudioSource
+            // 3. Dedicated 2-Stage Sanctuary Music Sources (DSP-chained Intro Reveal -> Seamless 70s Loop) + Interactive SFX Source
             var chamberAudioGo = CreateChild(interactionsRoot, "VaultA_ChamberAudio");
             var chamberAudio = chamberAudioGo.AddComponent<AudioSource>();
             chamberAudio.playOnAwake = false;
             chamberAudio.loop = true;
             chamberAudio.spatialBlend = 0f;
             chamberAudio.volume = 0f;
-            var pianoClip = AssetDatabase.LoadAssetAtPath<AudioClip>(VaultAAudioPath);
-            if (pianoClip == null)
-                throw new InvalidOperationException("Missing VaultA piano clip at: " + VaultAAudioPath);
-            chamberAudio.clip = pianoClip;
+            chamberAudio.priority = 128;
+            chamberAudio.clip = LoadVaultAAudioClip(VaultAMusicLoopPath);
+
+            var introAudioGo = CreateChild(interactionsRoot, "VaultA_IntroAudio");
+            var introAudio = introAudioGo.AddComponent<AudioSource>();
+            introAudio.playOnAwake = false;
+            introAudio.loop = false;
+            introAudio.spatialBlend = 0f;
+            introAudio.volume = 0f;
+            introAudio.priority = 128;
+            introAudio.clip = LoadVaultAAudioClip(VaultAMusicIntroPath);
+
+            var sfxAudioGo = CreateChild(interactionsRoot, "VaultA_SfxAudio");
+            var sfxAudio = sfxAudioGo.AddComponent<AudioSource>();
+            sfxAudio.playOnAwake = false;
+            sfxAudio.loop = false;
+            sfxAudio.spatialBlend = 0f;
+            sfxAudio.volume = 1f;
+            sfxAudio.priority = 64;
+
+            var uiAudioGo = CreateChild(interactionsRoot, "VaultA_UiAudio");
+            var uiAudio = uiAudioGo.AddComponent<AudioSource>();
+            uiAudio.playOnAwake = false;
+            uiAudio.loop = false;
+            uiAudio.spatialBlend = 0f;
+            uiAudio.volume = 1f;
+            uiAudio.priority = 64;
 
             // 4. I24_VaultA_Inscription (under tapestry center, unlocked only after framing sequence)
-            var inscription = CreateVaultAInscription(interactionsRoot, runController, playerCtrl, playerHealth, playerCol, inputActions);
+            var inscription = CreateVaultAInscription(interactionsRoot, runController, playerCtrl, playerHealth, playerCol, inputActions, uiAudio);
 
             // 5. VaultA_FramingSequence (one-shot trigger at x=183.5 -> slow walk to 188.8 + camera pan/zoom to (190.0, 37.6))
             var gameplayCanvas = playerHudGo.GetComponent<Canvas>() ?? playerHudGo.GetComponentInChildren<Canvas>(true);
@@ -604,7 +736,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 ? new SerializedObject(scrollPres).FindProperty("_statsStrip")?.objectReferenceValue as GameObject
                 : null;
             var framingSeq = CreateVaultAFramingSequence(
-                interactionsRoot, runController, playerCtrl, playerHealth, playerCol, camFollow, fader, chamberAudio, gameplayCanvas, statsStrip, inscription);
+                interactionsRoot, runController, playerCtrl, playerHealth, playerCol, camFollow, fader, chamberAudio, introAudio, gameplayCanvas, statsStrip, inscription);
 
             // 6. Entry & Exit PassageTransitions
             var entryPassage = CreateVaultAPassage(
@@ -630,7 +762,9 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 dungeonParallaxRoot: parallaxRoot,
                 chamberAudio: chamberAudio,
                 framingSequence: framingSeq,
-                startsUnlocked: false);
+                startsUnlocked: false,
+                sfxSource: sfxAudio,
+                transitionSfx: LoadVaultAAudioClip(VaultASfxPassageEnterPath));
 
             CreateVaultAPassage(
                 interactionsRoot,
@@ -656,10 +790,12 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 chamberAudio: chamberAudio,
                 framingSequence: framingSeq,
                 startsUnlocked: true,
-                promptLocalY: 2.85f);
+                promptLocalY: 2.85f,
+                sfxSource: sfxAudio,
+                transitionSfx: LoadVaultAAudioClip(VaultASfxPassageExitPath));
 
             // 7. I22_WallA_Masonry on Room A West Wall (x=0, behind spawn & Art_A_Bed)
-            CreateRoomACrackedMasonry(interactionsRoot, entryPassage, spriteLit, particlesUnlit);
+            CreateRoomACrackedMasonry(interactionsRoot, entryPassage, spriteLit, particlesUnlit, sfxAudio);
         }
 
         private static ScreenFadeOverlay CreateVaultAScreenFadeOverlay()
@@ -736,7 +872,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             PlayerController player,
             Health playerHealth,
             BoxCollider2D playerCol,
-            InputActionAsset inputActions)
+            InputActionAsset inputActions,
+            AudioSource uiAudioSource)
         {
             var root = CreateChild(parent, "I24_VaultA_Inscription");
             root.transform.position = new Vector3(190.0f, 29f, 0f);
@@ -773,6 +910,10 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             so.FindProperty("_bannerCanvasGroup").objectReferenceValue = bannerGroup;
             so.FindProperty("_titleText").objectReferenceValue = titleText;
             so.FindProperty("_bannerText").objectReferenceValue = bodyText;
+            so.FindProperty("_uiAudioSource").objectReferenceValue = uiAudioSource;
+            so.FindProperty("_openSfx").objectReferenceValue = LoadVaultAAudioClip(VaultASfxInscriptionOpenPath);
+            so.FindProperty("_closeSfx").objectReferenceValue = LoadVaultAAudioClip(VaultASfxInscriptionClosePath);
+            so.FindProperty("_uiSfxVolume").floatValue = 0.68f;
             so.ApplyModifiedPropertiesWithoutUndo();
             return ins;
         }
@@ -786,6 +927,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             CameraFollow2D camFollow,
             ScreenFadeOverlay fader,
             AudioSource chamberAudio,
+            AudioSource introAudio,
             Canvas gameplayHud,
             GameObject statsStrip,
             WallInscription inscription)
@@ -808,7 +950,9 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             so.FindProperty("_cameraFollow").objectReferenceValue = camFollow;
             so.FindProperty("_fader").objectReferenceValue = fader;
             so.FindProperty("_chamberAudio").objectReferenceValue = chamberAudio;
-            so.FindProperty("_targetAudioVolume").floatValue = 0.58f;
+            so.FindProperty("_introAudio").objectReferenceValue = introAudio;
+            so.FindProperty("_targetAudioVolume").floatValue = 0.62f;
+            so.FindProperty("_audioFadeInDuration").floatValue = 0.75f;
             so.FindProperty("_gameplayHud").objectReferenceValue = gameplayHud;
             so.FindProperty("_statsStrip").objectReferenceValue = statsStrip;
             so.FindProperty("_inscription").objectReferenceValue = inscription;
@@ -847,7 +991,9 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             AudioSource chamberAudio,
             ChamberFramingSequence framingSequence,
             bool startsUnlocked,
-            float promptLocalY = 2.55f)
+            float promptLocalY = 2.55f,
+            AudioSource sfxSource = null,
+            AudioClip transitionSfx = null)
         {
             var root = CreateChild(parent, name);
             root.transform.position = new Vector3(floorPos.x, floorPos.y, 0f);
@@ -881,10 +1027,13 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             so.FindProperty("_chamberRoot").objectReferenceValue = chamberRoot;
             so.FindProperty("_dungeonParallaxRoot").objectReferenceValue = dungeonParallaxRoot;
             so.FindProperty("_chamberAudio").objectReferenceValue = chamberAudio;
-            so.FindProperty("_chamberAudioVolume").floatValue = 0.58f;
+            so.FindProperty("_chamberAudioVolume").floatValue = 0.62f;
             so.FindProperty("_framingSequence").objectReferenceValue = framingSequence;
             so.FindProperty("_startsUnlocked").boolValue = startsUnlocked;
             so.FindProperty("_fadeDuration").floatValue = 0.35f;
+            so.FindProperty("_sfxSource").objectReferenceValue = sfxSource;
+            so.FindProperty("_transitionSfx").objectReferenceValue = transitionSfx;
+            so.FindProperty("_transitionSfxVolume").floatValue = 0.78f;
             so.ApplyModifiedPropertiesWithoutUndo();
             return passage;
         }
@@ -893,7 +1042,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             GameObject parent,
             PassageTransition entryPassage,
             Material spriteLit,
-            Material particlesUnlit)
+            Material particlesUnlit,
+            AudioSource revealAudioSource)
         {
             int bgLayerId = SortingLayerSetup.GetSortingLayerId("Background");
             int vfxLayerId = SortingLayerSetup.GetSortingLayerId("VFX");
@@ -976,6 +1126,9 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             soM.FindProperty("_fissureVisual").objectReferenceValue = fissureGo;
             soM.FindProperty("_entryPassage").objectReferenceValue = entryPassage;
             soM.FindProperty("_breakParticles").objectReferenceValue = ps;
+            soM.FindProperty("_revealAudioSource").objectReferenceValue = revealAudioSource;
+            soM.FindProperty("_secretRevealClip").objectReferenceValue = LoadVaultAAudioClip(VaultASfxSecretRevealPath);
+            soM.FindProperty("_secretRevealVolume").floatValue = 0.85f;
             soM.ApplyModifiedPropertiesWithoutUndo();
         }
 

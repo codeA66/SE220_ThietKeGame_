@@ -42,6 +42,9 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private ChamberFramingSequence _framingSequence;
         [SerializeField] private bool _startsUnlocked;
         [SerializeField] private float _fadeDuration = 0.35f;
+        [SerializeField] private AudioSource _sfxSource;
+        [SerializeField] private AudioClip _transitionSfx;
+        [SerializeField] private float _transitionSfxVolume = 0.78f;
 
         private InputAction _interactAction;
         private bool _isUnlocked;
@@ -57,6 +60,7 @@ namespace DeadCells.NhaGiamGiengChuong
         public GameObject PromptIndicator => _promptIndicator;
         public ScreenFadeOverlay Fader => _fader;
         public CameraFollow2D CameraFollow => _cameraFollow;
+        public AudioClip TransitionSfx => _transitionSfx;
 
         public void Configure(
             LevelRunController run,
@@ -77,7 +81,9 @@ namespace DeadCells.NhaGiamGiengChuong
             AudioSource chamberAudio,
             float chamberAudioVolume,
             ChamberFramingSequence framingSequence,
-            bool startsUnlocked)
+            bool startsUnlocked,
+            AudioSource sfxSource = null,
+            AudioClip transitionSfx = null)
         {
             UnsubscribeInput();
             _run = run;
@@ -100,6 +106,8 @@ namespace DeadCells.NhaGiamGiengChuong
             _chamberAudioVolume = Mathf.Clamp01(chamberAudioVolume);
             _framingSequence = framingSequence;
             _startsUnlocked = startsUnlocked;
+            _sfxSource = sfxSource;
+            _transitionSfx = transitionSfx;
             _isUnlocked = startsUnlocked;
             _promptVisible = false;
             _promptFadeProgress = 0f;
@@ -180,7 +188,9 @@ namespace DeadCells.NhaGiamGiengChuong
                 _player.EndScriptedSequence();
             if (_dungeonParallaxRoot != null)
                 _dungeonParallaxRoot.SetActive(true);
-            if (_chamberAudio != null && _chamberAudio.isPlaying)
+            if (_framingSequence != null)
+                _framingSequence.FadeChamberAudio(0f, 0f, stopAtZero: true);
+            else if (_chamberAudio != null && _chamberAudio.isPlaying)
                 _chamberAudio.Stop();
             CombatAudioHub.SetAmbientMultiplier(1f);
         }
@@ -211,11 +221,15 @@ namespace DeadCells.NhaGiamGiengChuong
             if (_player != null)
                 _player.EnterTransitionLock();
 
+            if (Application.isPlaying && _sfxSource != null && _transitionSfx != null)
+                _sfxSource.PlayOneShot(_transitionSfx, Mathf.Clamp01(_transitionSfxVolume));
+
             if (_isEnteringChamber)
             {
                 CombatAudioHub.FadeAmbient(0f, _fadeDuration > 0f ? 0.5f : 0f);
             }
-            else if (_chamberAudio != null && _chamberAudio.isPlaying)
+            else if ((_chamberAudio != null && _chamberAudio.isPlaying)
+                  || (_framingSequence != null && _framingSequence.IntroAudio != null && _framingSequence.IntroAudio.isPlaying))
             {
                 if (_framingSequence != null)
                     _framingSequence.FadeChamberAudio(0f, _fadeDuration > 0f ? 0.5f : 0f, stopAtZero: true);
