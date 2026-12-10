@@ -23,12 +23,15 @@ namespace DeadCells.BossDeath
         };
 
         private static readonly Color HitFlashTint = new Color(1f, 0.88f, 0.72f, 1f);
+        private static readonly Color LowHpPulseTint = new Color(1f, 0.72f, 0.68f, 1f);
         private static Font s_fallbackFont;
 
         [Header("UI References")]
         [SerializeField] private CanvasGroup _canvasGroup;
         [SerializeField] private RectTransform _fill;
         [SerializeField] private RectTransform _trailFill;
+        [SerializeField] private RectTransform _sheenRect;
+        [SerializeField] private Image _sheenImage;
         [SerializeField] private Text _nameText;
         [SerializeField] private Text _valueText;
         [SerializeField] private Font _titleFont;
@@ -39,6 +42,9 @@ namespace DeadCells.BossDeath
         [SerializeField, Min(0f)] private float _trailHoldDuration = 0.15f;
         [SerializeField, Min(0.01f)] private float _trailShrinkSpeed = 1.5f;
         [SerializeField, Min(0f)] private float _hitFlashDuration = 0.08f;
+        [SerializeField, Min(0.5f)] private float _sheenPeriodSeconds = 3.2f;
+        [SerializeField, Range(0f, 1f)] private float _lowHpThreshold = 0.30f;
+        [SerializeField, Range(0.1f, 2.5f)] private float _lowHpPulseHz = 1.2f;
 
         private Health _boundHealth;
         private Image _fillImage;
@@ -46,6 +52,8 @@ namespace DeadCells.BossDeath
         private Color _fillBaseColor = Color.white;
         private bool _hasFillBaseColor;
         private float _hitFlashRemaining;
+        private float _sheenElapsed;
+        private float _lowHpPulseElapsed;
         private float _targetAlpha;
         private float _holdTimer;
         private bool _healthInitialized;
@@ -57,6 +65,7 @@ namespace DeadCells.BossDeath
         public string DisplayName { get; private set; } = string.Empty;
         public Health BoundHealth => _boundHealth;
         public Font TitleFont => _titleFont;
+        public Font ValueFont => _valueFont;
         public float FadeDuration => _fadeDuration;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -168,6 +177,8 @@ namespace DeadCells.BossDeath
 
             TickTrail(dt);
             TickHitFlash(dt);
+            TickSheen(dt);
+            TickLowHpPulse(dt);
         }
 
         private void OnHealthChanged(int current, int max)
@@ -260,6 +271,69 @@ namespace DeadCells.BossDeath
                 float ratio = _hitFlashRemaining / _hitFlashDuration;
                 _fillImage.color = Color.Lerp(_fillBaseColor, HitFlashTint, ratio * 0.55f);
             }
+        }
+
+        private void TickSheen(float dt)
+        {
+            if (_sheenRect == null)
+            {
+                return;
+            }
+
+            bool visible = IsVisible && CurrentAlpha > 0.01f && CurrentFillFraction > 0.01f;
+            if (_sheenImage != null)
+            {
+                _sheenImage.enabled = visible;
+            }
+
+            if (!visible || dt <= 0f)
+            {
+                return;
+            }
+
+            float period = Mathf.Max(0.5f, _sheenPeriodSeconds);
+            _sheenElapsed = (_sheenElapsed + dt) % period;
+            const float SweepDuration = 1.05f;
+            const float HalfWidth = 0.14f;
+
+            if (_sheenElapsed <= SweepDuration)
+            {
+                float t = Mathf.Clamp01(_sheenElapsed / SweepDuration);
+                float eased = t * t * (3f - 2f * t);
+                float center = Mathf.Lerp(-HalfWidth - 0.05f, 1f + HalfWidth + 0.05f, eased);
+                _sheenRect.anchorMin = new Vector2(center - HalfWidth, 0f);
+                _sheenRect.anchorMax = new Vector2(center + HalfWidth, 1f);
+            }
+            else
+            {
+                _sheenRect.anchorMin = new Vector2(-HalfWidth * 3f, 0f);
+                _sheenRect.anchorMax = new Vector2(-HalfWidth, 1f);
+            }
+        }
+
+        private void TickLowHpPulse(float dt)
+        {
+            if (_fillImage == null || !_hasFillBaseColor || _hitFlashRemaining > 0f)
+            {
+                return;
+            }
+
+            bool lowHp = IsVisible && CurrentFillFraction > 0.0005f && CurrentFillFraction <= _lowHpThreshold;
+            if (!lowHp)
+            {
+                _lowHpPulseElapsed = 0f;
+                if (_fillImage.color != _fillBaseColor)
+                {
+                    _fillImage.color = _fillBaseColor;
+                }
+
+                return;
+            }
+
+            _lowHpPulseElapsed += dt;
+            float hz = Mathf.Clamp(_lowHpPulseHz, 0.1f, 2.5f);
+            float wave = 0.5f + 0.5f * Mathf.Sin(_lowHpPulseElapsed * (Mathf.PI * 2f * hz));
+            _fillImage.color = Color.Lerp(_fillBaseColor, LowHpPulseTint, wave * 0.28f);
         }
 
         private void RestoreFillBaseColor()

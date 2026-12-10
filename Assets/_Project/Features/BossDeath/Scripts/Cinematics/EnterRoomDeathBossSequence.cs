@@ -25,6 +25,7 @@ namespace DeadCells.BossDeath
         public const float DefaultTitleHoldDurationSeconds = 0.55f;
         public const float DefaultWallLockDurationSeconds = 0.35f;
         private const float SyncStepFallbackSeconds = 0.1f;
+        private const float TitleEntranceStartScale = 1.06f;
 
         public sealed class Settings
         {
@@ -246,16 +247,28 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            SetTitleCardAlpha(settings.BossTitleCanvasGroup, fromAlpha);
+            bool isFadeIn = toAlpha > fromAlpha;
+            SetTitleCardVisual(settings.BossTitleCanvasGroup, fromAlpha, isFadeIn ? TitleEntranceStartScale : 1f);
             await WaitSkippableAsync(
                 settings,
                 duration,
                 ct,
-                progress => SetTitleCardAlpha(settings.BossTitleCanvasGroup, Mathf.Lerp(fromAlpha, toAlpha, progress)));
+                progress =>
+                {
+                    float alpha = Mathf.Lerp(fromAlpha, toAlpha, progress);
+                    float scale = 1f;
+                    if (isFadeIn)
+                    {
+                        float eased = 1f - Mathf.Pow(1f - Mathf.Clamp01(progress), 3f);
+                        scale = Mathf.Lerp(TitleEntranceStartScale, 1f, eased);
+                    }
+
+                    SetTitleCardVisual(settings.BossTitleCanvasGroup, alpha, scale);
+                });
 
             if (!WasSkipped)
             {
-                SetTitleCardAlpha(settings.BossTitleCanvasGroup, toAlpha);
+                SetTitleCardVisual(settings.BossTitleCanvasGroup, toAlpha, 1f);
             }
         }
 
@@ -402,6 +415,11 @@ namespace DeadCells.BossDeath
 
         private static void SetTitleCardAlpha(CanvasGroup titleGroup, float alpha)
         {
+            SetTitleCardVisual(titleGroup, alpha, 1f);
+        }
+
+        private static void SetTitleCardVisual(CanvasGroup titleGroup, float alpha, float uniformScale)
+        {
             if (titleGroup == null)
             {
                 return;
@@ -410,6 +428,7 @@ namespace DeadCells.BossDeath
             titleGroup.alpha = Mathf.Clamp01(alpha);
             titleGroup.blocksRaycasts = false;
             titleGroup.interactable = false;
+            titleGroup.transform.localScale = new Vector3(uniformScale, uniformScale, 1f);
         }
 
         private static void PlayIntroSfx(Settings settings)
