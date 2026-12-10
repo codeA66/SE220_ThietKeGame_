@@ -36,6 +36,8 @@ namespace DeadCells.BossDeath
         [SerializeField] private SpriteRenderer _handRenderer;
         [SerializeField] private SpriteRenderer _grabHoldRenderer;
         [SerializeField] private Sprite _grabHoldLastFrameSprite;
+        [SerializeField] private SpriteRenderer _grabAuraHalo;
+        [SerializeField] private ParticleSystem _chainGrabSparks;
         [SerializeField] private AudioSource _sfxSource;
         [SerializeField] private AudioClip _loopSfx;
         [SerializeField] private AudioClip _grabSfx;
@@ -64,6 +66,9 @@ namespace DeadCells.BossDeath
         private bool _hasGrabbed;
         private bool _isDisposed;
         private bool _grabHoldVisible;
+        private Vector3 _grabAuraBaseScale = Vector3.one;
+        private bool _hasGrabAuraBaseScale;
+        private float _grabAuraPulseElapsed;
 
         public bool AutoTickInUnityLifecycle { get; set; } = true;
         public bool SelfCleanWhenTargetDead { get; set; } = true;
@@ -173,9 +178,11 @@ namespace DeadCells.BossDeath
             }
 
             _grabHoldVisible = true;
+            _grabAuraPulseElapsed = 0f;
             _grabHoldRenderer.transform.position = new Vector3(worldPos.x, worldPos.y, transform.position.z);
             _grabHoldRenderer.flipX = facingDirection < 0;
             _grabHoldRenderer.enabled = true;
+            SetGrabAuraActive(true);
         }
 
         public void HideGrabHold()
@@ -185,6 +192,8 @@ namespace DeadCells.BossDeath
             {
                 _grabHoldRenderer.enabled = false;
             }
+
+            SetGrabAuraActive(false);
         }
 
         public void SetActive(bool active)
@@ -243,6 +252,11 @@ namespace DeadCells.BossDeath
 
         private void Update()
         {
+            if (_grabHoldVisible)
+            {
+                StepGrabAuraPulse(Time.deltaTime);
+            }
+
             if (AutoTickInUnityLifecycle && _initialized && _isActive && !_isDisposed)
             {
                 Tick(Time.deltaTime);
@@ -268,6 +282,7 @@ namespace DeadCells.BossDeath
             {
                 _tipPosition = targetWorld;
                 UpdateChainVisuals();
+                StepGrabAuraPulse(dt);
                 return;
             }
 
@@ -386,6 +401,60 @@ namespace DeadCells.BossDeath
                 _grabHoldRenderer.sortingOrder = _grabHoldSortingOrder;
                 _grabHoldRenderer.enabled = false;
             }
+
+            if (_grabAuraHalo != null && !_hasGrabAuraBaseScale)
+            {
+                Vector3 ls = _grabAuraHalo.transform.localScale;
+                _grabAuraBaseScale = ls.sqrMagnitude > 1e-4f ? ls : Vector3.one;
+                _hasGrabAuraBaseScale = true;
+            }
+        }
+
+        private void SetGrabAuraActive(bool active)
+        {
+            if (_grabAuraHalo != null)
+            {
+                if (!_hasGrabAuraBaseScale)
+                {
+                    Vector3 ls = _grabAuraHalo.transform.localScale;
+                    _grabAuraBaseScale = ls.sqrMagnitude > 1e-4f ? ls : Vector3.one;
+                    _hasGrabAuraBaseScale = true;
+                }
+
+                _grabAuraHalo.enabled = active;
+                if (!active)
+                {
+                    _grabAuraHalo.transform.localScale = _grabAuraBaseScale;
+                }
+            }
+
+            if (_chainGrabSparks != null)
+            {
+                if (active)
+                {
+                    if (Application.isPlaying && !_chainGrabSparks.isPlaying)
+                    {
+                        _chainGrabSparks.Play(true);
+                    }
+                }
+                else
+                {
+                    _chainGrabSparks.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
+            }
+        }
+
+        private void StepGrabAuraPulse(float dt)
+        {
+            if (!_grabHoldVisible || _grabAuraHalo == null || dt <= 0f)
+            {
+                return;
+            }
+
+            _grabAuraPulseElapsed += dt;
+            float wave = 0.5f + 0.5f * Mathf.Sin(_grabAuraPulseElapsed * 5.2f);
+            float factor = Mathf.Lerp(0.92f, 1.12f, wave);
+            _grabAuraHalo.transform.localScale = _grabAuraBaseScale * factor;
         }
 
         private bool HasAnyLinkSprite()

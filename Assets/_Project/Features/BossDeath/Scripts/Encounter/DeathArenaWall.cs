@@ -1,3 +1,4 @@
+using DeadCells.CameraSystem;
 using UnityEngine;
 
 namespace DeadCells.BossDeath
@@ -19,6 +20,9 @@ namespace DeadCells.BossDeath
         [SerializeField] private Transform _visualRoot;
         [SerializeField] private AudioSource _audioSource;
         [SerializeField] private AudioClip _closeSfx;
+        [SerializeField] private SpriteRenderer _spectralRimGlow;
+        [SerializeField] private ParticleSystem _wallSlamDust;
+        [SerializeField] private CameraFollow2D _cameraFollow;
 
         [Header("Orientation & Sorting")]
         [Tooltip("+1 faces right (left arena wall), -1 faces left (right arena wall), mirroring the +90 deg rotated visual inward toward arena center.")]
@@ -35,6 +39,9 @@ namespace DeadCells.BossDeath
         private Vector3 _closedVisualLocalPos;
         private bool _hasVisualBaseline;
         private bool _isSliding;
+        private bool _pendingSlamBurst;
+        private Color _spectralRimBaseColor = new Color(0.243f, 0.839f, 0.604f, 0.34f);
+        private bool _hasSpectralRimBaseColor;
 
         public bool IsClosed { get; private set; }
         public float SlideProgress { get; private set; }
@@ -114,7 +121,9 @@ namespace DeadCells.BossDeath
                 {
                     SlideProgress = 0f;
                     _isSliding = true;
+                    _pendingSlamBurst = true;
                     ApplyVisualSlide(SlideProgress);
+                    UpdateSpectralRim(SlideProgress, visible: true);
                     PlayCloseSfx();
                 }
             }
@@ -122,7 +131,9 @@ namespace DeadCells.BossDeath
             {
                 SlideProgress = 1f;
                 _isSliding = false;
+                _pendingSlamBurst = false;
                 ApplyVisualSlide(1f);
+                UpdateSpectralRim(1f, visible: true);
             }
         }
 
@@ -131,6 +142,7 @@ namespace DeadCells.BossDeath
             EnsureSetup();
             IsClosed = false;
             _isSliding = false;
+            _pendingSlamBurst = false;
             SlideProgress = 0f;
 
             if (_wallCollider != null)
@@ -139,6 +151,12 @@ namespace DeadCells.BossDeath
             }
 
             ApplyVisualSlide(0f);
+            UpdateSpectralRim(0f, visible: false);
+            if (_wallSlamDust != null)
+            {
+                _wallSlamDust.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+
             if (_visualRoot != null)
             {
                 _visualRoot.gameObject.SetActive(false);
@@ -168,6 +186,13 @@ namespace DeadCells.BossDeath
             }
 
             ApplyVisualSlide(SlideProgress);
+            UpdateSpectralRim(SlideProgress, visible: true);
+
+            if (!_isSliding && _pendingSlamBurst)
+            {
+                _pendingSlamBurst = false;
+                TriggerWallSlamFeedback();
+            }
         }
 
         private void EnsureSetup()
@@ -194,6 +219,12 @@ namespace DeadCells.BossDeath
             {
                 _closedVisualLocalPos = _visualRoot.localPosition;
                 _hasVisualBaseline = true;
+            }
+
+            if (!_hasSpectralRimBaseColor && _spectralRimGlow != null)
+            {
+                _spectralRimBaseColor = _spectralRimGlow.color;
+                _hasSpectralRimBaseColor = true;
             }
 
             ApplyInwardOrientation();
@@ -271,6 +302,41 @@ namespace DeadCells.BossDeath
             }
 
             _audioSource.PlayOneShot(_closeSfx);
+        }
+
+        private void UpdateSpectralRim(float slideProgress, bool visible)
+        {
+            if (_spectralRimGlow == null)
+            {
+                return;
+            }
+
+            if (!_hasSpectralRimBaseColor)
+            {
+                _spectralRimBaseColor = _spectralRimGlow.color;
+                _hasSpectralRimBaseColor = true;
+            }
+
+            _spectralRimGlow.enabled = visible;
+            if (visible)
+            {
+                Color c = _spectralRimBaseColor;
+                c.a = _spectralRimBaseColor.a * Mathf.Lerp(0.18f, 1f, Mathf.Clamp01(slideProgress));
+                _spectralRimGlow.color = c;
+            }
+        }
+
+        private void TriggerWallSlamFeedback()
+        {
+            if (_wallSlamDust != null && Application.isPlaying)
+            {
+                _wallSlamDust.Play(true);
+            }
+
+            if (_cameraFollow != null && Application.isPlaying)
+            {
+                _cameraFollow.Shake(0.12f, 0.14f);
+            }
         }
     }
 }

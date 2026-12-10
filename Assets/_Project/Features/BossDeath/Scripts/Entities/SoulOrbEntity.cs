@@ -17,12 +17,23 @@ namespace DeadCells.BossDeath
         public const float DefaultSpiralAngularSpeedRadPerSec = 12.0f;
         public const float DefaultEaseDurationSeconds = 1.5f;
         public const float DefaultSpawnDropUnits = 18f / 32f; // 0.5625u (+18 px down in Death.hx:3463)
+        public const float DefaultNormalTrailTimeSeconds = 0.28f;
+        public const float DefaultSpiralTrailTimeSeconds = 0.45f;
+
+        [Header("Spectral Halo & Trail")]
+        [SerializeField] private Transform _orbHaloTransform;
+        [SerializeField] private TrailRenderer _trailRenderer;
+        [SerializeField, Min(0.05f)] private float _normalTrailTimeSeconds = DefaultNormalTrailTimeSeconds;
+        [SerializeField, Min(0.05f)] private float _spiralTrailTimeSeconds = DefaultSpiralTrailTimeSeconds;
 
         private Transform _bossCenter;
         private Transform _chestAnchor;
         private Vector2 _lastBossCenterPos;
         private Vector2 _spawnPos;
         private Vector2 _position;
+        private Vector3 _haloBaseScale = Vector3.one;
+        private bool _hasHaloBaseScale;
+        private float _haloPulseElapsed;
 
         private float _angleOffsetRad;
         private float _phaseAngleRad;
@@ -139,6 +150,7 @@ namespace DeadCells.BossDeath
             _spiralElapsed = 0f;
             _spiralStartRadius = _currentRadius;
             _currentAngularSpeedRadPerSec = _spiralAngularSpeedRadPerSec;
+            ApplyTrailTime(_spiralTrailTimeSeconds);
         }
 
         public void BeginSpiral(Transform chestAnchor, float duration)
@@ -147,11 +159,20 @@ namespace DeadCells.BossDeath
             BeginSpiral(duration);
         }
 
+        private void Awake()
+        {
+            CacheHaloScale();
+        }
+
         private void Update()
         {
             if (AutoTickInUnityLifecycle && _initialized)
             {
                 Tick(Time.deltaTime);
+            }
+            else if (_orbHaloTransform != null)
+            {
+                StepHaloPulse(Time.deltaTime);
             }
         }
 
@@ -208,6 +229,7 @@ namespace DeadCells.BossDeath
 
             _position = _isEasedIn ? orbitPos : Vector2.Lerp(_spawnPos, orbitPos, _initPosRatio);
             SyncTransform();
+            StepHaloPulse(dt);
         }
 
         private void SetupCore(
@@ -236,9 +258,49 @@ namespace DeadCells.BossDeath
             _isSpiraling = false;
             _spiralElapsed = 0f;
             _spiralStartRadius = _orbitRadius;
+            _haloPulseElapsed = 0f;
             _initialized = true;
 
+            CacheHaloScale();
             SyncTransform();
+            ApplyTrailTime(_normalTrailTimeSeconds);
+            if (_trailRenderer != null)
+            {
+                _trailRenderer.Clear();
+            }
+        }
+
+        private void CacheHaloScale()
+        {
+            if (!_hasHaloBaseScale && _orbHaloTransform != null)
+            {
+                Vector3 ls = _orbHaloTransform.localScale;
+                _haloBaseScale = ls.sqrMagnitude > 1e-4f ? ls : Vector3.one;
+                _hasHaloBaseScale = true;
+            }
+        }
+
+        private void StepHaloPulse(float dt)
+        {
+            if (_orbHaloTransform == null || dt <= 0f)
+            {
+                return;
+            }
+
+            CacheHaloScale();
+            _haloPulseElapsed += dt;
+            float speed = _isSpiraling ? 8.0f : 4.2f;
+            float wave = 0.5f + 0.5f * Mathf.Sin(_haloPulseElapsed * speed);
+            float factor = Mathf.Lerp(0.90f, 1.12f, wave);
+            _orbHaloTransform.localScale = _haloBaseScale * factor;
+        }
+
+        private void ApplyTrailTime(float timeSeconds)
+        {
+            if (_trailRenderer != null)
+            {
+                _trailRenderer.time = Mathf.Max(0.05f, timeSeconds);
+            }
         }
 
         private static float ComputeSlotAngleRad(int slotIndex, int totalSlots)
