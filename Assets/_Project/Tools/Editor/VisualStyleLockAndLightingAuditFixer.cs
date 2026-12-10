@@ -58,15 +58,6 @@ namespace DeadCells.Tools.Editor
         private static readonly string[] Bc7Textures =
         {
             "Assets/_Project/Art/Environment/Prison/Sprites/WallTapestry_04.png",
-            "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_CathedralBackdrop.png",
-            "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_SunArchWindow.png",
-            "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_SunbeamShaft.png",
-            "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_SandstoneColumn.png",
-            "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_RoyalBanner.png",
-            "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_Candelabra.png",
-            "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_AltarDais.png",
-            "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_HangingIvy.png",
-            "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_StonePlinth.png",
             "Assets/_Project/Art/Environment/GothicDungeon/Textures/T_GothicDungeon_TerrainAndRuins_4x.png",
         };
 
@@ -81,6 +72,9 @@ namespace DeadCells.Tools.Editor
             "DeadCells/ParallaxGradientMap2D",
             "DeadCells/SpawnSpark2D",
             "DeadCells/VertexSway2D",
+            "DeadCells/VaultACandleFlame2D",
+            "DeadCells/VaultASanctuaryGodRay2D",
+            "DeadCells/VaultAStainedGlass2D",
             "DeadCells/UI/Scroll Focus Blur",
             "Universal Render Pipeline/2D/Sprite-Unlit-Default",
         };

@@ -50,8 +50,10 @@ namespace DeadCells.Tools.Editor
 
         private const string SandboxScenePath = "Assets/_Project/Scenes/Sandbox_Player.unity";
         private const string BossDeathPrefabsRoot = "Assets/_Project/Features/BossDeath/Prefabs";
+        private const string VaultAPrefabPath = "Assets/_Project/Features/NhaGiamGiengChuong/Rooms/VaultA.prefab";
         private const string ReferenceFeedbackFolder = "Assets/_Project/Audio/ReferenceFeedback";
         private const string BossDeathAudioFolder = "Assets/_Project/Features/BossDeath/Audio";
+        private const string VaultAAudioFolder = "Assets/_Project/Features/NhaGiamGiengChuong/Audio";
         private const string VaultAAmbientPath = "Assets/_Project/Features/NhaGiamGiengChuong/Audio/RoomAmbient_VaultA.wav";
 
         private static readonly HashSet<string> BossDeathShortCombatSfxFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -543,12 +545,14 @@ namespace DeadCells.Tools.Editor
 
         public static int WireBossDeathPrefabAudioSources(AudioMixer mixer)
         {
-            if (!Directory.Exists(BossDeathPrefabsRoot))
-                return 0;
+            var prefabPaths = new List<string>();
+            if (Directory.Exists(BossDeathPrefabsRoot))
+                prefabPaths.AddRange(Directory.GetFiles(BossDeathPrefabsRoot, "*.prefab", SearchOption.AllDirectories));
+            if (File.Exists(VaultAPrefabPath))
+                prefabPaths.Add(VaultAPrefabPath);
 
+            prefabPaths.Sort(StringComparer.OrdinalIgnoreCase);
             int wiredTotal = 0;
-            string[] prefabPaths = Directory.GetFiles(BossDeathPrefabsRoot, "*.prefab", SearchOption.AllDirectories);
-            Array.Sort(prefabPaths, StringComparer.OrdinalIgnoreCase);
 
             foreach (string rawPath in prefabPaths)
             {
@@ -592,14 +596,18 @@ namespace DeadCells.Tools.Editor
             string goName = source.gameObject != null ? source.gameObject.name : string.Empty;
             string clipName = source.clip != null ? source.clip.name : string.Empty;
 
-            if (ContainsIgnoreCase(goName, "Music") || ContainsIgnoreCase(clipName, "DeathArena_intro") || ContainsIgnoreCase(clipName, "DeathArena_loop"))
+            if (ContainsIgnoreCase(goName, "Music") || ContainsIgnoreCase(goName, "IntroAudio") ||
+                ContainsIgnoreCase(clipName, "music_") || ContainsIgnoreCase(clipName, "DeathArena_intro") ||
+                ContainsIgnoreCase(clipName, "DeathArena_loop"))
                 return FindExactGroup(mixer, AudioSettingsService.GroupMusic);
 
-            if (ContainsIgnoreCase(goName, "Ambien") || ContainsIgnoreCase(goName, "ChamberAudio") ||
+            if (ContainsIgnoreCase(goName, "Ambien") || ContainsIgnoreCase(goName, "CandleAudio") ||
+                ContainsIgnoreCase(goName, "ChamberAudio") || ContainsIgnoreCase(clipName, "amb_") ||
                 ContainsIgnoreCase(clipName, "amb") || ContainsIgnoreCase(clipName, "RoomAmbient"))
                 return FindExactGroup(mixer, AudioSettingsService.GroupAmbience);
 
-            if (ContainsIgnoreCase(goName, "Scroll") || ContainsIgnoreCase(goName, "UI") || ContainsIgnoreCase(goName, "Menu"))
+            if (ContainsIgnoreCase(goName, "Scroll") || ContainsIgnoreCase(goName, "UiAudio") ||
+                ContainsIgnoreCase(goName, "UI") || ContainsIgnoreCase(goName, "Menu"))
                 return FindExactGroup(mixer, AudioSettingsService.GroupSfxUi);
 
             if (ContainsIgnoreCase(goName, "Voice") || ContainsIgnoreCase(goName, "VO") || ContainsIgnoreCase(goName, "Dialogue"))

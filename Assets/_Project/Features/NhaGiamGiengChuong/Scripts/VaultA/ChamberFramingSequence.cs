@@ -25,7 +25,8 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private CameraFollow2D _cameraFollow;
         [SerializeField] private ScreenFadeOverlay _fader;
         [SerializeField] private AudioSource _chamberAudio;
-        [SerializeField] private float _targetAudioVolume = 0.55f;
+        [SerializeField] private AudioSource _introAudio;
+        [SerializeField] private float _targetAudioVolume = 0.62f;
         [SerializeField] private Canvas _gameplayHud;
         [SerializeField] private GameObject _statsStrip;
         [SerializeField] private WallInscription _inscription;
@@ -43,14 +44,17 @@ namespace DeadCells.NhaGiamGiengChuong
         private bool _isPlaying;
         private bool _hudWasVisible;
         private bool _stripWasVisible;
+        private bool _minimapLockedBySequence;
         private bool _runSubscribed;
         private Coroutine _activeCoroutine;
         private Coroutine _audioFadeCoroutine;
+        private Coroutine _letterboxCoroutine;
 
         public bool HasPlayed => _hasPlayed;
         public bool IsPlaying => _isPlaying;
         public BoxCollider2D TriggerZone => _triggerZone;
         public AudioSource ChamberAudio => _chamberAudio;
+        public AudioSource IntroAudio => _introAudio;
         public Vector2 CameraFocusPoint => _cameraFocusPoint;
         public float FocusOrthoSize => _focusOrthoSize;
         public WallInscription Inscription => _inscription;
@@ -74,7 +78,8 @@ namespace DeadCells.NhaGiamGiengChuong
             float focusSmoothTime = 1.5f,
             float focusOrthoSize = 5.2f,
             float holdDuration = 3.2f,
-            float returnSmoothTime = 0.9f)
+            float returnSmoothTime = 0.9f,
+            AudioSource introAudio = null)
         {
             _run = run;
             _player = player;
@@ -84,6 +89,7 @@ namespace DeadCells.NhaGiamGiengChuong
             _cameraFollow = cameraFollow;
             _fader = fader;
             _chamberAudio = chamberAudio;
+            _introAudio = introAudio;
             _targetAudioVolume = Mathf.Clamp01(targetAudioVolume);
             _gameplayHud = gameplayHud;
             _statsStrip = statsStrip;
@@ -118,6 +124,7 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             UnsubscribeRun();
             StopAudioFade();
+            StopLetterboxSlide();
             if (_activeCoroutine != null)
             {
                 StopCoroutine(_activeCoroutine);
@@ -125,17 +132,24 @@ namespace DeadCells.NhaGiamGiengChuong
             }
             if (_isPlaying)
                 RestoreStateAfterInterrupt(restoreHud: _run == null || _run.IsPlaying);
+            else
+                ReleaseMinimapLock();
         }
 
-        private void OnDestroy() => UnsubscribeRun();
+        private void OnDestroy()
+        {
+            UnsubscribeRun();
+            StopLetterboxSlide();
+            ReleaseMinimapLock();
+        }
 
         public void FadeChamberAudio(float targetVolume, float duration, bool stopAtZero)
         {
-            if (_chamberAudio == null)
+            if (_chamberAudio == null && _introAudio == null)
                 return;
             StopAudioFade();
             float clamped = Mathf.Clamp01(targetVolume);
-            if (clamped > 0.001f && _chamberAudio.clip != null && !_chamberAudio.isPlaying)
+            if (clamped > 0.001f && _chamberAudio != null && _chamberAudio.clip != null && !_chamberAudio.isPlaying)
             {
                 _chamberAudio.loop = true;
                 _chamberAudio.volume = 0f;
@@ -144,9 +158,7 @@ namespace DeadCells.NhaGiamGiengChuong
 
             if (duration <= 0f || !isActiveAndEnabled || !Application.isPlaying)
             {
-                _chamberAudio.volume = clamped;
-                if (stopAtZero && clamped <= 0.001f)
-                    _chamberAudio.Stop();
+                ApplyMusicVolume(clamped, stopAtZero && clamped <= 0.001f);
                 return;
             }
             _audioFadeCoroutine = StartCoroutine(FadeAudioRoutine(clamped, duration, stopAtZero));
@@ -171,6 +183,9 @@ namespace DeadCells.NhaGiamGiengChuong
         private void OnRunFinished(LevelOutcome _)
         {
             StopAudioFade();
+            StopLetterboxSlide();
+            if (_introAudio != null && _introAudio.isPlaying)
+                _introAudio.Stop();
             if (_chamberAudio != null && _chamberAudio.isPlaying)
                 _chamberAudio.Stop();
             if (_activeCoroutine != null)
@@ -180,6 +195,8 @@ namespace DeadCells.NhaGiamGiengChuong
             }
             if (_isPlaying)
                 RestoreStateAfterInterrupt(restoreHud: false);
+            else
+                ReleaseMinimapLock();
         }
 
         public bool TryTrigger()
@@ -200,7 +217,6 @@ namespace DeadCells.NhaGiamGiengChuong
             try
             {
                 CaptureAndHideHud();
-                MinimapHud.SetSequenceBlocked(true);
 
                 if (_player != null)
                     _player.EnterTransitionLock();
@@ -213,11 +229,13 @@ namespace DeadCells.NhaGiamGiengChuong
                 {
                     float udt = Time.unscaledDeltaTime;
                     if (Time.timeScale > 0f)
-                        groundWait += udt;
-                    if (AdvanceSkipHold(ref skipHoldElapsed, udt))
                     {
-                        skipped = true;
-                        break;
+                        groundWait += udt;
+                        if (AdvanceSkipHold(ref skipHoldElapsed, udt))
+                        {
+                            skipped = true;
+                            break;
+                        }
                     }
                     yield return null;
                 }
@@ -233,8 +251,9 @@ namespace DeadCells.NhaGiamGiengChuong
                     if (_fader != null)
                     {
                         float lbDur = _holdDuration > 0f ? _letterboxDuration : 0f;
+                        StopLetterboxSlide();
                         if (lbDur > 0f)
-                            StartCoroutine(_fader.SlideLetterbox(1f, lbDur));
+                            _letterboxCoroutine = StartCoroutine(_fader.SlideLetterbox(1f, lbDur));
                         else
                             _fader.SetLetterbox(1f);
                     }
@@ -245,28 +264,33 @@ namespace DeadCells.NhaGiamGiengChuong
                     {
                         float udt = Time.unscaledDeltaTime;
                         if (Time.timeScale > 0f)
-                            walkElapsed += udt;
-                        if (AdvanceSkipHold(ref skipHoldElapsed, udt))
                         {
-                            skipped = true;
-                            break;
+                            walkElapsed += udt;
+                            if (AdvanceSkipHold(ref skipHoldElapsed, udt))
+                            {
+                                skipped = true;
+                                break;
+                            }
                         }
                         yield return null;
                     }
                 }
 
-                // Quiet hold on illuminated tapestry + gentle piano (zero text).
+                // Quiet hold on illuminated tapestry + sanctuary reveal music (zero text).
                 if (!skipped && _holdDuration > 0f)
                 {
                     float held = 0f;
                     while (held < _holdDuration)
                     {
                         float udt = Time.unscaledDeltaTime;
-                        held += udt;
-                        if (AdvanceSkipHold(ref skipHoldElapsed, udt))
+                        if (Time.timeScale > 0f)
                         {
-                            skipped = true;
-                            break;
+                            held += udt;
+                            if (AdvanceSkipHold(ref skipHoldElapsed, udt))
+                            {
+                                skipped = true;
+                                break;
+                            }
                         }
                         yield return null;
                     }
@@ -284,21 +308,23 @@ namespace DeadCells.NhaGiamGiengChuong
                     if (_fader != null)
                     {
                         float lbDur = _returnSmoothTime > 0f ? _letterboxDuration : 0f;
+                        StopLetterboxSlide();
                         if (lbDur > 0f)
                         {
-                            Coroutine slideOut = StartCoroutine(_fader.SlideLetterbox(0f, lbDur));
+                            _letterboxCoroutine = StartCoroutine(_fader.SlideLetterbox(0f, lbDur));
                             float lbElapsed = 0f;
                             while (lbElapsed < lbDur)
                             {
                                 float udt = Time.unscaledDeltaTime;
-                                lbElapsed += udt;
-                                if (AdvanceSkipHold(ref skipHoldElapsed, udt))
+                                if (Time.timeScale > 0f)
                                 {
-                                    skipped = true;
-                                    if (slideOut != null)
-                                        StopCoroutine(slideOut);
-                                    SnapToEndState();
-                                    break;
+                                    lbElapsed += udt;
+                                    if (AdvanceSkipHold(ref skipHoldElapsed, udt))
+                                    {
+                                        skipped = true;
+                                        SnapToEndState();
+                                        break;
+                                    }
                                 }
                                 yield return null;
                             }
@@ -316,11 +342,14 @@ namespace DeadCells.NhaGiamGiengChuong
                         while (waited < settle)
                         {
                             float udt = Time.unscaledDeltaTime;
-                            waited += udt;
-                            if (AdvanceSkipHold(ref skipHoldElapsed, udt))
+                            if (Time.timeScale > 0f)
                             {
-                                SnapToEndState();
-                                break;
+                                waited += udt;
+                                if (AdvanceSkipHold(ref skipHoldElapsed, udt))
+                                {
+                                    SnapToEndState();
+                                    break;
+                                }
                             }
                             yield return null;
                         }
@@ -329,15 +358,16 @@ namespace DeadCells.NhaGiamGiengChuong
             }
             finally
             {
+                StopLetterboxSlide();
                 if (_fader != null && _fader.LetterboxAmount > 0.001f)
                     _fader.SetLetterbox(0f);
                 if (_cameraFollow != null && _cameraFollow.IsFocusOverrideActive)
                     _cameraFollow.EndFocusOverride(0f);
 
-                MinimapHud.SetSequenceBlocked(false);
-
                 if (_run == null || _run.IsPlaying)
                     RestoreHud();
+                else
+                    ReleaseMinimapLock();
 
                 if (_player != null)
                 {
@@ -372,6 +402,7 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private void SnapToEndState()
         {
+            StopLetterboxSlide();
             if (_player != null)
             {
                 Vector3 pos = _player.transform.position;
@@ -389,7 +420,17 @@ namespace DeadCells.NhaGiamGiengChuong
                 _cameraFollow.SnapToTarget();
             }
 
-            FadeChamberAudio(_targetAudioVolume, 0f, stopAtZero: false);
+            // Stop scheduled/playing intro cleanly before starting the steady loop so skip never overlaps both tracks.
+            StopAudioFade();
+            if (_introAudio != null)
+                _introAudio.Stop();
+            if (_chamberAudio != null && _chamberAudio.clip != null)
+            {
+                _chamberAudio.Stop();
+                _chamberAudio.loop = true;
+                _chamberAudio.volume = _targetAudioVolume;
+                _chamberAudio.Play();
+            }
         }
 
         private bool CanTriggerNow()
@@ -411,6 +452,8 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private void CaptureAndHideHud()
         {
+            MinimapHud.SetSequenceBlocked(true);
+            _minimapLockedBySequence = true;
             if (_gameplayHud != null)
             {
                 _hudWasVisible = _gameplayHud.enabled;
@@ -425,6 +468,7 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private void RestoreHud()
         {
+            ReleaseMinimapLock();
             if (_gameplayHud != null)
                 _gameplayHud.enabled = _hudWasVisible;
             if (_statsStrip != null)
@@ -434,9 +478,11 @@ namespace DeadCells.NhaGiamGiengChuong
         private void RestoreStateAfterInterrupt(bool restoreHud)
         {
             _isPlaying = false;
-            MinimapHud.SetSequenceBlocked(false);
+            StopLetterboxSlide();
             if (restoreHud)
                 RestoreHud();
+            else
+                ReleaseMinimapLock();
             if (_fader != null)
                 _fader.SetLetterbox(0f);
             if (_cameraFollow != null && _cameraFollow.IsFocusOverrideActive)
@@ -449,8 +495,75 @@ namespace DeadCells.NhaGiamGiengChuong
             }
         }
 
-        private void StartChamberAudioFadeIn() =>
+        private void ReleaseMinimapLock()
+        {
+            if (!_minimapLockedBySequence)
+                return;
+            _minimapLockedBySequence = false;
+            MinimapHud.SetSequenceBlocked(false);
+        }
+
+        private void StopLetterboxSlide()
+        {
+            if (_letterboxCoroutine != null)
+            {
+                StopCoroutine(_letterboxCoroutine);
+                _letterboxCoroutine = null;
+            }
+        }
+
+        private void StartChamberAudioFadeIn()
+        {
+            // Sample-accurate 2-stage DSP handoff: Intro Reveal (AudioSettings.dspTime) -> Seamless Sanctuary Loop
+            if (Application.isPlaying
+                && isActiveAndEnabled
+                && _introAudio != null
+                && _introAudio.clip != null
+                && _chamberAudio != null
+                && _chamberAudio.clip != null)
+            {
+                StopAudioFade();
+                _introAudio.Stop();
+                _chamberAudio.Stop();
+
+                double dspStart = AudioSettings.dspTime + 0.05;
+                double introDuration = (double)_introAudio.clip.samples / Mathf.Max(1, _introAudio.clip.frequency);
+
+                _introAudio.loop = false;
+                _introAudio.volume = 0f;
+                _introAudio.PlayScheduled(dspStart);
+
+                _chamberAudio.loop = true;
+                _chamberAudio.volume = 0f;
+                _chamberAudio.PlayScheduled(dspStart + introDuration);
+
+                if (_audioFadeInDuration <= 0f)
+                {
+                    ApplyMusicVolume(_targetAudioVolume, stopAll: false);
+                    return;
+                }
+                _audioFadeCoroutine = StartCoroutine(FadeAudioRoutine(_targetAudioVolume, _audioFadeInDuration, stopAtZero: false));
+                return;
+            }
+
             FadeChamberAudio(_targetAudioVolume, _audioFadeInDuration, stopAtZero: false);
+        }
+
+        private void ApplyMusicVolume(float volume, bool stopAll)
+        {
+            if (_chamberAudio != null)
+            {
+                _chamberAudio.volume = volume;
+                if (stopAll && _chamberAudio.isPlaying)
+                    _chamberAudio.Stop();
+            }
+            if (_introAudio != null)
+            {
+                _introAudio.volume = volume;
+                if (stopAll && _introAudio.isPlaying)
+                    _introAudio.Stop();
+            }
+        }
 
         private void StopAudioFade()
         {
@@ -463,20 +576,20 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private IEnumerator FadeAudioRoutine(float targetVolume, float duration, bool stopAtZero)
         {
-            float start = _chamberAudio.volume;
+            float startChamber = _chamberAudio != null ? _chamberAudio.volume : 0f;
+            float startIntro = _introAudio != null ? _introAudio.volume : 0f;
             float elapsed = 0f;
-            while (elapsed < duration && _chamberAudio != null)
+            while (elapsed < duration && (_chamberAudio != null || _introAudio != null))
             {
                 elapsed += Time.unscaledDeltaTime;
-                _chamberAudio.volume = Mathf.Lerp(start, targetVolume, Mathf.Clamp01(elapsed / duration));
+                float t = Mathf.Clamp01(elapsed / duration);
+                if (_chamberAudio != null)
+                    _chamberAudio.volume = Mathf.Lerp(startChamber, targetVolume, t);
+                if (_introAudio != null)
+                    _introAudio.volume = Mathf.Lerp(startIntro, targetVolume, t);
                 yield return null;
             }
-            if (_chamberAudio != null)
-            {
-                _chamberAudio.volume = targetVolume;
-                if (stopAtZero && targetVolume <= 0.001f)
-                    _chamberAudio.Stop();
-            }
+            ApplyMusicVolume(targetVolume, stopAtZero && targetVolume <= 0.001f);
             _audioFadeCoroutine = null;
         }
     }
