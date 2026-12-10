@@ -27,7 +27,8 @@ namespace DeadCells.BossDeath
         private const float DeathZoomDurationSeconds = 4.0f;
         private const float DeathVfxWaitSeconds = 1.0f;
         private const float LightningImpactVisibleHoldSeconds = 0.18f;
-        private const float LightningToWinJingleDelaySeconds = 0.35f;
+        private const float CorpseFallDurationSeconds = 0.42f;
+        private const float LightningToWinJingleDelaySeconds = 0.50f;
         private const float FinalTailWaitSeconds = 0.5f;
         private const float TremorPulseIntervalSeconds = 0.65f;
 
@@ -263,7 +264,7 @@ namespace DeadCells.BossDeath
                     _ctx.HitStop.Slow(1.5f, 0.35f);
                 }
 
-                // Hold Boss Death visible briefly inside the plasma strike so the player sees the bolt impact his body
+                // Hold Boss Death visible briefly inside the plasma strike, then crash his scorched corpse onto FloorY
                 if (WaitUnscaled == null)
                 {
                     await WaitWithSkipAsync(LightningImpactVisibleHoldSeconds, ct);
@@ -272,10 +273,23 @@ namespace DeadCells.BossDeath
                         ApplySnapFinalState();
                         return;
                     }
+
+                    await DropCorpseToFloorAsync(ct);
+                    if (_skipped)
+                    {
+                        ApplySnapFinalState();
+                        return;
+                    }
+                }
+                else
+                {
+                    Vector2 floorPos = new Vector2(_ctx.CenterPosition.x, _ctx.FloorY + 0.55f);
+                    _ctx.Motor.SnapTo(floorPos);
+                    _ctx.Controller.SyncTransformToMotor();
                 }
 
                 _ctx.SetBossRimIntensityMultiplier(1f);
-                _ctx.SetBossVisualVisible(false);
+                _ctx.SetBossCorpseOnGround(true, _ctx.FloorY);
 
                 if (_ctx.CameraFollow != null)
                 {
@@ -285,8 +299,8 @@ namespace DeadCells.BossDeath
                 _ctx.OpenBossDoor();
                 OpenedBossDoor = true;
 
-                // Finish the ~0.35s window after lightning/enm_beholder_die before ringing jingle_boss_win cleanly
-                float jingleLeadRemaining = Mathf.Max(0f, LightningToWinJingleDelaySeconds - LightningImpactVisibleHoldSeconds);
+                // Clean audio beat after corpse slam before ringing jingle_boss_win
+                float jingleLeadRemaining = Mathf.Max(0f, LightningToWinJingleDelaySeconds - LightningImpactVisibleHoldSeconds - CorpseFallDurationSeconds);
                 if (WaitUnscaled == null && jingleLeadRemaining > 0f)
                 {
                     await WaitWithSkipAsync(jingleLeadRemaining, ct);
@@ -477,10 +491,65 @@ namespace DeadCells.BossDeath
                    _ctx.Player.Context.Input.IsSkipHeld;
         }
 
+        private async Awaitable DropCorpseToFloorAsync(CancellationToken ct)
+        {
+            Vector2 startPos = _ctx.CenterPosition;
+            Vector2 floorPos = new Vector2(startPos.x, _ctx.FloorY + 0.55f);
+            Transform visTr = _ctx.Animator != null && _ctx.Animator.SpriteRenderer != null
+                ? _ctx.Animator.SpriteRenderer.transform
+                : null;
+            Vector3 startVisLocal = visTr != null ? visTr.localPosition : Vector3.zero;
+            Vector3 endVisLocal = new Vector3(0f, -0.35f, 0f);
+
+            float elapsed = 0f;
+            while (elapsed < CorpseFallDurationSeconds)
+            {
+                ct.ThrowIfCancellationRequested();
+                await Awaitable.NextFrameAsync(ct);
+
+                float rawDt = Time.unscaledDeltaTime;
+                if (BossUnscaledWait.IsMenuPaused(_ctx.HitStop))
+                {
+                    continue;
+                }
+
+                if (AccumulateSkipHold(rawDt))
+                {
+                    return;
+                }
+
+                elapsed += Mathf.Max(0f, rawDt);
+                float t = Mathf.Clamp01(elapsed / CorpseFallDurationSeconds);
+                float gravityT = t * t;
+                Vector2 pos = Vector2.Lerp(startPos, floorPos, gravityT);
+                _ctx.Motor.SnapTo(pos);
+                _ctx.Controller.SyncTransformToMotor();
+
+                if (visTr != null)
+                {
+                    visTr.localPosition = Vector3.Lerp(startVisLocal, endVisLocal, gravityT);
+                    visTr.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(0f, -82f, gravityT));
+                }
+            }
+
+            _ctx.Motor.SnapTo(floorPos);
+            _ctx.Controller.SyncTransformToMotor();
+            _ctx.BurstCloakWisps(28);
+            _ctx.CameraFollow?.Punch(Vector2.down, 0.30f, 0.22f);
+            _ctx.CameraFollow?.Shake(0.28f, 0.26f);
+            if (_ctx.Data != null && _ctx.Data.Audio.ChainHookSfx != null)
+            {
+                _ctx.PlaySfx(_ctx.Data.Audio.ChainHookSfx, 0.85f);
+            }
+        }
+
         private void ApplySnapFinalState()
         {
             _ctx.SetBossRimIntensityMultiplier(1f);
-            _ctx.SetBossVisualVisible(false);
+            Vector2 bossSpot = _ctx.Bounds != null ? _ctx.Bounds.BossSpotPosition : _ctx.CenterPosition;
+            _ctx.Motor.SnapTo(new Vector2(bossSpot.x, _ctx.FloorY + 0.55f));
+            _ctx.Controller.SyncTransformToMotor();
+            _ctx.SetBossCorpseOnGround(true, _ctx.FloorY);
             _ctx.DefeatLightningFx?.ClearImmediate();
             _ctx.CinematicLetterbox?.ResetImmediate();
             _ctx.OpenArenaWalls();

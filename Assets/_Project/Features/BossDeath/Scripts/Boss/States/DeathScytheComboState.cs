@@ -47,6 +47,8 @@ namespace DeadCells.BossDeath
         private const float ChainThrowChargeMultiplier = 0.5f;
         private const float ApproachSafetyTimeoutSeconds = 2.5f;
         private const float DashSafetyTimeoutSeconds = 3.0f;
+        private const float DashTrailSwingIntervalSeconds = 0.24f;
+        private const float DashTrailSparkIntervalSeconds = 0.10f;
 
         private readonly DeathContext _ctx;
         private readonly List<TargetCooldown> _targetCooldowns = new List<TargetCooldown>(4);
@@ -59,6 +61,8 @@ namespace DeadCells.BossDeath
         private float _phaseTimer;
         private float _chargeDuration;
         private float _hitTickAccum;
+        private float _trailSwingAccum;
+        private float _trailSparkAccum;
         private bool _preMoveStarted;
 
         public SubPhase CurrentSubPhase => _subPhase;
@@ -182,10 +186,20 @@ namespace DeadCells.BossDeath
                 _ctx.PlaySfx(skill.SfxCharge);
             }
 
-            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.ScytheSummoningVfx != null)
+            if (_ctx.Vfx != null && _ctx.Data != null)
             {
-                _ctx.Vfx.Play(_ctx.Data.Vfx.ScytheSummoningVfx, _ctx.CenterPosition, flipX: _dashDirection < 0);
+                if (_ctx.Data.Vfx.ScytheSummoningVfx != null)
+                {
+                    _ctx.Vfx.Play(_ctx.Data.Vfx.ScytheSummoningVfx, _ctx.CenterPosition, flipX: _dashDirection < 0, scale: 1.20f);
+                }
+
+                if (_ctx.Data.Vfx.InterphaseScreamVfx != null)
+                {
+                    _ctx.Vfx.Play(_ctx.Data.Vfx.InterphaseScreamVfx, _ctx.CenterPosition, flipX: _dashDirection < 0, scale: 0.95f);
+                }
             }
+
+            _ctx.BurstCloakWisps(16);
         }
 
         private void TickCharge(float dt)
@@ -220,6 +234,8 @@ namespace DeadCells.BossDeath
             _subPhase = SubPhase.Execute;
             _phaseTimer = 0f;
             _hitTickAccum = 0f;
+            _trailSwingAccum = 0f;
+            _trailSparkAccum = 0f;
             _lastHitboxBossPos = _ctx.CenterPosition;
 
             _ctx.IsChargingSkill = false;
@@ -238,8 +254,11 @@ namespace DeadCells.BossDeath
 
             if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.ScytheComboSwingVfx != null)
             {
-                _ctx.Vfx.Play(_ctx.Data.Vfx.ScytheComboSwingVfx, _ctx.CenterPosition, flipX: _dashDirection < 0);
+                _ctx.Vfx.Play(_ctx.Data.Vfx.ScytheComboSwingVfx, _ctx.CenterPosition, flipX: _dashDirection < 0, scale: 1.20f);
             }
+
+            _ctx.BurstCloakWisps(18);
+            _ctx.CameraFollow?.Shake(0.22f, 0.20f);
 
             EvaluateFrontHitbox();
         }
@@ -253,6 +272,28 @@ namespace DeadCells.BossDeath
                 : DefaultTickIntervalSeconds;
 
             _hitTickAccum += dt;
+            _trailSwingAccum += dt;
+            _trailSparkAccum += dt;
+
+            if (_trailSwingAccum >= DashTrailSwingIntervalSeconds)
+            {
+                _trailSwingAccum -= DashTrailSwingIntervalSeconds;
+                if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.ScytheComboSwingVfx != null)
+                {
+                    _ctx.Vfx.Play(_ctx.Data.Vfx.ScytheComboSwingVfx, _ctx.CenterPosition, flipX: _dashDirection < 0, scale: 1.15f);
+                }
+            }
+
+            if (_trailSparkAccum >= DashTrailSparkIntervalSeconds)
+            {
+                _trailSparkAccum -= DashTrailSparkIntervalSeconds;
+                _ctx.BurstCloakWisps(6);
+                if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.SoulScatterVfx != null)
+                {
+                    _ctx.Vfx.Play(_ctx.Data.Vfx.SoulScatterVfx, _ctx.CenterPosition, flipX: _dashDirection < 0, scale: 1.10f);
+                }
+            }
+
             if (_hitTickAccum >= tickInterval)
             {
                 while (_hitTickAccum >= tickInterval)

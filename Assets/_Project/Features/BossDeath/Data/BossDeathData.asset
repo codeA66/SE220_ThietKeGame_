@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: BossDeath::DeadCells.BossDeath.BossDeathData
   _phaseId: death-phase-1
   _displayName: Death
-  _maxHealth: 1350
+  _maxHealth: 2250
   _damageScale: 1
   _invulnerabilityAfterHit: 0
   _hitboxRadiusPx: 36
@@ -32,17 +32,17 @@ MonoBehaviour:
   _hoverMaxCenterYOffset: 4.8
   _phase0MinCenterYOffset: 2.5
   _phase0MaxCenterYOffset: 4.5
-  _phase0RoamSpeed: 2
+  _phase0RoamSpeed: 2.8
   _phase0MinWaypointDistanceCells: 5
-  _phase0PauseRange: {x: 1, y: 3}
+  _phase0PauseRange: {x: 0.35, y: 0.85}
   _defeatFlySpeedCellsPer30Hz: 0.17
-  _sickleWaveIntervalRange: {x: 5, y: 8}
+  _sickleWaveIntervalRange: {x: 3, y: 4.5}
   _maxActiveSickles: 4
   _sickleMinHorizontalDistanceFromHeroCells: 4
-  _sickleSpeedCellsPer30Hz: 0.2
+  _sickleSpeedCellsPer30Hz: 0.28
   _sickleRadiusPx: 19.2
   _sickleFadeInSeconds: 1
-  _sickleDamage: 14
+  _sickleDamage: 18
   _baseStunResist: 0.9
   _diminishingStartHit: 1
   _diminishingImmuneHit: 3
@@ -60,28 +60,28 @@ MonoBehaviour:
     _sicklesEnabled: 0
     _forcedAction: 3
     _unlockedSkills: 03000000040000000500000006000000i
-    _speedMultiplier: 1
+    _speedMultiplier: 1.12
     _screamLockSeconds: 1.1
   - _stageIndex: 2
     _hpThresholdRatio: 0.6
     _sicklesEnabled: 0
     _forcedAction: 2
     _unlockedSkills: 0300000004000000050000000600000001000000i
-    _speedMultiplier: 1
+    _speedMultiplier: 1.24
     _screamLockSeconds: 1.1
   - _stageIndex: 3
     _hpThresholdRatio: 0.3
     _sicklesEnabled: 0
     _forcedAction: 1
     _unlockedSkills: 03000000040000000500000006000000010000000000000002000000i
-    _speedMultiplier: 1
+    _speedMultiplier: 1.38
     _screamLockSeconds: 1.1
   _scytheCombo:
     _dcId: scytheCombo
     _skillId: 0
-    _damage: 14
-    _chargeSeconds: 2.2
-    _cooldownSeconds: 10
+    _damage: 20
+    _chargeSeconds: 1.55
+    _cooldownSeconds: 7
     _hitFrame: 1
     _radiusCells: 0
     _hitboxWidthCells: 5
@@ -94,7 +94,7 @@ MonoBehaviour:
     _execAnimSpeed: 1
     _selectionWeight: 3
     _minRangeCells: 0
-    _aiLockAfterRange: {x: 0.8, y: 1.3}
+    _aiLockAfterRange: {x: 0.45, y: 0.85}
     _interruptAiLockSeconds: 0.4
     _sfxCharge: {fileID: 8300000, guid: 0c1b6e0d4c7b77744b165a0ee886cbe2, type: 3}
     _sfxRelease: {fileID: 8300000, guid: f2a76301b4368104cb3a21314a0a3773, type: 3}
@@ -104,9 +104,9 @@ MonoBehaviour:
   _bigScytheAtkDown:
     _dcId: bigScytheAtkDown
     _skillId: 1
-    _damage: 28
-    _chargeSeconds: 2
-    _cooldownSeconds: 6
+    _damage: 34
+    _chargeSeconds: 1.45
+    _cooldownSeconds: 4.5
     _hitFrame: 7
     _radiusCells: 0
     _hitboxWidthCells: 16
@@ -119,7 +119,7 @@ MonoBehaviour:
     _execAnimSpeed: 1
     _selectionWeight: 2
     _minRangeCells: 0
-    _aiLockAfterRange: {x: 1.2, y: 2.5}
+    _aiLockAfterRange: {x: 0.65, y: 1.15}
     _interruptAiLockSeconds: 0.4
     _sfxCharge: {fileID: 8300000, guid: 0c1b6e0d4c7b77744b165a0ee886cbe2, type: 3}
     _sfxRelease: {fileID: 8300000, guid: 4b4e37ad91dca7e4a8ada3b42134c50e, type: 3}
@@ -129,8 +129,8 @@ MonoBehaviour:
   _bigScytheAtkUp:
     _dcId: bigScytheAtkUp
     _skillId: 2
-    _damage: 28
-    _chargeSeconds: 0.8
+    _damage: 34
+    _chargeSeconds: 0.65
     _cooldownSeconds: 0
     _hitFrame: 7
     _radiusCells: 0
@@ -144,7 +144,7 @@ MonoBehaviour:
     _execAnimSpeed: 1
     _selectionWeight: 0
     _minRangeCells: 0
-    _aiLockAfterRange: {x: 1.2, y: 2.5}
+    _aiLockAfterRange: {x: 0.65, y: 1.15}
     _interruptAiLockSeconds: 0.4
     _sfxCharge: {fileID: 8300000, guid: 0c1b6e0d4c7b77744b165a0ee886cbe2, type: 3}
     _sfxRelease: {fileID: 8300000, guid: 4b6f7a46346d37d4882426982faf8323, type: 3}
@@ -154,9 +154,9 @@ MonoBehaviour:
   _scytheThrow:
     _dcId: scytheThrow
     _skillId: 3
-    _damage: 19
-    _chargeSeconds: 2
-    _cooldownSeconds: 8
+    _damage: 24
+    _chargeSeconds: 1.4
+    _cooldownSeconds: 5.5
     _hitFrame: 8
     _radiusCells: 0
     _hitboxWidthCells: 10
@@ -169,7 +169,7 @@ MonoBehaviour:
     _execAnimSpeed: 1
     _selectionWeight: 3
     _minRangeCells: 0
-    _aiLockAfterRange: {x: 1.5, y: 2.5}
+    _aiLockAfterRange: {x: 0.7, y: 1.2}
     _interruptAiLockSeconds: 0.4
     _sfxCharge: {fileID: 8300000, guid: 0c1b6e0d4c7b77744b165a0ee886cbe2, type: 3}
     _sfxRelease: {fileID: 8300000, guid: 48ab27cbac5b6454dbdc3dd1a8bebede, type: 3}
@@ -179,9 +179,9 @@ MonoBehaviour:
   _soulShot:
     _dcId: soulShot
     _skillId: 4
-    _damage: 12
-    _chargeSeconds: 1.2
-    _cooldownSeconds: 4
+    _damage: 16
+    _chargeSeconds: 0.85
+    _cooldownSeconds: 3.2
     _hitFrame: 6
     _radiusCells: 0.3
     _hitboxWidthCells: 0
@@ -194,7 +194,7 @@ MonoBehaviour:
     _execAnimSpeed: 1
     _selectionWeight: 4
     _minRangeCells: 6
-    _aiLockAfterRange: {x: 0.75, y: 1.5}
+    _aiLockAfterRange: {x: 0.45, y: 0.85}
     _interruptAiLockSeconds: 0.6
     _sfxCharge: {fileID: 8300000, guid: 68a6ad3289e79d64e81412fd6d40c512, type: 3}
     _sfxRelease: {fileID: 8300000, guid: c3398c12517474f45a33b4a87fd7a292, type: 3}
@@ -204,9 +204,9 @@ MonoBehaviour:
   _soulBlast:
     _dcId: soulBlast
     _skillId: 5
-    _damage: 19
-    _chargeSeconds: 0.7
-    _cooldownSeconds: 1.5
+    _damage: 25
+    _chargeSeconds: 0.58
+    _cooldownSeconds: 1.8
     _hitFrame: 4
     _radiusCells: 6
     _hitboxWidthCells: 0
@@ -219,7 +219,7 @@ MonoBehaviour:
     _execAnimSpeed: 1
     _selectionWeight: 4
     _minRangeCells: 0
-    _aiLockAfterRange: {x: 0.75, y: 1.5}
+    _aiLockAfterRange: {x: 0.5, y: 0.9}
     _interruptAiLockSeconds: 0.4
     _sfxCharge: {fileID: 8300000, guid: d368e7f7d8b4dc74c844c0ce11f74aca, type: 3}
     _sfxRelease: {fileID: 8300000, guid: 97c465ddf7b91e94d9b12e4f2b07a88c, type: 3}
@@ -231,7 +231,7 @@ MonoBehaviour:
     _skillId: 6
     _damage: 0
     _chargeSeconds: 7
-    _cooldownSeconds: 10
+    _cooldownSeconds: 8
     _hitFrame: 138
     _radiusCells: 0
     _hitboxWidthCells: 0
@@ -244,7 +244,7 @@ MonoBehaviour:
     _execAnimSpeed: 1
     _selectionWeight: 0
     _minRangeCells: 0
-    _aiLockAfterRange: {x: 2.5, y: 2.5}
+    _aiLockAfterRange: {x: 1.5, y: 1.5}
     _interruptAiLockSeconds: 0.4
     _sfxCharge: {fileID: 8300000, guid: 6304693d89607f44dac415746396ef9b, type: 3}
     _sfxRelease: {fileID: 0}
@@ -253,6 +253,7 @@ MonoBehaviour:
     _executeVfx: {fileID: 11400000, guid: 4d7cee9d4cdd3b94aa3704731cdf0161, type: 2}
   _ultimate:
     _soulsRequired: 6
+    _soulsHarvestedOnStageEscalation: 2
     _orbOrbitCells: 3
     _orbNormalAngularSpeedRadPerSec: 3
     _orbSpiralAngularSpeedRadPerSec: 12
@@ -264,7 +265,7 @@ MonoBehaviour:
     _spiralDurationSeconds: 4
     _chainMissTimeoutSeconds: 6
     _nukeMaxHpRatio: 0.9
-    _postUltimateAiLock: 2.5
+    _postUltimateAiLock: 1.5
     _bossHorizontalOffsetCells: 4.9
     _bossVerticalOffsetPx: 139.2
     _cameraZoomDivisor: 1.2
@@ -1361,6 +1362,9 @@ MonoBehaviour:
     _scytheDeleteVfx: {fileID: 11400000, guid: abf99b27aaad47c459aeaaa41f76ee03, type: 2}
     _interphaseScreamVfx: {fileID: 11400000, guid: e96cfd295a4d62c46bff45360ae9c780, type: 2}
     _soulScatterVfx: {fileID: 11400000, guid: d6d4d83677e43ff44b99ff7f7e159d6b, type: 2}
+    _homingSoulVfx: {fileID: 11400000, guid: afcd7d8d33cccb44eada9a5070700215, type: 2}
+    _bigScythePreshotBeamVfx: {fileID: 11400000, guid: 4e299db02b4be014c9442c3d0dd65723, type: 2}
+    _soulDrainEndVfx: {fileID: 11400000, guid: 29de4ea5a1ed762498b073f72a3415e7, type: 2}
   _fleshColor: {r: 0.92941177, g: 0.9843137, b: 1, a: 1}
   _glowInnerColor: {r: 1, g: 1, b: 1, a: 1}
   _glowOuterColor: {r: 0.07450981, g: 0, b: 1, a: 1}

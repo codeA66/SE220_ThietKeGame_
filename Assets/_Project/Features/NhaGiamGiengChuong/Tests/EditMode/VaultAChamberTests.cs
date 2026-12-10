@@ -1488,6 +1488,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                 Assert.IsNotNull(src, $"Missing AudioSource at VaultA.prefab/{childPath}");
                 Assert.IsNotNull(src.outputAudioMixerGroup, $"VaultA.prefab/{childPath} must bind MasterAudioMixer.");
                 Assert.AreEqual(AudioSettingsService.GroupAmbience, src.outputAudioMixerGroup.name, $"VaultA.prefab/{childPath} must route to Ambience bus.");
+                Assert.LessOrEqual(src.volume, 0.28f, $"VaultA.prefab/{childPath} volume ({src.volume:F2}) must stay calibrated below 0.28 so sanctuary mix never blasts.");
             }
             foreach (var light in vaultPrefab.GetComponentsInChildren<Light2D>(true))
             {

@@ -48,6 +48,9 @@ namespace DeadCells.BossDeath
         private const float HeroCenterOffsetY = 0.8f;
 
         private static readonly Color UltimateFlashColor = new Color(0.85f, 0.1f, 0.15f, 1f);
+        private static readonly Color ChainSummonTelegraphFlashColor = new Color(0.45f, 0.82f, 1.0f, 1f);
+        private const float LiveChainTelegraphDelaySeconds = 0.32f;
+        private const float LiveChainMaxReadableSpeedUnitsPerSec = 21.5f;
 
         private readonly DeathContext _ctx;
         private readonly List<DeathChainEntity> _chains = new List<DeathChainEntity>(ChainCount);
@@ -112,6 +115,20 @@ namespace DeadCells.BossDeath
             _ctx.ActiveSkillInterruptCallback = null;
             _ctx.Motor.ResetForSkillCharge(zeroVelocity: true);
             _ctx.Animator.PlayState("drain_load");
+            _ctx.BurstCloakWisps(26);
+            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.InterphaseScreamVfx != null)
+            {
+                _ctx.Vfx.Play(_ctx.Data.Vfx.InterphaseScreamVfx, _ctx.CenterPosition, scale: 1.35f);
+            }
+
+            if (_ctx.ScreenFlashOverlay != null)
+            {
+                _ctx.ScreenFlashOverlay.TryPulse(ChainSummonTelegraphFlashColor, 0.24f, 0.30f);
+            }
+
+            _ctx.CameraFollow?.Shake(0.24f, 0.28f);
+            CurrentDarknessAlpha = 0.22f;
+            _ctx.SetUltiDarknessAlpha(CurrentDarknessAlpha);
 
             float grabRadius = _ctx.Data != null
                 ? _ctx.Data.ChainGrabRadiusUnits
@@ -135,6 +152,12 @@ namespace DeadCells.BossDeath
                     loopSfx: chainLoopClip);
                 chain.SuppressGrabEffects = true;
                 chain.HonorTargetInvulnerability = true;
+                if (Application.isPlaying)
+                {
+                    chain.SetSpeedOverride(Mathf.Min(chain.SpeedUnitsPerSec, LiveChainMaxReadableSpeedUnitsPerSec));
+                    chain.SetLaunchDelay(LiveChainTelegraphDelaySeconds + i * 0.06f);
+                }
+
                 _chains.Add(chain);
             }
 
@@ -330,9 +353,17 @@ namespace DeadCells.BossDeath
             {
                 _drainEndPlayed = true;
                 _ctx.Animator.PlayState("drain_end");
-                if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.SoulDrainVfx != null)
+                if (_ctx.Vfx != null && _ctx.Data != null)
                 {
-                    _ctx.Vfx.Play(_ctx.Data.Vfx.SoulDrainVfx, _ctx.ChestWorldPosition);
+                    if (_ctx.Data.Vfx.SoulDrainVfx != null)
+                    {
+                        _ctx.Vfx.Play(_ctx.Data.Vfx.SoulDrainVfx, _ctx.ChestWorldPosition, scale: 1.30f);
+                    }
+
+                    if (_ctx.Data.Vfx.SoulDrainEndVfx != null)
+                    {
+                        _ctx.Vfx.Play(_ctx.Data.Vfx.SoulDrainEndVfx, _ctx.ChestWorldPosition, scale: 1.25f);
+                    }
                 }
             }
 
@@ -379,6 +410,28 @@ namespace DeadCells.BossDeath
                 {
                     _ctx.CameraFollow.Shake(0.6f, 0.4f);
                 }
+
+                if (_ctx.Vfx != null && _ctx.Data != null)
+                {
+                    Vector2 blastPos = _ctx.HeroCenterPosition;
+                    if (_ctx.Data.Vfx.SoulBlastExplosionVfx != null)
+                    {
+                        _ctx.Vfx.Play(_ctx.Data.Vfx.SoulBlastExplosionVfx, blastPos, scale: 1.55f);
+                    }
+
+                    if (_ctx.Data.Vfx.SoulScatterVfx != null)
+                    {
+                        for (int i = 0; i < 12; i++)
+                        {
+                            float deg = i * 30f;
+                            float rad = deg * Mathf.Deg2Rad;
+                            Vector3 p = new Vector3(blastPos.x + Mathf.Cos(rad) * 0.9f, blastPos.y + Mathf.Sin(rad) * 0.9f, 0f);
+                            _ctx.Vfx.Play(_ctx.Data.Vfx.SoulScatterVfx, p, angle: deg, scale: 1.30f);
+                        }
+                    }
+                }
+
+                _ctx.BurstCloakWisps(30);
 
                 AudioClip detonateClip = _ctx.Data != null
                     ? (_ctx.Data.SoulUltimate?.SfxRelease ?? _ctx.Data.SoulBlast?.SfxRelease ?? _ctx.Data.Audio.BossDieSfx)

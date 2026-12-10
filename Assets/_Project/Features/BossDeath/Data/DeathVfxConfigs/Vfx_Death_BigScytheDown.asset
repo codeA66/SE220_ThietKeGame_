@@ -35,8 +35,9 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 31d472531cf12754d94c1a405572a35a, type: 3}
   - {fileID: 21300000, guid: b311ebca9814af349babbd5f65ff7da5, type: 3}
   _fps: 24
-  _tint: {r: 1, g: 1, b: 1, a: 1}
-  _scale: 1
-  _sortingOrder: 4
+  _tint: {r: 1.6, g: 1.45, b: 2.35, a: 1}
+  _scale: 1.25
+  _sortingOrder: 16
   _prewarmCount: 3
   _unlit: 1
+  _materialOverride: {fileID: 2100000, guid: 6f1cc5885210d9e47bd611a83c5eb334, type: 2}

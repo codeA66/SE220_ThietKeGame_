@@ -38,13 +38,13 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private GameObject _chamberRoot;
         [SerializeField] private GameObject _dungeonParallaxRoot;
         [SerializeField] private AudioSource _chamberAudio;
-        [SerializeField] private float _chamberAudioVolume = 0.55f;
+        [SerializeField] private float _chamberAudioVolume = 0.34f;
         [SerializeField] private ChamberFramingSequence _framingSequence;
         [SerializeField] private bool _startsUnlocked;
         [SerializeField] private float _fadeDuration = 0.35f;
         [SerializeField] private AudioSource _sfxSource;
         [SerializeField] private AudioClip _transitionSfx;
-        [SerializeField] private float _transitionSfxVolume = 0.78f;
+        [SerializeField] private float _transitionSfxVolume = 0.56f;
 
         private InputAction _interactAction;
         private bool _isUnlocked;

@@ -230,6 +230,7 @@ namespace DeadCells.BossDeath
         public sealed class SoulUltimateConfig
         {
             [SerializeField, Min(1)] private int _soulsRequired = 6;
+            [SerializeField, Min(0)] private int _soulsHarvestedOnStageEscalation = 0;
             [SerializeField, Min(0.1f)] private float _orbOrbitCells = 3f;
             [SerializeField, Min(0.1f)] private float _orbNormalAngularSpeedRadPerSec = 3.0f;
             [SerializeField, Min(0.1f)] private float _orbSpiralAngularSpeedRadPerSec = 12.0f;
@@ -247,6 +248,7 @@ namespace DeadCells.BossDeath
             [SerializeField, Min(1f)] private float _cameraZoomDivisor = 1.2f;
 
             public int SoulsRequired => _soulsRequired;
+            public int SoulsHarvestedOnStageEscalation => _soulsHarvestedOnStageEscalation;
             public float OrbOrbitCells => _orbOrbitCells;
             public float OrbOrbitUnits => CellsToUnits(_orbOrbitCells);
             public float OrbNormalAngularSpeedRadPerSec => _orbNormalAngularSpeedRadPerSec;
@@ -389,6 +391,9 @@ namespace DeadCells.BossDeath
             [SerializeField] private VfxDefinition _scytheDeleteVfx = null;
             [SerializeField] private VfxDefinition _interphaseScreamVfx = null;
             [SerializeField] private VfxDefinition _soulScatterVfx = null;
+            [SerializeField] private VfxDefinition _homingSoulVfx = null;
+            [SerializeField] private VfxDefinition _bigScythePreshotBeamVfx = null;
+            [SerializeField] private VfxDefinition _soulDrainEndVfx = null;
 
             public VfxDefinition ScytheSummoningVfx => _scytheSummoningVfx;
             public VfxDefinition ScytheComboSwingVfx => _scytheComboSwingVfx;
@@ -404,6 +409,9 @@ namespace DeadCells.BossDeath
             public VfxDefinition ScytheDeleteVfx => _scytheDeleteVfx;
             public VfxDefinition InterphaseScreamVfx => _interphaseScreamVfx;
             public VfxDefinition SoulScatterVfx => _soulScatterVfx;
+            public VfxDefinition HomingSoulVfx => _homingSoulVfx;
+            public VfxDefinition BigScythePreshotBeamVfx => _bigScythePreshotBeamVfx;
+            public VfxDefinition SoulDrainEndVfx => _soulDrainEndVfx;
 
 #if UNITY_EDITOR
             public void SetEditorDefinitions(
@@ -420,7 +428,10 @@ namespace DeadCells.BossDeath
                 VfxDefinition deathDefeatVfx,
                 VfxDefinition scytheDeleteVfx,
                 VfxDefinition interphaseScreamVfx,
-                VfxDefinition soulScatterVfx)
+                VfxDefinition soulScatterVfx,
+                VfxDefinition homingSoulVfx = null,
+                VfxDefinition bigScythePreshotBeamVfx = null,
+                VfxDefinition soulDrainEndVfx = null)
             {
                 _scytheSummoningVfx = scytheSummoningVfx;
                 _scytheComboSwingVfx = scytheComboSwingVfx;
@@ -436,6 +447,9 @@ namespace DeadCells.BossDeath
                 _scytheDeleteVfx = scytheDeleteVfx;
                 _interphaseScreamVfx = interphaseScreamVfx;
                 _soulScatterVfx = soulScatterVfx;
+                if (homingSoulVfx != null) _homingSoulVfx = homingSoulVfx;
+                if (bigScythePreshotBeamVfx != null) _bigScythePreshotBeamVfx = bigScythePreshotBeamVfx;
+                if (soulDrainEndVfx != null) _soulDrainEndVfx = soulDrainEndVfx;
             }
 #endif
         }
@@ -605,6 +619,7 @@ namespace DeadCells.BossDeath
 
         public SoulUltimateConfig Ultimate => _ultimate;
         public int SoulsRequired => _ultimate.SoulsRequired;
+        public int SoulsHarvestedOnStageEscalation => _ultimate.SoulsHarvestedOnStageEscalation;
         public float OrbOrbitCells => _ultimate.OrbOrbitCells;
         public float OrbOrbitUnits => _ultimate.OrbOrbitUnits;
         public float ChainGrabRadiusPx => _ultimate.ChainGrabRadiusPx;

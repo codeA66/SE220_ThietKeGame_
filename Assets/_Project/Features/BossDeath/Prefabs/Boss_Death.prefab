@@ -80,8 +80,8 @@ ParticleSystem:
     startLifetime:
       serializedVersion: 3
       minMaxState: 3
-      scalar: 1.35
-      minScalar: 0.75
+      scalar: 1.45
+      minScalar: 0.85
       maxCurve:
         serializedVersion: 2
         m_Curve: []
@@ -97,8 +97,8 @@ ParticleSystem:
     startSpeed:
       serializedVersion: 3
       minMaxState: 3
-      scalar: 0.55
-      minScalar: 0.22
+      scalar: 0.72
+      minScalar: 0.28
       maxCurve:
         serializedVersion: 2
         m_Curve: []
@@ -114,8 +114,8 @@ ParticleSystem:
     startColor:
       serializedVersion: 2
       minMaxState: 2
-      minColor: {r: 0.345, g: 0.188, b: 0.471, a: 0.58}
-      maxColor: {r: 0.451, g: 0.949, b: 1, a: 0.48}
+      minColor: {r: 0.58, g: 0.32, b: 0.85, a: 0.76}
+      maxColor: {r: 0.52, g: 0.96, b: 1, a: 0.7}
       maxGradient:
         serializedVersion: 2
         key0: {r: 1, g: 1, b: 1, a: 1}
@@ -179,8 +179,8 @@ ParticleSystem:
     startSize:
       serializedVersion: 3
       minMaxState: 3
-      scalar: 0.28
-      minScalar: 0.14
+      scalar: 0.36
+      minScalar: 0.18
       maxCurve:
         serializedVersion: 2
         m_Curve: []
@@ -280,7 +280,7 @@ ParticleSystem:
         m_RotationOrder: 4
     randomizeRotationDirection: 0
     gravitySource: 0
-    maxNumParticles: 16
+    maxNumParticles: 28
     customEmitterVelocity: {x: 0, y: 0, z: 0}
     size3D: 0
     rotation3D: 0
@@ -2587,7 +2587,7 @@ MonoBehaviour:
   m_Light2DProvider:
     rid: -2
   m_SelectionSources:
-    rid: 236975780745969664
+    rid: 236975783233454080
   m_FalloffIntensity: 0.62
   m_Color: {r: 0.49411765, g: 0.9372549, b: 1, a: 1}
   m_Intensity: 1.15
@@ -2633,7 +2633,7 @@ MonoBehaviour:
     RefIds:
     - rid: -2
       type: {class: , ns: , asm: }
-    - rid: 236975780745969664
+    - rid: 236975783233454080
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
         m_SelectedHashCode: 3
@@ -2693,7 +2693,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6ad30998da40b2d44b98c9432a0e0744, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Combat::DeadCells.Combat.Health
-  _maxHealth: 1350
+  _maxHealth: 2250
   _invulnerabilityAfterHit: 0
 --- !u!61 &3833981777426268457
 BoxCollider2D:

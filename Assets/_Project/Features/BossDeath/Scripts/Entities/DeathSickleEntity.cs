@@ -56,6 +56,7 @@ namespace DeadCells.BossDeath
         private LayerMask _targetMask;
         private ContactFilter2D _contactFilter;
         private Action<DeathSickleEntity> _onDestroyed;
+        private Action<Health, DamageInfo> _onHitTarget;
         private Action<DeathSickleEntity> _poolRelease;
         private Action<AudioClip> _externalSfxPlayer;
         private VfxSpawner _vfxSpawner;
@@ -125,6 +126,7 @@ namespace DeadCells.BossDeath
             _velocity = Vector2.zero;
             _target = null;
             _onDestroyed = null;
+            _onHitTarget = null;
             _cooldowns.Clear();
             SetHurtboxEnabled(false);
 
@@ -147,7 +149,8 @@ namespace DeadCells.BossDeath
             AudioClip breakSfx = null,
             VfxSpawner vfxSpawner = null,
             VfxDefinition breakVfx = null,
-            Action<AudioClip> playSfx = null)
+            Action<AudioClip> playSfx = null,
+            Action<Health, DamageInfo> onHitTarget = null)
         {
             if (gameObject != null && !gameObject.activeSelf)
             {
@@ -179,6 +182,7 @@ namespace DeadCells.BossDeath
             _damage = Mathf.Max(1, damage);
             _targetMask = targetMask;
             _onDestroyed = onDestroyed;
+            _onHitTarget = onHitTarget;
             if (playSfx != null) _externalSfxPlayer = playSfx;
             if (spawnSfx != null) _spawnSfx = spawnSfx;
             if (breakSfx != null) _breakSfx = breakSfx;
@@ -383,6 +387,7 @@ namespace DeadCells.BossDeath
                 if (targetHealth.TakeDamage(info))
                 {
                     SetTargetCooldown(targetHealth, DefaultPerTargetCooldownSeconds);
+                    _onHitTarget?.Invoke(targetHealth, info);
                 }
             }
         }

@@ -182,9 +182,9 @@ namespace DeadCells.BossDeath.Tests.Play
                 boss.Context.SetBossVisualVisible(true);
                 bossHud.Bind(boss.Health, boss.DisplayName);
                 bossHud.SetVisible(true, immediate: true);
-                // Bypass dormant damage filter so real live BossHealthBarHud renders 1080/1350 crimson fill + amber damage trail,
+                // Bypass dormant damage filter so real live BossHealthBarHud renders ~80% crimson fill + amber damage trail,
                 // then settle the transient hit-flash so Boss Death's purple cloak & #EDFBFF skull render cleanly!
-                boss.Health.TakeDamage(new DamageInfo(270, 1, 0f, 0f, false, player.gameObject, bypassDamageFilter: true));
+                boss.Health.TakeDamage(new DamageInfo(Mathf.RoundToInt(boss.Health.Max * 0.20f), 1, 0f, 0f, false, player.gameObject, bypassDamageFilter: true));
                 boss.Context.Animator?.ClearHitFlash();
                 HideActiveDamagePopups();
                 boss.Context.SetUltiDarknessAlpha(0f);
@@ -205,7 +205,7 @@ namespace DeadCells.BossDeath.Tests.Play
                 // UltiEdgeVignette, SpectralRimGlow walls, and Boss HUD stay 100% sharp!
                 // =========================================================================
                 DarkFantasyHud.SetVisible(true);
-                boss.Health.TakeDamage(new DamageInfo(675, 1, 0f, 0f, false, player.gameObject, bypassDamageFilter: true)); // 405 / 1350 (30%)
+                boss.Health.TakeDamage(new DamageInfo(Mathf.RoundToInt(boss.Health.Max * 0.50f), 1, 0f, 0f, false, player.gameObject, bypassDamageFilter: true)); // ~30% HP
                 boss.ApplyStageVisualAura(3);
                 boss.Context.Animator?.ClearHitFlash();
                 HideActiveDamagePopups();
@@ -626,7 +626,8 @@ namespace DeadCells.BossDeath.Tests.Play
             Assert.IsFalse(encounter.IsSequenceRunning, "Defeat sequence must finish cleanly with zero softlock.");
             Assert.IsTrue(encounter.IsEncounterCompleted);
             Assert.IsTrue(encounter.IsExitUnlocked, "DAExit must unlock after defeat.");
-            Assert.IsTrue(boss.Context.IsBossVisualHidden, "Boss visual must stay hidden after defeat.");
+            Assert.IsTrue(boss.Context.IsBossCorpseOnGround, "Boss corpse must rest visibly on FloorY after defeat (Phase 2 hook).");
+            Assert.IsFalse(boss.Context.IsBossVisualHidden, "Boss corpse visual must remain visible on the floor after defeat.");
             Assert.IsFalse(boss.IsCombatActive, "Boss must stay inactive after defeat.");
             Assert.IsFalse(player.IsInScriptedSequence, "Player control must be restored after defeat.");
             Assert.IsFalse(player.IsInForcedLock, "Player physics must be Dynamic after defeat.");

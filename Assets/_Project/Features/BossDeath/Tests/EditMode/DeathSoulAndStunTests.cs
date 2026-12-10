@@ -661,13 +661,16 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsFalse(lightningFx.IsActive, "Lightning VFX must decay and disable after duration.");
             Assert.IsFalse(wall.IsClosed);
             Assert.IsFalse(bossDoor.enabled);
-            Assert.IsTrue(boss.Context.IsBossVisualHidden);
+            Assert.IsTrue(boss.Context.IsBossCorpseOnGround, "Boss corpse must rest visibly on FloorY after Phase 1 defeat lightning.");
+            Assert.IsFalse(boss.Context.IsBossVisualHidden, "Boss corpse visual must remain visible on the floor for Phase 2 hook.");
+            Assert.AreEqual(bounds.FloorY + 0.55f, boss.Context.CenterPosition.y, 0.05f);
             Assert.AreEqual(bounds.BossSpotPosition + new Vector2(0f, 2.25f), boss.DefeatState.DefeatFlightTarget);
             Assert.IsTrue(player.Controller.IsPostCutsceneGraceActive);
 
             // 2. Hold-to-Skip (0.6s via PlayerInputReader.IsSkipHeld) snaps clean & resets non-menu HitStop + lightning
             wall.Close(animate: false);
             bossDoor.enabled = true;
+            boss.Context.SetBossCorpseOnGround(false, bounds.FloorY);
             boss.Context.SetBossVisualVisible(true);
             lightningFx.PlayStrike(Vector2.zero, new Vector2(3f, 6f));
             hitStop.Slow(1.5f, 0.35f);
@@ -679,7 +682,8 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsFalse(lightningFx.IsActive, "Hold-to-Skip must immediately clear active lightning VFX.");
             Assert.IsFalse(wall.IsClosed);
             Assert.IsFalse(bossDoor.enabled);
-            Assert.IsTrue(boss.Context.IsBossVisualHidden);
+            Assert.IsTrue(boss.Context.IsBossCorpseOnGround, "Skipped defeat must snap Boss corpse cleanly onto FloorY.");
+            Assert.IsFalse(boss.Context.IsBossVisualHidden);
             Assert.AreEqual(1f, Time.timeScale, 1e-4f);
             player.Input.SetSkipHeldForTests(false);
 
@@ -736,6 +740,45 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsTrue(boss.ScytheThrowState.WasChainedFromCombo);
             Assert.GreaterOrEqual(boss.Context.Souls.SoulLevel, 1,
                 "ScytheCombo passing through Player must steal at least 1 SoulOrb.");
+        }
+
+        [Test]
+        public void StageEscalationSoulHarvest_AndSoulBlastHit_GuaranteeChainBindTrigger()
+        {
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(0f, 1.5f));
+            DeathBossController boss = CreateBoss(
+                player: player.Controller,
+                bossPos: new Vector2(0f, 3.0f),
+                out BossDeathData data,
+                out DeathArenaBounds _,
+                out GameObject bossGo);
+
+            // Configure data-driven stage harvest = 2 (matching tuned BossDeathData.asset)
+            var soData = new UnityEditor.SerializedObject(data);
+            soData.FindProperty("_ultimate").FindPropertyRelative("_soulsHarvestedOnStageEscalation").intValue = 2;
+            soData.ApplyModifiedPropertiesWithoutUndo();
+
+            boss.BeginCombat();
+            Assert.AreEqual(0, boss.Context.Souls.SoulLevel);
+
+            // Crossing Stage 1 (80%), Stage 2 (60%), Stage 3 (30%) harvests 2 + 2 + 2 = 6/6 souls even if player dodges all attacks!
+            int maxHp = boss.Health.Max;
+            Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(Mathf.CeilToInt(maxHp * 0.25f), 1, 0f, 0f, false, bossGo)));
+            Assert.AreEqual(2, boss.Context.Souls.SoulLevel);
+            boss.Tick(1.2f);
+            Assert.AreEqual(DeathAction.ScytheThrow, boss.ChooseNextAction(5f)); // consume stage 1 forced action
+
+            Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(Mathf.CeilToInt(maxHp * 0.25f), 1, 0f, 0f, false, bossGo)));
+            Assert.AreEqual(4, boss.Context.Souls.SoulLevel);
+            boss.Tick(1.2f);
+            Assert.AreEqual(DeathAction.BigScytheAttack, boss.ChooseNextAction(5f)); // consume stage 2 forced action
+
+            Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(Mathf.CeilToInt(maxHp * 0.25f), 1, 0f, 0f, false, bossGo)));
+            Assert.AreEqual(6, boss.Context.Souls.SoulLevel, "Boss must reach 6/6 souls by Stage 3 so every fight guarantees SoulUltimate chain bind.");
+            Assert.IsTrue(boss.Context.Souls.IsFull);
+            boss.Tick(1.2f);
+            Assert.AreEqual(DeathAction.ScytheCombo, boss.ChooseNextAction(5f)); // consume stage 3 forced action
+            Assert.AreEqual(DeathAction.SoulUltimate, boss.ChooseNextAction(5f), "Once Stage 3 forced action finishes, Boss must immediately unleash SoulUltimate 4-chain bind.");
         }
 
         private DeathBossController CreateBoss(

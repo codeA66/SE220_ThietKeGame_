@@ -16999,7 +16999,7 @@ MonoBehaviour:
   _uiAudioSource: {fileID: 1249201823}
   _openSfx: {fileID: 8300000, guid: f4e01a324b3ef16419dee91b833135f2, type: 3}
   _closeSfx: {fileID: 8300000, guid: ab1c6d9869da9004f9f54c3b7efb2fb7, type: 3}
-  _uiSfxVolume: 0.68
+  _uiSfxVolume: 0.5
 --- !u!61 &476230574
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -18825,13 +18825,13 @@ MonoBehaviour:
   _chamberRoot: {fileID: 152713217}
   _dungeonParallaxRoot: {fileID: 401708987}
   _chamberAudio: {fileID: 896083834}
-  _chamberAudioVolume: 0.62
+  _chamberAudioVolume: 0.34
   _framingSequence: {fileID: 1042219825}
   _startsUnlocked: 1
   _fadeDuration: 0.35
   _sfxSource: {fileID: 1140850217}
   _transitionSfx: {fileID: 8300000, guid: 1befd2d9bfb0cb94abc6a79104668396, type: 3}
-  _transitionSfxVolume: 0.78
+  _transitionSfxVolume: 0.56
 --- !u!61 &533827182
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -33009,7 +33009,7 @@ MonoBehaviour:
   _breakParticles: {fileID: 678223622}
   _revealAudioSource: {fileID: 1140850217}
   _secretRevealClip: {fileID: 8300000, guid: 5ef65628116a5814fb734e9d28cb2986, type: 3}
-  _secretRevealVolume: 0.85
+  _secretRevealVolume: 0.62
 --- !u!1 &800520176
 GameObject:
   m_ObjectHideFlags: 0
@@ -34412,13 +34412,13 @@ MonoBehaviour:
   _chamberRoot: {fileID: 152713217}
   _dungeonParallaxRoot: {fileID: 401708987}
   _chamberAudio: {fileID: 896083834}
-  _chamberAudioVolume: 0.62
+  _chamberAudioVolume: 0.34
   _framingSequence: {fileID: 1042219825}
   _startsUnlocked: 0
   _fadeDuration: 0.35
   _sfxSource: {fileID: 1140850217}
   _transitionSfx: {fileID: 8300000, guid: 31885f36795bca84298f0a98b426ffb4, type: 3}
-  _transitionSfxVolume: 0.78
+  _transitionSfxVolume: 0.56
 --- !u!61 &832687067
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -41725,7 +41725,7 @@ MonoBehaviour:
   _fader: {fileID: 1133349609}
   _chamberAudio: {fileID: 896083834}
   _introAudio: {fileID: 1711906989}
-  _targetAudioVolume: 0.62
+  _targetAudioVolume: 0.34
   _gameplayHud: {fileID: 2140195383}
   _statsStrip: {fileID: 1970255602}
   _inscription: {fileID: 476230573}

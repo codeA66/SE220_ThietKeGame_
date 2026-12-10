@@ -205,6 +205,12 @@ namespace DeadCells.BossDeath
 
             string chargeClip = _fromComboChain ? "lanceFaux_charge" : "invocation_start";
             _ctx.Animator.PlayState(chargeClip, skill != null ? skill.ChargeAnimSpeed : 1f);
+            _ctx.BurstCloakWisps(14);
+            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.ScytheSummoningVfx != null)
+            {
+                _ctx.Vfx.Play(_ctx.Data.Vfx.ScytheSummoningVfx, _ctx.CenterPosition, flipX: _throwDirection < 0, scale: 1.15f);
+            }
+
             if (skill != null)
             {
                 _ctx.PlaySfx(skill.SfxCharge);
@@ -232,6 +238,13 @@ namespace DeadCells.BossDeath
 
             _ctx.Motor.SetFacing(_throwDirection);
             _ctx.Animator.PlayState("lanceFaux_end", skill != null ? skill.ExecAnimSpeed : 1f);
+            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.ScytheComboSwingVfx != null)
+            {
+                _ctx.Vfx.Play(_ctx.Data.Vfx.ScytheComboSwingVfx, _ctx.CenterPosition, flipX: _throwDirection < 0, scale: 1.15f);
+            }
+
+            _ctx.BurstCloakWisps(14);
+            _ctx.CameraFollow?.Shake(0.20f, 0.16f);
             if (skill != null)
             {
                 _ctx.PlaySfx(skill.SfxRelease);
@@ -397,6 +410,11 @@ namespace DeadCells.BossDeath
             _ctx.Motor.FaceTarget(scythePos.x);
             _ctx.Motor.MoveConstantTo(scythePos, dashSpeed, _ctx.SpeedMultiplier);
             _ctx.Animator.PlayState("lanceFauxDash_charge");
+            _ctx.BurstCloakWisps(14);
+            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.InterphaseScreamVfx != null)
+            {
+                _ctx.Vfx.Play(_ctx.Data.Vfx.InterphaseScreamVfx, _ctx.CenterPosition, scale: 0.90f);
+            }
         }
 
         private void TickDashingToScythe(float dt)
@@ -428,6 +446,11 @@ namespace DeadCells.BossDeath
 
         private void CompleteThrowAndCleanup()
         {
+            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.SoulScatterVfx != null)
+            {
+                _ctx.Vfx.Play(_ctx.Data.Vfx.SoulScatterVfx, _ctx.CenterPosition, scale: 1.15f);
+            }
+
             _ctx.DestroyActiveScythe();
             _ctx.Motor.StopImmediate();
             _ctx.HasSuperArmor = false;

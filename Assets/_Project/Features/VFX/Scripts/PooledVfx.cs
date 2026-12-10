@@ -36,7 +36,9 @@ namespace DeadCells.VFX
                 _renderer.sortingLayerID = vfxLayerId;
             transform.localScale = Vector3.one * definition.Scale;
             _renderer.color = definition.Tint;
-            if (definition.Unlit && RuntimeSprites.UnlitMaterial != null)
+            if (definition.MaterialOverride != null)
+                _renderer.sharedMaterial = definition.MaterialOverride;
+            else if (definition.Unlit && RuntimeSprites.UnlitMaterial != null)
                 _renderer.sharedMaterial = RuntimeSprites.UnlitMaterial;
         }
 

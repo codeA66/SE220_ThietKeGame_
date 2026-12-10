@@ -25,15 +25,17 @@ namespace DeadCells.BossDeath
         }
 
         private const float DesiredHorizontalOffsetUnits = 2.25f;
-        private const float ApproachMoveSpeed = 3.0f;
-        private const float ApproachSafetyTimeoutSeconds = 2.0f;
+        private const float ApproachMoveSpeed = 4.6f;
+        private const float ApproachSafetyTimeoutSeconds = 1.6f;
         private const float DefaultDownChargeSeconds = 2.0f;
         private const float DefaultUpChargeSeconds = 0.8f;
         private const float ReFaceChargeRatio = 0.275f;
-        private const float ChainUpPauseSeconds = 0.3f;
+        private const float ChainUpPauseSeconds = 0.25f;
         private const float DefaultSweepWidthUnits = 12.0f;
         private const float DefaultSweepHeightUnits = 37.5f;
         private const float WarningPillarOffsetYFromFloor = 3.125f;
+        private const float WarningPillarBeamOffsetYFromFloor = 6.25f;
+        private const float WarningPillarRepulseIntervalSeconds = 0.55f;
 
         private static readonly float[] WarningPillarHorizontalOffsets = { 2.5f, 6.25f, 10.0f };
 
@@ -44,6 +46,7 @@ namespace DeadCells.BossDeath
         private SubPhase _subPhase;
         private float _phaseTimer;
         private float _chargeDuration;
+        private float _pillarRepulseTimer;
         private bool _reFacedDuringDownCharge;
 
         public SubPhase CurrentSubPhase => _subPhase;
@@ -145,6 +148,7 @@ namespace DeadCells.BossDeath
 
             _subPhase = SubPhase.ChargeDown;
             _phaseTimer = 0f;
+            _pillarRepulseTimer = 0f;
             _reFacedDuringDownCharge = false;
             _chargeDuration = (downSkill != null && downSkill.ChargeSeconds > 0f ? downSkill.ChargeSeconds : DefaultDownChargeSeconds) / speedMul;
 
@@ -155,6 +159,12 @@ namespace DeadCells.BossDeath
             _ctx.ActiveSkillInterruptCallback = OnInterruptedDown;
 
             _ctx.Animator.PlayState("fauchageDown_load", downSkill != null ? downSkill.ChargeAnimSpeed : 1f);
+            _ctx.BurstCloakWisps(14);
+            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.ScytheSummoningVfx != null)
+            {
+                _ctx.Vfx.Play(_ctx.Data.Vfx.ScytheSummoningVfx, _ctx.CenterPosition, flipX: _ctx.Motor.FacingDirection < 0, scale: 1.15f);
+            }
+
             if (downSkill != null)
             {
                 _ctx.PlaySfx(downSkill.SfxCharge);
@@ -176,6 +186,8 @@ namespace DeadCells.BossDeath
                 UpdateWarningPillarPositions();
                 SyncOrRespawnWarningPillarVfx(flippedFacing: _ctx.Motor.FacingDirection != prevDir);
             }
+
+            TickWarningPillarRepulse(dt);
 
             if (_phaseTimer >= _chargeDuration)
             {
@@ -202,17 +214,21 @@ namespace DeadCells.BossDeath
             {
                 if (_ctx.Data.Vfx.BigScytheDownVfx != null)
                 {
-                    _ctx.Vfx.Play(_ctx.Data.Vfx.BigScytheDownVfx, _ctx.CenterPosition, flipX: dir < 0);
+                    _ctx.Vfx.Play(_ctx.Data.Vfx.BigScytheDownVfx, _ctx.CenterPosition, flipX: dir < 0, scale: 1.20f);
                 }
 
                 if (_ctx.Data.Vfx.BigScythePreshotStrikeVfx != null)
                 {
                     for (int i = 0; i < _warningPillars.Length; i++)
                     {
-                        _ctx.Vfx.Play(_ctx.Data.Vfx.BigScythePreshotStrikeVfx, _warningPillars[i], flipX: dir < 0);
+                        _ctx.Vfx.Play(_ctx.Data.Vfx.BigScythePreshotStrikeVfx, _warningPillars[i], flipX: dir < 0, scale: 1.25f);
                     }
                 }
             }
+
+            _ctx.BurstCloakWisps(18);
+            _ctx.CameraFollow?.Shake(0.32f, 0.24f);
+            _ctx.CameraFollow?.Punch(new Vector2(dir, -0.35f).normalized, 0.24f, 0.14f);
 
             EvaluateSweepHitbox(downSkill, dir);
             ExecutedDownSweep = true;
@@ -243,6 +259,7 @@ namespace DeadCells.BossDeath
 
             _subPhase = SubPhase.ChargeUp;
             _phaseTimer = 0f;
+            _pillarRepulseTimer = 0f;
             _chargeDuration = (upSkill != null && upSkill.ChargeSeconds > 0f ? upSkill.ChargeSeconds : DefaultUpChargeSeconds) / speedMul;
 
             _ctx.Motor.ResetForSkillCharge(zeroVelocity: true);
@@ -263,6 +280,7 @@ namespace DeadCells.BossDeath
         private void TickChargeUp(float dt)
         {
             _phaseTimer += dt;
+            TickWarningPillarRepulse(dt);
             if (_phaseTimer >= _chargeDuration)
             {
                 ExecuteUpSweep();
@@ -288,17 +306,21 @@ namespace DeadCells.BossDeath
             {
                 if (_ctx.Data.Vfx.BigScytheUpVfx != null)
                 {
-                    _ctx.Vfx.Play(_ctx.Data.Vfx.BigScytheUpVfx, _ctx.CenterPosition, flipX: dir < 0);
+                    _ctx.Vfx.Play(_ctx.Data.Vfx.BigScytheUpVfx, _ctx.CenterPosition, flipX: dir < 0, scale: 1.20f);
                 }
 
                 if (_ctx.Data.Vfx.BigScythePreshotStrikeVfx != null)
                 {
                     for (int i = 0; i < _warningPillars.Length; i++)
                     {
-                        _ctx.Vfx.Play(_ctx.Data.Vfx.BigScythePreshotStrikeVfx, _warningPillars[i], flipX: dir < 0);
+                        _ctx.Vfx.Play(_ctx.Data.Vfx.BigScythePreshotStrikeVfx, _warningPillars[i], flipX: dir < 0, scale: 1.25f);
                     }
                 }
             }
+
+            _ctx.BurstCloakWisps(18);
+            _ctx.CameraFollow?.Shake(0.32f, 0.24f);
+            _ctx.CameraFollow?.Punch(new Vector2(dir, 0.35f).normalized, 0.24f, 0.14f);
 
             EvaluateSweepHitbox(upSkill, dir);
             ExecutedUpSweep = true;
@@ -347,14 +369,50 @@ namespace DeadCells.BossDeath
         {
             SuppressActiveWarningPillarVfx();
             UpdateWarningPillarPositions();
+            _pillarRepulseTimer = 0f;
             if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.BigScythePreshotLoopVfx != null)
             {
                 VfxDefinition def = _ctx.Data.Vfx.BigScythePreshotLoopVfx;
+                VfxDefinition beamDef = _ctx.Data.Vfx.BigScythePreshotBeamVfx;
                 bool flipX = _ctx.Motor.FacingDirection < 0;
                 for (int i = 0; i < _warningPillars.Length; i++)
                 {
-                    _ctx.Vfx.Play(def, _warningPillars[i], flipX: flipX);
+                    _ctx.Vfx.Play(def, _warningPillars[i], flipX: flipX, scale: 1.20f);
                     _activeWarningPillarVfx[i] = CaptureSpawnedWarningPillarVfx(def, _warningPillars[i], i);
+                    if (beamDef != null)
+                    {
+                        Vector2 beamPos = new Vector2(_warningPillars[i].x, _ctx.FloorY + WarningPillarBeamOffsetYFromFloor);
+                        _ctx.Vfx.Play(beamDef, beamPos, flipX: flipX, scale: 1.0f);
+                    }
+                }
+            }
+        }
+
+        private void TickWarningPillarRepulse(float dt)
+        {
+            if (_ctx.Vfx == null || _ctx.Data == null || _ctx.Data.Vfx.BigScythePreshotLoopVfx == null)
+            {
+                return;
+            }
+
+            _pillarRepulseTimer += dt;
+            if (_pillarRepulseTimer < WarningPillarRepulseIntervalSeconds)
+            {
+                return;
+            }
+
+            _pillarRepulseTimer -= WarningPillarRepulseIntervalSeconds;
+            VfxDefinition def = _ctx.Data.Vfx.BigScythePreshotLoopVfx;
+            VfxDefinition beamDef = _ctx.Data.Vfx.BigScythePreshotBeamVfx;
+            bool flipX = _ctx.Motor.FacingDirection < 0;
+            for (int i = 0; i < _warningPillars.Length; i++)
+            {
+                _ctx.Vfx.Play(def, _warningPillars[i], flipX: flipX, scale: 1.20f);
+                _activeWarningPillarVfx[i] = CaptureSpawnedWarningPillarVfx(def, _warningPillars[i], i);
+                if (beamDef != null)
+                {
+                    Vector2 beamPos = new Vector2(_warningPillars[i].x, _ctx.FloorY + WarningPillarBeamOffsetYFromFloor);
+                    _ctx.Vfx.Play(beamDef, beamPos, flipX: flipX, scale: 1.0f);
                 }
             }
         }

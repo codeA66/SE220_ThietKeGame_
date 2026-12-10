@@ -297,6 +297,7 @@ namespace DeadCells.BossDeath
             Context.HasSuperArmor = false;
             Context.IsInvulnerable = false;
             Context.SetUltiDarknessAlpha(0f);
+            Context.SetBossCorpseOnGround(false, Context.FloorY);
             Context.SetBossVisualVisible(true);
             Context.Souls.ClearAll();
             Context.DestroyAllSubEntities();
@@ -326,6 +327,7 @@ namespace DeadCells.BossDeath
             Context.IsChargingSkill = false;
             Context.HasSuperArmor = false;
             Context.IsInvulnerable = false;
+            Context.SetBossCorpseOnGround(false, Context.FloorY);
             Context.SetBossVisualVisible(true);
             Context.ClearAiLock();
             if (Application.isPlaying)
@@ -389,6 +391,7 @@ namespace DeadCells.BossDeath
                 Context.Souls.ClearAll();
                 Context.Motor.StopImmediate();
                 Context.Animator.ClearHitFlash();
+                Context.SetBossCorpseOnGround(false, Context.FloorY);
             }
 
             BossDamagePopup.ClearAllActive();
@@ -506,11 +509,18 @@ namespace DeadCells.BossDeath
                 return false;
             }
 
+            int crossedStages = targetStage - CurrentStage;
             CurrentStage = targetStage;
             ApplyStageVisualAura(CurrentStage);
             BossDeathData.EscalationStageConfig stage = _data.GetStage(CurrentStage);
             ForcedAction = stage != null ? stage.ForcedAction : DeathAction.None;
             CurrentAction = DeathAction.None;
+
+            int harvestPerStage = _data.SoulsHarvestedOnStageEscalation;
+            if (harvestPerStage > 0 && crossedStages > 0 && !Context.Souls.IsFull)
+            {
+                Context.Souls.StealSoul(harvestPerStage * crossedStages, Context.HeroHeadPosition, Context.CenterPosition);
+            }
 
             float screamDuration = stage != null ? stage.ScreamLockSeconds : 1.1f;
             StageScreamState.Configure(screamDuration);
@@ -851,6 +861,7 @@ namespace DeadCells.BossDeath
                 BossRimLight = _bossRimLight,
                 CinematicLetterbox = _cinematicLetterbox,
                 DefeatLightningFx = _defeatLightningFx,
+                HurtboxCollider = _hurtboxCollider,
                 ArenaWalls = _arenaWalls,
                 BossDoor = _bossDoor,
                 RunSession = _runSession,
@@ -866,7 +877,15 @@ namespace DeadCells.BossDeath
 
             soulTracker.OrbSpawner = Context.SpawnSoulOrb;
             soulTracker.OrbReleaser = Context.ReleaseSoulOrb;
-            Context.SickleWaveSpawner = (spawnPos, _) => Context.SpawnSickle(spawnPos);
+            Context.SickleWaveSpawner = (spawnPos, _) => Context.SpawnSickle(
+                spawnPos,
+                onHitTarget: (targetHealth, _) =>
+                {
+                    if (Context.Player != null && targetHealth == Context.Player.Health)
+                    {
+                        Context.Souls.StealSoul(1, Context.HeroHeadPosition, Context.CenterPosition);
+                    }
+                });
 
             DormantState = new DeathDormantState(Context);
             Phase0RoamState = new DeathPhase0RoamState(Context);
@@ -1110,6 +1129,7 @@ namespace DeadCells.BossDeath
                 Context.Souls.ClearAll();
                 Context.Motor.StopImmediate();
                 Context.Animator.ClearHitFlash();
+                Context.SetBossCorpseOnGround(false, Context.FloorY);
             }
 
             BossDamagePopup.ClearAllActive();

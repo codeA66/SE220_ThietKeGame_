@@ -26,7 +26,7 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private ScreenFadeOverlay _fader;
         [SerializeField] private AudioSource _chamberAudio;
         [SerializeField] private AudioSource _introAudio;
-        [SerializeField] private float _targetAudioVolume = 0.62f;
+        [SerializeField] private float _targetAudioVolume = 0.34f;
         [SerializeField] private Canvas _gameplayHud;
         [SerializeField] private GameObject _statsStrip;
         [SerializeField] private WallInscription _inscription;

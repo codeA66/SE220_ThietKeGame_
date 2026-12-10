@@ -1,5 +1,6 @@
 using System;
 using DeadCells.Core.StateMachine;
+using DeadCells.VFX;
 using UnityEngine;
 
 namespace DeadCells.BossDeath
@@ -22,8 +23,8 @@ namespace DeadCells.BossDeath
 
         public const int ScatterVfxCount = 12;
         private const float DesiredHorizontalOffsetUnits = 0.75f;
-        private const float ApproachMoveSpeed = 3.0f;
-        private const float ApproachSafetyTimeoutSeconds = 2.0f;
+        private const float ApproachMoveSpeed = 4.6f;
+        private const float ApproachSafetyTimeoutSeconds = 1.5f;
         private const float DefaultChargeSeconds = 1.2f;
         private const float DefaultBlastRadiusUnits = 3.375f;
         private const float FlashDurationSeconds = 0.25f;
@@ -71,6 +72,7 @@ namespace DeadCells.BossDeath
 
         public void Exit()
         {
+            _ctx.SetBossRimIntensityMultiplier(1f);
             _ctx.IsChargingSkill = false;
             _ctx.ActiveSkillInterruptCallback = null;
             _subPhase = SubPhase.None;
@@ -161,14 +163,22 @@ namespace DeadCells.BossDeath
             }
 
             _ctx.Animator.PlayState("explosion_charge", skill != null ? skill.ChargeAnimSpeed : 1f);
+            _ctx.SetBossRimIntensityMultiplier(1.9f);
+            _ctx.BurstCloakWisps(16);
             if (skill != null)
             {
                 _ctx.PlaySfx(skill.SfxCharge);
             }
 
-            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.SoulBlastExplosionVfx != null)
+            if (_ctx.Vfx != null && _ctx.Data != null)
             {
-                _ctx.Vfx.Play(_ctx.Data.Vfx.SoulBlastExplosionVfx, _ctx.CenterPosition);
+                VfxDefinition chargeVfx = _ctx.Data.Vfx.InterphaseScreamVfx != null
+                    ? _ctx.Data.Vfx.InterphaseScreamVfx
+                    : _ctx.Data.Vfx.SoulBlastExplosionVfx;
+                if (chargeVfx != null)
+                {
+                    _ctx.Vfx.Play(chargeVfx, _ctx.CenterPosition, scale: 1.15f);
+                }
             }
         }
 
@@ -188,6 +198,7 @@ namespace DeadCells.BossDeath
             _ctx.ActiveSkillInterruptCallback = null;
             _ctx.PutSkillOnCooldown(DeathSkillId.SoulBlast);
 
+            _ctx.SetBossRimIntensityMultiplier(1f);
             _ctx.Animator.PlayState("explosion_end", skill != null ? skill.ExecAnimSpeed : 1f);
             if (skill != null)
             {
@@ -198,7 +209,25 @@ namespace DeadCells.BossDeath
             int damage = _ctx.Data != null && skill != null ? _ctx.Data.GetScaledDamage(skill) : 24;
             Vector2 center = _ctx.CenterPosition;
 
-            _ctx.TryDealCircleDamage(center, radius, damage, knockback: 6f);
+            _ctx.TryDealCircleDamage(
+                center,
+                radius,
+                damage,
+                knockback: 6f,
+                onHit: (targetHealth, _) =>
+                {
+                    if (_ctx.Player != null && targetHealth == _ctx.Player.Health)
+                    {
+                        _ctx.Souls.StealSoul(1, _ctx.HeroHeadPosition, _ctx.CenterPosition);
+                    }
+                });
+
+            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.SoulBlastExplosionVfx != null)
+            {
+                _ctx.Vfx.Play(_ctx.Data.Vfx.SoulBlastExplosionVfx, center, scale: 1.40f);
+            }
+
+            _ctx.BurstCloakWisps(24);
 
             // 12 radial deathSoulsScatter particles around the explosion ring
             LastScatterCount = ScatterVfxCount;
@@ -210,10 +239,10 @@ namespace DeadCells.BossDeath
                     float angleDeg = i * stepDeg;
                     float rad = angleDeg * Mathf.Deg2Rad;
                     Vector3 offsetPos = new Vector3(
-                        center.x + Mathf.Cos(rad) * 0.75f,
-                        center.y + Mathf.Sin(rad) * 0.75f,
+                        center.x + Mathf.Cos(rad) * 0.85f,
+                        center.y + Mathf.Sin(rad) * 0.85f,
                         0f);
-                    _ctx.Vfx.Play(_ctx.Data.Vfx.SoulScatterVfx, offsetPos, flipX: false, angle: angleDeg);
+                    _ctx.Vfx.Play(_ctx.Data.Vfx.SoulScatterVfx, offsetPos, flipX: false, angle: angleDeg, scale: 1.25f);
                 }
             }
 

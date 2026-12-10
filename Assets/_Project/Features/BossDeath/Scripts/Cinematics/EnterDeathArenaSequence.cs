@@ -18,11 +18,11 @@ namespace DeadCells.BossDeath
     public sealed class EnterDeathArenaSequence
     {
         public const string ArrivalCinematicId = "EnterDeathArena";
-        public const float FadeInDurationSeconds = 0.25f;
+        public const float FadeInDurationSeconds = 0.35f;
         public const float PostArrivalGraceSeconds = 0.5f;
-        public const float DefaultDiveSpeed = 24f;
-        public const float DefaultLandingTimeoutSeconds = 2.5f;
-        public const float DefaultPostLandingSettleSeconds = 0.16f;
+        public const float DefaultDiveSpeed = 16f;
+        public const float DefaultLandingTimeoutSeconds = 2.8f;
+        public const float DefaultPostLandingSettleSeconds = 0.24f;
         private const float ChainFloorDepthOffsetUnits = 2.0f;
         private const float SyncStepFallbackSeconds = 0.05f;
 

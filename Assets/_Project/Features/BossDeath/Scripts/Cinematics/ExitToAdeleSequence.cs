@@ -19,11 +19,13 @@ namespace DeadCells.BossDeath
     /// </summary>
     public sealed class ExitToAdeleSequence
     {
-        public const float DefaultDiveSpeed = 24f;
-        public const float DefaultPreGrabDelaySeconds = 0.35f;
-        public const float DefaultChainMaxTravelSeconds = 1.2f;
-        public const float DefaultDiveDurationSeconds = 0.45f;
-        public const float DefaultFadeOutDurationSeconds = 0.35f;
+        public const float DefaultDiveSpeed = 14.5f;
+        public const float DefaultPreGrabDelaySeconds = 0.55f;
+        public const float DefaultChainSpeedOverrideUnitsPerSec = 13.5f;
+        public const float DefaultGrabHoldSeconds = 0.62f;
+        public const float DefaultChainMaxTravelSeconds = 1.6f;
+        public const float DefaultDiveDurationSeconds = 0.72f;
+        public const float DefaultFadeOutDurationSeconds = 0.42f;
         private const float ChainSpawnDepthOffsetUnits = 6.5f;
         private const float SyncStepFallbackSeconds = 0.05f;
         private static readonly Color CyanGradientColor = new Color(0.25f, 0.92f, 1f, 0.85f);
@@ -43,6 +45,8 @@ namespace DeadCells.BossDeath
             public int DeathArenaBuildIndex = 2;
             public float DiveSpeed = DefaultDiveSpeed;
             public float PreGrabDelaySeconds = DefaultPreGrabDelaySeconds;
+            public float ChainSpeedOverrideUnitsPerSec = DefaultChainSpeedOverrideUnitsPerSec;
+            public float GrabHoldSeconds = DefaultGrabHoldSeconds;
             public float ChainMaxTravelSeconds = DefaultChainMaxTravelSeconds;
             public float DiveDurationSeconds = DefaultDiveDurationSeconds;
             public float FadeOutDurationSeconds = DefaultFadeOutDurationSeconds;
@@ -117,13 +121,36 @@ namespace DeadCells.BossDeath
                             vfxSpawner: settings.VfxSpawner,
                             grabVfx: settings.ChainGrabVfx,
                             grabSfx: settings.ChainGrabSfx);
+                        if (settings.ChainSpeedOverrideUnitsPerSec > 0f)
+                        {
+                            activeChain.SetSpeedOverride(settings.ChainSpeedOverrideUnitsPerSec);
+                        }
 
                         await WaitUntilChainGrabsAsync(settings, activeChain, () => grabSignaled || activeChain.HasGrabbed, ct);
+
+                        // Dramatic grab-hold freeze so Player clearly reads the spectral rotting hand & chain wrapped around them
+                        ct.ThrowIfCancellationRequested();
+                        if (settings.HitStop != null && settings.HitStop.isActiveAndEnabled && settings.WaitUnscaled == null)
+                        {
+                            settings.HitStop.Trigger(0.08f);
+                        }
+
+                        settings.CameraFollow?.BeginFocusOverride(
+                            playerPos + new Vector2(0f, 0.25f),
+                            smoothTime: 0.22f,
+                            targetOrthoSize: baseOrtho * 0.84f,
+                            bypassBounds: false);
+                        settings.CameraFollow?.Shake(0.26f, 0.30f);
+
+                        if (settings.GrabHoldSeconds > 0f)
+                        {
+                            await WaitDurationWithChainTickAsync(settings, activeChain, settings.GrabHoldSeconds, ct);
+                        }
                     }
 
                     ct.ThrowIfCancellationRequested();
-                    settings.CameraFollow?.Punch(Vector2.down, 0.38f, 0.24f);
-                    settings.CameraFollow?.Shake(0.42f, 0.35f);
+                    settings.CameraFollow?.Punch(Vector2.down, 0.45f, 0.28f);
+                    settings.CameraFollow?.Shake(0.45f, 0.38f);
                     settings.CameraFollow?.BeginFocusOverride(
                         playerPos + new Vector2(0f, -3.5f),
                         smoothTime: 0.40f,

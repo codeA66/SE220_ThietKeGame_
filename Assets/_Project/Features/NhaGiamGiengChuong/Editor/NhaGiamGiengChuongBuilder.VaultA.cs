@@ -698,7 +698,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             ambSrc.playOnAwake = true;
             ambSrc.loop = true;
             ambSrc.spatialBlend = 0f;
-            ambSrc.volume = 0.34f;
+            ambSrc.volume = 0.20f;
             ambSrc.priority = 200;
 
             var candleClip = LoadVaultAAudioClip(VaultAAmbienceCandlePath);
@@ -718,7 +718,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             src.rolloffMode = AudioRolloffMode.Logarithmic;
             src.minDistance = 0.9f;
             src.maxDistance = 5.8f;
-            src.volume = 0.42f;
+            src.volume = 0.24f;
             src.pitch = pitch;
             src.priority = 210;
         }
@@ -973,7 +973,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             so.FindProperty("_uiAudioSource").objectReferenceValue = uiAudioSource;
             so.FindProperty("_openSfx").objectReferenceValue = LoadVaultAAudioClip(VaultASfxInscriptionOpenPath);
             so.FindProperty("_closeSfx").objectReferenceValue = LoadVaultAAudioClip(VaultASfxInscriptionClosePath);
-            so.FindProperty("_uiSfxVolume").floatValue = 0.68f;
+            so.FindProperty("_uiSfxVolume").floatValue = 0.50f;
             so.ApplyModifiedPropertiesWithoutUndo();
             return ins;
         }
@@ -1011,7 +1011,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             so.FindProperty("_fader").objectReferenceValue = fader;
             so.FindProperty("_chamberAudio").objectReferenceValue = chamberAudio;
             so.FindProperty("_introAudio").objectReferenceValue = introAudio;
-            so.FindProperty("_targetAudioVolume").floatValue = 0.62f;
+            so.FindProperty("_targetAudioVolume").floatValue = 0.34f;
             so.FindProperty("_audioFadeInDuration").floatValue = 0.75f;
             so.FindProperty("_gameplayHud").objectReferenceValue = gameplayHud;
             so.FindProperty("_statsStrip").objectReferenceValue = statsStrip;
@@ -1087,13 +1087,13 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             so.FindProperty("_chamberRoot").objectReferenceValue = chamberRoot;
             so.FindProperty("_dungeonParallaxRoot").objectReferenceValue = dungeonParallaxRoot;
             so.FindProperty("_chamberAudio").objectReferenceValue = chamberAudio;
-            so.FindProperty("_chamberAudioVolume").floatValue = 0.62f;
+            so.FindProperty("_chamberAudioVolume").floatValue = 0.34f;
             so.FindProperty("_framingSequence").objectReferenceValue = framingSequence;
             so.FindProperty("_startsUnlocked").boolValue = startsUnlocked;
             so.FindProperty("_fadeDuration").floatValue = 0.35f;
             so.FindProperty("_sfxSource").objectReferenceValue = sfxSource;
             so.FindProperty("_transitionSfx").objectReferenceValue = transitionSfx;
-            so.FindProperty("_transitionSfxVolume").floatValue = 0.78f;
+            so.FindProperty("_transitionSfxVolume").floatValue = 0.56f;
             so.ApplyModifiedPropertiesWithoutUndo();
             return passage;
         }
@@ -1188,7 +1188,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             soM.FindProperty("_breakParticles").objectReferenceValue = ps;
             soM.FindProperty("_revealAudioSource").objectReferenceValue = revealAudioSource;
             soM.FindProperty("_secretRevealClip").objectReferenceValue = LoadVaultAAudioClip(VaultASfxSecretRevealPath);
-            soM.FindProperty("_secretRevealVolume").floatValue = 0.85f;
+            soM.FindProperty("_secretRevealVolume").floatValue = 0.62f;
             soM.ApplyModifiedPropertiesWithoutUndo();
         }
 
@@ -1899,6 +1899,70 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 rt.Release();
                 UnityEngine.Object.DestroyImmediate(rt);
             }
+        }
+
+        public static void CalibrateVaultAAudioVolumesFromCli()
+        {
+            string prefabPath = $"{RoomsFolder}/VaultA.prefab";
+            GameObject prefabRoot = PrefabUtility.LoadPrefabContents(prefabPath);
+            try
+            {
+                var catAmb = prefabRoot.transform.Find("Art/VaultA_CathedralAmbience")?.GetComponent<AudioSource>();
+                if (catAmb != null) catAmb.volume = 0.20f;
+                foreach (string child in new[] { "Art/VaultA_CandleAudio_W", "Art/VaultA_CandleAudio_E" })
+                {
+                    var candleSrc = prefabRoot.transform.Find(child)?.GetComponent<AudioSource>();
+                    if (candleSrc != null) candleSrc.volume = 0.24f;
+                }
+
+                PrefabUtility.SaveAsPrefabAsset(prefabRoot, prefabPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(prefabRoot);
+            }
+
+            var scene = EditorSceneManager.OpenScene("Assets/_Project/Scenes/NhaGiamGiengChuong.unity", OpenSceneMode.Single);
+            var framing = UnityEngine.Object.FindAnyObjectByType<ChamberFramingSequence>(FindObjectsInactive.Include);
+            if (framing != null)
+            {
+                var soF = new SerializedObject(framing);
+                soF.FindProperty("_targetAudioVolume").floatValue = 0.34f;
+                soF.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(framing);
+            }
+
+            foreach (var passage in UnityEngine.Object.FindObjectsByType<PassageTransition>(FindObjectsInactive.Include))
+            {
+                var soP = new SerializedObject(passage);
+                soP.FindProperty("_chamberAudioVolume").floatValue = 0.34f;
+                soP.FindProperty("_transitionSfxVolume").floatValue = 0.56f;
+                soP.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(passage);
+            }
+
+            var masonry = UnityEngine.Object.FindAnyObjectByType<CrackedMasonry>(FindObjectsInactive.Include);
+            if (masonry != null)
+            {
+                var soM = new SerializedObject(masonry);
+                soM.FindProperty("_secretRevealVolume").floatValue = 0.62f;
+                soM.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(masonry);
+            }
+
+            var inscription = UnityEngine.Object.FindAnyObjectByType<WallInscription>(FindObjectsInactive.Include);
+            if (inscription != null)
+            {
+                var soI = new SerializedObject(inscription);
+                soI.FindProperty("_uiSfxVolume").floatValue = 0.50f;
+                soI.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(inscription);
+            }
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         }
     }
 }

@@ -71,6 +71,7 @@ namespace DeadCells.BossDeath
         public Light2D BossRimLight { get; set; }
         public BossCinematicLetterboxOverlay CinematicLetterbox { get; set; }
         public DeathDefeatLightningFx DefeatLightningFx { get; set; }
+        public Collider2D HurtboxCollider { get; set; }
         public DeathArenaWall[] ArenaWalls { get; set; }
         public Collider2D BossDoor { get; set; }
         public RunSession RunSession { get; set; }
@@ -101,6 +102,7 @@ namespace DeadCells.BossDeath
         public bool HasSuperArmor { get; set; }
         public bool IsInvulnerable { get; set; }
         public bool IsBossVisualHidden { get; private set; }
+        public bool IsBossCorpseOnGround { get; private set; }
         public Action ActiveSkillInterruptCallback { get; set; }
 
         public DeathContext(
@@ -495,6 +497,11 @@ namespace DeadCells.BossDeath
         public void SetBossVisualVisible(bool visible)
         {
             IsBossVisualHidden = !visible;
+            if (visible && IsBossCorpseOnGround)
+            {
+                SetBossCorpseOnGround(false, FloorY);
+            }
+
             if (Animator != null && Animator.SpriteRenderer != null)
             {
                 Animator.SpriteRenderer.enabled = visible;
@@ -520,6 +527,87 @@ namespace DeadCells.BossDeath
             else if (CloakWisps != null && Application.isPlaying && !CloakWisps.isPlaying)
             {
                 CloakWisps.Play(true);
+            }
+        }
+
+        public void SetBossCorpseOnGround(bool onGround, float floorY)
+        {
+            IsBossCorpseOnGround = onGround;
+            float defaultVisualOffsetY = -(Data != null ? Data.HitboxHalfHeightUnits : 2.0625f);
+
+            if (onGround)
+            {
+                IsBossVisualHidden = false;
+                Vector2 corpseRootPos = new Vector2(CenterPosition.x, floorY + 0.55f);
+                Motor.SnapTo(corpseRootPos);
+                Controller?.SyncTransformToMotor();
+
+                if (HurtboxCollider != null)
+                {
+                    HurtboxCollider.enabled = false;
+                }
+
+                if (Animator != null)
+                {
+                    if (Animator.SpriteRenderer != null)
+                    {
+                        Animator.SpriteRenderer.enabled = true;
+                        Animator.SpriteRenderer.sortingOrder = 8;
+                        Animator.SpriteRenderer.color = new Color(0.58f, 0.56f, 0.68f, 1f);
+                        Transform visTr = Animator.SpriteRenderer.transform;
+                        visTr.localPosition = new Vector3(0f, -0.35f, 0f);
+                        visTr.localRotation = Quaternion.Euler(0f, 0f, -82f);
+                    }
+
+                    if (Animator.Animator != null && Animator.Animator.isActiveAndEnabled)
+                    {
+                        Animator.Animator.speed = 0f;
+                    }
+                }
+
+                ApplyChestVortexAlpha(0f);
+
+                if (BossRimLight != null)
+                {
+                    BossRimLight.enabled = true;
+                    BossRimLight.color = new Color32(157, 120, 255, 255);
+                    BossRimLight.intensity = 0.35f;
+                    BossRimLight.pointLightOuterRadius = 2.8f;
+                }
+
+                if (CloakWisps != null)
+                {
+                    var emission = CloakWisps.emission;
+                    emission.rateOverTime = 3f;
+                    if (Application.isPlaying && !CloakWisps.isPlaying)
+                    {
+                        CloakWisps.Play(true);
+                    }
+                }
+            }
+            else
+            {
+                if (HurtboxCollider != null)
+                {
+                    HurtboxCollider.enabled = true;
+                }
+
+                if (Animator != null)
+                {
+                    if (Animator.SpriteRenderer != null)
+                    {
+                        Animator.SpriteRenderer.sortingOrder = 10;
+                        Animator.SpriteRenderer.color = Color.white;
+                        Transform visTr = Animator.SpriteRenderer.transform;
+                        visTr.localPosition = new Vector3(0f, defaultVisualOffsetY, 0f);
+                        visTr.localRotation = Quaternion.identity;
+                    }
+
+                    if (Animator.Animator != null && Animator.Animator.isActiveAndEnabled)
+                    {
+                        Animator.Animator.speed = 1f;
+                    }
+                }
             }
         }
 
@@ -661,7 +749,8 @@ namespace DeadCells.BossDeath
             Action<HomingSoulProjectile> onExpiredOrHit = null,
             Vector2 targetOffset = default,
             AudioClip hitSfx = null,
-            VfxDefinition hitVfx = null)
+            VfxDefinition hitVfx = null,
+            Action<Health, DamageInfo> onHitTarget = null)
         {
             HomingSoulProjectile projectile = PopFromPool(_homingSoulPool);
             if (projectile == null)
@@ -684,12 +773,13 @@ namespace DeadCells.BossDeath
                 hitSfx,
                 Vfx,
                 hitVfx,
-                playSfx: clip => PlaySfx(clip));
+                playSfx: clip => PlaySfx(clip),
+                onHitTarget: onHitTarget);
             RegisterHomingSoulEntity(projectile);
             return projectile;
         }
 
-        public DeathSickleEntity SpawnSickle(Vector2 spawnPos)
+        public DeathSickleEntity SpawnSickle(Vector2 spawnPos, Action<Health, DamageInfo> onHitTarget = null)
         {
             DeathSickleEntity sickle = PopFromPool(_sicklePool);
             if (sickle == null)
@@ -713,7 +803,8 @@ namespace DeadCells.BossDeath
                 breakSfx: Data != null ? Data.Audio.SickleBreakSfx : null,
                 vfxSpawner: Vfx,
                 breakVfx: Data != null ? Data.Vfx.ScytheDeleteVfx : null,
-                playSfx: clip => PlaySfx(clip));
+                playSfx: clip => PlaySfx(clip),
+                onHitTarget: onHitTarget);
             sickle.SetArenaClamp(ArenaLeftX, ArenaRightX, FloorY + 0.5f, CeilingY - 0.5f);
             RegisterSickleEntity(sickle);
             return sickle;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DeadCells.Core.StateMachine;
+using DeadCells.VFX;
 using UnityEngine;
 
 namespace DeadCells.BossDeath
@@ -159,6 +160,18 @@ namespace DeadCells.BossDeath
             _ctx.Motor.FaceTarget(_ctx.HeroCenterPosition.x);
             _lockedFacing = _ctx.Motor.FacingDirection;
             _ctx.Animator.PlayState("teteChercheuse_charge", skill != null ? skill.ChargeAnimSpeed : 1f);
+            _ctx.BurstCloakWisps(12);
+            if (_ctx.Vfx != null && _ctx.Data != null)
+            {
+                VfxDefinition chargeVfx = _ctx.Data.Vfx.SoulDrainVfx != null
+                    ? _ctx.Data.Vfx.SoulDrainVfx
+                    : _ctx.Data.Vfx.InterphaseScreamVfx;
+                if (chargeVfx != null)
+                {
+                    _ctx.Vfx.Play(chargeVfx, _ctx.ShootPosition, flipX: _lockedFacing < 0, scale: 1.25f);
+                }
+            }
+
             if (skill != null)
             {
                 _ctx.PlaySfx(skill.SfxCharge);
@@ -235,8 +248,20 @@ namespace DeadCells.BossDeath
             int damage = _ctx.Data != null && skill != null ? _ctx.Data.GetScaledDamage(skill) : 14;
             Transform target = _ctx.Player != null ? _ctx.Player.transform : null;
 
+            Vector2 shootPos = _ctx.ShootPosition;
+            if (_ctx.Vfx != null && _ctx.Data != null)
+            {
+                VfxDefinition muzzleVfx = _ctx.Data.Vfx.HomingSoulVfx != null
+                    ? _ctx.Data.Vfx.HomingSoulVfx
+                    : _ctx.Data.Vfx.SoulScatterVfx;
+                if (muzzleVfx != null)
+                {
+                    _ctx.Vfx.Play(muzzleVfx, shootPos, flipX: _lockedFacing < 0, angle: fanAngleRad * Mathf.Rad2Deg, scale: 1.25f);
+                }
+            }
+
             HomingSoulProjectile projectile = _ctx.SpawnHomingSoul(
-                _ctx.ShootPosition,
+                shootPos,
                 fanAngleRad,
                 initialSpeed,
                 HomingSoulProjectile.DefaultLifetimeSeconds,
@@ -245,7 +270,14 @@ namespace DeadCells.BossDeath
                 onExpiredOrHit: null,
                 targetOffset: new Vector2(0f, 0.8f),
                 hitSfx: skill != null ? skill.SfxHit : null,
-                hitVfx: _ctx.Data != null ? _ctx.Data.Vfx.SoulShardVfx : null);
+                hitVfx: _ctx.Data != null ? _ctx.Data.Vfx.SoulShardVfx : null,
+                onHitTarget: (targetHealth, _) =>
+                {
+                    if (_ctx.Player != null && targetHealth == _ctx.Player.Health)
+                    {
+                        _ctx.Souls.StealSoul(1, _ctx.HeroHeadPosition, _ctx.CenterPosition);
+                    }
+                });
 
             _lastFiredAnglesRad.Add(fanAngleRad);
             _lastFiredTimestamps.Add(scheduledTimestamp);

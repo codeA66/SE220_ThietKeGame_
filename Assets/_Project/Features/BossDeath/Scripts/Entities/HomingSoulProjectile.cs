@@ -48,6 +48,7 @@ namespace DeadCells.BossDeath
         private LayerMask _targetMask;
         private ContactFilter2D _contactFilter;
         private Action<HomingSoulProjectile> _onExpiredOrHit;
+        private Action<Health, DamageInfo> _onHitTarget;
         private Action<HomingSoulProjectile> _poolRelease;
         private Action<AudioClip> _externalSfxPlayer;
         private VfxSpawner _vfxSpawner;
@@ -94,6 +95,7 @@ namespace DeadCells.BossDeath
             _target = null;
             _targetHealth = null;
             _onExpiredOrHit = null;
+            _onHitTarget = null;
             IsExpired = true;
             HasHitTarget = false;
 
@@ -118,7 +120,8 @@ namespace DeadCells.BossDeath
             AudioClip hitSfx = null,
             VfxSpawner vfxSpawner = null,
             VfxDefinition hitVfx = null,
-            Action<AudioClip> playSfx = null)
+            Action<AudioClip> playSfx = null,
+            Action<Health, DamageInfo> onHitTarget = null)
         {
             if (gameObject != null && !gameObject.activeSelf)
             {
@@ -139,6 +142,7 @@ namespace DeadCells.BossDeath
             _targetOffset = targetOffset;
             _targetMask = targetMask;
             _onExpiredOrHit = onExpiredOrHit;
+            _onHitTarget = onHitTarget;
 
             if (hitSfx != null) _hitSfx = hitSfx;
             if (vfxSpawner != null) _vfxSpawner = vfxSpawner;
@@ -282,6 +286,7 @@ namespace DeadCells.BossDeath
                 if (targetHealth.TakeDamage(info))
                 {
                     ClearRemainingScratch(i + 1, count);
+                    _onHitTarget?.Invoke(targetHealth, info);
                     PlayHitFeedback();
                     Finish(hitTarget: true);
                     return true;

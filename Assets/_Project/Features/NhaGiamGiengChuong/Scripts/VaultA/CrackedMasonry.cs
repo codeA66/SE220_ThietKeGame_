@@ -20,7 +20,7 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private ParticleSystem _breakParticles;
         [SerializeField] private AudioSource _revealAudioSource;
         [SerializeField] private AudioClip _secretRevealClip;
-        [SerializeField] private float _secretRevealVolume = 0.85f;
+        [SerializeField] private float _secretRevealVolume = 0.62f;
 
         private bool _isBroken;
         private bool _subscribed;

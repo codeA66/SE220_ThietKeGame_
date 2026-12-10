@@ -60,6 +60,7 @@ namespace DeadCells.BossDeath
         private Vector2 _moveDirection = Vector2.right;
         private Vector2 _targetOffset;
         private float _speedUnitsPerSec = MinSpeedUnitsPerSec;
+        private float _launchDelayRemaining;
         private float _grabRadiusUnits = DefaultGrabRadiusUnits;
         private Action<DeathChainEntity, Vector2> _onTargetGrabbed;
         private Action<DeathChainEntity> _poolRelease;
@@ -111,6 +112,19 @@ namespace DeadCells.BossDeath
             _poolRelease = poolRelease;
         }
 
+        public void SetSpeedOverride(float speedUnitsPerSec)
+        {
+            if (speedUnitsPerSec > 0.1f)
+            {
+                _speedUnitsPerSec = speedUnitsPerSec;
+            }
+        }
+
+        public void SetLaunchDelay(float delaySeconds)
+        {
+            _launchDelayRemaining = Mathf.Max(0f, delaySeconds);
+        }
+
         public void StopLoopSfx()
         {
             if (_sfxSource != null && _sfxSource.isPlaying)
@@ -160,6 +174,7 @@ namespace DeadCells.BossDeath
             float initialDistance = initialDelta.magnitude;
             _moveDirection = initialDistance > 1e-6f ? (initialDelta / initialDistance) : Vector2.right;
             _speedUnitsPerSec = ComputeScaledSpeedUnitsPerSec(initialDistance);
+            _launchDelayRemaining = 0f;
 
             _hasGrabbed = false;
             _isDisposed = false;
@@ -352,6 +367,20 @@ namespace DeadCells.BossDeath
                 _tipPosition = targetWorld;
                 UpdateChainVisuals();
                 StepGrabAuraPulse(dt);
+                return;
+            }
+
+            if (_launchDelayRemaining > 0f)
+            {
+                _launchDelayRemaining = Mathf.Max(0f, _launchDelayRemaining - dt);
+                Vector2 aimDelta = targetWorld - _originPosition;
+                if (aimDelta.sqrMagnitude > 1e-6f)
+                {
+                    _moveDirection = aimDelta.normalized;
+                    _tipPosition = _originPosition + _moveDirection * 0.45f;
+                }
+
+                UpdateChainVisuals();
                 return;
             }
 

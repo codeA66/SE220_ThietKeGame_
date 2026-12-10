@@ -39,7 +39,7 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private AudioSource _uiAudioSource;
         [SerializeField] private AudioClip _openSfx;
         [SerializeField] private AudioClip _closeSfx;
-        [SerializeField] private float _uiSfxVolume = 0.68f;
+        [SerializeField] private float _uiSfxVolume = 0.50f;
 
         private InputAction _interactAction;
         private bool _isUnlocked;
