@@ -1,13 +1,18 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
 using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.Tools.Editor;
+using DeadCells.VFX;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.Tilemaps;
 using UnityEngine.UI;
@@ -52,6 +57,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             ("VaultA_SandstoneColumn.png", 512),
             ("VaultA_RoyalBanner.png", 256),
             ("VaultA_Candelabra.png", 128),
+            ("VaultA_CandleFlames.png", 128),
             ("VaultA_AltarDais.png", 512),
             ("VaultA_HangingIvy.png", 256),
             ("VaultA_StonePlinth.png", 64),
@@ -60,6 +66,124 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             ("VaultA_CrackedWallPatch.png", 128),
             ("VaultA_DarkFissure.png", 128),
         };
+
+        private static readonly string[] VaultANormalSpriteNames =
+        {
+            "VaultA_CathedralBackdrop.png",
+            "VaultA_SunArchWindow.png",
+            "VaultA_SandstoneColumn.png",
+            "VaultA_RoyalBanner.png",
+            "VaultA_Candelabra.png",
+            "VaultA_AltarDais.png",
+            "VaultA_HangingIvy.png",
+            "VaultA_StonePlinth.png",
+            "VaultA_RoyalCarpet.png",
+            "VaultA_MossFlowers.png",
+            "VaultA_CrackedWallPatch.png",
+            "VaultA_DarkFissure.png",
+        };
+
+        private sealed class VaultASanctuaryMaterials
+        {
+            public Material GodRay;
+            public Material StainedGlass;
+            public Material CandleFlame;
+            public Material BannerSway;
+            public Material IvySway;
+            public Material SanctuaryMist;
+            public Material PrisonMistSpill;
+        }
+
+        private static VaultASanctuaryMaterials EnsureVaultASanctuaryMaterials()
+        {
+            string dir = EnvironmentMaterialBuilder.MaterialDirectory;
+
+            Material GetOrCreate(string fileName, string shaderName)
+            {
+                Shader shader = Shader.Find(shaderName);
+                if (shader == null)
+                    throw new InvalidOperationException($"Missing required VaultA shader: '{shaderName}'.");
+                string path = $"{dir}/{fileName}";
+                Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (mat == null)
+                {
+                    mat = new Material(shader);
+                    AssetDatabase.CreateAsset(mat, path);
+                }
+                else if (mat.shader != shader)
+                {
+                    mat.shader = shader;
+                }
+                return mat;
+            }
+
+            var godRay = GetOrCreate("Mat_VaultA_GodRay.mat", "DeadCells/VaultASanctuaryGodRay2D");
+            godRay.SetColor("_Color", new Color(1.00f, 0.90f, 0.66f, 0.44f));
+            godRay.SetFloat("_ScrollSpeed", 0.08f);
+            godRay.SetFloat("_ShimmerStrength", 0.24f);
+            godRay.SetFloat("_DustSparkle", 0.20f);
+            godRay.SetFloat("_TapestryClearance", 0.58f);
+            EditorUtility.SetDirty(godRay);
+
+            var stainedGlass = GetOrCreate("Mat_VaultA_StainedGlass.mat", "DeadCells/VaultAStainedGlass2D");
+            stainedGlass.SetColor("_Color", Color.white);
+            stainedGlass.SetColor("_GlassEmissionColor", new Color(1.38f, 1.14f, 0.76f, 1.0f));
+            stainedGlass.SetFloat("_GlassThreshold", 0.50f);
+            stainedGlass.SetFloat("_ShimmerSpeed", 0.35f);
+            stainedGlass.SetFloat("_ShimmerAmount", 0.10f);
+            EditorUtility.SetDirty(stainedGlass);
+
+            var candleFlame = GetOrCreate("Mat_VaultA_CandleFlame.mat", "DeadCells/VaultACandleFlame2D");
+            candleFlame.SetColor("_EmissionColor", new Color(1.92f, 1.32f, 0.56f, 1.0f));
+            candleFlame.SetFloat("_FlickerSpeed", 4.2f);
+            candleFlame.SetFloat("_FlickerAmount", 0.14f);
+            candleFlame.SetFloat("_SwayAmount", 0.015f);
+            EditorUtility.SetDirty(candleFlame);
+
+            var bannerSway = GetOrCreate("Mat_VaultA_BannerSway.mat", "DeadCells/VertexSway2D");
+            bannerSway.SetColor("_Color", Color.white);
+            bannerSway.SetFloat("_SwayAmplitude", 0.045f);
+            bannerSway.SetFloat("_SwayFrequency", 1.15f);
+            bannerSway.SetFloat("_SwayPhaseScale", 0.65f);
+            bannerSway.SetFloat("_UseWorldYPin", 0.0f);
+            bannerSway.SetFloat("_PinTopWorldY", 0.0f);
+            bannerSway.SetFloat("_SwaySpanY", 1.0f);
+            EditorUtility.SetDirty(bannerSway);
+
+            var ivySway = GetOrCreate("Mat_VaultA_IvySway.mat", "DeadCells/VertexSway2D");
+            ivySway.SetColor("_Color", Color.white);
+            ivySway.SetFloat("_SwayAmplitude", 0.055f);
+            ivySway.SetFloat("_SwayFrequency", 0.95f);
+            ivySway.SetFloat("_SwayPhaseScale", 0.80f);
+            ivySway.SetFloat("_UseWorldYPin", 0.0f);
+            ivySway.SetFloat("_PinTopWorldY", 0.0f);
+            ivySway.SetFloat("_SwaySpanY", 1.0f);
+            EditorUtility.SetDirty(ivySway);
+
+            var sanctuaryMist = GetOrCreate("Mat_VaultA_SanctuaryMist.mat", "DeadCells/GroundMist2D");
+            sanctuaryMist.SetColor("_MistColor", new Color(0.94f, 0.78f, 0.54f, 0.22f));
+            sanctuaryMist.SetFloat("_ScrollSpeed", 0.018f);
+            sanctuaryMist.SetFloat("_NoiseScale", 2.8f);
+            EditorUtility.SetDirty(sanctuaryMist);
+
+            var prisonMistSpill = GetOrCreate("Mat_VaultA_PrisonMistSpill.mat", "DeadCells/GroundMist2D");
+            prisonMistSpill.SetColor("_MistColor", new Color(0.38f, 0.68f, 0.74f, 0.36f));
+            prisonMistSpill.SetFloat("_ScrollSpeed", 0.025f);
+            prisonMistSpill.SetFloat("_NoiseScale", 3.2f);
+            EditorUtility.SetDirty(prisonMistSpill);
+
+            AssetDatabase.SaveAssets();
+            return new VaultASanctuaryMaterials
+            {
+                GodRay = godRay,
+                StainedGlass = stainedGlass,
+                CandleFlame = candleFlame,
+                BannerSway = bannerSway,
+                IvySway = ivySway,
+                SanctuaryMist = sanctuaryMist,
+                PrisonMistSpill = prisonMistSpill,
+            };
+        }
 
         /// <summary>
         /// Reimports the 13 VaultA pixel-art sprites at 24 PPU Point, rebuilds VaultA.prefab,
@@ -162,12 +286,18 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
 
         private static void ConfigureVaultASpriteImporters()
         {
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
             // Monumental full-res lossless centerpiece tapestry (1082x1454 @ 135 PPU = 8.01u x 10.77u) — preserved untouched
             ConfigureSingleSpriteImporter($"{VaultASpriteFolder}/WallTapestry_04.png", 135f, FilterMode.Bilinear, 2048);
 
             // Unified 24-PPU Point pixel-art sprites matching native Dead Cells Prison masonry 1:1
             foreach (var item in VaultAPixelSpriteSpecs)
                 ConfigureSingleSpriteImporter($"{VaultASpriteFolder}/{item.fileName}", 24f, FilterMode.Point, item.maxSize);
+
+            // Generate & bind crisp FilterMode.Point URP 2D _NormalMap secondary textures on all 12 lit/stained-glass VaultA sprites
+            foreach (string fileName in VaultANormalSpriteNames)
+                PrisonNormalMapGenerator.GenerateAndBindNormalForSprite($"{VaultASpriteFolder}/{fileName}");
         }
 
         private static void ConfigureSingleSpriteImporter(string assetPath, float ppu, FilterMode filterMode = FilterMode.Point, int maxTextureSize = 2048)
@@ -245,14 +375,18 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             int groundLayerId = SortingLayerSetup.GetSortingLayerId("Ground");
             int vfxLayerId = SortingLayerSetup.GetSortingLayerId("VFX");
 
-            var warmSandstoneWall = new Color(1.00f, 0.90f, 0.72f, 1f);
-            var warmSandstoneSolid = new Color(0.98f, 0.88f, 0.70f, 1f);
-            var bgTm = CreateVisualTilemap(gridGo, "TM_VaultBack", mat, bgLayerId, -20, warmSandstoneWall);
-            var decalTm = CreateVisualTilemap(gridGo, "TM_VaultDecals", mat, bgLayerId, -18, new Color(0.95f, 0.88f, 0.74f, 1f));
-            var solidTm = CreateVisualTilemap(gridGo, "TM_VaultSolid", mat, groundLayerId, -5, warmSandstoneSolid);
-            var rimTm = CreateVisualTilemap(gridGo, "TM_VaultRim", mat, groundLayerId, -3, warmSandstoneSolid);
+            var vaultMats = EnsureVaultASanctuaryMaterials();
+
+            var cathedralBackTint = new Color(0.55f, 0.52f, 0.50f, 1f);
+            var cathedralLimestoneSolid = new Color(0.66f, 0.60f, 0.56f, 1f);
+            var bgTm = CreateVisualTilemap(gridGo, "TM_VaultBack", mat, bgLayerId, -20, cathedralBackTint);
+            // Strictly behind VaultA_CathedralBackdrop (-19) and cleared so zero random Prison moss blobs float over the cathedral!
+            var decalTm = CreateVisualTilemap(gridGo, "TM_VaultDecals", mat, bgLayerId, -21, cathedralBackTint);
+            var solidTm = CreateVisualTilemap(gridGo, "TM_VaultSolid", mat, groundLayerId, -5, cathedralLimestoneSolid);
+            var rimTm = CreateVisualTilemap(gridGo, "TM_VaultRim", mat, groundLayerId, -3, cathedralLimestoneSolid);
 
             PaintPrisonBackWall(bgTm, decalTm, pal, 176f, 204f, 29f, 49f);
+            decalTm.ClearAllTiles();
             PaintPrisonSolidFloor(solidTm, rimTm, pal, 176f, 204f, 28f, 29f);
             PaintPrisonCeiling(solidTm, rimTm, pal, 176f, 204f, 49f, 49.5f);
             PaintPrisonOuterWall(solidTm, pal, 175.5f, 176f, 28f, 49.5f);
@@ -262,60 +396,63 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             PaintVisualDirtSkirt(solidTm, pal, 172, 176, 28, 50);
             PaintVisualDirtSkirt(solidTm, pal, 204, 208, 28, 50);
 
-            // 1. Full 24-PPU Sunlit Gothic Cathedral Backdrop covering X=[176..204], Y=[29..49] with recessed tapestry niche
+            // 1. Calm Monumental 24-PPU Gothic Cathedral Backdrop with Twilight Stained-Glass Side Bays & Royal Shrine Niche
             var backdropSprite = LoadVaultASprite("VaultA_CathedralBackdrop.png");
             PlaceVaultASprite(artRoot, "VaultA_CathedralBackdrop", backdropSprite, mat, bgLayerId, -19, new Vector3(190.0f, VaultAGroundedY(backdropSprite, 29f), 0f), Color.white);
 
-            // 2. High Gothic Stained-Glass Rose Skylight crowning the centerpiece arch (unlit luminous daylight)
-            PlaceVaultASprite(artRoot, "VaultA_Skylight", LoadVaultASprite("VaultA_SunArchWindow.png"), unlitMat, bgLayerId, -16, new Vector3(190.0f, 46.0f, 0f), Color.white);
+            // 2. High Gothic Jewel-Toned Rose Skylight (lit normal-mapped stone arch + selective HDR sunlit stained glass!)
+            PlaceVaultASprite(artRoot, "VaultA_Skylight", LoadVaultASprite("VaultA_SunArchWindow.png"), vaultMats.StainedGlass, bgLayerId, -16, new Vector3(190.0f, 46.0f, 0f), Color.white);
 
-            // 3. Four Towering Floor-to-Ceiling 24-PPU Sandstone Columns with creeping ivy (Y=[29..49], strictly 1:1 scale)
+            // 3. Four Towering Floor-to-Ceiling Directional Gothic Piers (warm sunlit rim faces INWARD toward WallTapestry_04!)
             var colSprite = LoadVaultASprite("VaultA_SandstoneColumn.png");
             float colY = VaultAGroundedY(colSprite, 29f);
-            PlaceVaultASprite(artRoot, "VaultA_Column_FarWest", colSprite, mat, bgLayerId, -14, new Vector3(176.5f, colY, 0f), new Color(0.94f, 0.91f, 0.87f, 1f));
+            PlaceVaultASprite(artRoot, "VaultA_Column_FarWest", colSprite, mat, bgLayerId, -14, new Vector3(176.5f, colY, 0f), new Color(0.86f, 0.88f, 0.94f, 1f));
             PlaceVaultASprite(artRoot, "VaultA_Column_West", colSprite, mat, bgLayerId, -14, new Vector3(182.2f, colY, 0f), Color.white);
-            PlaceVaultASprite(artRoot, "VaultA_Column_East", colSprite, mat, bgLayerId, -14, new Vector3(197.8f, colY, 0f), Color.white);
-            PlaceVaultASprite(artRoot, "VaultA_Column_FarEast", colSprite, mat, bgLayerId, -14, new Vector3(203.5f, colY, 0f), new Color(0.94f, 0.91f, 0.87f, 1f));
+            PlaceVaultASprite(artRoot, "VaultA_Column_East", colSprite, mat, bgLayerId, -14, new Vector3(197.8f, colY, 0f), Color.white, new Vector3(-1f, 1f, 1f));
+            PlaceVaultASprite(artRoot, "VaultA_Column_FarEast", colSprite, mat, bgLayerId, -14, new Vector3(203.5f, colY, 0f), new Color(0.86f, 0.88f, 0.94f, 1f), new Vector3(-1f, 1f, 1f));
 
-            // 4. Flanking Royal Crimson & Gold Heraldic Banners (chains anchored cleanly under upper rose garlands)
+            // 4. Flanking Aged-Burgundy Velvet Royal Banners (living VertexSway2D breeze + normal-mapped drapery!)
             var bannerSprite = LoadVaultASprite("VaultA_RoyalBanner.png");
-            PlaceVaultASprite(artRoot, "VaultA_Banner_West", bannerSprite, mat, bgLayerId, -13, new Vector3(184.4f, 41.2f, 0f), Color.white);
-            PlaceVaultASprite(artRoot, "VaultA_Banner_East", bannerSprite, mat, bgLayerId, -13, new Vector3(195.6f, 41.2f, 0f), Color.white);
+            PlaceVaultASprite(artRoot, "VaultA_Banner_West", bannerSprite, vaultMats.BannerSway, bgLayerId, -13, new Vector3(184.4f, 41.2f, 0f), Color.white);
+            PlaceVaultASprite(artRoot, "VaultA_Banner_East", bannerSprite, vaultMats.BannerSway, bgLayerId, -13, new Vector3(195.6f, 41.2f, 0f), Color.white);
 
-            // 5. True 2D Side-View Stepped Sandstone & Crimson-Velvet Royal Sanctuary Dais centered beneath tapestry
+            // 5. Majestic 2D Side-View Carved Limestone & Burgundy-Velvet Royal Sanctuary Dais centered beneath tapestry
             var daisSprite = LoadVaultASprite("VaultA_AltarDais.png");
             PlaceVaultASprite(artRoot, "VaultA_AltarDais", daisSprite, mat, bgLayerId, -13, new Vector3(190.0f, VaultAGroundedY(daisSprite, 29f), 0f), Color.white);
 
             // 6. HERO FULL-RES LOSSLESS ROYAL TAPESTRY (1082x1454 @ 135 PPU = 8.01u x 10.77u, centered at (190.0, 37.6))
             PlaceVaultASprite(artRoot, "WallTapestry_04", LoadVaultASprite("WallTapestry_04.png"), mat, bgLayerId, -12, new Vector3(190.0f, 37.6f, 0f), Color.white);
 
-            // 7. Lush Sunlit Ivy & Blooming Ivory/Crimson Rose Garlands draping arches & ceiling corners (1:1 pixel scale)
+            // 7. Moody Cascading Cathedral Ivy & Velvet Rose Garlands (living VertexSway2D gentle cathedral draft!)
             var ivySprite = LoadVaultASprite("VaultA_HangingIvy.png");
             float ceilIvyY = VaultACeilingY(ivySprite, 49f);
-            PlaceVaultASprite(artRoot, "VaultA_Ivy_TopL", ivySprite, mat, bgLayerId, -11, new Vector3(184.8f, 45.0f, 0f), Color.white);
-            PlaceVaultASprite(artRoot, "VaultA_Ivy_TopR", ivySprite, mat, bgLayerId, -11, new Vector3(195.2f, 45.0f, 0f), Color.white, new Vector3(-1f, 1f, 1f));
-            PlaceVaultASprite(artRoot, "VaultA_Ivy_CeilW", ivySprite, mat, bgLayerId, -11, new Vector3(179.5f, ceilIvyY, 0f), Color.white);
-            PlaceVaultASprite(artRoot, "VaultA_Ivy_CeilE", ivySprite, mat, bgLayerId, -11, new Vector3(200.5f, ceilIvyY, 0f), Color.white, new Vector3(-1f, 1f, 1f));
+            PlaceVaultASprite(artRoot, "VaultA_Ivy_TopL", ivySprite, vaultMats.IvySway, bgLayerId, -11, new Vector3(184.8f, 45.0f, 0f), Color.white);
+            PlaceVaultASprite(artRoot, "VaultA_Ivy_TopR", ivySprite, vaultMats.IvySway, bgLayerId, -11, new Vector3(195.2f, 45.0f, 0f), Color.white, new Vector3(-1f, 1f, 1f));
+            PlaceVaultASprite(artRoot, "VaultA_Ivy_CeilW", ivySprite, vaultMats.IvySway, bgLayerId, -11, new Vector3(179.5f, ceilIvyY, 0f), Color.white);
+            PlaceVaultASprite(artRoot, "VaultA_Ivy_CeilE", ivySprite, vaultMats.IvySway, bgLayerId, -11, new Vector3(200.5f, ceilIvyY, 0f), Color.white, new Vector3(-1f, 1f, 1f));
 
-            // 8. Twin Antique 5-Branch Gilded-Brass Candelabras flanking the royal dais (grounded flush at y=29)
+            // 8. Twin Antique 5-Branch Wrought-Bronze Candelabras + Exact-Aligned HDR Animated Candle Flames!
             var candSprite = LoadVaultASprite("VaultA_Candelabra.png");
+            var flameSprite = LoadVaultASprite("VaultA_CandleFlames.png");
             float candY = VaultAGroundedY(candSprite, 29f);
             PlaceVaultASprite(artRoot, "VaultA_Candelabra_W", candSprite, mat, bgLayerId, -10, new Vector3(184.6f, candY, 0f), Color.white);
+            PlaceVaultASprite(artRoot, "VaultA_CandleFlames_W", flameSprite, vaultMats.CandleFlame, bgLayerId, -9, new Vector3(184.6f, candY, 0f), Color.white);
             PlaceVaultASprite(artRoot, "VaultA_Candelabra_E", candSprite, mat, bgLayerId, -10, new Vector3(195.4f, candY, 0f), Color.white);
+            PlaceVaultASprite(artRoot, "VaultA_CandleFlames_E", flameSprite, vaultMats.CandleFlame, bgLayerId, -9, new Vector3(195.4f, candY, 0f), Color.white);
 
-            // 9. Seamlessly Tileable 24-PPU Crimson Velvet & Gold Brocade Runner extending from entrance to dais
+            // 9. Seamlessly Tileable 24-PPU Aged Burgundy Velvet & Antique-Gold Runner extending from entrance to dais
             var carpetSprite = LoadVaultASprite("VaultA_RoyalCarpet.png");
             float carpetY = VaultAGroundedY(carpetSprite, 29f, sinkUnits: 2f / 24f);
             for (float cx = 180.0f; cx <= 184.0f; cx += 4.0f)
                 PlaceVaultASprite(artRoot, $"VaultA_Carpet_{cx:F0}", carpetSprite, mat, groundLayerId, -2, new Vector3(cx, carpetY, 0f), Color.white);
 
-            // 10. Sunlit Moss & Wildflower Clusters grounded flush along cracked nave floor
+            // 10. Moody Sanctuary Moss, Ferns & Fallen Rose Petals grounded flush along nave floor
             var mossSprite = LoadVaultASprite("VaultA_MossFlowers.png");
             float mossY = VaultAGroundedY(mossSprite, 29f);
             foreach (float mx in new[] { 179.6f, 183.4f, 196.6f, 200.9f })
                 PlaceVaultASprite(artRoot, $"VaultA_Flora_{mx:F1}", mossSprite, mat, groundLayerId, -1, new Vector3(mx, mossY, 0f), Color.white);
 
-            // 11. Carved Gothic Sandstone Relic Plinths beneath the 2 bonus scrolls (x=199.6 & 202.3, grounded flush at y=29)
+            // 11. Carved Gothic Reliquary Stone Plinths with Burgundy Velvet Cushions beneath the 2 bonus scrolls
             var plinthSprite = LoadVaultASprite("VaultA_StonePlinth.png");
             float plinthY = VaultAGroundedY(plinthSprite, 29f);
             PlaceVaultASprite(artRoot, "VaultA_Plinth_1", plinthSprite, mat, bgLayerId, -9, new Vector3(199.6f, plinthY, 0f), Color.white);
@@ -325,24 +462,35 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             var returnFissureSprite = LoadVaultASprite("VaultA_DarkFissure.png");
             PlaceVaultASprite(artRoot, "VaultA_ReturnFissure", returnFissureSprite, mat, bgLayerId, -9, new Vector3(178.2f, VaultAGroundedY(returnFissureSprite, 29f), 0f), Color.white);
 
-            // 13. Bayer-Dithered 24-PPU Golden Volumetric Sunbeam Shafts (strictly 1:1 / mirror scale; subtle over tapestry)
+            // 13. Additive Animated Volumetric Cathedral Sunbeam Shafts (soft portrait center clearance + dust shimmer!)
             var sunbeamSprite = LoadVaultASprite("VaultA_SunbeamShaft.png");
-            PlaceVaultASprite(artRoot, "VaultA_GodrayMain", sunbeamSprite, unlitMat, vfxLayerId, 2, new Vector3(188.8f, 39.2f, 0f), new Color(1f, 0.95f, 0.80f, 0.48f));
-            PlaceVaultASprite(artRoot, "VaultA_GodrayAccent", sunbeamSprite, unlitMat, vfxLayerId, 2, new Vector3(191.6f, 39.2f, 0f), new Color(1f, 0.93f, 0.76f, 0.34f), new Vector3(-1f, 1f, 1f));
+            PlaceVaultASprite(artRoot, "VaultA_GodrayMain", sunbeamSprite, vaultMats.GodRay, vfxLayerId, 2, new Vector3(188.6f, 39.2f, 0f), new Color(1f, 0.94f, 0.76f, 0.95f));
+            PlaceVaultASprite(artRoot, "VaultA_GodrayAccent", sunbeamSprite, vaultMats.GodRay, vfxLayerId, 2, new Vector3(191.6f, 39.2f, 0f), new Color(1f, 0.90f, 0.70f, 0.65f), new Vector3(-1f, 1f, 1f));
 
-            // 14. Rich Warm Sunlit Cathedral Lighting (isolated inside Room_VaultA; never touches Global Light 2D)
-            AddVaultAPointLight(artRoot, "VaultA_SunFill_Center", new Vector3(190.0f, 40.5f, 0f), new Color(1.00f, 0.94f, 0.80f, 1f), 1.38f, 5.5f, 19.5f, 0.42f, flicker: false, seed: 0f);
-            AddVaultAPointLight(artRoot, "VaultA_TapestryHalo", new Vector3(190.0f, 37.6f, 0f), new Color(1.00f, 0.96f, 0.88f, 1f), 0.75f, 4.2f, 9.5f, 0.48f, flicker: false, seed: 0f);
-            AddVaultAPointLight(artRoot, "VaultA_SunFill_West", new Vector3(180.2f, 35.0f, 0f), new Color(1.00f, 0.91f, 0.74f, 1f), 0.95f, 2.8f, 13.0f, 0.50f, flicker: false, seed: 0f);
-            AddVaultAPointLight(artRoot, "VaultA_SunFill_East", new Vector3(200.5f, 34.0f, 0f), new Color(1.00f, 0.91f, 0.74f, 1f), 0.98f, 2.8f, 13.0f, 0.50f, flicker: false, seed: 0f);
-            AddVaultAPointLight(artRoot, "VaultA_CandleLight_W", new Vector3(184.6f, 33.4f, 0f), new Color(1.00f, 0.78f, 0.40f, 1f), 1.15f, 0.9f, 6.8f, 0.60f, flicker: true, seed: 1.7f);
-            AddVaultAPointLight(artRoot, "VaultA_CandleLight_E", new Vector3(195.4f, 33.4f, 0f), new Color(1.00f, 0.78f, 0.40f, 1f), 1.15f, 0.9f, 6.8f, 0.60f, flicker: true, seed: 4.3f);
+            // 13b. Whisper-Soft Drifting Sanctuary Golden Floor Mist & Cold Prison Mist Spill at West Return Fissure
+            if (pal.WhitePixel != null)
+            {
+                PlaceVaultASlicedMist(artRoot, "VaultA_SanctuaryMist", pal.WhitePixel, vaultMats.SanctuaryMist, vfxLayerId, -1, new Vector3(190.0f, 30.6f, 0f), new Vector2(26.0f, 3.2f), Color.white);
+                PlaceVaultASlicedMist(artRoot, "VaultA_ReturnMistSpill", pal.WhitePixel, vaultMats.PrisonMistSpill, vfxLayerId, 0, new Vector3(179.2f, 30.3f, 0f), new Vector2(8.4f, 2.6f), Color.white);
+            }
 
-            // 15. Atmospheric Golden Dust Motes, Drifting Rose Petals & Tiny Rising Candle Embers
-            CreateVaultAAmbientParticles(artRoot, "VaultA_SunMotes", particlesUnlit, vfxLayerId, new Vector3(190.0f, 39.0f, 0f), new Vector3(22f, 14f, 0.1f), new Color(1f, 0.94f, 0.72f, 0.58f), 0.085f, 16f);
-            CreateVaultAAmbientParticles(artRoot, "VaultA_Petals", particlesUnlit, vfxLayerId, new Vector3(190.0f, 45.2f, 0f), new Vector3(18f, 3.5f, 0.1f), new Color(0.92f, 0.52f, 0.56f, 0.72f), 0.13f, 6.0f);
-            CreateVaultAAmbientParticles(artRoot, "VaultA_CandleEmbers_W", particlesUnlit, vfxLayerId, new Vector3(184.6f, 33.6f, 0f), new Vector3(1.6f, 0.5f, 0.1f), new Color(1f, 0.84f, 0.42f, 0.78f), 0.06f, 5.5f, rising: true);
-            CreateVaultAAmbientParticles(artRoot, "VaultA_CandleEmbers_E", particlesUnlit, vfxLayerId, new Vector3(195.4f, 33.6f, 0f), new Vector3(1.6f, 0.5f, 0.1f), new Color(1f, 0.84f, 0.42f, 0.78f), 0.06f, 5.5f, rising: true);
+            // 14. Sculpted 9-Light Theatrical Sanctuary Rig (Warm Celestial/Candle Key vs Cool Twilight Wing Fill!)
+            // Calibrated specifically for DeadCells_PostProcessProfile (postExposure=+0.55, ACES, Bloom=1.05) + normal maps.
+            AddVaultAPointLight(artRoot, "VaultA_SkylightSunKey", new Vector3(190.0f, 45.2f, 0f), new Color(1.00f, 0.89f, 0.69f, 1f), 0.85f, 2.0f, 14.5f, 0.55f, flicker: false, seed: 0f, enableVolumetric: true, volumeIntensity: 0.14f);
+            AddVaultAPointLight(artRoot, "VaultA_TapestrySpotlight", new Vector3(190.0f, 37.8f, 0f), new Color(1.00f, 0.96f, 0.89f, 1f), 0.86f, 3.2f, 7.2f, 0.64f, flicker: false, seed: 0f);
+            AddVaultAPointLight(artRoot, "VaultA_DaisSunPool", new Vector3(190.0f, 31.6f, 0f), new Color(1.00f, 0.86f, 0.62f, 1f), 0.68f, 2.0f, 8.2f, 0.56f, flicker: false, seed: 0f);
+            AddVaultAPointLight(artRoot, "VaultA_CandleLight_W", new Vector3(184.6f, 33.4f, 0f), new Color(1.00f, 0.66f, 0.27f, 1f), 0.86f, 0.6f, 6.2f, 0.62f, flicker: true, seed: 1.7f, enableVolumetric: true, volumeIntensity: 0.10f);
+            AddVaultAPointLight(artRoot, "VaultA_CandleLight_E", new Vector3(195.4f, 33.4f, 0f), new Color(1.00f, 0.66f, 0.27f, 1f), 0.86f, 0.6f, 6.2f, 0.62f, flicker: true, seed: 4.3f, enableVolumetric: true, volumeIntensity: 0.10f);
+            AddVaultAPointLight(artRoot, "VaultA_WingTwilight_W", new Vector3(179.4f, 39.6f, 0f), new Color(0.29f, 0.48f, 0.66f, 1f), 0.52f, 1.8f, 10.5f, 0.52f, flicker: false, seed: 0f);
+            AddVaultAPointLight(artRoot, "VaultA_WingTwilight_E", new Vector3(200.6f, 39.6f, 0f), new Color(0.29f, 0.48f, 0.66f, 1f), 0.52f, 1.8f, 10.5f, 0.52f, flicker: false, seed: 0f);
+            AddVaultAPointLight(artRoot, "VaultA_ReturnFissureSpill", new Vector3(178.2f, 30.4f, 0f), new Color(0.24f, 0.52f, 0.58f, 1f), 0.64f, 0.5f, 4.8f, 0.60f, flicker: false, seed: 0f, enableVolumetric: true, volumeIntensity: 0.07f);
+            AddVaultAPointLight(artRoot, "VaultA_RelicAlcoveGlow", new Vector3(201.0f, 31.4f, 0f), new Color(0.96f, 0.78f, 0.47f, 1f), 0.48f, 0.8f, 5.4f, 0.60f, flicker: false, seed: 0f);
+
+            // 15. Living Atmospheric Golden Sunbeam Dust Motes, Tumbling Sanctuary Rose Petals & Rising Candle Sparks
+            CreateVaultAAmbientParticles(artRoot, "VaultA_SunMotes", particlesUnlit, vfxLayerId, new Vector3(190.0f, 39.5f, 0f), new Vector3(15f, 13f, 0.1f), new Color(1.00f, 0.91f, 0.68f, 0.72f), 0.072f, 20f, rising: false, tumbling: false);
+            CreateVaultAAmbientParticles(artRoot, "VaultA_Petals", particlesUnlit, vfxLayerId, new Vector3(190.0f, 45.4f, 0f), new Vector3(18f, 3.2f, 0.1f), new Color(0.76f, 0.22f, 0.28f, 0.82f), 0.115f, 5.5f, rising: false, tumbling: true);
+            CreateVaultAAmbientParticles(artRoot, "VaultA_CandleEmbers_W", particlesUnlit, vfxLayerId, new Vector3(184.6f, 33.7f, 0f), new Vector3(1.8f, 0.4f, 0.1f), new Color(1.00f, 0.76f, 0.34f, 0.86f), 0.052f, 6.0f, rising: true, tumbling: false);
+            CreateVaultAAmbientParticles(artRoot, "VaultA_CandleEmbers_E", particlesUnlit, vfxLayerId, new Vector3(195.4f, 33.7f, 0f), new Vector3(1.8f, 0.4f, 0.1f), new Color(1.00f, 0.76f, 0.34f, 0.86f), 0.052f, 6.0f, rising: true, tumbling: false);
         }
 
         private static void BuildVaultAInScene(
@@ -717,6 +865,9 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 -10,
                 new Vector3(0.45f, VaultAGroundedY(intactSprite, 0f), 0f),
                 Color.white);
+            // Whisper-subtle warm golden sanctuary light leak + drifting golden specks hinting at the hidden wall in Room A
+            AddVaultAPointLight(intactGo, "WallA_SecretLeakLight", new Vector3(0.52f, 1.35f, 0f), new Color(1.00f, 0.79f, 0.44f, 1f), 0.68f, 0.25f, 3.2f, 0.58f, flicker: true, seed: 2.9f, enableVolumetric: true, volumeIntensity: 0.09f);
+            CreateVaultAAmbientParticles(intactGo, "WallA_SecretHintMotes", particlesUnlit, vfxLayerId, new Vector3(0.54f, 1.32f, 0f), new Vector3(0.28f, 0.90f, 0.1f), new Color(1.00f, 0.86f, 0.52f, 0.72f), 0.052f, 2.5f, rising: true, tumbling: false);
 
             var fissureSprite = LoadVaultASprite("VaultA_DarkFissure.png");
             var fissureGo = PlaceVaultASprite(
@@ -728,6 +879,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 -9,
                 new Vector3(0.55f, VaultAGroundedY(fissureSprite, 0f), 0f),
                 Color.white);
+            AddVaultAPointLight(fissureGo, "WallA_BreachWarmGlow", new Vector3(0.62f, 1.35f, 0f), new Color(1.00f, 0.84f, 0.52f, 1f), 0.85f, 0.35f, 4.2f, 0.58f, flicker: true, seed: 5.1f, enableVolumetric: true, volumeIntensity: 0.12f);
             fissureGo.SetActive(false);
 
             var psGo = CreateChild(root, "BreakDebris");
@@ -891,8 +1043,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             group.interactable = false;
 
             var canvasRect = targetGo.GetComponent<RectTransform>();
-            canvasRect.sizeDelta = new Vector2(640f, 186f);
-            canvasRect.localScale = Vector3.one * 0.0125f;
+            canvasRect.sizeDelta = new Vector2(744f, 184f);
+            canvasRect.localScale = Vector3.one * 0.012f;
 
             // 1. Offset drop shadow
             RectTransform shadowRect = CreateVaultAUiRect("DropShadow", targetGo.transform);
@@ -954,23 +1106,23 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             AddVaultAUiImage(dividerRect.gameObject, VaultAUiGold);
             AddVaultADiamondOrnament(dividerRect, "DividerDiamond", new Vector2(0.5f, 0.5f), 8f, 3f);
 
-            // 7. Vietnamese quote body with generous lineSpacing (1.24f) for stacked diacritics
+            // 7. Vietnamese quote body with generous lineSpacing (1.28f) & clean 2-line poetic balance (zero orphan wrap!)
             RectTransform bodyRect = CreateVaultAUiRect("LoreText", targetGo.transform);
             bodyRect.anchorMin = Vector2.zero;
             bodyRect.anchorMax = Vector2.one;
-            bodyRect.offsetMin = new Vector2(26f, 34f);
-            bodyRect.offsetMax = new Vector2(-26f, -64f);
+            bodyRect.offsetMin = new Vector2(22f, 34f);
+            bodyRect.offsetMax = new Vector2(-22f, -64f);
             bodyText = AddVaultAUiText(
                 bodyRect.gameObject,
                 bodyFont,
                 body,
-                20,
+                18,
                 FontStyle.Normal,
                 VaultAUiBone,
                 TextAnchor.MiddleCenter,
                 HorizontalWrapMode.Wrap,
                 VerticalWrapMode.Overflow,
-                1.24f,
+                1.28f,
                 new Vector2(1.2f, -1.2f));
 
             // 8. Subtle bottom dismiss hint
@@ -1132,6 +1284,31 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             return go;
         }
 
+        private static GameObject PlaceVaultASlicedMist(
+            GameObject parent,
+            string name,
+            Sprite sprite,
+            Material material,
+            int sortingLayerId,
+            int sortingOrder,
+            Vector3 worldPos,
+            Vector2 worldSize,
+            Color color)
+        {
+            var go = CreateChild(parent, name);
+            go.transform.position = worldPos;
+            go.transform.localScale = Vector3.one;
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.drawMode = SpriteDrawMode.Sliced;
+            sr.size = worldSize;
+            sr.sharedMaterial = material;
+            sr.sortingLayerID = sortingLayerId;
+            sr.sortingOrder = sortingOrder;
+            sr.color = color;
+            return go;
+        }
+
         private static void AddVaultAPointLight(
             GameObject parent,
             string name,
@@ -1142,7 +1319,9 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             float outerRadius,
             float falloff,
             bool flicker,
-            float seed)
+            float seed,
+            bool enableVolumetric = false,
+            float volumeIntensity = 0f)
         {
             var go = CreateChild(parent, name);
             go.transform.position = pos;
@@ -1153,7 +1332,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             light.pointLightInnerRadius = innerRadius;
             light.pointLightOuterRadius = outerRadius;
             light.falloffIntensity = falloff;
-            ConfigureGameplayPointLight(light, enableVolumetric: false, volumeIntensity: 0f, addFlicker: flicker, phaseSeed: seed);
+            ConfigureGameplayPointLight(light, enableVolumetric: enableVolumetric, volumeIntensity: volumeIntensity, addFlicker: flicker, phaseSeed: seed);
         }
 
         private static void CreateVaultAAmbientParticles(
@@ -1166,7 +1345,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             Color color,
             float size,
             float rate,
-            bool rising = false)
+            bool rising = false,
+            bool tumbling = false)
         {
             var go = CreateChild(parent, name);
             go.transform.position = pos;
@@ -1175,25 +1355,259 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             main.loop = true;
             main.playOnAwake = true;
             main.prewarm = true;
-            main.startLifetime = rising ? new ParticleSystem.MinMaxCurve(1.4f, 2.8f) : new ParticleSystem.MinMaxCurve(4.0f, 7.5f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 0.45f);
-            main.startSize = new ParticleSystem.MinMaxCurve(size * 0.7f, size * 1.2f);
-            main.gravityModifier = rising ? -0.05f : 0.03f;
+            main.startLifetime = rising ? new ParticleSystem.MinMaxCurve(1.4f, 2.8f) : new ParticleSystem.MinMaxCurve(4.5f, 8.2f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.08f, 0.28f);
+            main.startSize = new ParticleSystem.MinMaxCurve(size * 0.65f, size * 1.18f);
+            main.gravityModifier = rising ? -0.04f : (tumbling ? 0.025f : 0.01f);
             main.startColor = color;
+            if (tumbling)
+                main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+
             var em = ps.emission;
             em.rateOverTime = rate;
+
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
             shape.scale = boxSize;
+
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
-            vel.x = new ParticleSystem.MinMaxCurve(-0.18f, 0.25f);
-            vel.y = rising ? new ParticleSystem.MinMaxCurve(0.28f, 0.65f) : new ParticleSystem.MinMaxCurve(-0.35f, -0.08f);
+            vel.x = new ParticleSystem.MinMaxCurve(-0.14f, 0.20f);
+            vel.y = rising ? new ParticleSystem.MinMaxCurve(0.24f, 0.56f) : new ParticleSystem.MinMaxCurve(-0.28f, -0.06f);
             vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
+
+            // Smooth bell-curve alpha fade-in / fade-out (eliminates harsh particle popping!)
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(Color.white, 0f),
+                    new GradientColorKey(Color.white, 1f),
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0f, 0f),
+                    new GradientAlphaKey(1f, 0.22f),
+                    new GradientAlphaKey(0.88f, 0.72f),
+                    new GradientAlphaKey(0f, 1f),
+                });
+            colOverLife.color = new ParticleSystem.MinMaxGradient(grad);
+
+            var sizeOverLife = ps.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            var sizeCurve = new AnimationCurve(
+                new Keyframe(0f, 0.45f),
+                new Keyframe(0.25f, 1.0f),
+                new Keyframe(0.80f, 0.85f),
+                new Keyframe(1f, rising ? 0.1f : 0.3f));
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, sizeCurve);
+
+            // Organic air-current flutter
+            var noise = ps.noise;
+            noise.enabled = true;
+            noise.strength = tumbling ? 0.35f : 0.18f;
+            noise.frequency = tumbling ? 0.55f : 0.35f;
+            noise.scrollSpeed = 0.25f;
+            noise.damping = true;
+
+            if (tumbling)
+            {
+                var rot = ps.rotationOverLifetime;
+                rot.enabled = true;
+                rot.z = new ParticleSystem.MinMaxCurve(-1.4f, 1.4f);
+            }
+
             var rend = go.GetComponent<ParticleSystemRenderer>();
             rend.sharedMaterial = particlesUnlit;
             rend.sortingLayerID = vfxLayerId;
             rend.sortingOrder = 5;
+        }
+
+        [MenuItem("Tools/DeadCells/Scenes/Capture VaultA GPU Verification Frames")]
+        public static void CaptureVaultAGpuVerificationFrames()
+        {
+            string[] vaultShaders =
+            {
+                "DeadCells/VaultASanctuaryGodRay2D",
+                "DeadCells/VaultAStainedGlass2D",
+                "DeadCells/VaultACandleFlame2D",
+                "DeadCells/VertexSway2D",
+                "DeadCells/GroundMist2D",
+            };
+            int shaderErrors = 0;
+            foreach (string sn in vaultShaders)
+            {
+                var sh = Shader.Find(sn);
+                if (sh == null || ShaderUtil.ShaderHasError(sh))
+                {
+                    shaderErrors++;
+                    Debug.LogError($"[VAULTA_GPU_CAPTURE] Shader missing or compile error: {sn}");
+                }
+            }
+            Debug.Log($"[VAULTA_GPU_CAPTURE] gfxDevice={SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}) vaultShaderErrors={shaderErrors}");
+
+            string outDir = Environment.GetEnvironmentVariable("VAULTA_GPU_CAPTURE_DIR");
+            if (string.IsNullOrWhiteSpace(outDir))
+                outDir = Path.GetFullPath("production/qa/evidence/vaulta-polish");
+            Directory.CreateDirectory(outDir);
+
+            string prefix = Environment.GetEnvironmentVariable("VAULTA_CAPTURE_PREFIX");
+            if (string.IsNullOrWhiteSpace(prefix))
+                prefix = "after";
+
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            if (!scene.IsValid())
+                throw new InvalidOperationException("Failed to open NhaGiamGiengChuong.unity for VaultA GPU capture.");
+
+            var cam = Camera.main ?? UnityEngine.Object.FindAnyObjectByType<Camera>();
+            if (cam == null)
+                throw new InvalidOperationException("Main Camera missing in NhaGiamGiengChuong.unity.");
+
+            var roomsRoot = GameObject.Find("Rooms")
+                ?? throw new InvalidOperationException("Missing Rooms root.");
+            var vaultTr = roomsRoot.transform.Find("Room_VaultA")
+                ?? throw new InvalidOperationException("Missing Room_VaultA.");
+            var vaultGo = vaultTr.gameObject;
+            var parallaxGo = GameObject.Find("Prison_Parallax_R5");
+            var playerCtrl = UnityEngine.Object.FindAnyObjectByType<PlayerController>(FindObjectsInactive.Include);
+            var inscription = UnityEngine.Object.FindAnyObjectByType<WallInscription>(FindObjectsInactive.Include);
+
+            bool origVaultActive = vaultGo.activeSelf;
+            bool origParallaxActive = parallaxGo != null && parallaxGo.activeSelf;
+            Vector3 origPlayerPos = playerCtrl != null ? playerCtrl.transform.position : Vector3.zero;
+            bool origBannerActive = inscription != null && inscription.BannerRoot != null && inscription.BannerRoot.activeSelf;
+            bool origPromptActive = inscription != null && inscription.PromptIndicator != null && inscription.PromptIndicator.activeSelf;
+            Vector3 origCamPos = cam.transform.position;
+            float origOrtho = cam.orthographicSize;
+            var origTarget = cam.targetTexture;
+
+            const int width = 1280;
+            const int height = 720;
+            var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            rt.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            rt.antiAliasing = 1;
+            rt.Create();
+            var readTex = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            readTex.hideFlags = HideFlags.DontUnloadUnusedAsset;
+
+            const System.Reflection.BindingFlags NonPublicInstance =
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var updateMeshMethod = typeof(Light2D).GetMethod("UpdateMesh", NonPublicInstance);
+            var updateBoundsMethod = typeof(Light2D).GetMethod("UpdateBoundingSphere", NonPublicInstance);
+
+            void RefreshSceneLightsAndFx()
+            {
+                foreach (var pin in UnityEngine.Object.FindObjectsByType<VertexSwayPin2D>(FindObjectsInactive.Include))
+                    pin.ApplyPropertyBlock();
+                foreach (var light in UnityEngine.Object.FindObjectsByType<Light2D>(FindObjectsInactive.Include))
+                {
+                    if (light != null && light.isActiveAndEnabled && light.lightType != Light2D.LightType.Global)
+                    {
+                        updateMeshMethod?.Invoke(light, new object[] { true });
+                        updateBoundsMethod?.Invoke(light, null);
+                    }
+                }
+                foreach (var ps in vaultGo.GetComponentsInChildren<ParticleSystem>(false))
+                    ps.Simulate(3.0f, withChildren: false, restart: true);
+            }
+
+            void CaptureShot(string fileName, Vector3 camPos, float orthoSize)
+            {
+                cam.transform.position = camPos;
+                cam.orthographicSize = orthoSize;
+                cam.Render();
+
+                RenderTexture.active = rt;
+                readTex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                readTex.Apply(false, false);
+                RenderTexture.active = null;
+
+                var px = readTex.GetPixelData<Color32>(0);
+                double sumLum = 0.0;
+                int clip240 = 0;
+                int clip250 = 0;
+                int dark12 = 0;
+                for (int i = 0; i < px.Length; i++)
+                {
+                    Color32 c = px[i];
+                    double lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+                    sumLum += lum;
+                    if (c.r >= 240 || c.g >= 240 || c.b >= 240) clip240++;
+                    if (c.r >= 250 || c.g >= 250 || c.b >= 250) clip250++;
+                    if (lum <= 12.0) dark12++;
+                }
+                int n = Math.Max(1, px.Length);
+                string fullPath = Path.Combine(outDir, fileName);
+                File.WriteAllBytes(fullPath, readTex.EncodeToPNG());
+                Debug.Log(
+                    $"[VAULTA_GPU_CAPTURE] {fileName} cam={camPos} ortho={orthoSize:F2} " +
+                    $"meanLum={sumLum / n:F2} clip>=240={clip240 * 100.0 / n:F3}% clip>=250={clip250 * 100.0 / n:F3}% dark<=12={dark12 * 100.0 / n:F2}%");
+            }
+
+            try
+            {
+                cam.targetTexture = rt;
+
+                // 1..4: Inside Room_VaultA (VaultA active, dungeon parallax hidden)
+                vaultGo.SetActive(true);
+                if (parallaxGo != null) parallaxGo.SetActive(false);
+                if (playerCtrl != null) playerCtrl.transform.position = new Vector3(187.4f, 29.0f, 0f);
+                if (inscription != null)
+                {
+                    if (inscription.BannerRoot != null) inscription.BannerRoot.SetActive(false);
+                    if (inscription.PromptIndicator != null) inscription.PromptIndicator.SetActive(false);
+                }
+                RefreshSceneLightsAndFx();
+
+                // Warmup render pass
+                cam.transform.position = new Vector3(190.0f, 37.6f, -10f);
+                cam.orthographicSize = 6.6f;
+                cam.Render();
+
+                CaptureShot($"{prefix}_01_sanctuary_wide.png", new Vector3(190.0f, 38.4f, -10f), 9.6f);
+                CaptureShot($"{prefix}_02_tapestry_framing.png", new Vector3(190.0f, 37.6f, -10f), 6.6f);
+
+                // Shot 3: Lower dais + player + open InscriptionBanner
+                if (inscription != null && inscription.BannerRoot != null)
+                {
+                    inscription.BannerRoot.SetActive(true);
+                    var cg = inscription.BannerRoot.GetComponent<CanvasGroup>();
+                    if (cg != null) cg.alpha = 1f;
+                }
+                CaptureShot($"{prefix}_03_dais_banner_ui.png", new Vector3(190.0f, 33.4f, -10f), 5.6f);
+
+                // Shot 4: East wing relic plinths + scrolls
+                if (inscription != null && inscription.BannerRoot != null)
+                    inscription.BannerRoot.SetActive(false);
+                CaptureShot($"{prefix}_04_east_plinths.png", new Vector3(198.5f, 33.6f, -10f), 5.4f);
+
+                // Shot 5: Room A secret cracked wall (VaultA inactive, parallax active)
+                vaultGo.SetActive(false);
+                if (parallaxGo != null) parallaxGo.SetActive(true);
+                if (playerCtrl != null) playerCtrl.transform.position = origPlayerPos;
+                RefreshSceneLightsAndFx();
+                CaptureShot($"{prefix}_05_rooma_secret_wall.png", new Vector3(4.5f, 2.8f, -10f), 4.8f);
+            }
+            finally
+            {
+                RenderTexture.active = null;
+                cam.targetTexture = origTarget;
+                cam.transform.position = origCamPos;
+                cam.orthographicSize = origOrtho;
+                vaultGo.SetActive(origVaultActive);
+                if (parallaxGo != null) parallaxGo.SetActive(origParallaxActive);
+                if (playerCtrl != null) playerCtrl.transform.position = origPlayerPos;
+                if (inscription != null)
+                {
+                    if (inscription.BannerRoot != null) inscription.BannerRoot.SetActive(origBannerActive);
+                    if (inscription.PromptIndicator != null) inscription.PromptIndicator.SetActive(origPromptActive);
+                }
+                UnityEngine.Object.DestroyImmediate(readTex);
+                rt.Release();
+                UnityEngine.Object.DestroyImmediate(rt);
+            }
         }
     }
 }
