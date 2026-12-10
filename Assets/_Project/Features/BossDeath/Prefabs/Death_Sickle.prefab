@@ -100,6 +100,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Combat::DeadCells.Combat.Hurtbox
   _health: {fileID: 8388039608625222948}
+  _renderer: {fileID: 0}
 --- !u!82 &5297505929196870150
 AudioSource:
   m_ObjectHideFlags: 0
@@ -109,7 +110,7 @@ AudioSource:
   m_GameObject: {fileID: 3238516111730549543}
   m_Enabled: 1
   serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
+  OutputAudioMixerGroup: {fileID: 5799178489184342404, guid: 781e1cb58a58a9c4dad7059c3808e78f, type: 2}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0

@@ -17,7 +17,7 @@ AudioImporter:
       serializedVersion: 2
       loadType: 2
       sampleRateSetting: 0
-      sampleRateOverride: 44100
+      sampleRateOverride: 0
       compressionFormat: 1
       quality: 0.7
       conversionMode: 0
