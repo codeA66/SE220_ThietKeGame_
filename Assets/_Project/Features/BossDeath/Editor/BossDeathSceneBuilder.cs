@@ -1561,13 +1561,18 @@ namespace DeadCells.BossDeath.Editor
             // 11d. BossScreenFadeOverlay (Root Canvas #4)
             BossScreenFadeOverlay fadeOverlay = CreateBossScreenFadeOverlayRoot(hitStop);
 
-            // 11e. BossCinematicOverlays (UltiEdgeVignette + BossScreenFlashOverlay + ornate 9-slice BossTitleCard; NO ScreenSpace UltiDarkness!)
+            // 11e. BossCinematicOverlays (UltiEdgeVignette + CinematicLetterbox + BossScreenFlashOverlay + ornate 9-slice BossTitleCard; NO ScreenSpace UltiDarkness!)
             CreateCinematicOverlaysCanvas(
                 displayFont,
                 bodyFont,
+                hitStop,
                 out BossScreenFlashOverlay flashOverlay,
                 out CanvasGroup titleCardGroup,
-                out CanvasGroup ultiEdgeVignette);
+                out CanvasGroup ultiEdgeVignette,
+                out BossCinematicLetterboxOverlay cinematicLetterbox);
+
+            // 11e2. World-space Cathedral Sky-Vortex Lightning FX for DeathDefeatState Beat 7
+            DeathDefeatLightningFx defeatLightningFx = CreateDefeatLightningFx(addMat, hitStop);
 
             // 11f. EventSystem (UI input module wired to InputSystem_Actions)
             CreateEventSystemRoot();
@@ -1589,6 +1594,8 @@ namespace DeadCells.BossDeath.Editor
             soBoss.FindProperty("_ultiDarkness").objectReferenceValue = null;
             soBoss.FindProperty("_ultiDarknessBackdrop").objectReferenceValue = ultiDarknessBackdrop;
             soBoss.FindProperty("_ultiEdgeVignette").objectReferenceValue = ultiEdgeVignette;
+            soBoss.FindProperty("_cinematicLetterbox").objectReferenceValue = cinematicLetterbox;
+            soBoss.FindProperty("_defeatLightningFx").objectReferenceValue = defeatLightningFx;
             SerializedProperty wallsProp = soBoss.FindProperty("_arenaWalls");
             wallsProp.arraySize = 2;
             wallsProp.GetArrayElementAtIndex(0).objectReferenceValue = leftWall;
@@ -1627,6 +1634,8 @@ namespace DeadCells.BossDeath.Editor
             soEnc.FindProperty("_ultiDarknessBackdrop").objectReferenceValue = ultiDarknessBackdrop;
             soEnc.FindProperty("_ultiEdgeVignette").objectReferenceValue = ultiEdgeVignette;
             soEnc.FindProperty("_bossTitleCanvasGroup").objectReferenceValue = titleCardGroup;
+            soEnc.FindProperty("_cinematicLetterbox").objectReferenceValue = cinematicLetterbox;
+            soEnc.FindProperty("_defeatLightningFx").objectReferenceValue = defeatLightningFx;
             soEnc.FindProperty("_defeatScreen").objectReferenceValue = defeatScreen;
             soEnc.FindProperty("_chainPrefab").objectReferenceValue = prefabs.DeathChain.GetComponent<DeathChainEntity>();
             soEnc.FindProperty("_shadowBackground").objectReferenceValue = shadowBg;
@@ -2252,6 +2261,7 @@ namespace DeadCells.BossDeath.Editor
             vel.space = ParticleSystemSimulationSpace.World;
             vel.x = new ParticleSystem.MinMaxCurve(-0.12f, 0.12f);
             vel.y = new ParticleSystem.MinMaxCurve(speedMin, speedMax);
+            vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
 
             var colLife = ps.colorOverLifetime;
             colLife.enabled = true;
@@ -3217,9 +3227,11 @@ namespace DeadCells.BossDeath.Editor
         private static void CreateCinematicOverlaysCanvas(
             Font displayFont,
             Font bodyFont,
+            HitStop hitStop,
             out BossScreenFlashOverlay flashOverlay,
             out CanvasGroup titleCardGroup,
-            out CanvasGroup ultiEdgeVignette)
+            out CanvasGroup ultiEdgeVignette,
+            out BossCinematicLetterboxOverlay cinematicLetterbox)
         {
             Sprite titleRibbonSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_BossTitle_Ribbon.png");
             Sprite ultiVignetteSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_Ulti_Vignette.png");
@@ -3248,6 +3260,91 @@ namespace DeadCells.BossDeath.Editor
             vigImg.color = Color.white;
             vigImg.raycastTarget = false;
 
+            // Widescreen 2.35:1 gothic letterbox bars + live 0.6s Hold-to-Skip progress pill (lives inside BossCinematicOverlays!)
+            GameObject letterboxGo = CreateUiChild(root.transform, "CinematicLetterbox", Vector2.zero, Vector2.one);
+            GameObject barsRoot = CreateUiChild(letterboxGo.transform, "LetterboxBarsRoot", Vector2.zero, Vector2.one);
+            CanvasGroup barsCg = barsRoot.AddComponent<CanvasGroup>();
+            barsCg.alpha = 0f;
+            barsCg.blocksRaycasts = false;
+            barsCg.interactable = false;
+
+            Color obsidianBar = new Color32(5, 4, 8, 255);
+            Color goldHairline = new Color32(176, 138, 64, 158); // #B08A40 burnished gothic hairline
+
+            GameObject topBarGo = CreateUiChild(barsRoot.transform, "TopBar", new Vector2(0f, 1f), Vector2.one);
+            Image topBarImg = topBarGo.AddComponent<Image>();
+            topBarImg.sprite = whitePixel;
+            topBarImg.color = obsidianBar;
+            topBarImg.raycastTarget = false;
+            GameObject topTrimGo = CreateUiChild(topBarGo.transform, "GoldTrim", new Vector2(0f, 0f), new Vector2(1f, 0f));
+            RectTransform topTrimRt = topTrimGo.GetComponent<RectTransform>();
+            topTrimRt.pivot = new Vector2(0.5f, 0f);
+            topTrimRt.sizeDelta = new Vector2(0f, 2f);
+            Image topTrimImg = topTrimGo.AddComponent<Image>();
+            topTrimImg.sprite = whitePixel;
+            topTrimImg.color = goldHairline;
+            topTrimImg.raycastTarget = false;
+
+            GameObject bottomBarGo = CreateUiChild(barsRoot.transform, "BottomBar", Vector2.zero, new Vector2(1f, 0f));
+            Image bottomBarImg = bottomBarGo.AddComponent<Image>();
+            bottomBarImg.sprite = whitePixel;
+            bottomBarImg.color = obsidianBar;
+            bottomBarImg.raycastTarget = false;
+            GameObject bottomTrimGo = CreateUiChild(bottomBarGo.transform, "GoldTrim", new Vector2(0f, 1f), new Vector2(1f, 1f));
+            RectTransform bottomTrimRt = bottomTrimGo.GetComponent<RectTransform>();
+            bottomTrimRt.pivot = new Vector2(0.5f, 1f);
+            bottomTrimRt.sizeDelta = new Vector2(0f, 2f);
+            Image bottomTrimImg = bottomTrimGo.AddComponent<Image>();
+            bottomTrimImg.sprite = whitePixel;
+            bottomTrimImg.color = goldHairline;
+            bottomTrimImg.raycastTarget = false;
+
+            // Hold-to-Skip pill tucked cleanly inside the bottom letterbox safe area (3.5% right margin)
+            GameObject skipRootGo = CreateUiChild(letterboxGo.transform, "SkipPromptRoot", new Vector2(0.72f, 0.020f), new Vector2(0.965f, 0.084f));
+            CanvasGroup skipCg = skipRootGo.AddComponent<CanvasGroup>();
+            skipCg.alpha = 0f;
+            skipCg.blocksRaycasts = false;
+            skipCg.interactable = false;
+
+            GameObject skipLabelGo = CreateUiChild(skipRootGo.transform, "SkipLabel", new Vector2(0f, 0.28f), new Vector2(1f, 1f));
+            Text skipText = skipLabelGo.AddComponent<Text>();
+            skipText.font = bodyFont != null ? bodyFont : displayFont;
+            skipText.fontSize = 20;
+            skipText.alignment = TextAnchor.MiddleRight;
+            skipText.color = new Color32(226, 212, 184, 255); // #E2D4B8 parchment gold
+            skipText.text = "Giữ [E] / [Space] để bỏ qua";
+            skipText.raycastTarget = false;
+            Shadow skipShadow = skipLabelGo.AddComponent<Shadow>();
+            skipShadow.effectColor = new Color32(0, 0, 0, 220);
+            skipShadow.effectDistance = new Vector2(1.5f, -1.5f);
+
+            GameObject skipTrackGo = CreateUiChild(skipRootGo.transform, "SkipTrack", new Vector2(0.18f, 0.04f), new Vector2(1f, 0.24f));
+            Image skipTrackImg = skipTrackGo.AddComponent<Image>();
+            skipTrackImg.sprite = whitePixel;
+            skipTrackImg.color = new Color32(58, 50, 66, 240); // #3A3242 legible slate track against obsidian letterbox
+            skipTrackImg.raycastTarget = false;
+            Outline skipTrackBorder = skipTrackGo.AddComponent<Outline>();
+            skipTrackBorder.effectColor = new Color32(176, 138, 64, 155); // #B08A40 burnished gold border visible even at 0% idle
+            skipTrackBorder.effectDistance = new Vector2(1f, -1f);
+
+            GameObject skipFillGo = CreateUiChild(skipTrackGo.transform, "SkipFill", Vector2.zero, new Vector2(0f, 1f));
+            Image skipFillImg = skipFillGo.AddComponent<Image>();
+            skipFillImg.sprite = whitePixel;
+            skipFillImg.color = new Color32(236, 190, 86, 255); // #ECBE56 burnished gold fill
+            skipFillImg.raycastTarget = false;
+
+            cinematicLetterbox = letterboxGo.AddComponent<BossCinematicLetterboxOverlay>();
+            var soLb = new SerializedObject(cinematicLetterbox);
+            soLb.FindProperty("_barsGroup").objectReferenceValue = barsCg;
+            soLb.FindProperty("_topBar").objectReferenceValue = topBarGo.GetComponent<RectTransform>();
+            soLb.FindProperty("_bottomBar").objectReferenceValue = bottomBarGo.GetComponent<RectTransform>();
+            soLb.FindProperty("_skipPromptGroup").objectReferenceValue = skipCg;
+            soLb.FindProperty("_skipFillRect").objectReferenceValue = skipFillGo.GetComponent<RectTransform>();
+            soLb.FindProperty("_skipLabel").objectReferenceValue = skipText;
+            soLb.FindProperty("_hitStop").objectReferenceValue = hitStop;
+            soLb.FindProperty("_barHeightFraction").floatValue = BossCinematicLetterboxOverlay.DefaultBarHeightFraction;
+            soLb.ApplyModifiedPropertiesWithoutUndo();
+
             // BossScreenFlashOverlay (UltiDarkness is strictly world-space UltiDarknessBackdrop behind Actors/VFX/UI!)
             GameObject flashGo = CreateUiChild(root.transform, "BossScreenFlashOverlay", Vector2.zero, Vector2.one);
             CanvasGroup flashCg = flashGo.AddComponent<CanvasGroup>();
@@ -3264,8 +3361,8 @@ namespace DeadCells.BossDeath.Editor
             soFlash.FindProperty("_canvasGroup").objectReferenceValue = flashCg;
             soFlash.ApplyModifiedPropertiesWithoutUndo();
 
-            // Ornate 9-slice gothic BossTitleCard (Intro banner)
-            GameObject titleGo = CreateUiChild(root.transform, "BossTitleCard", new Vector2(0.20f, 0.72f), new Vector2(0.80f, 0.90f));
+            // Ornate 9-slice gothic BossTitleCard (Intro banner, cleanly clear of the 10.5% top letterbox bar!)
+            GameObject titleGo = CreateUiChild(root.transform, "BossTitleCard", new Vector2(0.22f, 0.69f), new Vector2(0.78f, 0.865f));
             titleCardGroup = titleGo.AddComponent<CanvasGroup>();
             titleCardGroup.alpha = 0f;
             titleCardGroup.blocksRaycasts = false;
@@ -3299,6 +3396,101 @@ namespace DeadCells.BossDeath.Editor
             subText.color = new Color32(216, 188, 134, 255);
             subText.text = "Tử Thần";
             subText.raycastTarget = false;
+        }
+
+        private static DeathDefeatLightningFx CreateDefeatLightningFx(Material addMat, HitStop hitStop)
+        {
+            Sprite fxGlowWhite = LoadRequired<Sprite>(FxGlowWhiteSpritePath);
+
+            var root = new GameObject("DeathDefeatLightningFx");
+            root.transform.position = new Vector3(4.5f, 5.75f, 0f);
+
+            LineRenderer outerGlowBolt = CreateLightningLine(root.transform, "OuterGlowBolt", addMat, sortingOrder: 36, startWidth: 1.0f, endWidth: 0.45f);
+            LineRenderer primaryBolt = CreateLightningLine(root.transform, "PrimaryBolt", addMat, sortingOrder: 38, startWidth: 1.0f, endWidth: 0.42f);
+            LineRenderer branchLeft = CreateLightningLine(root.transform, "BranchLeft", addMat, sortingOrder: 37, startWidth: 0.9f, endWidth: 0.15f);
+            LineRenderer branchRight = CreateLightningLine(root.transform, "BranchRight", addMat, sortingOrder: 37, startWidth: 0.9f, endWidth: 0.15f);
+
+            // Soft feathered radial glow stretched into an elliptical atmospheric halo along the strike (zero rectangular hard edges!)
+            var beamGo = new GameObject("BeamGlow");
+            beamGo.transform.SetParent(root.transform, false);
+            SpriteRenderer beamSr = beamGo.AddComponent<SpriteRenderer>();
+            beamSr.sprite = fxGlowWhite;
+            beamSr.sharedMaterial = addMat;
+            beamSr.sortingLayerName = "VFX";
+            beamSr.sortingOrder = 35;
+            beamSr.color = new Color(0.42f, 0.88f, 1.0f, 0f);
+            beamSr.enabled = false;
+
+            var impactGo = new GameObject("ImpactHalo");
+            impactGo.transform.SetParent(root.transform, false);
+            SpriteRenderer impactSr = impactGo.AddComponent<SpriteRenderer>();
+            impactSr.sprite = fxGlowWhite;
+            impactSr.sharedMaterial = addMat;
+            impactSr.sortingLayerName = "VFX";
+            impactSr.sortingOrder = 39;
+            impactSr.color = new Color(0.75f, 0.97f, 1.0f, 0f);
+            impactSr.enabled = false;
+
+            var lightGo = new GameObject("StrikeLight");
+            lightGo.transform.SetParent(root.transform, false);
+            Light2D strikeLight = lightGo.AddComponent<Light2D>();
+            strikeLight.lightType = Light2D.LightType.Point;
+            strikeLight.color = new Color32(156, 246, 255, 255); // #9CF6FF spectral sky lightning
+            strikeLight.intensity = 0f;
+            strikeLight.pointLightInnerRadius = 2.5f;
+            strikeLight.pointLightOuterRadius = 14.0f;
+            strikeLight.falloffIntensity = 0.55f;
+            ConfigureLightSortingLayers(strikeLight, new[]
+            {
+                SortingLayer.NameToID("Background"),
+                SortingLayer.NameToID("Ground"),
+                SortingLayer.NameToID("Actors"),
+                SortingLayer.NameToID("VFX")
+            });
+            strikeLight.enabled = false;
+
+            DeathDefeatLightningFx fx = root.AddComponent<DeathDefeatLightningFx>();
+            var so = new SerializedObject(fx);
+            so.FindProperty("_primaryBolt").objectReferenceValue = primaryBolt;
+            so.FindProperty("_outerGlowBolt").objectReferenceValue = outerGlowBolt;
+            so.FindProperty("_branchLeft").objectReferenceValue = branchLeft;
+            so.FindProperty("_branchRight").objectReferenceValue = branchRight;
+            so.FindProperty("_beamGlow").objectReferenceValue = beamSr;
+            so.FindProperty("_impactHalo").objectReferenceValue = impactSr;
+            so.FindProperty("_strikeLight").objectReferenceValue = strikeLight;
+            so.FindProperty("_hitStop").objectReferenceValue = hitStop;
+            so.FindProperty("_lightPeakIntensity").floatValue = 3.2f;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            return fx;
+        }
+
+        private static LineRenderer CreateLightningLine(
+            Transform parent,
+            string name,
+            Material addMat,
+            int sortingOrder,
+            float startWidth,
+            float endWidth)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            LineRenderer lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = true;
+            lr.positionCount = 0;
+            lr.sharedMaterial = addMat;
+            lr.sortingLayerName = "VFX";
+            lr.sortingOrder = sortingOrder;
+            lr.numCapVertices = 4;
+            lr.numCornerVertices = 2;
+            lr.shadowCastingMode = ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            lr.textureMode = LineTextureMode.Stretch;
+            lr.widthCurve = new AnimationCurve(
+                new Keyframe(0f, startWidth),
+                new Keyframe(1f, endWidth));
+            lr.enabled = false;
+            return lr;
         }
 
         private static void CreateEventSystemRoot()

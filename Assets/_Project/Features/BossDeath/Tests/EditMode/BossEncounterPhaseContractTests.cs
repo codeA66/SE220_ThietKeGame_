@@ -578,6 +578,188 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsTrue(arrivalRig.Player.Controller.IsPostCutsceneGraceActive, "Arrival must grant 0.5s post-cutscene grace.");
         }
 
+        [Test]
+        public void EnterRoomDeathBossSequence_UnskippedFullPass_RunsSequentialShadowsHorizontalEmergenceLetterboxAndScream()
+        {
+            EncounterRig rig = CreateEncounterRig(includeDeathBoss: true, maxBossHealth: 1000);
+
+            GameObject lbGo = CreateUiObject("CinematicLetterbox");
+            CanvasGroup barsCg = CreateUiObject("Bars").AddComponent<CanvasGroup>();
+            RectTransform topBar = CreateUiObject("TopBar").GetComponent<RectTransform>();
+            RectTransform bottomBar = CreateUiObject("BottomBar").GetComponent<RectTransform>();
+            CanvasGroup skipCg = CreateUiObject("SkipPrompt").AddComponent<CanvasGroup>();
+            RectTransform skipFill = CreateUiObject("SkipFill").GetComponent<RectTransform>();
+            BossCinematicLetterboxOverlay letterbox = lbGo.AddComponent<BossCinematicLetterboxOverlay>();
+            letterbox.Configure(barsCg, topBar, bottomBar, skipCg, skipFill, hitStop: rig.HitStop);
+
+            bool sawLetterboxDuringIntro = false;
+            bool sawBossHiddenInitially = false;
+            bool sawBgWithoutFg = false;
+            bool sawFgWithoutBg = false;
+
+            var seq = new EnterRoomDeathBossSequence();
+            var settings = new EnterRoomDeathBossSequence.Settings
+            {
+                ActivePhase = rig.DeathBoss,
+                BossTransform = rig.DeathBoss.transform,
+                DeathBossController = rig.DeathBoss,
+                Player = rig.Player.Controller,
+                PlayerInput = rig.Player.Input,
+                Bounds = rig.Bounds,
+                LeftArenaWall = rig.LeftWall,
+                RightArenaWall = rig.RightWall,
+                LockBossDoor = rig.Encounter.LockBossDoor,
+                BossHealthBarHud = rig.BossHud,
+                BossTitleCanvasGroup = rig.TitleCanvasGroup,
+                Letterbox = letterbox,
+                ScreenFlashOverlay = rig.FlashOverlay,
+                CameraFollow = rig.CameraFollow,
+                HitStop = rig.HitStop,
+                ShadowBackground = rig.ShadowBackground,
+                ShadowForeground = rig.ShadowForeground,
+                StartBossMusic = _ => { },
+                UnscaledDeltaTimeProvider = () => 0.1f,
+                WaitUnscaled = (_, ct) =>
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (letterbox.TargetBarAmount >= 0.99f)
+                    {
+                        sawLetterboxDuringIntro = true;
+                    }
+
+                    if (rig.DeathBoss.Context.IsBossVisualHidden)
+                    {
+                        sawBossHiddenInitially = true;
+                    }
+
+                    bool bgActive = rig.ShadowBackground.gameObject.activeSelf;
+                    bool fgActive = rig.ShadowForeground.gameObject.activeSelf;
+                    Assert.IsFalse(bgActive && fgActive, "Background and foreground phantom shadows must fly sequentially, never simultaneously.");
+                    if (bgActive)
+                    {
+                        sawBgWithoutFg = true;
+                    }
+
+                    if (fgActive)
+                    {
+                        sawFgWithoutBg = true;
+                    }
+
+                    return BossUnscaledWait.Completed();
+                }
+            };
+
+            bool ok = seq.RunAsync(settings, CancellationToken.None).GetAwaiter().GetResult();
+
+            Assert.IsTrue(ok);
+            Assert.IsFalse(seq.WasSkipped);
+            Assert.IsTrue(seq.PlayedSequentialShadows, "Intro must complete sequential background -> foreground shadow passes.");
+            Assert.IsTrue(seq.PlayedArrivalScream, "Intro must play Boss arrival scream stinger.");
+            Assert.IsTrue(sawLetterboxDuringIntro, "Widescreen letterbox must engage during Boss intro.");
+            Assert.IsTrue(sawBossHiddenInitially, "Boss Death must start hidden off-screen right before emergence.");
+            Assert.IsTrue(sawBgWithoutFg, "AdeleShadow_background must sweep solo before foreground pass.");
+            Assert.IsTrue(sawFgWithoutBg, "AdeleShadow_foreground must sweep solo after background pass.");
+            Assert.IsFalse(rig.DeathBoss.Context.IsBossVisualHidden, "Boss Death must be visible after intro finishes.");
+            Assert.AreEqual(0f, letterbox.CurrentBarAmount, 1e-4f, "Letterbox must reset cleanly on synchronous finish.");
+            Assert.IsFalse(letterbox.IsSkipPromptVisible, "Skip prompt must hide cleanly after intro.");
+            Assert.Less(Vector2.Distance((Vector2)rig.DeathBoss.transform.position, rig.Bounds.BossSpotPosition), 0.01f);
+            Assert.IsTrue(rig.LeftWall.IsClosed);
+            Assert.IsTrue(rig.RightWall.IsClosed);
+            Assert.IsTrue(rig.Player.Controller.IsPostCutsceneGraceActive);
+        }
+
+        [Test]
+        public void BossCinematicLetterboxOverlay_TicksSmoothlyRespectsMenuPauseAndTracksSkipProgress()
+        {
+            HitStop hitStop = CreateObject("LetterboxHitStop").AddComponent<HitStop>();
+            GameObject lbGo = CreateUiObject("LetterboxTest");
+            CanvasGroup barsCg = CreateUiObject("Bars").AddComponent<CanvasGroup>();
+            RectTransform topBar = CreateUiObject("TopBar").GetComponent<RectTransform>();
+            RectTransform bottomBar = CreateUiObject("BottomBar").GetComponent<RectTransform>();
+            CanvasGroup skipCg = CreateUiObject("SkipPrompt").AddComponent<CanvasGroup>();
+            RectTransform skipFill = CreateUiObject("SkipFill").GetComponent<RectTransform>();
+            BossCinematicLetterboxOverlay letterbox = lbGo.AddComponent<BossCinematicLetterboxOverlay>();
+            letterbox.Configure(barsCg, topBar, bottomBar, skipCg, skipFill, hitStop: hitStop);
+
+            letterbox.Show(0.4f, showSkipPrompt: true);
+            letterbox.Tick(0.2f);
+            Assert.Greater(letterbox.CurrentBarAmount, 0.5f, "Cubic ease-out should pass midpoint at t=0.5.");
+            Assert.Less(letterbox.CurrentBarAmount, 1.0f);
+
+            // Menu pause must freeze bar progression cleanly
+            float pausedAmount = letterbox.CurrentBarAmount;
+            hitStop.SetMenuPaused(true);
+            letterbox.Tick(0.5f);
+            Assert.AreEqual(pausedAmount, letterbox.CurrentBarAmount, 1e-5f, "Menu pause must halt letterbox animation.");
+            hitStop.SetMenuPaused(false);
+
+            letterbox.Tick(0.3f);
+            Assert.AreEqual(1f, letterbox.CurrentBarAmount, 1e-4f);
+            Assert.AreEqual(1f - letterbox.BarHeightFraction, topBar.anchorMin.y, 1e-4f);
+            Assert.AreEqual(letterbox.BarHeightFraction, bottomBar.anchorMax.y, 1e-4f);
+
+            letterbox.SetSkipProgress(0.5f, visible: true);
+            Assert.AreEqual(0.5f, skipFill.anchorMax.x, 1e-4f);
+            Assert.Greater(skipCg.alpha, 0.9f);
+
+            letterbox.ResetImmediate();
+            Assert.AreEqual(0f, letterbox.CurrentBarAmount, 1e-5f);
+            Assert.AreEqual(0f, skipCg.alpha, 1e-5f);
+        }
+
+        [Test]
+        public void EnterRoomDeathBossSequence_MenuPauseFreezesElapsedAndResumesCleanlyWithoutEarlyExit()
+        {
+            EncounterRig rig = CreateEncounterRig(includeDeathBoss: true, maxBossHealth: 1000);
+            int pausedCalls = 0;
+
+            var seq = new EnterRoomDeathBossSequence();
+            var settings = new EnterRoomDeathBossSequence.Settings
+            {
+                ActivePhase = rig.DeathBoss,
+                BossTransform = rig.DeathBoss.transform,
+                DeathBossController = rig.DeathBoss,
+                Player = rig.Player.Controller,
+                PlayerInput = rig.Player.Input,
+                Bounds = rig.Bounds,
+                LeftArenaWall = rig.LeftWall,
+                RightArenaWall = rig.RightWall,
+                LockBossDoor = rig.Encounter.LockBossDoor,
+                BossHealthBarHud = rig.BossHud,
+                BossTitleCanvasGroup = rig.TitleCanvasGroup,
+                CameraFollow = rig.CameraFollow,
+                HitStop = rig.HitStop,
+                ShadowBackground = rig.ShadowBackground,
+                ShadowForeground = rig.ShadowForeground,
+                StartBossMusic = _ => { },
+                UnscaledDeltaTimeProvider = () => 0.1f,
+                WaitUnscaled = (_, ct) =>
+                {
+                    ct.ThrowIfCancellationRequested();
+                    // Hold menu pause for 10 ticks at start -> sequence must NOT advance until unpaused
+                    if (pausedCalls < 10)
+                    {
+                        pausedCalls++;
+                        if (pausedCalls == 10)
+                        {
+                            rig.HitStop.SetMenuPaused(false);
+                        }
+                    }
+
+                    return BossUnscaledWait.Completed();
+                }
+            };
+
+            rig.HitStop.SetMenuPaused(true);
+            bool ok = seq.RunAsync(settings, CancellationToken.None).GetAwaiter().GetResult();
+
+            Assert.IsTrue(ok);
+            Assert.AreEqual(10, pausedCalls, "Sequence must wait through all menu-paused ticks before advancing.");
+            Assert.IsTrue(seq.PlayedSequentialShadows, "After unpausing, full sequential shadows must still complete.");
+            Assert.IsTrue(seq.PlayedArrivalScream, "After unpausing, arrival scream stinger must still complete.");
+            Assert.IsFalse(rig.HitStop.IsMenuPaused);
+        }
+
         private sealed class EncounterRig
         {
             public BossDeathPlayerTestHarness Player;

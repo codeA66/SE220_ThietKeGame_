@@ -71,6 +71,9 @@ namespace DeadCells.BossDeath.Tests.Play
             DeathArenaBounds bounds = UnityEngine.Object.FindAnyObjectByType<DeathArenaBounds>();
             BossEncounterController encounter = UnityEngine.Object.FindAnyObjectByType<BossEncounterController>();
             BossHealthBarHud bossHud = UnityEngine.Object.FindAnyObjectByType<BossHealthBarHud>(FindObjectsInactive.Include);
+            BossCinematicLetterboxOverlay letterbox = UnityEngine.Object.FindAnyObjectByType<BossCinematicLetterboxOverlay>(FindObjectsInactive.Include);
+            DeathDefeatLightningFx lightningFx = UnityEngine.Object.FindAnyObjectByType<DeathDefeatLightningFx>(FindObjectsInactive.Include);
+            CanvasGroup bossTitleCard = GameObject.Find("BossCinematicOverlays")?.transform.Find("BossTitleCard")?.GetComponent<CanvasGroup>();
             DefeatScreen defeatScreen = UnityEngine.Object.FindAnyObjectByType<DefeatScreen>(FindObjectsInactive.Include);
             RunSession runSession = UnityEngine.Object.FindAnyObjectByType<RunSession>();
             DarkFantasyHud darkHud = UnityEngine.Object.FindAnyObjectByType<DarkFantasyHud>(FindObjectsInactive.Include);
@@ -88,6 +91,10 @@ namespace DeadCells.BossDeath.Tests.Play
             Assert.IsNotNull(bounds, "DeathArenaBounds missing in DeathArena Play Mode.");
             Assert.IsNotNull(encounter, "BossEncounterController missing in DeathArena Play Mode.");
             Assert.IsNotNull(bossHud, "UI_BossHealthBar missing in DeathArena Play Mode.");
+            Assert.IsNotNull(letterbox, "BossCinematicLetterboxOverlay missing in DeathArena Play Mode.");
+            Assert.IsNotNull(lightningFx, "DeathDefeatLightningFx missing in DeathArena Play Mode.");
+            Assert.IsNotNull(bossTitleCard, "BossTitleCard missing in DeathArena Play Mode.");
+            Assert.IsTrue(boss.Context.IsBossVisualHidden, "Boss_Death must start hidden in Play Mode prior to RoomDeathTrigger for intro suspense.");
             Assert.IsNotNull(defeatScreen, "DefeatScreen missing in DeathArena Play Mode.");
             Assert.IsNotNull(runSession, "RunSession missing in DeathArena Play Mode.");
             Assert.IsNotNull(darkHud, "PlayerHUD DarkFantasyHud missing in DeathArena Play Mode.");
@@ -170,6 +177,7 @@ namespace DeadCells.BossDeath.Tests.Play
                 // SHOT 2: DAMiddle combat — Boss Death + rim light + 2 wooden one-way platforms + ornate bottom-center Boss HUD
                 // =========================================================================
                 DarkFantasyHud.SetVisible(true);
+                boss.Context.SetBossVisualVisible(true);
                 bossHud.Bind(boss.Health, boss.DisplayName);
                 bossHud.SetVisible(true, immediate: true);
                 // Bypass dormant damage filter so real live BossHealthBarHud renders 1080/1350 crimson fill + amber damage trail,
@@ -305,13 +313,86 @@ namespace DeadCells.BossDeath.Tests.Play
 
                 RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "04_da_exit_defeat.png"));
 
-                // Verify all 4 PNGs exist and are non-trivial
+                // =========================================================================
+                // SHOT 5: Cinematic Boss Intro Stinger (Widescreen 2.35:1 gold-trimmed letterbox +
+                // Boss Death arrival scream + ornate BossTitleCard ribbon + Hold-to-Skip gold progress pill!)
+                // =========================================================================
+                defeatScreen.gameObject.SetActive(false);
+                DarkFantasyHud.SetVisible(false);
+                bossHud.SetVisible(false, immediate: true);
+                boss.gameObject.SetActive(true);
+                boss.Context.SetBossVisualVisible(true);
+                boss.ApplyStageVisualAura(0);
+                boss.Context.Motor.SetFacing(-1);
+                boss.Context.Animator.SetFacing(-1);
+                boss.Context.Animator.PlayState("scream");
+                boss.transform.position = new Vector3(bounds.BossSpotPosition.x, bounds.BossSpotPosition.y, 0f);
+                boss.Context.BurstCloakWisps(22);
+                leftWall?.Open();
+                rightWall?.Open();
+                bossDoor?.Close(animate: false);
+                PlacePlayerGrounded(player, new Vector3(-7.2f, bounds.FloorY, 0f));
+
+                letterbox.SetImmediate(1f, showSkipPrompt: true, skipProgress01: 0.45f);
+                bossTitleCard.alpha = 1f;
+                bossTitleCard.transform.localScale = Vector3.one;
+
+                // Place AdeleShadow_foreground streaking dramatically across the far-left edge for kinetic motion feel
+                Transform shadowFg = GameObject.Find("AdeleShadow_foreground")?.transform;
+                if (shadowFg != null)
+                {
+                    shadowFg.gameObject.SetActive(true);
+                    shadowFg.position = new Vector3(-5.8f, bounds.BossSpotPosition.y + 0.2f, 0f);
+                }
+
+                FrameCameraAndParallax(cam, parallaxLayers, new Vector3(1.8f, 4.3f, -10f), 6.25f);
+                SyncContactShadows(contactShadows, 4.0f);
+                yield return null;
+                RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "05_cutscene_boss_intro.png"));
+
+                if (shadowFg != null)
+                {
+                    shadowFg.gameObject.SetActive(false);
+                }
+
+                bossTitleCard.alpha = 0f;
+
+                // =========================================================================
+                // SHOT 6: Cathedral Defeat Finale — 0.85x wide cathedral zoom-out + widescreen letterbox +
+                // Jagged HDR Sky-Vortex Lightning Bolt + 2 Forks + Volumetric Beam + Dynamic Light2D Strike!
+                // =========================================================================
+                Vector2 defeatHover = bounds.BossSpotPosition + new Vector2(0f, DeathDefeatState.BossSpotHoverOffsetY);
+                boss.transform.position = new Vector3(defeatHover.x, defeatHover.y, 0f);
+                boss.ApplyStageVisualAura(3);
+                boss.Context.SetBossRimIntensityMultiplier(2.2f);
+                boss.Context.Motor.SetFacing(1);
+                boss.Context.Animator.SetFacing(1);
+                boss.Context.Animator.PlayState("death_loop");
+                boss.Context.BurstCloakWisps(28);
+                bossDoor?.Open();
+                PlacePlayerGrounded(player, new Vector3(-4.2f, bounds.FloorY, 0f));
+
+                letterbox.SetImmediate(1f, showSkipPrompt: true, skipProgress01: 0f);
+                Vector2 lightningSky = new Vector2(defeatHover.x + 3.0f, defeatHover.y + 6.0f);
+                lightningFx.PlayStrike(defeatHover, lightningSky, DeathDefeatLightningFx.DefaultStrikeDurationSeconds);
+
+                FrameCameraAndParallax(cam, parallaxLayers, new Vector3(2.8f, 5.2f, -10f), 7.0f / DeathDefeatState.DefeatZoomFactor);
+                SyncContactShadows(contactShadows, 5.0f);
+                yield return null;
+                RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "06_cutscene_defeat_lightning.png"));
+
+                lightningFx.ClearImmediate();
+                letterbox.ResetImmediate();
+
+                // Verify all 6 PNGs exist and are non-trivial
                 string[] expectedFiles =
                 {
                     "01_da_entrance.png",
                     "02_da_middle_combat_hud.png",
                     "03_soul_ultimate_chains.png",
-                    "04_da_exit_defeat.png"
+                    "04_da_exit_defeat.png",
+                    "05_cutscene_boss_intro.png",
+                    "06_cutscene_defeat_lightning.png"
                 };
                 for (int i = 0; i < expectedFiles.Length; i++)
                 {
@@ -340,6 +421,106 @@ namespace DeadCells.BossDeath.Tests.Play
                     camFollow.enabled = true;
                 }
             }
+        }
+
+        [UnityTest]
+        public IEnumerator FullCutsceneChain_MainLevelExitToDeathArenaIntro_CompletesZeroSoftlock()
+        {
+            RunSession.ClearContinuation();
+
+            // 1. Load live Main_Level.unity and trigger real ExitToDeathTrigger -> ExitToAdeleSequence -> LoadSceneAsync(DeathArena)
+            AsyncOperation mainLoad = SceneManager.LoadSceneAsync("Main_Level", LoadSceneMode.Single);
+            Assert.IsNotNull(mainLoad, "Main_Level scene must be registered in BuildSettings.");
+            while (!mainLoad.isDone)
+            {
+                yield return null;
+            }
+
+            yield return null;
+            yield return new WaitForFixedUpdate();
+
+            ExitToDeathTrigger exitToDeath = UnityEngine.Object.FindAnyObjectByType<ExitToDeathTrigger>();
+            RunSession mainSession = UnityEngine.Object.FindAnyObjectByType<RunSession>();
+            Assert.IsNotNull(exitToDeath, "Main_Level missing ExitToDeathTrigger.");
+            Assert.IsNotNull(mainSession, "Main_Level missing RunSession.");
+
+            Assert.IsTrue(exitToDeath.HandleExitTransition(mainSession), "ExitToDeathTrigger must intercept Main_Level exit.");
+
+            // Wait for ExitToAdeleSequence to complete chain-pull + dive + LoadSceneAsync("DeathArena")
+            float loadDeadline = Time.realtimeSinceStartup + 45f;
+            while (SceneManager.GetActiveScene().name != "DeathArena" && Time.realtimeSinceStartup < loadDeadline)
+            {
+                yield return null;
+            }
+
+            // Let DeathArena Start() and Awake() settle one extra frame
+            yield return null;
+
+            Assert.AreEqual("DeathArena", SceneManager.GetActiveScene().name,
+                $"ExitToAdeleSequence must transition live from Main_Level into DeathArena " +
+                $"(active={SceneManager.GetActiveScene().name}[idx={SceneManager.GetActiveScene().buildIndex}], " +
+                $"thirdStageIdx={SceneUtility.GetBuildIndexByScenePath(RunSession.ThirdStagePath)}, " +
+                $"lastLoadStarted={(exitToDeath != null ? exitToDeath.LastSceneLoadStarted.ToString() : "destroyed")}).");
+
+            // 2. Wait for live EnterDeathArenaSequence arrival drop-in to land cleanly on FloorY
+            yield return null;
+            BossEncounterController encounter = UnityEngine.Object.FindAnyObjectByType<BossEncounterController>();
+            PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            DeathBossController boss = UnityEngine.Object.FindAnyObjectByType<DeathBossController>();
+            DeathArenaBounds bounds = UnityEngine.Object.FindAnyObjectByType<DeathArenaBounds>();
+            BossCinematicLetterboxOverlay letterbox = UnityEngine.Object.FindAnyObjectByType<BossCinematicLetterboxOverlay>(FindObjectsInactive.Include);
+            BossHealthBarHud bossHud = UnityEngine.Object.FindAnyObjectByType<BossHealthBarHud>(FindObjectsInactive.Include);
+
+            Assert.IsNotNull(encounter);
+            Assert.IsNotNull(player);
+            Assert.IsNotNull(boss);
+            Assert.IsNotNull(bounds);
+            Assert.IsNotNull(letterbox);
+            Assert.IsNotNull(bossHud);
+            Assert.IsTrue(encounter.ArrivalPlayed, "Arriving from Main_Level must trigger EnterDeathArenaSequence drop-in.");
+
+            float arrivalDeadline = Time.realtimeSinceStartup + 15f;
+            while (encounter.IsSequenceRunning && Time.realtimeSinceStartup < arrivalDeadline)
+            {
+                yield return null;
+            }
+
+            Assert.IsFalse(encounter.IsSequenceRunning, "EnterDeathArenaSequence must finish cleanly.");
+            Assert.IsFalse(player.IsInForcedLock, "Player must be released after arrival drop-in.");
+            Assert.IsTrue(boss.Context.IsBossVisualHidden, "Boss Death must stay hidden until RoomDeathTrigger fires.");
+
+            // 3. Walk Player into RoomDeathTrigger -> live EnterRoomDeathBossSequence runs end-to-end!
+            PlacePlayerGrounded(player, new Vector3(bounds.RoomDeathTrigger.bounds.center.x, bounds.FloorY, 0f));
+            yield return new WaitForFixedUpdate();
+            yield return null;
+            yield return null;
+
+            Assert.IsTrue(encounter.EncounterStarted, "Entering RoomDeathTrigger must trigger EnterRoomDeathBossSequence.");
+            Assert.IsTrue(encounter.IsSequenceRunning, "Boss intro sequence must be actively playing.");
+
+            float introDeadline = Time.realtimeSinceStartup + 20f;
+            bool sawLetterboxEngaged = false;
+            while (encounter.IsSequenceRunning && Time.realtimeSinceStartup < introDeadline)
+            {
+                if (letterbox.TargetBarAmount > 0.5f)
+                {
+                    sawLetterboxEngaged = true;
+                }
+
+                yield return null;
+            }
+
+            Assert.IsFalse(encounter.IsSequenceRunning, "EnterRoomDeathBossSequence must complete cleanly without softlock.");
+            Assert.IsTrue(sawLetterboxEngaged, "Widescreen letterbox must engage during live Boss intro.");
+            Assert.AreEqual(0f, letterbox.TargetBarAmount, 1e-4f, "Widescreen letterbox must retract after intro.");
+            Assert.IsFalse(letterbox.IsSkipPromptVisible, "Skip prompt must hide after intro.");
+            Assert.IsFalse(boss.Context.IsBossVisualHidden, "Boss Death must be visible and fighting after intro.");
+            Assert.IsTrue(bossHud.IsVisible, "BossHealthBarHud must be visible after intro.");
+            Assert.IsTrue(DarkFantasyHud.IsVisible, "PlayerHUD must be restored after intro.");
+            Assert.IsFalse(MinimapHud.IsSequenceBlocked, "MinimapHud must be unblocked after intro.");
+            Assert.IsFalse(player.IsInScriptedSequence, "Player control must be fully restored.");
+            Assert.IsFalse(player.IsInForcedLock, "Player physics must be Dynamic and unlocked.");
+            Assert.AreEqual(1f, Time.timeScale, 1e-4f, "TimeScale must be 1.0 after intro.");
         }
 
         private static void SyncContactShadows(BossArenaContactShadow[] shadows, float unscaledTime)

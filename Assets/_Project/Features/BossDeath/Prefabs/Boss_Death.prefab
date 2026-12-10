@@ -2587,7 +2587,7 @@ MonoBehaviour:
   m_Light2DProvider:
     rid: -2
   m_SelectionSources:
-    rid: 236975772144238592
+    rid: 236975773527310336
   m_FalloffIntensity: 0.62
   m_Color: {r: 0.49411765, g: 0.9372549, b: 1, a: 1}
   m_Intensity: 1.15
@@ -2633,7 +2633,7 @@ MonoBehaviour:
     RefIds:
     - rid: -2
       type: {class: , ns: , asm: }
-    - rid: 236975772144238592
+    - rid: 236975773527310336
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
         m_SelectedHashCode: 3
@@ -2882,6 +2882,8 @@ MonoBehaviour:
   _bossRimLight: {fileID: 3886186777978344275}
   _cloakWisps: {fileID: 7627087241298452756}
   _chestVortexHalo: {fileID: 8027292333991036656}
+  _cinematicLetterbox: {fileID: 0}
+  _defeatLightningFx: {fileID: 0}
   _arenaWalls: []
   _bossDoor: {fileID: 0}
   _runSession: {fileID: 0}

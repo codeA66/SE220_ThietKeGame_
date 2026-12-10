@@ -294,6 +294,7 @@ namespace DeadCells.BossDeath.Editor
                 return;
             }
 
+            int targetMaxSize = IsFxGhostAsset(assetPath) ? 512 : 2048;
             TextureImporterCompression targetCompression = ShouldUseCompressedHq(assetPath)
                 ? TextureImporterCompression.CompressedHQ
                 : TextureImporterCompression.Uncompressed;
@@ -301,8 +302,10 @@ namespace DeadCells.BossDeath.Editor
             bool dirty =
                 importer.textureType != TextureImporterType.NormalMap ||
                 importer.convertToNormalmap ||
+                importer.sRGBTexture ||
                 importer.filterMode != FilterMode.Point ||
                 importer.mipmapEnabled ||
+                importer.maxTextureSize != targetMaxSize ||
                 importer.textureCompression != targetCompression ||
                 importer.npotScale != TextureImporterNPOTScale.None;
 
@@ -313,8 +316,10 @@ namespace DeadCells.BossDeath.Editor
 
             importer.textureType = TextureImporterType.NormalMap;
             importer.convertToNormalmap = false;
+            importer.sRGBTexture = false;
             importer.filterMode = FilterMode.Point;
             importer.mipmapEnabled = false;
+            importer.maxTextureSize = targetMaxSize;
             importer.textureCompression = targetCompression;
             importer.npotScale = TextureImporterNPOTScale.None;
             importer.SaveAndReimport();
@@ -352,6 +357,8 @@ namespace DeadCells.BossDeath.Editor
 
             bool wantReadable = ReadableSampleSprites.Contains(assetPath);
             float targetPpu = IsArenaEnvironment24PpuAsset(assetPath) ? ArenaTilePixelsPerUnit : BossPixelsPerUnit;
+            bool isFxGhost = IsFxGhostAsset(assetPath);
+            int targetMaxSize = isFxGhost ? 512 : 2048;
             TextureImporterCompression targetCompression = ShouldUseCompressedHq(assetPath)
                 ? TextureImporterCompression.CompressedHQ
                 : TextureImporterCompression.Uncompressed;
@@ -364,6 +371,7 @@ namespace DeadCells.BossDeath.Editor
                 !Mathf.Approximately(importer.spritePixelsPerUnit, targetPpu) ||
                 importer.filterMode != FilterMode.Point ||
                 importer.mipmapEnabled ||
+                importer.maxTextureSize != targetMaxSize ||
                 importer.textureCompression != targetCompression ||
                 importer.npotScale != TextureImporterNPOTScale.None ||
                 !importer.alphaIsTransparency ||
@@ -380,6 +388,7 @@ namespace DeadCells.BossDeath.Editor
             importer.spritePixelsPerUnit = targetPpu;
             importer.filterMode = FilterMode.Point;
             importer.mipmapEnabled = false;
+            importer.maxTextureSize = targetMaxSize;
             importer.textureCompression = targetCompression;
             importer.npotScale = TextureImporterNPOTScale.None;
             importer.alphaIsTransparency = true;
@@ -394,6 +403,43 @@ namespace DeadCells.BossDeath.Editor
             importer.SetTextureSettings(settings);
 
             importer.SaveAndReimport();
+        }
+
+        private static bool IsFxGhostAsset(string assetPath)
+        {
+            return assetPath.StartsWith(ArenaArtRoot + "/FxGhost/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static void ReimportFxGhostForLowRam()
+        {
+            string ghostRoot = ArenaArtRoot + "/FxGhost";
+            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { ghostRoot });
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                for (int i = 0; i < guids.Length; i++)
+                {
+                    string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                    if (string.IsNullOrEmpty(path))
+                    {
+                        continue;
+                    }
+
+                    if (path.EndsWith("_n.png", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ConfigureNormalImporter(path);
+                    }
+                    else
+                    {
+                        ConfigureDiffuseSpriteImporter(path);
+                    }
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+                AssetDatabase.SaveAssets();
+            }
         }
 
         private static bool IsArenaEnvironment24PpuAsset(string assetPath)

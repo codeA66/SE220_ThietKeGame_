@@ -47,6 +47,7 @@ namespace DeadCells.BossDeath.Tests
         public void SoulTracker_StealsUpToSixOrbs_At2Point25OrbitRadius_AndResetsOnUltimateDetonation()
         {
             BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(0f, 0f));
+            BossDeathPlayerTestHarness.InvokePrivateMethod(player.Controller, "Start");
             DeathBossController boss = CreateBoss(
                 player: player.Controller,
                 bossPos: new Vector2(4f, 3.5f),
@@ -402,6 +403,7 @@ namespace DeadCells.BossDeath.Tests
         public void BigScytheSweep_ChainsIntoBigScytheUpAtStage3_AndPlaysFauchageDownDeleteAtStage2()
         {
             BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(0f, 0f));
+            BossDeathPlayerTestHarness.InvokePrivateMethod(player.Controller, "Start");
             DeathBossController boss = CreateBoss(
                 player: player.Controller,
                 bossPos: new Vector2(2.25f, 3.5f),
@@ -593,6 +595,7 @@ namespace DeadCells.BossDeath.Tests
         public void DefeatSequence_CompletesAllBeatsOnUnscaledWait_AndSupportsHoldToSkipAndCancelCleanup()
         {
             BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(0f, 0f));
+            BossDeathPlayerTestHarness.InvokePrivateMethod(player.Controller, "Start");
             DeathBossController boss = CreateBoss(
                 player: player.Controller,
                 bossPos: new Vector2(-4f, 4f),
@@ -614,6 +617,16 @@ namespace DeadCells.BossDeath.Tests
             HitStop hitStop = hitStopGo.AddComponent<HitStop>();
             boss.Context.HitStop = hitStop;
 
+            GameObject lightningGo = CreateObject("DefeatLightning");
+            LineRenderer primaryBolt = CreateObject("PrimaryBolt").AddComponent<LineRenderer>();
+            LineRenderer branchL = CreateObject("BranchL").AddComponent<LineRenderer>();
+            LineRenderer branchR = CreateObject("BranchR").AddComponent<LineRenderer>();
+            SpriteRenderer beamSr = CreateObject("BeamGlow").AddComponent<SpriteRenderer>();
+            SpriteRenderer haloSr = CreateObject("ImpactHalo").AddComponent<SpriteRenderer>();
+            DeathDefeatLightningFx lightningFx = lightningGo.AddComponent<DeathDefeatLightningFx>();
+            lightningFx.Configure(primaryBolt, branchL, branchR, beamSr, haloSr, strikeLight: null, hitStop: hitStop);
+            boss.Context.DefeatLightningFx = lightningFx;
+
             boss.BeginCombat();
             boss.DefeatState.WaitUnscaled = (_, ct) =>
             {
@@ -621,27 +634,49 @@ namespace DeadCells.BossDeath.Tests
                 return BossUnscaledWait.Completed();
             };
 
-            // 1. Normal completion through all beats
+            // 1. Normal completion through all beats (including Player lock during finale & sky-vortex lightning strike!)
+            bool sawPlayerLockedDuringDefeat = false;
+            boss.DefeatState.WaitUnscaled = (_, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                if (player.Controller.IsInScriptedSequence)
+                {
+                    sawPlayerLockedDuringDefeat = true;
+                }
+
+                return BossUnscaledWait.Completed();
+            };
+
             Awaitable run = boss.RunDefeatSequenceAsync(CancellationToken.None);
             Assert.IsTrue(run.IsCompleted);
             Assert.IsTrue(boss.DefeatState.IsSequenceCompleted);
             Assert.IsFalse(boss.DefeatState.WasSkipped);
+            Assert.IsTrue(sawPlayerLockedDuringDefeat, "DeathDefeatState must lock Player via EnterTransitionLock during finale.");
+            Assert.IsFalse(player.Controller.IsInScriptedSequence, "DeathDefeatState must unlock Player cleanly on completion.");
+            Assert.IsTrue(boss.DefeatState.LightningFired, "Unskipped Beat 7 must fire sky-vortex lightning.");
+            Assert.IsTrue(lightningFx.IsActive, "DeathDefeatLightningFx must activate at Beat 7.");
+            Assert.IsTrue(primaryBolt.enabled, "Primary lightning LineRenderer must enable at Beat 7.");
+            Assert.AreEqual(12, primaryBolt.positionCount);
+            lightningFx.TickUnscaled(DeathDefeatLightningFx.DefaultStrikeDurationSeconds + 0.1f);
+            Assert.IsFalse(lightningFx.IsActive, "Lightning VFX must decay and disable after duration.");
             Assert.IsFalse(wall.IsClosed);
             Assert.IsFalse(bossDoor.enabled);
             Assert.IsTrue(boss.Context.IsBossVisualHidden);
             Assert.AreEqual(bounds.BossSpotPosition + new Vector2(0f, 2.25f), boss.DefeatState.DefeatFlightTarget);
             Assert.IsTrue(player.Controller.IsPostCutsceneGraceActive);
 
-            // 2. Hold-to-Skip (0.6s via PlayerInputReader.IsSkipHeld) snaps clean & resets non-menu HitStop
+            // 2. Hold-to-Skip (0.6s via PlayerInputReader.IsSkipHeld) snaps clean & resets non-menu HitStop + lightning
             wall.Close(animate: false);
             bossDoor.enabled = true;
             boss.Context.SetBossVisualVisible(true);
+            lightningFx.PlayStrike(Vector2.zero, new Vector2(3f, 6f));
             hitStop.Slow(1.5f, 0.35f);
             player.Input.SetSkipHeldForTests(true);
 
             Awaitable skippedRun = boss.RunDefeatSequenceAsync(CancellationToken.None);
             Assert.IsTrue(skippedRun.IsCompleted);
             Assert.IsTrue(boss.DefeatState.WasSkipped);
+            Assert.IsFalse(lightningFx.IsActive, "Hold-to-Skip must immediately clear active lightning VFX.");
             Assert.IsFalse(wall.IsClosed);
             Assert.IsFalse(bossDoor.enabled);
             Assert.IsTrue(boss.Context.IsBossVisualHidden);

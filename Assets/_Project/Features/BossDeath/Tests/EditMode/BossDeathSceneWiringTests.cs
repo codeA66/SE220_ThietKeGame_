@@ -897,6 +897,36 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(retryBtn.GetComponent<BossDeathModalJuice>(), "DefeatScreen RetryButton in DeathArena must carry BossDeathModalJuice.");
             Assert.IsNotNull(defeatScreen.transform.Find("Panel/DialogCard/DividerCrest"), "DefeatScreen DialogCard missing DividerCrest.");
             Assert.IsNotNull(defeatScreen.transform.Find("Panel/DialogCard/TopFinialCrest"), "DefeatScreen DialogCard missing TopFinialCrest.");
+
+            // 11. AGS v4.0 Cinematic Cutscene Wiring (CinematicLetterbox + Hold-to-Skip Pill + DeathDefeatLightningFx + TitleCard clearance)
+            BossCinematicLetterboxOverlay letterbox = UnityEngine.Object.FindAnyObjectByType<BossCinematicLetterboxOverlay>(FindObjectsInactive.Include);
+            Assert.IsNotNull(letterbox, "DeathArena missing BossCinematicLetterboxOverlay inside BossCinematicOverlays.");
+            Assert.IsNotNull(letterbox.TopBar, "CinematicLetterbox missing TopBar.");
+            Assert.IsNotNull(letterbox.BottomBar, "CinematicLetterbox missing BottomBar.");
+            Assert.IsNotNull(letterbox.SkipPromptGroup, "CinematicLetterbox missing SkipPromptGroup.");
+            Assert.IsNotNull(letterbox.SkipFillRect, "CinematicLetterbox missing SkipFillRect.");
+            Assert.IsNotNull(letterbox.SkipLabel, "CinematicLetterbox missing SkipLabel.");
+            Assert.GreaterOrEqual(letterbox.SkipLabel.fontSize, 16, "SkipLabel fontSize must be >= 16px per style-bible.");
+            Assert.AreSame(letterbox, soEnc.FindProperty("_cinematicLetterbox").objectReferenceValue, "BossEncounterController must wire _cinematicLetterbox.");
+            Assert.AreSame(letterbox, soSceneBoss.FindProperty("_cinematicLetterbox").objectReferenceValue, "Boss_Death must wire _cinematicLetterbox.");
+
+            RectTransform titleCardRt = GameObject.Find("BossCinematicOverlays")?.transform.Find("BossTitleCard") as RectTransform;
+            Assert.IsNotNull(titleCardRt);
+            Assert.LessOrEqual(titleCardRt.anchorMax.y, 1f - letterbox.BarHeightFraction - 0.01f,
+                "BossTitleCard must clear the top widescreen letterbox bar cleanly.");
+
+            DeathDefeatLightningFx lightningFx = UnityEngine.Object.FindAnyObjectByType<DeathDefeatLightningFx>(FindObjectsInactive.Include);
+            Assert.IsNotNull(lightningFx, "DeathArena missing world-space DeathDefeatLightningFx.");
+            Assert.IsNotNull(lightningFx.PrimaryBolt, "DeathDefeatLightningFx missing PrimaryBolt LineRenderer.");
+            Assert.IsNotNull(lightningFx.OuterGlowBolt, "DeathDefeatLightningFx missing OuterGlowBolt plasma corona LineRenderer.");
+            Assert.IsNotNull(lightningFx.BranchLeft, "DeathDefeatLightningFx missing BranchLeft LineRenderer.");
+            Assert.IsNotNull(lightningFx.BranchRight, "DeathDefeatLightningFx missing BranchRight LineRenderer.");
+            Assert.IsNotNull(lightningFx.BeamGlow, "DeathDefeatLightningFx missing BeamGlow SpriteRenderer.");
+            Assert.IsNotNull(lightningFx.ImpactHalo, "DeathDefeatLightningFx missing ImpactHalo SpriteRenderer.");
+            Assert.IsNotNull(lightningFx.StrikeLight, "DeathDefeatLightningFx missing StrikeLight Light2D.");
+            Assert.IsFalse(lightningFx.PrimaryBolt.enabled, "DeathDefeatLightningFx must start disabled.");
+            Assert.AreSame(lightningFx, soEnc.FindProperty("_defeatLightningFx").objectReferenceValue, "BossEncounterController must wire _defeatLightningFx.");
+            Assert.AreSame(lightningFx, soSceneBoss.FindProperty("_defeatLightningFx").objectReferenceValue, "Boss_Death must wire _defeatLightningFx.");
         }
 
         [Test]
