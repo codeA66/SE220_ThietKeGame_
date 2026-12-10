@@ -83,16 +83,21 @@ namespace DeadCells.BossDeath.Editor
             "fx_spectre2"
         };
 
-        // Exact 9-slice borders (L, B, R, T) matching crafted gothic UI sprites under Features/BossDeath/Art/UI
-        private static readonly (string FileName, Vector4 Border)[] GothicUiSpriteSpecs =
+        // Exact 9-slice borders (L, B, R, T) matching all 12 crafted gothic UI sprites under Features/BossDeath/Art/UI
+        private static readonly (string FileName, Vector4 Border, FilterMode Filter)[] GothicUiSpriteSpecs =
         {
-            ("UI_BossBar_Frame.png", new Vector4(24f, 8f, 24f, 8f)),
-            ("UI_BossBar_Fill.png", new Vector4(4f, 3f, 4f, 3f)),
-            ("UI_BossBar_Trail.png", new Vector4(4f, 3f, 4f, 3f)),
-            ("UI_DeathModal_Frame.png", new Vector4(28f, 28f, 28f, 28f)),
-            ("UI_DeathButton_Idle.png", new Vector4(18f, 10f, 18f, 10f)),
-            ("UI_DeathButton_Focused.png", new Vector4(18f, 10f, 18f, 10f)),
-            ("UI_BossTitle_Ribbon.png", new Vector4(48f, 8f, 48f, 8f))
+            ("UI_BossBar_Frame.png", new Vector4(48f, 14f, 48f, 14f), FilterMode.Point),
+            ("UI_BossBar_Fill.png", new Vector4(8f, 4f, 8f, 4f), FilterMode.Point),
+            ("UI_BossBar_Trail.png", new Vector4(8f, 4f, 8f, 4f), FilterMode.Point),
+            ("UI_BossBar_Notch.png", new Vector4(2f, 4f, 2f, 4f), FilterMode.Point),
+            ("UI_BossBar_TitlePlate.png", new Vector4(48f, 8f, 48f, 8f), FilterMode.Point),
+            ("UI_BossBar_Sheen.png", new Vector4(4f, 4f, 4f, 4f), FilterMode.Bilinear),
+            ("UI_BossTitle_Ribbon.png", new Vector4(72f, 16f, 72f, 16f), FilterMode.Point),
+            ("UI_DeathModal_Frame.png", new Vector4(48f, 48f, 48f, 48f), FilterMode.Point),
+            ("UI_DeathModal_Crest.png", new Vector4(64f, 8f, 64f, 8f), FilterMode.Point),
+            ("UI_DeathButton_Idle.png", new Vector4(32f, 14f, 32f, 14f), FilterMode.Point),
+            ("UI_DeathButton_Focused.png", new Vector4(32f, 14f, 32f, 14f), FilterMode.Point),
+            ("UI_Ulti_Vignette.png", Vector4.zero, FilterMode.Bilinear)
         };
 
         private static readonly (string Name, Rect Rect)[] SkeletonSkyRegions =
@@ -149,6 +154,26 @@ namespace DeadCells.BossDeath.Editor
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             GameDebug.Log("BossDeathAssetImporter.ImportAll completed cleanly.", LogTopic.Gameplay);
+        }
+
+        /// <summary>
+        /// Low-RAM fast path for visual/UI/material polish passes: refreshes the 12 Gothic UI sprites
+        /// and BossDeath URP 2D materials without re-scanning all 3,000+ already-imported art PNGs.
+        /// </summary>
+        public static void ImportUiAndMaterials()
+        {
+            EnsureFolderHierarchy(BossDataRoot);
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
+            ConfigureGothicUiSprites();
+            Dictionary<string, object> cdbExtract = LoadCdbExtract();
+            Color32 fleshColor = ExtractFleshColor(cdbExtract);
+            BuildMaterials(fleshColor);
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            UnloadEditorMemory();
+            GameDebug.Log("BossDeathAssetImporter.ImportUiAndMaterials completed cleanly.", LogTopic.Gameplay);
         }
 
         private static void ConfigureTexturesAndNormals()
@@ -498,6 +523,7 @@ namespace DeadCells.BossDeath.Editor
                 {
                     string assetPath = $"{BossUiArtRoot}/{GothicUiSpriteSpecs[i].FileName}";
                     Vector4 border = GothicUiSpriteSpecs[i].Border;
+                    FilterMode filterMode = GothicUiSpriteSpecs[i].Filter;
                     var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
                     if (importer == null)
                     {
@@ -511,7 +537,7 @@ namespace DeadCells.BossDeath.Editor
                         importer.textureType != TextureImporterType.Sprite ||
                         importer.spriteImportMode != SpriteImportMode.Single ||
                         !Mathf.Approximately(importer.spritePixelsPerUnit, 100f) ||
-                        importer.filterMode != FilterMode.Point ||
+                        importer.filterMode != filterMode ||
                         importer.mipmapEnabled ||
                         importer.textureCompression != TextureImporterCompression.Uncompressed ||
                         importer.npotScale != TextureImporterNPOTScale.None ||
@@ -527,7 +553,7 @@ namespace DeadCells.BossDeath.Editor
                     importer.textureType = TextureImporterType.Sprite;
                     importer.spriteImportMode = SpriteImportMode.Single;
                     importer.spritePixelsPerUnit = 100f;
-                    importer.filterMode = FilterMode.Point;
+                    importer.filterMode = filterMode;
                     importer.mipmapEnabled = false;
                     importer.textureCompression = TextureImporterCompression.Uncompressed;
                     importer.npotScale = TextureImporterNPOTScale.None;
@@ -743,6 +769,69 @@ namespace DeadCells.BossDeath.Editor
                 mistMat.SetFloat("_NoiseScale", 3.2f);
                 EditorUtility.SetDirty(mistMat);
             }
+
+            // GOTY Pillar A Materials — strictly reusing existing URP 2D shaders (zero new shaders!)
+            Shader godRayShader = Shader.Find("DeadCells/AdditiveGodRay2D");
+            if (godRayShader == null)
+            {
+                throw new InvalidOperationException("Missing required shader 'DeadCells/AdditiveGodRay2D'.");
+            }
+
+            Material moonRayMat = CreateOrUpdateMaterial(BossDataRoot + "/Mat_DeathArena_MoonRay.mat", "Mat_DeathArena_MoonRay", godRayShader);
+            moonRayMat.SetColor("_Color", new Color(0.471f, 0.784f, 1.0f, 0.22f)); // #78C8FF volumetric moon-cyan
+            moonRayMat.SetFloat("_ScrollSpeed", 0.12f);
+            moonRayMat.SetFloat("_ShimmerStrength", 0.22f);
+            EditorUtility.SetDirty(moonRayMat);
+
+            Material exitRayMat = CreateOrUpdateMaterial(BossDataRoot + "/Mat_DeathArena_ExitRay.mat", "Mat_DeathArena_ExitRay", godRayShader);
+            exitRayMat.SetColor("_Color", new Color(1.0f, 0.831f, 0.518f, 0.26f)); // #FFD484 warm golden exit shaft
+            exitRayMat.SetFloat("_ScrollSpeed", 0.10f);
+            exitRayMat.SetFloat("_ShimmerStrength", 0.18f);
+            EditorUtility.SetDirty(exitRayMat);
+
+            Material emissiveCyanMat = CreateOrUpdateMaterial(BossDataRoot + "/Mat_DeathArena_EmissiveCyan.mat", "Mat_DeathArena_EmissiveCyan", additiveShader);
+            emissiveCyanMat.SetColor("_EmissionColor", new Color(0.26f, 1.52f, 2.15f, 1.0f)); // Rich spectral turquoise-cyan HDR bloom (zero milky white-egg core)
+            emissiveCyanMat.SetFloat("_PulseSpeed", 2.6f);
+            emissiveCyanMat.SetFloat("_PulseAmount", 0.14f);
+            emissiveCyanMat.SetFloat("_DstBlend", (float)BlendMode.One);
+            EditorUtility.SetDirty(emissiveCyanMat);
+
+            Material emissiveAmberMat = CreateOrUpdateMaterial(BossDataRoot + "/Mat_DeathArena_EmissiveAmber.mat", "Mat_DeathArena_EmissiveAmber", additiveShader);
+            emissiveAmberMat.SetColor("_EmissionColor", new Color(2.15f, 1.48f, 0.55f, 1.0f)); // HDR warm golden portal glow
+            emissiveAmberMat.SetFloat("_PulseSpeed", 1.6f);
+            emissiveAmberMat.SetFloat("_PulseAmount", 0.12f);
+            emissiveAmberMat.SetFloat("_DstBlend", (float)BlendMode.One);
+            EditorUtility.SetDirty(emissiveAmberMat);
+
+            Shader vertexSwayShader = Shader.Find("DeadCells/VertexSway2D");
+            if (vertexSwayShader == null)
+            {
+                throw new InvalidOperationException("Missing required shader 'DeadCells/VertexSway2D'.");
+            }
+
+            Material vertexSwayMat = CreateOrUpdateMaterial(BossDataRoot + "/Mat_DeathArena_VertexSway.mat", "Mat_DeathArena_VertexSway", vertexSwayShader);
+            vertexSwayMat.SetColor("_Color", Color.white);
+            vertexSwayMat.SetFloat("_SwayAmplitude", 0.06f);
+            vertexSwayMat.SetFloat("_SwayFrequency", 1.2f);
+            vertexSwayMat.SetFloat("_SwayPhaseScale", 0.7f);
+            vertexSwayMat.SetFloat("_UseWorldYPin", 0f);
+            EditorUtility.SetDirty(vertexSwayMat);
+        }
+
+        private static Material CreateOrUpdateMaterial(string assetPath, string name, Shader shader)
+        {
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
+            if (mat == null)
+            {
+                mat = new Material(shader) { name = name };
+                AssetDatabase.CreateAsset(mat, assetPath);
+            }
+            else
+            {
+                mat.shader = shader;
+            }
+
+            return mat;
         }
 
         private static void BuildAnimations()
