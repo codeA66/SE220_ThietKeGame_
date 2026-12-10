@@ -49,6 +49,11 @@ namespace DeadCells.BossDeath.Editor
         private const string BossAddMatPath = BossFeatureRoot + "/Data/Mat_BossDeath_Additive.mat";
         private const string ExitDoorMatPath = BossFeatureRoot + "/Data/Mat_DeathArena_ExitDoor.mat";
         private const string GroundMistMatPath = BossFeatureRoot + "/Data/Mat_GroundMist_DeathArena.mat";
+        private const string MoonRayMatPath = BossFeatureRoot + "/Data/Mat_DeathArena_MoonRay.mat";
+        private const string ExitRayMatPath = BossFeatureRoot + "/Data/Mat_DeathArena_ExitRay.mat";
+        private const string EmissiveCyanMatPath = BossFeatureRoot + "/Data/Mat_DeathArena_EmissiveCyan.mat";
+        private const string EmissiveAmberMatPath = BossFeatureRoot + "/Data/Mat_DeathArena_EmissiveAmber.mat";
+        private const string VertexSwayMatPath = BossFeatureRoot + "/Data/Mat_DeathArena_VertexSway.mat";
         private const string BossVfxRoot = BossFeatureRoot + "/Data/DeathVfxConfigs";
         private const string BossAnimRoot = BossFeatureRoot + "/Animations";
         private const string BossControllerPath = BossAnimRoot + "/Boss_Death.controller";
@@ -59,11 +64,13 @@ namespace DeadCells.BossDeath.Editor
         private const string ArenaBgRoot = ArenaArtRoot + "/Background";
         private const string SkeletonSkyPath = ArenaArtRoot + "/skeleton.png";
         private const string WallLanternSpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/prisonWallLantern_00.png";
+        private const string SunbeamShaftSpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_SunbeamShaft.png";
         private const string WhitePixelSpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/whitePixel_00.png";
         private const string FxGlowWhiteSpritePath = "Assets/_Project/Art/VFX/ReferenceFeedback/fxGlowWhite.png";
         private const string FontsRoot = "Assets/_Project/Art/Fonts";
         private const string DisplayFontPath = FontsRoot + "/crimson_pro_bold.ttf";
         private const string BodyFontPath = FontsRoot + "/crimson_pro_regular.ttf";
+        private const string MonoFontPath = FontsRoot + "/jetbrains_mono_regular.ttf";
 
         private const string PlayerPrefabPath = "Assets/_Project/Features/Player/Prefabs/Player.prefab";
         private const string PlayerHudPrefabPath = "Assets/_Project/Features/HUD/Prefabs/PlayerHUD.prefab";
@@ -94,7 +101,7 @@ namespace DeadCells.BossDeath.Editor
 
         public static void OverhaulDeathArenaFromCli()
         {
-            BossDeathAssetImporter.ImportAll();
+            BossDeathAssetImporter.ImportUiAndMaterials();
             BuildPrefabsAndDeathArenaScene();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
@@ -120,9 +127,11 @@ namespace DeadCells.BossDeath.Editor
             Material litMat = LoadRequired<Material>(BossLitMatPath);
             Material addMat = LoadRequired<Material>(BossAddMatPath);
             Material spriteLit = LoadRequired<Material>(SpriteLitMatPath);
+            Material particlesUnlit = LoadRequired<Material>(ParticlesUnlitMatPath);
             Font displayFont = LoadRequired<Font>(DisplayFontPath);
+            Font monoFont = LoadRequired<Font>(MonoFontPath);
 
-            BuildAllEightPrefabs(data, litMat, addMat, spriteLit, displayFont);
+            BuildAllEightPrefabs(data, litMat, addMat, spriteLit, particlesUnlit, displayFont, monoFont);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
 
@@ -540,18 +549,20 @@ namespace DeadCells.BossDeath.Editor
             Material litMat,
             Material addMat,
             Material spriteLit,
-            Font displayFont)
+            Material particlesUnlit,
+            Font displayFont,
+            Font monoFont)
         {
             var result = new BuiltPrefabs();
 
             result.DeathScythe = BuildDeathScythePrefab(litMat);
             result.DeathSickle = BuildDeathSicklePrefab(data, litMat);
-            result.DeathChain = BuildDeathChainPrefab(data, spriteLit, addMat);
+            result.DeathChain = BuildDeathChainPrefab(data, spriteLit, addMat, particlesUnlit);
             result.DeathHomingSoul = BuildDeathHomingSoulPrefab(data, addMat);
             result.DeathSoulOrb = BuildDeathSoulOrbPrefab(addMat);
-            result.DeathArenaWall = BuildDeathArenaWallPrefab(data, spriteLit);
-            result.UiBossHealthBar = BuildUiBossHealthBarPrefab(displayFont);
-            result.BossDeath = BuildBossDeathPrefab(data, litMat, result);
+            result.DeathArenaWall = BuildDeathArenaWallPrefab(data, spriteLit, addMat, particlesUnlit);
+            result.UiBossHealthBar = BuildUiBossHealthBarPrefab(displayFont, monoFont);
+            result.BossDeath = BuildBossDeathPrefab(data, litMat, addMat, particlesUnlit, result);
 
             return result;
         }
@@ -655,7 +666,7 @@ namespace DeadCells.BossDeath.Editor
             }
         }
 
-        private static GameObject BuildDeathChainPrefab(BossDeathData data, Material spriteLit, Material addMat)
+        private static GameObject BuildDeathChainPrefab(BossDeathData data, Material spriteLit, Material addMat, Material particlesUnlit)
         {
             var linkSprites = new Sprite[5];
             for (int i = 0; i < linkSprites.Length; i++)
@@ -665,6 +676,7 @@ namespace DeadCells.BossDeath.Editor
 
             Sprite handSprite = LoadRequired<Sprite>(DeathArtRoot + "/ChainAndWall/RottingHand.png");
             Sprite grabHoldLastFrame = LoadRequired<Sprite>(DeathArtRoot + "/FxAdele/fx_AdelechainGrab/fx_AdelechainGrab_0018.png");
+            Sprite fxGlowWhite = LoadRequired<Sprite>(FxGlowWhiteSpritePath);
 
             var root = new GameObject("Death_Chain");
             try
@@ -689,6 +701,51 @@ namespace DeadCells.BossDeath.Editor
                 grabHoldSr.sortingOrder = 18;
                 grabHoldSr.enabled = false;
 
+                // Spectral violet-magenta grab ring pulsing strictly while _grabHoldVisible
+                var grabAuraGo = new GameObject("GrabAuraHalo");
+                grabAuraGo.transform.SetParent(grabHoldGo.transform, false);
+                grabAuraGo.transform.localPosition = Vector3.zero;
+                grabAuraGo.transform.localScale = new Vector3(0.75f, 0.75f, 1f);
+                SpriteRenderer grabAuraSr = grabAuraGo.AddComponent<SpriteRenderer>();
+                grabAuraSr.sprite = fxGlowWhite;
+                grabAuraSr.sharedMaterial = addMat;
+                grabAuraSr.sortingLayerName = "VFX";
+                grabAuraSr.sortingOrder = 17;
+                grabAuraSr.color = new Color(0.722f, 0.298f, 1.0f, 0.60f); // #B84CFF
+                grabAuraSr.enabled = false;
+
+                // Pooled necrotic sparks pulsing around choked Hero while _grabHoldVisible
+                var sparksGo = new GameObject("ChainGrabSparks");
+                sparksGo.transform.SetParent(grabHoldGo.transform, false);
+                sparksGo.transform.localPosition = Vector3.zero;
+                ParticleSystem sparksPs = sparksGo.AddComponent<ParticleSystem>();
+                var sMain = sparksPs.main;
+                sMain.loop = true;
+                sMain.playOnAwake = false;
+                sMain.simulationSpace = ParticleSystemSimulationSpace.World;
+                sMain.maxParticles = 10;
+                sMain.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.55f);
+                sMain.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 1.85f);
+                sMain.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.12f);
+                sMain.startColor = new ParticleSystem.MinMaxGradient(
+                    new Color(0.851f, 0.275f, 0.561f, 0.90f),
+                    new Color(0.451f, 0.949f, 1.0f, 0.85f));
+                sMain.gravityModifier = -0.08f;
+                var sEmit = sparksPs.emission;
+                sEmit.enabled = true;
+                sEmit.rateOverTime = 12f;
+                var sShape = sparksPs.shape;
+                sShape.enabled = true;
+                sShape.shapeType = ParticleSystemShapeType.Circle;
+                sShape.radius = 0.45f;
+                ParticleSystemRenderer sparksRenderer = sparksGo.GetComponent<ParticleSystemRenderer>();
+                if (sparksRenderer != null)
+                {
+                    sparksRenderer.sharedMaterial = particlesUnlit;
+                    sparksRenderer.sortingLayerName = "VFX";
+                    sparksRenderer.sortingOrder = 19;
+                }
+
                 DeathChainEntity chain = root.AddComponent<DeathChainEntity>();
                 var so = new SerializedObject(chain);
                 so.FindProperty("_linkSprite").objectReferenceValue = linkSprites[0];
@@ -704,6 +761,8 @@ namespace DeadCells.BossDeath.Editor
                 so.FindProperty("_handRenderer").objectReferenceValue = handSr;
                 so.FindProperty("_grabHoldRenderer").objectReferenceValue = grabHoldSr;
                 so.FindProperty("_grabHoldLastFrameSprite").objectReferenceValue = grabHoldLastFrame;
+                so.FindProperty("_grabAuraHalo").objectReferenceValue = grabAuraSr;
+                so.FindProperty("_chainGrabSparks").objectReferenceValue = sparksPs;
                 so.FindProperty("_sfxSource").objectReferenceValue = audio;
                 so.FindProperty("_loopSfx").objectReferenceValue = data.Audio.ChainLoopSfx;
                 so.FindProperty("_grabSfx").objectReferenceValue = data.Audio.ChainGrabSfx;
@@ -764,6 +823,7 @@ namespace DeadCells.BossDeath.Editor
         private static GameObject BuildDeathSoulOrbPrefab(Material addMat)
         {
             Sprite orbSprite = LoadRequired<Sprite>(DeathArtRoot + "/FxAdele/fxAmes/FXAmes_0000.png");
+            Sprite fxGlowWhite = LoadRequired<Sprite>(FxGlowWhiteSpritePath);
             AnimatorController idleController = LoadRequired<AnimatorController>(BossAnimRoot + "/DeathSoulOrb_Idle.controller");
 
             var root = new GameObject("Death_SoulOrb");
@@ -780,7 +840,55 @@ namespace DeadCells.BossDeath.Editor
                 Animator anim = visual.AddComponent<Animator>();
                 anim.runtimeAnimatorController = idleController;
 
-                root.AddComponent<SoulOrbEntity>();
+                // Additive spectral halo pulsing gently around each orb
+                var haloGo = new GameObject("OrbHalo");
+                haloGo.transform.SetParent(root.transform, false);
+                haloGo.transform.localPosition = Vector3.zero;
+                haloGo.transform.localScale = new Vector3(0.38f, 0.38f, 1f);
+                SpriteRenderer haloSr = haloGo.AddComponent<SpriteRenderer>();
+                haloSr.sprite = fxGlowWhite;
+                haloSr.sharedMaterial = addMat;
+                haloSr.sortingLayerName = "VFX";
+                haloSr.sortingOrder = 24;
+                haloSr.color = new Color(0.424f, 0.910f, 1.0f, 0.48f); // #6CE8FF
+
+                // Lightweight glowing cyan-to-violet comet trail (0.28s normal -> 0.45s spiral)
+                TrailRenderer trail = root.AddComponent<TrailRenderer>();
+                trail.time = SoulOrbEntity.DefaultNormalTrailTimeSeconds;
+                trail.minVertexDistance = 0.12f;
+                trail.widthCurve = new AnimationCurve(
+                    new Keyframe(0f, 0.24f),
+                    new Keyframe(0.45f, 0.12f),
+                    new Keyframe(1f, 0.0f));
+                trail.numCornerVertices = 2;
+                trail.numCapVertices = 2;
+                trail.sharedMaterial = addMat;
+                trail.sortingLayerName = "VFX";
+                trail.sortingOrder = 23;
+                var grad = new Gradient();
+                grad.SetKeys(
+                    new[]
+                    {
+                        new GradientColorKey(new Color32(115, 242, 255, 255), 0f), // #73F2FF
+                        new GradientColorKey(new Color32(124, 72, 232, 255), 0.55f),
+                        new GradientColorKey(new Color32(64, 16, 152, 255), 1f)    // #401098
+                    },
+                    new[]
+                    {
+                        new GradientAlphaKey(0.74f, 0f),
+                        new GradientAlphaKey(0.32f, 0.55f),
+                        new GradientAlphaKey(0.0f, 1f)
+                    });
+                trail.colorGradient = grad;
+
+                SoulOrbEntity orb = root.AddComponent<SoulOrbEntity>();
+                var soOrb = new SerializedObject(orb);
+                soOrb.FindProperty("_orbHaloTransform").objectReferenceValue = haloGo.transform;
+                soOrb.FindProperty("_trailRenderer").objectReferenceValue = trail;
+                soOrb.FindProperty("_normalTrailTimeSeconds").floatValue = SoulOrbEntity.DefaultNormalTrailTimeSeconds;
+                soOrb.FindProperty("_spiralTrailTimeSeconds").floatValue = SoulOrbEntity.DefaultSpiralTrailTimeSeconds;
+                soOrb.ApplyModifiedPropertiesWithoutUndo();
+
                 return SavePrefab(root, PrefabsRoot + "/Death_SoulOrb.prefab");
             }
             finally
@@ -789,7 +897,7 @@ namespace DeadCells.BossDeath.Editor
             }
         }
 
-        private static GameObject BuildDeathArenaWallPrefab(BossDeathData data, Material spriteLit)
+        private static GameObject BuildDeathArenaWallPrefab(BossDeathData data, Material spriteLit, Material addMat, Material particlesUnlit)
         {
             var wallCorps = new Sprite[5];
             for (int i = 0; i < wallCorps.Length; i++)
@@ -798,6 +906,7 @@ namespace DeadCells.BossDeath.Editor
             }
 
             Sprite wallHands = LoadRequired<Sprite>(DeathArtRoot + "/ChainAndWall/WallHands.png");
+            Sprite whiteGradient = LoadRequired<Sprite>(DeathArtRoot + "/ChainAndWall/whiteGradient.png");
 
             var root = new GameObject("Death_ArenaWall") { layer = GroundLayer };
             try
@@ -846,12 +955,62 @@ namespace DeadCells.BossDeath.Editor
                 handSr.sortingOrder = 0;
                 handSr.color = spectralTint;
 
+                // Necrotic cyan-green vertical rim sheen so closed arena walls read crisply at dark screen edges
+                var rimGo = new GameObject("SpectralRimGlow");
+                rimGo.transform.SetParent(visualRoot.transform, false);
+                rimGo.transform.localPosition = new Vector3(7.2f, 0.0f, 0f);
+                rimGo.transform.localScale = new Vector3(1.82f, 5.2f, 1f);
+                SpriteRenderer rimSr = rimGo.AddComponent<SpriteRenderer>();
+                rimSr.sprite = whiteGradient;
+                rimSr.sharedMaterial = addMat;
+                rimSr.sortingLayerName = "Ground";
+                rimSr.sortingOrder = 1;
+                rimSr.color = new Color(0.243f, 0.839f, 0.604f, 0.34f); // #3ED69A
+                rimSr.enabled = false;
+
+                // One-shot floor-slam dust burst triggered when Close(animate: true) lands
+                var dustGo = new GameObject("WallSlamDust");
+                dustGo.transform.SetParent(root.transform, false);
+                dustGo.transform.localPosition = new Vector3(0f, 0.18f, 0f);
+                ParticleSystem dustPs = dustGo.AddComponent<ParticleSystem>();
+                var dMain = dustPs.main;
+                dMain.loop = false;
+                dMain.playOnAwake = false;
+                dMain.duration = 0.55f;
+                dMain.simulationSpace = ParticleSystemSimulationSpace.World;
+                dMain.maxParticles = 12;
+                dMain.startLifetime = new ParticleSystem.MinMaxCurve(0.32f, 0.62f);
+                dMain.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 3.0f);
+                dMain.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.24f);
+                dMain.startColor = new ParticleSystem.MinMaxGradient(
+                    new Color(0.522f, 0.800f, 0.761f, 0.72f),
+                    new Color(0.180f, 0.290f, 0.259f, 0.55f));
+                dMain.gravityModifier = 0.45f;
+                var dEmit = dustPs.emission;
+                dEmit.enabled = true;
+                dEmit.rateOverTime = 0f;
+                dEmit.SetBursts(new[] { new ParticleSystem.Burst(0f, 12) });
+                var dShape = dustPs.shape;
+                dShape.enabled = true;
+                dShape.shapeType = ParticleSystemShapeType.Cone;
+                dShape.angle = 60f;
+                dShape.radius = 0.55f;
+                ParticleSystemRenderer dustRenderer = dustGo.GetComponent<ParticleSystemRenderer>();
+                if (dustRenderer != null)
+                {
+                    dustRenderer.sharedMaterial = particlesUnlit;
+                    dustRenderer.sortingLayerName = "Ground";
+                    dustRenderer.sortingOrder = 2;
+                }
+
                 DeathArenaWall wall = root.AddComponent<DeathArenaWall>();
                 var so = new SerializedObject(wall);
                 so.FindProperty("_wallCollider").objectReferenceValue = col;
                 so.FindProperty("_visualRoot").objectReferenceValue = visualRoot.transform;
                 so.FindProperty("_audioSource").objectReferenceValue = audio;
                 so.FindProperty("_closeSfx").objectReferenceValue = data.Audio.ArenaWallCloseSfx;
+                so.FindProperty("_spectralRimGlow").objectReferenceValue = rimSr;
+                so.FindProperty("_wallSlamDust").objectReferenceValue = dustPs;
                 so.FindProperty("_inwardSign").intValue = 1;
                 so.FindProperty("_visualSortingLayerName").stringValue = "Ground";
                 so.FindProperty("_visualSortingOrder").intValue = -1;
@@ -869,11 +1028,14 @@ namespace DeadCells.BossDeath.Editor
             }
         }
 
-        private static GameObject BuildUiBossHealthBarPrefab(Font displayFont)
+        private static GameObject BuildUiBossHealthBarPrefab(Font displayFont, Font monoFont)
         {
             Sprite frameSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_BossBar_Frame.png");
             Sprite fillSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_BossBar_Fill.png");
             Sprite trailSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_BossBar_Trail.png");
+            Sprite notchSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_BossBar_Notch.png");
+            Sprite titlePlateSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_BossBar_TitlePlate.png");
+            Sprite sheenSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_BossBar_Sheen.png");
 
             var root = new GameObject("UI_BossHealthBar", typeof(RectTransform));
             try
@@ -897,13 +1059,22 @@ namespace DeadCells.BossDeath.Editor
                 // 4% safe insets (strictly inside [3.5%, 5%])
                 GameObject safeArea = CreateUiChild(root.transform, "SafeAreaContainer", new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.96f));
 
-                // Title & HP row directly above the bottom-center bar — NEVER blocking the upper sky vortex
-                GameObject titleRow = CreateUiChild(safeArea.transform, "BossTitleRow", new Vector2(0.255f, 0.095f), new Vector2(0.745f, 0.136f));
+                // Soft feathered obsidian-ink ribbon + gold underline behind BossTitleRow for >10:1 readability over any VFX
+                GameObject titlePlateGo = CreateUiChild(safeArea.transform, "BossTitlePlate", new Vector2(0.235f, 0.101f), new Vector2(0.765f, 0.150f));
+                Image titlePlateImg = titlePlateGo.AddComponent<Image>();
+                titlePlateImg.sprite = titlePlateSprite;
+                titlePlateImg.type = Image.Type.Sliced;
+                titlePlateImg.pixelsPerUnitMultiplier = 0.85f;
+                titlePlateImg.color = Color.white;
+                titlePlateImg.raycastTarget = false;
+
+                // Title & HP row directly above the gold underline — NEVER blocking the upper sky vortex
+                GameObject titleRow = CreateUiChild(safeArea.transform, "BossTitleRow", new Vector2(0.258f, 0.108f), new Vector2(0.742f, 0.149f));
 
                 GameObject nameGo = CreateUiChild(titleRow.transform, "BossNameText", new Vector2(0.0f, 0.0f), new Vector2(0.65f, 1.0f));
                 Text nameText = nameGo.AddComponent<Text>();
                 nameText.font = displayFont;
-                nameText.fontSize = 30;
+                nameText.fontSize = 32;
                 nameText.fontStyle = FontStyle.Bold;
                 nameText.alignment = TextAnchor.LowerLeft;
                 nameText.color = new Color32(246, 236, 214, 255);
@@ -911,40 +1082,41 @@ namespace DeadCells.BossDeath.Editor
                 nameText.raycastTarget = false;
                 Outline nameOutline = nameGo.AddComponent<Outline>();
                 nameOutline.effectColor = new Color32(10, 6, 14, 235);
-                nameOutline.effectDistance = new Vector2(1.5f, -1.5f);
+                nameOutline.effectDistance = new Vector2(1.4f, -1.4f);
                 Shadow nameShadow = nameGo.AddComponent<Shadow>();
                 nameShadow.effectColor = new Color32(0, 0, 0, 230);
                 nameShadow.effectDistance = new Vector2(2f, -3f);
 
                 GameObject valueGo = CreateUiChild(titleRow.transform, "HealthValueText", new Vector2(0.65f, 0.0f), new Vector2(1.0f, 1.0f));
                 Text valueText = valueGo.AddComponent<Text>();
-                valueText.font = displayFont;
+                valueText.font = monoFont != null ? monoFont : displayFont;
                 valueText.fontSize = 22;
+                valueText.fontStyle = FontStyle.Normal;
                 valueText.alignment = TextAnchor.LowerRight;
-                valueText.color = new Color32(226, 212, 184, 255);
+                valueText.color = new Color32(236, 224, 198, 255);
                 valueText.text = "1350 / 1350";
                 valueText.raycastTarget = false;
                 Outline valueOutline = valueGo.AddComponent<Outline>();
-                valueOutline.effectColor = new Color32(10, 6, 14, 220);
-                valueOutline.effectDistance = new Vector2(1.2f, -1.2f);
+                valueOutline.effectColor = new Color32(10, 6, 14, 210);
+                valueOutline.effectDistance = new Vector2(1.0f, -1.0f);
                 Shadow valueShadow = valueGo.AddComponent<Shadow>();
-                valueShadow.effectColor = new Color32(0, 0, 0, 220);
-                valueShadow.effectDistance = new Vector2(1.5f, -2f);
+                valueShadow.effectColor = new Color32(0, 0, 0, 210);
+                valueShadow.effectDistance = new Vector2(1.2f, -1.8f);
 
-                // Slim ornate 9-slice gothic bar housing at bottom-center (anchor 0.24..0.76, 0.045..0.095)
-                GameObject frameGo = CreateUiChild(safeArea.transform, "BarFrame", new Vector2(0.24f, 0.045f), new Vector2(0.76f, 0.095f));
+                // Sculpted gothic 9-slice bar housing at bottom-center (anchor 0.23..0.77, 0.040..0.100 <= 0.15f)
+                GameObject frameGo = CreateUiChild(safeArea.transform, "BarFrame", new Vector2(0.23f, 0.040f), new Vector2(0.77f, 0.100f));
                 Image frameImg = frameGo.AddComponent<Image>();
                 frameImg.sprite = frameSprite;
                 frameImg.type = Image.Type.Sliced;
-                frameImg.pixelsPerUnitMultiplier = 0.65f;
+                frameImg.pixelsPerUnitMultiplier = 1.0f;
                 frameImg.color = Color.white;
                 frameImg.raycastTarget = false;
 
-                // Inner recessed trough inset cleanly inside BarFrame ruby end-caps & gold border
+                // Inner recessed trough aligned pixel-exact to BarFrame 9-slice border (L=48, B=14, R=48, T=14)
                 GameObject trackGo = CreateUiChild(frameGo.transform, "BarTrack", Vector2.zero, Vector2.one);
                 RectTransform trackRt = trackGo.GetComponent<RectTransform>();
-                trackRt.offsetMin = new Vector2(36f, 11f);
-                trackRt.offsetMax = new Vector2(-36f, -11f);
+                trackRt.offsetMin = new Vector2(49f, 14f);
+                trackRt.offsetMax = new Vector2(-49f, -14f);
 
                 GameObject trailGo = CreateUiChild(trackGo.transform, "TrailFill", Vector2.zero, Vector2.one);
                 Image trailImg = trailGo.AddComponent<Image>();
@@ -961,15 +1133,46 @@ namespace DeadCells.BossDeath.Editor
                 fillImg.pixelsPerUnitMultiplier = 1f;
                 fillImg.color = Color.white;
                 fillImg.raycastTarget = false;
+                fillGo.AddComponent<RectMask2D>();
+
+                // Diagonal warm-gold specular sheen clipped inside Fill via RectMask2D (Image.Type.Sliced!)
+                GameObject sheenGo = CreateUiChild(fillGo.transform, "FillSheen", new Vector2(-0.42f, 0f), new Vector2(-0.14f, 1f));
+                Image sheenImg = sheenGo.AddComponent<Image>();
+                sheenImg.sprite = sheenSprite;
+                sheenImg.type = Image.Type.Sliced;
+                sheenImg.pixelsPerUnitMultiplier = 1f;
+                sheenImg.color = new Color(1f, 0.96f, 0.86f, 0.22f);
+                sheenImg.raycastTarget = false;
+
+                // Engraved diegetic gold stage escalation notch markers at 30%, 60%, and 80% HP (above Fill/Trail, Sliced!)
+                float[] notchThresholds = { 0.30f, 0.60f, 0.80f };
+                string[] notchNames = { "Notch_30", "Notch_60", "Notch_80" };
+                for (int i = 0; i < notchThresholds.Length; i++)
+                {
+                    float nx = notchThresholds[i];
+                    GameObject notchGo = CreateUiChild(trackGo.transform, notchNames[i], new Vector2(nx, 0f), new Vector2(nx, 1f));
+                    RectTransform notchRt = notchGo.GetComponent<RectTransform>();
+                    notchRt.sizeDelta = new Vector2(12f, 4f);
+                    notchRt.anchoredPosition = Vector2.zero;
+                    Image notchImg = notchGo.AddComponent<Image>();
+                    notchImg.sprite = notchSprite;
+                    notchImg.type = Image.Type.Sliced;
+                    notchImg.pixelsPerUnitMultiplier = 1f;
+                    notchImg.color = new Color(1f, 0.96f, 0.88f, 0.92f);
+                    notchImg.raycastTarget = false;
+                }
 
                 BossHealthBarHud hud = root.AddComponent<BossHealthBarHud>();
                 var so = new SerializedObject(hud);
                 so.FindProperty("_canvasGroup").objectReferenceValue = cg;
                 so.FindProperty("_fill").objectReferenceValue = fillGo.GetComponent<RectTransform>();
                 so.FindProperty("_trailFill").objectReferenceValue = trailGo.GetComponent<RectTransform>();
+                so.FindProperty("_sheenRect").objectReferenceValue = sheenGo.GetComponent<RectTransform>();
+                so.FindProperty("_sheenImage").objectReferenceValue = sheenImg;
                 so.FindProperty("_nameText").objectReferenceValue = nameText;
                 so.FindProperty("_valueText").objectReferenceValue = valueText;
                 so.FindProperty("_titleFont").objectReferenceValue = displayFont;
+                so.FindProperty("_valueFont").objectReferenceValue = monoFont != null ? monoFont : displayFont;
                 so.FindProperty("_fadeDuration").floatValue = BossHealthBarHud.DefaultFadeDuration;
                 so.ApplyModifiedPropertiesWithoutUndo();
 
@@ -981,9 +1184,15 @@ namespace DeadCells.BossDeath.Editor
             }
         }
 
-        private static GameObject BuildBossDeathPrefab(BossDeathData data, Material litMat, BuiltPrefabs prefabs)
+        private static GameObject BuildBossDeathPrefab(
+            BossDeathData data,
+            Material litMat,
+            Material addMat,
+            Material particlesUnlit,
+            BuiltPrefabs prefabs)
         {
             Sprite idleSprite = LoadRequired<Sprite>(DeathArtRoot + "/Adele/idle_00.png");
+            Sprite fxGlowWhite = LoadRequired<Sprite>(FxGlowWhiteSpritePath);
             AnimatorController controller = LoadRequired<AnimatorController>(BossControllerPath);
 
             var root = new GameObject("Boss_Death") { layer = EnemyLayer };
@@ -1022,21 +1231,74 @@ namespace DeadCells.BossDeath.Editor
                 Animator animator = visual.AddComponent<Animator>();
                 animator.runtimeAnimatorController = controller;
 
+                // Trailing dark-violet / spectral cyan cloak wisps drifting right behind Boss sprite (Actors order 9)
+                var wispsGo = new GameObject("CloakWisps");
+                wispsGo.transform.SetParent(root.transform, false);
+                wispsGo.transform.localPosition = new Vector3(0f, -1.2f, 0f);
+                ParticleSystem wispsPs = wispsGo.AddComponent<ParticleSystem>();
+                var wMain = wispsPs.main;
+                wMain.loop = true;
+                wMain.playOnAwake = true;
+                wMain.prewarm = true;
+                wMain.simulationSpace = ParticleSystemSimulationSpace.World;
+                wMain.maxParticles = 16;
+                wMain.startLifetime = new ParticleSystem.MinMaxCurve(0.75f, 1.35f);
+                wMain.startSpeed = new ParticleSystem.MinMaxCurve(0.22f, 0.55f);
+                wMain.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.28f);
+                wMain.gravityModifier = -0.05f;
+                wMain.startColor = new ParticleSystem.MinMaxGradient(
+                    new Color(0.345f, 0.188f, 0.471f, 0.58f), // #583078 spectral violet
+                    new Color(0.451f, 0.949f, 1.000f, 0.48f)); // #73F2FF icy cyan
+                var wEmit = wispsPs.emission;
+                wEmit.enabled = true;
+                wEmit.rateOverTime = 8f;
+                var wShape = wispsPs.shape;
+                wShape.enabled = true;
+                wShape.shapeType = ParticleSystemShapeType.Circle;
+                wShape.radius = 0.85f;
+                var wColLife = wispsPs.colorOverLifetime;
+                wColLife.enabled = true;
+                var wGrad = new Gradient();
+                wGrad.SetKeys(
+                    new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.55f, 0.88f, 1f), 1f) },
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.85f, 0.25f), new GradientAlphaKey(0f, 1f) });
+                wColLife.color = wGrad;
+                ParticleSystemRenderer wispsRenderer = wispsGo.GetComponent<ParticleSystemRenderer>();
+                if (wispsRenderer != null)
+                {
+                    wispsRenderer.sharedMaterial = particlesUnlit;
+                    wispsRenderer.sortingLayerName = "Actors";
+                    wispsRenderer.sortingOrder = 9;
+                }
+
                 var chestAnchor = new GameObject("ChestAnchor");
                 chestAnchor.transform.SetParent(root.transform, false);
                 chestAnchor.transform.localPosition = new Vector3(0f, 0.75f, 0f);
 
-                // Subtle cold-cyan rim Light2D affecting strictly Actors so Death's dark cloak separates off nocturnal ruins
+                // SoulUltimate chest-drain vortex halo (disabled by default; driven by DeathContext.SetUltiDarknessAlpha)
+                var chestVortexGo = new GameObject("ChestVortexHalo");
+                chestVortexGo.transform.SetParent(chestAnchor.transform, false);
+                chestVortexGo.transform.localPosition = Vector3.zero;
+                chestVortexGo.transform.localScale = new Vector3(0.20f, 0.20f, 1f);
+                SpriteRenderer chestVortexSr = chestVortexGo.AddComponent<SpriteRenderer>();
+                chestVortexSr.sprite = fxGlowWhite;
+                chestVortexSr.sharedMaterial = addMat;
+                chestVortexSr.sortingLayerName = "VFX";
+                chestVortexSr.sortingOrder = 26;
+                chestVortexSr.color = new Color(0.451f, 0.949f, 1.0f, 0f); // #73F2FF
+                chestVortexSr.enabled = false;
+
+                // Dynamic stage-shifting rim Light2D affecting strictly Actors (Stage 0-1 cyan -> Stage 2 violet -> Stage 3 magenta-cyan)
                 var rimGo = new GameObject("BossRimLight");
                 rimGo.transform.SetParent(root.transform, false);
                 rimGo.transform.localPosition = new Vector3(0f, 0.45f, 0f);
                 Light2D rimLight = rimGo.AddComponent<Light2D>();
                 rimLight.lightType = Light2D.LightType.Point;
-                rimLight.color = new Color32(126, 236, 255, 255); // #7EECFF
-                rimLight.intensity = 0.88f;
-                rimLight.pointLightInnerRadius = 0.85f;
-                rimLight.pointLightOuterRadius = 3.70f;
-                rimLight.falloffIntensity = 0.65f;
+                rimLight.color = new Color32(126, 239, 255, 255); // #7EEFFF
+                rimLight.intensity = 1.15f;
+                rimLight.pointLightInnerRadius = 0.90f;
+                rimLight.pointLightOuterRadius = 4.20f;
+                rimLight.falloffIntensity = 0.62f;
                 ConfigureLightSortingLayers(rimLight, new[] { SortingLayer.NameToID("Actors") });
 
                 DeathBossController boss = root.AddComponent<DeathBossController>();
@@ -1047,6 +1309,9 @@ namespace DeadCells.BossDeath.Editor
                 soBoss.FindProperty("_visualRenderer").objectReferenceValue = sr;
                 soBoss.FindProperty("_hurtboxCollider").objectReferenceValue = hurtboxCol;
                 soBoss.FindProperty("_sfxSource").objectReferenceValue = audio;
+                soBoss.FindProperty("_bossRimLight").objectReferenceValue = rimLight;
+                soBoss.FindProperty("_cloakWisps").objectReferenceValue = wispsPs;
+                soBoss.FindProperty("_chestVortexHalo").objectReferenceValue = chestVortexSr;
                 soBoss.FindProperty("_playerTargetMask").intValue = 1 << PlayerLayer;
                 soBoss.FindProperty("_scythePrefab").objectReferenceValue = prefabs.DeathScythe.GetComponent<DeathScytheEntity>();
                 soBoss.FindProperty("_sicklePrefab").objectReferenceValue = prefabs.DeathSickle.GetComponent<DeathSickleEntity>();
@@ -1072,6 +1337,11 @@ namespace DeadCells.BossDeath.Editor
             Material addMat = LoadRequired<Material>(BossAddMatPath);
             Material exitDoorMat = LoadRequired<Material>(ExitDoorMatPath);
             Material mistMat = AssetDatabase.LoadAssetAtPath<Material>(GroundMistMatPath);
+            Material moonRayMat = LoadRequired<Material>(MoonRayMatPath);
+            Material exitRayMat = LoadRequired<Material>(ExitRayMatPath);
+            Material emissiveCyanMat = LoadRequired<Material>(EmissiveCyanMatPath);
+            Material emissiveAmberMat = LoadRequired<Material>(EmissiveAmberMatPath);
+            Material vertexSwayMat = LoadRequired<Material>(VertexSwayMatPath);
             Material spriteLit = LoadRequired<Material>(SpriteLitMatPath);
             Material spriteUnlit = LoadRequired<Material>(SpriteUnlitMatPath);
             Material particlesUnlit = LoadRequired<Material>(ParticlesUnlitMatPath);
@@ -1089,12 +1359,12 @@ namespace DeadCells.BossDeath.Editor
                 UiBossHealthBar = LoadRequired<GameObject>(PrefabsRoot + "/UI_BossHealthBar.prefab")
             };
 
-            // 1. Chiaroscuro Global Light 2D (0.48f cool moonlit indigo #9DB4DC matching NhaGiamGiengChuong) + Post-Process Volume
+            // 1. Chiaroscuro Global Light 2D (0.43f cool moonlit indigo #8EA8D8) + Post-Process Volume
             var globalLightGo = new GameObject("Global Light 2D");
             Light2D globalLight = globalLightGo.AddComponent<Light2D>();
             globalLight.lightType = Light2D.LightType.Global;
-            globalLight.intensity = 0.48f;
-            globalLight.color = new Color32(157, 180, 220, 255); // #9DB4DC
+            globalLight.intensity = 0.43f;
+            globalLight.color = new Color32(142, 168, 216, 255); // #8EA8D8
             ConfigureLightSortingLayers(globalLight, GetAllSortingLayerIds());
 
             VolumeProfile postProfile = LoadRequired<VolumeProfile>(PostProcessProfilePath);
@@ -1120,13 +1390,13 @@ namespace DeadCells.BossDeath.Editor
             CameraFollow2D camFollow = camGo.AddComponent<CameraFollow2D>();
 
             // 3. Official 24 PPU adeleArena open-sky 3-room architecture, 2 wooden OneWayPlatforms, DAExit monument
-            BuildAdeleArenaArchitectureAndColliders(spriteLit, exitDoorMat, addMat);
+            BuildAdeleArenaArchitectureAndColliders(spriteLit, exitDoorMat, emissiveAmberMat);
 
-            // 4. Diegetic turquoise Brasero sconces, amber DAExit beacon, moonlit fill, and low-lying GroundMist
-            BuildArenaLightingAndMist(spriteLit, addMat, particlesUnlit, mistMat);
+            // 4. Sculpted chiaroscuro Brasero sconces (TorchFlicker2D + HDR flames), volumetric god-rays, ambient soul motes, GroundMist
+            BuildArenaLightingAndMist(spriteLit, addMat, emissiveCyanMat, moonRayMat, exitRayMat, particlesUnlit, mistMat);
 
-            // 5. Full 19-layer 038---DeathArena.json Parallax, Spine Sky_Skeleton vortex, and 6 FxGhost layers
-            BuildParallaxSkyAndFxLayers(camGo.transform, addMat, spriteLit, spriteUnlit);
+            // 5. Full 19-layer 038---DeathArena.json Parallax, Spine Sky_Skeleton vortex, 6 FxGhost layers, and swaying Foreground framing
+            BuildParallaxSkyAndFxLayers(camGo.transform, addMat, spriteLit, spriteUnlit, vertexSwayMat);
 
             // 6. World-space UltiDarknessBackdrop on Background/100 (strictly BEHIND Ground, Actors, VFX, and all UI)
             SpriteRenderer ultiDarknessBackdrop = CreateUltiDarknessBackdrop(spriteUnlit);
@@ -1228,8 +1498,8 @@ namespace DeadCells.BossDeath.Editor
             DeathArenaBounds bounds = BuildArenaBoundsAndMarkers();
 
             // 10. LeftArenaWall (+1), RightArenaWall (-1), distinct Gothic BossDoor at x=16.5 (zero overlap!), DAExit trigger
-            DeathArenaWall leftWall = InstantiateArenaWall(prefabs.DeathArenaWall, "LeftArenaWall", new Vector3(ArenaLeftX - 0.75f, FloorY, 0f), startClosed: false, inwardSign: 1);
-            DeathArenaWall rightWall = InstantiateArenaWall(prefabs.DeathArenaWall, "RightArenaWall", new Vector3(ArenaRightX + 0.75f, FloorY, 0f), startClosed: false, inwardSign: -1);
+            DeathArenaWall leftWall = InstantiateArenaWall(prefabs.DeathArenaWall, "LeftArenaWall", new Vector3(ArenaLeftX - 0.75f, FloorY, 0f), startClosed: false, inwardSign: 1, cameraFollow: camFollow);
+            DeathArenaWall rightWall = InstantiateArenaWall(prefabs.DeathArenaWall, "RightArenaWall", new Vector3(ArenaRightX + 0.75f, FloorY, 0f), startClosed: false, inwardSign: -1, cameraFollow: camFollow);
             DeathArenaWall bossDoorWall = BuildDistinctGothicBossDoor(data, spriteLit, new Vector3(16.5f, FloorY, 0f));
 
             var exitGo = new GameObject("DAExit");
@@ -1291,17 +1561,18 @@ namespace DeadCells.BossDeath.Editor
             // 11d. BossScreenFadeOverlay (Root Canvas #4)
             BossScreenFadeOverlay fadeOverlay = CreateBossScreenFadeOverlayRoot(hitStop);
 
-            // 11e. BossCinematicOverlays (BossScreenFlashOverlay + ornate 9-slice BossTitleCard; NO ScreenSpace UltiDarkness!)
+            // 11e. BossCinematicOverlays (UltiEdgeVignette + BossScreenFlashOverlay + ornate 9-slice BossTitleCard; NO ScreenSpace UltiDarkness!)
             CreateCinematicOverlaysCanvas(
                 displayFont,
                 bodyFont,
                 out BossScreenFlashOverlay flashOverlay,
-                out CanvasGroup titleCardGroup);
+                out CanvasGroup titleCardGroup,
+                out CanvasGroup ultiEdgeVignette);
 
             // 11f. EventSystem (UI input module wired to InputSystem_Actions)
             CreateEventSystemRoot();
 
-            // 12. Boss_Death prefab instance wired to scene (world-space _ultiDarknessBackdrop, UI _ultiDarkness null)
+            // 12. Boss_Death prefab instance wired to scene (world-space _ultiDarknessBackdrop + _ultiEdgeVignette, UI _ultiDarkness null)
             var bossGo = (GameObject)PrefabUtility.InstantiatePrefab(prefabs.BossDeath);
             bossGo.name = "Boss_Death";
             bossGo.transform.position = new Vector3(bounds.BossSpotPosition.x, bounds.BossSpotPosition.y, 0f);
@@ -1317,6 +1588,7 @@ namespace DeadCells.BossDeath.Editor
             soBoss.FindProperty("_screenFlashOverlay").objectReferenceValue = flashOverlay;
             soBoss.FindProperty("_ultiDarkness").objectReferenceValue = null;
             soBoss.FindProperty("_ultiDarknessBackdrop").objectReferenceValue = ultiDarknessBackdrop;
+            soBoss.FindProperty("_ultiEdgeVignette").objectReferenceValue = ultiEdgeVignette;
             SerializedProperty wallsProp = soBoss.FindProperty("_arenaWalls");
             wallsProp.arraySize = 2;
             wallsProp.GetArrayElementAtIndex(0).objectReferenceValue = leftWall;
@@ -1324,6 +1596,9 @@ namespace DeadCells.BossDeath.Editor
             soBoss.FindProperty("_bossDoor").objectReferenceValue = bossDoorWall.GetComponent<BoxCollider2D>();
             soBoss.FindProperty("_runSession").objectReferenceValue = runSession;
             soBoss.ApplyModifiedPropertiesWithoutUndo();
+
+            // 12b. Grounded 2D Contact Shadows for Player & Boss Death (zero modification to Player.prefab!)
+            BuildGroundedContactShadows(playerGo.transform, bossGo.transform, bossCtrl, data, spriteUnlit, addMat);
 
             // 13. Wire BossEncounterController
             var soEnc = new SerializedObject(encounter);
@@ -1350,6 +1625,7 @@ namespace DeadCells.BossDeath.Editor
             soEnc.FindProperty("_ultiDarknessOverlay").objectReferenceValue = null;
             soEnc.FindProperty("_ultiDarknessObject").objectReferenceValue = null;
             soEnc.FindProperty("_ultiDarknessBackdrop").objectReferenceValue = ultiDarknessBackdrop;
+            soEnc.FindProperty("_ultiEdgeVignette").objectReferenceValue = ultiEdgeVignette;
             soEnc.FindProperty("_bossTitleCanvasGroup").objectReferenceValue = titleCardGroup;
             soEnc.FindProperty("_defeatScreen").objectReferenceValue = defeatScreen;
             soEnc.FindProperty("_chainPrefab").objectReferenceValue = prefabs.DeathChain.GetComponent<DeathChainEntity>();
@@ -1385,7 +1661,7 @@ namespace DeadCells.BossDeath.Editor
             return sr;
         }
 
-        private static void BuildAdeleArenaArchitectureAndColliders(Material spriteLit, Material exitDoorMat, Material addMat)
+        private static void BuildAdeleArenaArchitectureAndColliders(Material spriteLit, Material exitDoorMat, Material emissiveAmberMat)
         {
             var archRoot = new GameObject("DeathArena_Architecture");
 
@@ -1578,18 +1854,18 @@ namespace DeadCells.BossDeath.Editor
                 -6,
                 new Color(0.84f, 0.88f, 0.94f, 1f));
 
-            // Soft golden-amber portal glow aura inside the exit archway
+            // Soft golden-amber HDR pulsing portal glow aura inside the exit archway
             Sprite fxGlowWhite = LoadRequired<Sprite>(FxGlowWhiteSpritePath);
             CreateSceneSprite(
                 exitArchRoot.transform,
                 "DAExit_PortalHalo",
                 fxGlowWhite,
-                addMat,
+                emissiveAmberMat,
                 new Vector3(21.4f, FloorY + 2.3f, 0f),
                 new Vector3(0.95f, 1.15f, 1f),
                 "Background",
                 -4,
-                new Color(1.0f, 0.80f, 0.40f, 0.65f));
+                new Color(1.0f, 1.0f, 1.0f, 0.58f));
         }
 
         private static void BuildOneWayWoodenPlatform(
@@ -1722,6 +1998,9 @@ namespace DeadCells.BossDeath.Editor
         private static void BuildArenaLightingAndMist(
             Material spriteLit,
             Material addMat,
+            Material emissiveCyanMat,
+            Material moonRayMat,
+            Material exitRayMat,
             Material particlesUnlit,
             Material mistMat)
         {
@@ -1738,18 +2017,19 @@ namespace DeadCells.BossDeath.Editor
             Sprite lanternSprite = LoadRequired<Sprite>(WallLanternSpritePath);
             Sprite fxGlowSprite = LoadRequired<Sprite>(FxGlowWhiteSpritePath);
             Sprite pillarBase = LoadRequired<Sprite>(ArenaTilesRoot + "/stoneWall_0.png");
+            Sprite collarCap = LoadRequired<Sprite>(ArenaTilesRoot + "/chainAnchor.png");
+            Sprite sunbeamShaft = LoadRequired<Sprite>(SunbeamShaftSpritePath);
 
-            // 6 Diegetic Turquoise Brasero / Gothic Lantern Sconces anchored on low stone plinths
+            // 6 Diegetic Turquoise Brasero / Gothic Lantern Sconces with sculpted chiaroscuro pools & TorchFlicker2D
             Color turquoiseLight = new Color32(74, 212, 255, 255); // #4AD4FF
-            Color turquoiseFlame = new Color32(130, 244, 255, 235);
             (string name, float x, float y, float intensity, float outer)[] sconces =
             {
-                ("Brasero_EntranceWest", -21.5f, 2.35f, 1.85f, 9.8f),
-                ("Brasero_EntranceEast", -15.2f, 2.35f, 1.75f, 9.4f),
-                ("Brasero_ArenaFarLeft", -10.5f, 2.45f, 1.80f, 9.8f),
-                ("Brasero_ArenaMidLeft", -3.8f, 2.45f, 1.72f, 9.4f),
-                ("Brasero_ArenaMidRight", 3.8f, 2.45f, 1.72f, 9.4f),
-                ("Brasero_ArenaFarRight", 10.5f, 2.45f, 1.80f, 9.8f)
+                ("Brasero_EntranceWest", -21.5f, 2.35f, 1.85f, 7.2f),
+                ("Brasero_EntranceEast", -15.2f, 2.35f, 1.72f, 6.8f),
+                ("Brasero_ArenaFarLeft", -10.5f, 2.45f, 1.80f, 7.1f),
+                ("Brasero_ArenaMidLeft", -3.8f, 2.45f, 1.65f, 6.6f),
+                ("Brasero_ArenaMidRight", 3.8f, 2.45f, 1.65f, 6.6f),
+                ("Brasero_ArenaFarRight", 10.5f, 2.45f, 1.80f, 7.1f)
             };
 
             for (int i = 0; i < sconces.Length; i++)
@@ -1761,14 +2041,16 @@ namespace DeadCells.BossDeath.Editor
                     new Vector3(s.x, s.y, 0f),
                     lanternSprite,
                     pillarBase,
+                    collarCap,
                     fxGlowSprite,
                     spriteLit,
-                    addMat,
+                    emissiveCyanMat,
                     particlesUnlit,
                     turquoiseLight,
-                    turquoiseFlame,
                     s.intensity,
                     s.outer,
+                    flickerSpeed: 2.6f + i * 0.16f,
+                    flickerPhaseOffset: i * 1.15f,
                     gameplayLayers);
             }
 
@@ -1778,22 +2060,24 @@ namespace DeadCells.BossDeath.Editor
                 "Light_ExitArchApproach",
                 new Vector3(16.8f, 3.0f, 0f),
                 new Color32(255, 178, 86, 255),
-                intensity: 1.85f,
-                innerRadius: 2.0f,
-                outerRadius: 10.2f,
+                intensity: 1.75f,
+                innerRadius: 1.6f,
+                outerRadius: 9.2f,
                 targetSortingLayers: gameplayLayers,
                 useNormalMap: true);
 
-            CreateAccentPointLight(
+            Light2D exitBeacon = CreateAccentPointLight(
                 lightsRoot.transform,
                 "Light_ExitPortalBeacon",
                 new Vector3(21.2f, 2.8f, 0f),
                 new Color32(255, 204, 110, 255), // #FFCC6E
-                intensity: 2.45f,
-                innerRadius: 2.4f,
-                outerRadius: 11.5f,
+                intensity: 2.35f,
+                innerRadius: 2.0f,
+                outerRadius: 10.8f,
                 targetSortingLayers: gameplayLayers,
                 useNormalMap: true);
+            TorchFlicker2D exitFlicker = exitBeacon.gameObject.AddComponent<TorchFlicker2D>();
+            exitFlicker.Configure(exitBeacon, baseIntensity: 2.35f, baseOuterRadius: 10.8f, amplitude: 0.06f, speed: 2.1f, phaseOffset: 0.5f);
 
             // Subtle moonlit airborne key light over DAMiddle so mid-air swings & platforms stay sculpted
             CreateAccentPointLight(
@@ -1801,11 +2085,77 @@ namespace DeadCells.BossDeath.Editor
                 "Light_MoonlitArenaKey",
                 new Vector3(0.0f, 7.2f, 0f),
                 new Color(0.58f, 0.74f, 0.98f, 1f),
-                intensity: 0.85f,
+                intensity: 0.80f,
                 innerRadius: 2.8f,
-                outerRadius: 13.5f,
+                outerRadius: 13.0f,
                 targetSortingLayers: new[] { SortingLayer.NameToID("Background"), SortingLayer.NameToID("Ground"), SortingLayer.NameToID("Actors") },
                 useNormalMap: true);
+
+            // Volumetric Moonlight & Exit God-Rays (reusing DeadCells/AdditiveGodRay2D — zero new shaders!)
+            var godRaysRoot = new GameObject("GodRays");
+            godRaysRoot.transform.SetParent(lightsRoot.transform, false);
+
+            CreateVolumetricGodRay(
+                godRaysRoot.transform, "MoonRay_Entrance", sunbeamShaft, moonRayMat,
+                new Vector3(-15.5f, 6.3f, 0f), rotZ: -22f, scale: new Vector3(0.72f, 1.45f, 1f),
+                sortingLayer: "ParallaxMid", sortingOrder: -2, tint: new Color(1f, 1f, 1f, 0.78f));
+
+            CreateVolumetricGodRay(
+                godRaysRoot.transform, "MoonRay_ArenaCenterLeft", sunbeamShaft, moonRayMat,
+                new Vector3(-2.6f, 6.6f, 0f), rotZ: -20f, scale: new Vector3(0.92f, 1.55f, 1f),
+                sortingLayer: "ParallaxMid", sortingOrder: -2, tint: new Color(1f, 1f, 1f, 0.95f));
+
+            CreateVolumetricGodRay(
+                godRaysRoot.transform, "MoonRay_ArenaCenterRight", sunbeamShaft, moonRayMat,
+                new Vector3(5.4f, 6.4f, 0f), rotZ: -18f, scale: new Vector3(0.80f, 1.48f, 1f),
+                sortingLayer: "ParallaxMid", sortingOrder: -2, tint: new Color(1f, 1f, 1f, 0.82f));
+
+            CreateVolumetricGodRay(
+                godRaysRoot.transform, "ExitRay_PortalShaft", sunbeamShaft, exitRayMat,
+                new Vector3(19.8f, 4.4f, 0f), rotZ: -20f, scale: new Vector3(0.62f, 1.05f, 1f),
+                sortingLayer: "Background", sortingOrder: -3, tint: Color.white);
+
+            // Living Ambient Cathedral Soul Motes (28 max particles across [-24, 15] x [0.6, 11.5])
+            CreateAmbientParticleField(
+                lightsRoot.transform,
+                "CathedralSoulMotes",
+                position: new Vector3(-4.5f, 6.0f, 0f),
+                boxScale: new Vector3(39.0f, 10.9f, 1f),
+                maxParticles: 28,
+                rateOverTime: 4.5f,
+                lifetimeMin: 4.0f,
+                lifetimeMax: 6.5f,
+                speedMin: 0.18f,
+                speedMax: 0.42f,
+                sizeMin: 0.07f,
+                sizeMax: 0.14f,
+                colorStart: new Color32(115, 242, 255, 255), // #73F2FF
+                colorEnd: new Color32(133, 204, 194, 255),   // #85CCC2
+                peakAlpha: 0.55f,
+                material: particlesUnlit,
+                sortingLayer: "Background",
+                sortingOrder: -3);
+
+            // Rising Golden Portal Dust Motes inside DAExit (14 max particles)
+            CreateAmbientParticleField(
+                lightsRoot.transform,
+                "DAExit_GoldenDust",
+                position: new Vector3(21.2f, 2.3f, 0f),
+                boxScale: new Vector3(3.4f, 3.6f, 1f),
+                maxParticles: 14,
+                rateOverTime: 3.5f,
+                lifetimeMin: 2.4f,
+                lifetimeMax: 4.0f,
+                speedMin: 0.25f,
+                speedMax: 0.62f,
+                sizeMin: 0.06f,
+                sizeMax: 0.12f,
+                colorStart: new Color32(255, 204, 122, 255), // #FFCC7A
+                colorEnd: new Color32(236, 190, 86, 255),    // #ECBE56
+                peakAlpha: 0.72f,
+                material: particlesUnlit,
+                sortingLayer: "Background",
+                sortingOrder: -3);
 
             // Low-lying spectral GroundMist hugging FloorY (matching NhaGiamGiengChuong's DeadCells/GroundMist2D)
             if (mistMat != null)
@@ -1825,20 +2175,117 @@ namespace DeadCells.BossDeath.Editor
             }
         }
 
+        private static void CreateVolumetricGodRay(
+            Transform parent,
+            string name,
+            Sprite shaftSprite,
+            Material godRayMat,
+            Vector3 worldPos,
+            float rotZ,
+            Vector3 scale,
+            string sortingLayer,
+            int sortingOrder,
+            Color tint)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = worldPos;
+            go.transform.rotation = Quaternion.Euler(0f, 0f, rotZ);
+            go.transform.localScale = scale;
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = shaftSprite;
+            sr.sharedMaterial = godRayMat;
+            sr.sortingLayerName = sortingLayer;
+            sr.sortingOrder = sortingOrder;
+            sr.color = tint;
+        }
+
+        private static void CreateAmbientParticleField(
+            Transform parent,
+            string name,
+            Vector3 position,
+            Vector3 boxScale,
+            int maxParticles,
+            float rateOverTime,
+            float lifetimeMin,
+            float lifetimeMax,
+            float speedMin,
+            float speedMax,
+            float sizeMin,
+            float sizeMax,
+            Color colorStart,
+            Color colorEnd,
+            float peakAlpha,
+            Material material,
+            string sortingLayer,
+            int sortingOrder)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = position;
+
+            ParticleSystem ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.prewarm = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = maxParticles;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(lifetimeMin, lifetimeMax);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speedMin, speedMax);
+            main.startSize = new ParticleSystem.MinMaxCurve(sizeMin, sizeMax);
+            main.gravityModifier = -0.04f;
+            main.startColor = new ParticleSystem.MinMaxGradient(colorStart, colorEnd);
+
+            var emission = ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = rateOverTime;
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = boxScale;
+
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.World;
+            vel.x = new ParticleSystem.MinMaxCurve(-0.12f, 0.12f);
+            vel.y = new ParticleSystem.MinMaxCurve(speedMin, speedMax);
+
+            var colLife = ps.colorOverLifetime;
+            colLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(colorStart, 0f), new GradientColorKey(colorEnd, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(peakAlpha, 0.35f), new GradientAlphaKey(peakAlpha * 0.85f, 0.72f), new GradientAlphaKey(0f, 1f) });
+            colLife.color = grad;
+
+            ParticleSystemRenderer psr = go.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                psr.sharedMaterial = material;
+                psr.sortingLayerName = sortingLayer;
+                psr.sortingOrder = sortingOrder;
+            }
+        }
+
         private static void CreateDiegeticBraseroSconce(
             Transform parent,
             string name,
             Vector3 flamePos,
             Sprite lanternSprite,
             Sprite plinthSprite,
+            Sprite collarCapSprite,
             Sprite fxGlowSprite,
             Material spriteLit,
-            Material addMat,
+            Material emissiveCyanMat,
             Material particlesUnlit,
             Color lightColor,
-            Color flameTint,
             float intensity,
             float outerRadius,
+            float flickerSpeed,
+            float flickerPhaseOffset,
             int[] targetSortingLayers)
         {
             var go = new GameObject(name);
@@ -1848,16 +2295,28 @@ namespace DeadCells.BossDeath.Editor
             // Short gothic stone post anchoring the lantern diegetically down to FloorY
             var postGo = new GameObject("StonePost");
             postGo.transform.SetParent(go.transform, false);
-            postGo.transform.position = new Vector3(flamePos.x, FloorY + 1.05f, 0f);
-            postGo.transform.localScale = new Vector3(0.32f, 2.10f, 1f);
+            postGo.transform.position = new Vector3(flamePos.x, FloorY + 1.00f, 0f);
+            postGo.transform.localScale = new Vector3(0.36f, 2.00f, 1f);
             SpriteRenderer postSr = postGo.AddComponent<SpriteRenderer>();
             postSr.sprite = plinthSprite;
             postSr.sharedMaterial = spriteLit;
             postSr.sortingLayerName = "Background";
             postSr.sortingOrder = -7;
-            postSr.color = new Color(0.68f, 0.74f, 0.82f, 1f);
+            postSr.color = new Color(0.62f, 0.70f, 0.80f, 1f);
 
-            // Gothic wrought-iron lantern fixture
+            // Wrought-iron collar cap tucked cleanly under the lantern housing
+            var collarGo = new GameObject("IronCollarCap");
+            collarGo.transform.SetParent(go.transform, false);
+            collarGo.transform.position = new Vector3(flamePos.x, FloorY + 1.66f, 0f);
+            collarGo.transform.localScale = new Vector3(0.32f, 0.22f, 1f);
+            SpriteRenderer collarSr = collarGo.AddComponent<SpriteRenderer>();
+            collarSr.sprite = collarCapSprite;
+            collarSr.sharedMaterial = spriteLit;
+            collarSr.sortingLayerName = "Background";
+            collarSr.sortingOrder = -6;
+            collarSr.color = new Color(0.36f, 0.48f, 0.58f, 1f);
+
+            // Gothic wrought-iron lantern fixture tinted cool teal-iron so orange flame never fights spectral cyan
             var fixtureGo = new GameObject("LanternFixture");
             fixtureGo.transform.SetParent(go.transform, false);
             fixtureGo.transform.localPosition = new Vector3(0f, -0.05f, 0f);
@@ -1866,21 +2325,21 @@ namespace DeadCells.BossDeath.Editor
             fixtureSr.sharedMaterial = spriteLit;
             fixtureSr.sortingLayerName = "Background";
             fixtureSr.sortingOrder = -6;
-            fixtureSr.color = new Color(0.84f, 0.90f, 0.96f, 1f);
+            fixtureSr.color = new Color(0.58f, 0.86f, 0.96f, 1f);
 
-            // Turquoise spectral flame halo
+            // HDR selective-bloom turquoise spectral flame core tucked cleanly inside the lantern glass
             var flameGo = new GameObject("SpectralFlameCore");
             flameGo.transform.SetParent(go.transform, false);
-            flameGo.transform.localPosition = Vector3.zero;
-            flameGo.transform.localScale = new Vector3(0.11f, 0.14f, 1f);
+            flameGo.transform.localPosition = new Vector3(0f, -0.04f, 0f);
+            flameGo.transform.localScale = new Vector3(0.12f, 0.16f, 1f);
             SpriteRenderer flameSr = flameGo.AddComponent<SpriteRenderer>();
             flameSr.sprite = fxGlowSprite;
-            flameSr.sharedMaterial = addMat;
+            flameSr.sharedMaterial = emissiveCyanMat;
             flameSr.sortingLayerName = "Background";
             flameSr.sortingOrder = -5;
-            flameSr.color = flameTint;
+            flameSr.color = new Color(0.75f, 1.0f, 1.0f, 0.92f);
 
-            // Rising turquoise spectral embers
+            // Rising turquoise spectral embers (6 per brazier = 36 total)
             var emberGo = new GameObject("SpectralEmbers");
             emberGo.transform.SetParent(go.transform, false);
             emberGo.transform.localPosition = Vector3.zero;
@@ -1911,19 +2370,21 @@ namespace DeadCells.BossDeath.Editor
                 psr.sortingOrder = -4;
             }
 
-            CreateAccentPointLight(
+            Light2D braseroLight = CreateAccentPointLight(
                 go.transform,
                 "BraseroLight",
                 flamePos,
                 lightColor,
                 intensity,
-                innerRadius: 1.5f,
+                innerRadius: 1.0f,
                 outerRadius: outerRadius,
                 targetSortingLayers: targetSortingLayers,
                 useNormalMap: true);
+            TorchFlicker2D flicker = braseroLight.gameObject.AddComponent<TorchFlicker2D>();
+            flicker.Configure(braseroLight, intensity, outerRadius, amplitude: 0.09f, speed: flickerSpeed, phaseOffset: flickerPhaseOffset);
         }
 
-        private static void CreateAccentPointLight(
+        private static Light2D CreateAccentPointLight(
             Transform parent,
             string name,
             Vector3 position,
@@ -1955,6 +2416,8 @@ namespace DeadCells.BossDeath.Editor
                 if (dProp != null) dProp.floatValue = 3.2f;
                 so.ApplyModifiedPropertiesWithoutUndo();
             }
+
+            return light;
         }
 
         private static void ConfigureLightSortingLayers(Light2D light, int[] targetSortingLayers)
@@ -1997,7 +2460,8 @@ namespace DeadCells.BossDeath.Editor
             Transform cameraTransform,
             Material addMat,
             Material spriteLit,
-            Material spriteUnlit)
+            Material spriteUnlit,
+            Material vertexSwayMat)
         {
             var parallaxRoot = new GameObject("DeathArena_Parallax");
 
@@ -2083,13 +2547,13 @@ namespace DeadCells.BossDeath.Editor
             DeathArenaSkyRig skyRig = skyRoot.AddComponent<DeathArenaSkyRig>();
             skyRig.Configure(bonePerspectate.transform, rigLayers, DeathArenaSkyRig.PerspectiveScaleY);
 
-            // Layer 3: DeathArena_fogBG (luminous atmospheric twilight-emerald horizon haze grading smoothly to upper sky)
+            // Layer 3: DeathArena_fogBG (luminous cool-horizon lift grading smoothly to upper sky so actors & ruins pop)
             Sprite fogBgSprite = LoadRequired<Sprite>(ArenaBgRoot + "/parallax_fogBG.png");
             var fogBgGo = new GameObject("DeathArena_fogBG");
             fogBgGo.transform.SetParent(parallaxRoot.transform, false);
             fogBgGo.transform.position = new Vector3(0f, 5.2f, 0f);
             fogBgGo.AddComponent<ParallaxLayer2D>().Configure(cameraTransform, new Vector2(0.35f, 0.25f), 0f, pixelSnap: false, pixelsPerUnit: 24f);
-            CreateSceneSprite(fogBgGo.transform, "FogBand", fogBgSprite, spriteUnlit, Vector3.zero, new Vector3(1440f, 1.05f, 1f), "ParallaxFar", -22, new Color(0.32f, 0.58f, 0.66f, 0.64f), localCoords: true);
+            CreateSceneSprite(fogBgGo.transform, "FogBand", fogBgSprite, spriteUnlit, Vector3.zero, new Vector3(1440f, 1.05f, 1f), "ParallaxFar", -22, new Color(0.36f, 0.64f, 0.76f, 0.70f), localCoords: true);
 
             // Layers 4-9: All 6 FxGhost layers strictly BEHIND parallax_skeleton* & parallax_ruins* (ParallaxFar -18..-10)
             // One-shot cooldown layers (fx_fog1/2, fx_spectre1/2) start hidden between bursts — ZERO permanent neon smudges!
@@ -2155,13 +2619,14 @@ namespace DeadCells.BossDeath.Editor
                 CreateSceneSprite(skel1Go.transform, $"CathedralWindow_{i}", skel1, spriteUnlit, new Vector3(skel1Xs[i], 0f, 0f), Vector3.one, "ParallaxMid", -15, new Color(0.46f, 0.60f, 0.72f, 0.72f), localCoords: true);
             }
 
-            // Layers 12-15: Midground ruined cathedral arches framing the flanks while keeping the center sky vortex WIDE OPEN!
-            Color ruinsTint = new Color(0.70f, 0.76f, 0.88f, 1.0f);
-            CreateParallaxPropLayer(parallaxRoot.transform, "DeathArena_ruins5", cameraTransform, ArenaBgRoot + "/parallax_ruins5.png", spriteUnlit, new Vector2(0.60f, 0.46f), "ParallaxMid", -10, ruinsTint, new[] { new Vector3(-2.0f, 4.2f, 0f), new Vector3(20.0f, 4.2f, 0f) });
-            CreateParallaxPropLayer(parallaxRoot.transform, "DeathArena_ruins3", cameraTransform, ArenaBgRoot + "/parallax_ruins3.png", spriteUnlit, new Vector2(0.55f, 0.44f), "ParallaxMid", -8, ruinsTint, new[] { new Vector3(-22.0f, 4.2f, 0f), new Vector3(11.0f, 4.2f, 0f) });
-            CreateParallaxPropLayer(parallaxRoot.transform, "DeathArena_ruins2", cameraTransform, ArenaBgRoot + "/parallax_ruins2.png", spriteUnlit, new Vector2(0.60f, 0.46f), "ParallaxMid", -6, new Color(0.66f, 0.72f, 0.86f, 1.0f), new[] { new Vector3(-13.5f, 4.2f, 0f), new Vector3(14.0f, 4.2f, 0f) });
+            // Layers 12-15: Midground ruined cathedral arches pushed cooler indigo-slate for crisp aerial depth separation!
+            Color ruinsFarTint = new Color(0.52f, 0.60f, 0.76f, 1.0f);
+            Color ruinsMidTint = new Color(0.48f, 0.56f, 0.72f, 1.0f);
+            CreateParallaxPropLayer(parallaxRoot.transform, "DeathArena_ruins5", cameraTransform, ArenaBgRoot + "/parallax_ruins5.png", spriteUnlit, new Vector2(0.60f, 0.46f), "ParallaxMid", -10, ruinsFarTint, new[] { new Vector3(-2.0f, 4.2f, 0f), new Vector3(20.0f, 4.2f, 0f) });
+            CreateParallaxPropLayer(parallaxRoot.transform, "DeathArena_ruins3", cameraTransform, ArenaBgRoot + "/parallax_ruins3.png", spriteUnlit, new Vector2(0.55f, 0.44f), "ParallaxMid", -8, ruinsFarTint, new[] { new Vector3(-22.0f, 4.2f, 0f), new Vector3(11.0f, 4.2f, 0f) });
+            CreateParallaxPropLayer(parallaxRoot.transform, "DeathArena_ruins2", cameraTransform, ArenaBgRoot + "/parallax_ruins2.png", spriteUnlit, new Vector2(0.60f, 0.46f), "ParallaxMid", -6, ruinsMidTint, new[] { new Vector3(-13.5f, 4.2f, 0f), new Vector3(14.0f, 4.2f, 0f) });
             // Tall cathedral arch ruins1 placed strictly on the outer wings so DAMiddle center sky stays completely open!
-            CreateParallaxPropLayer(parallaxRoot.transform, "DeathArena_ruins1", cameraTransform, ArenaBgRoot + "/parallax_ruins1.png", spriteUnlit, new Vector2(0.60f, 0.46f), "ParallaxMid", -4, new Color(0.72f, 0.78f, 0.90f, 1.0f), new[] { new Vector3(-20.5f, 3.8f, 0f), new Vector3(21.5f, 3.8f, 0f) });
+            CreateParallaxPropLayer(parallaxRoot.transform, "DeathArena_ruins1", cameraTransform, ArenaBgRoot + "/parallax_ruins1.png", spriteUnlit, new Vector2(0.60f, 0.46f), "ParallaxMid", -4, new Color(0.58f, 0.66f, 0.80f, 1.0f), new[] { new Vector3(-20.5f, 3.8f, 0f), new Vector3(21.5f, 3.8f, 0f) });
 
             // Layers 16-19: World-space normal-mapped corpse mounds (Background -12..-9, LIT!)
             // corpses1 & corpses3 are low skull piles hugging the floor; corpses2 & corpses4 are flat-topped bone-arch buttresses
@@ -2182,6 +2647,134 @@ namespace DeadCells.BossDeath.Editor
                 1,
                 new Color(0.88f, 0.90f, 0.94f, 1.0f),
                 new[] { new Vector3(-15.5f, FloorY - 1.04f, 0f), new Vector3(22.9f, FloorY - 1.04f, 0f) });
+
+            // Layer 20: Swaying silhouetted Foreground framing (hanging chains + roof moss at outer non-blocking margins, y >= 7.5u)
+            BuildForegroundSilhouetteFraming(parallaxRoot.transform, vertexSwayMat);
+        }
+
+        private static void BuildForegroundSilhouetteFraming(Transform parent, Material vertexSwayMat)
+        {
+            var fgRoot = new GameObject("DeathArena_ForegroundFraming");
+            fgRoot.transform.SetParent(parent, false);
+
+            Sprite[] chains = LoadArenaTileSeries("chain_", 0, 4);
+            Sprite chainDown = LoadRequired<Sprite>(ArenaTilesRoot + "/chainDown.png");
+            Sprite[] roofMoss = LoadArenaTileSeries("roofMoss_", 0, 2);
+            Color fgSilhouette = new Color(0.26f, 0.34f, 0.44f, 0.92f);
+
+            // Strictly anchored under actual flanking cathedral arches & outer edges (zero floating chains in open center sky!)
+            (string name, float x, float topY, int linkCount, int mossIndex)[] drops =
+            {
+                ("FgChain_EntranceWest", -23.6f, 11.8f, 4, 0),
+                ("FgChain_EntranceArchInner", -19.2f, 11.9f, 3, 1),
+                ("FgChain_ArenaWestArch", -12.6f, 12.0f, 4, 2),
+                ("FgChain_ArenaEastArch", 12.6f, 12.0f, 4, 0),
+                ("FgChain_ExitArchEdge", 17.2f, 12.0f, 3, 1)
+            };
+
+            for (int d = 0; d < drops.Length; d++)
+            {
+                var drop = drops[d];
+                var cluster = new GameObject(drop.name);
+                cluster.transform.SetParent(fgRoot.transform, false);
+
+                CreateSceneSprite(
+                    cluster.transform,
+                    "RoofMoss",
+                    roofMoss[drop.mossIndex % roofMoss.Length],
+                    vertexSwayMat,
+                    new Vector3(drop.x, drop.topY + 0.1f, 0f),
+                    new Vector3(1.25f, 1.25f, 1f),
+                    "Foreground",
+                    4,
+                    fgSilhouette);
+
+                for (int c = 0; c < drop.linkCount; c++)
+                {
+                    float y = drop.topY - 0.5f - c * 0.95f;
+                    Sprite sp = (c == drop.linkCount - 1) ? chainDown : chains[(d + c) % chains.Length];
+                    CreateSceneSprite(
+                        cluster.transform,
+                        $"ChainLink_{c}",
+                        sp,
+                        vertexSwayMat,
+                        new Vector3(drop.x, y, 0f),
+                        new Vector3(1.1f, 1.1f, 1f),
+                        "Foreground",
+                        2 + (d % 2),
+                        fgSilhouette);
+                }
+            }
+        }
+
+        private static void BuildGroundedContactShadows(
+            Transform playerTransform,
+            Transform bossTransform,
+            DeathBossController bossCtrl,
+            BossDeathData data,
+            Material spriteUnlit,
+            Material addMat)
+        {
+            Sprite fxGlowWhite = LoadRequired<Sprite>(FxGlowWhiteSpritePath);
+            var shadowsRoot = new GameObject("DeathArena_ContactShadows");
+
+            // Player grounded contact shadow (adapts to FloorY=0 and wooden platforms topY=3.75u; zero edit to Player.prefab)
+            var playerShadowGo = new GameObject("PlayerContactShadow");
+            playerShadowGo.transform.SetParent(shadowsRoot.transform, false);
+            SpriteRenderer playerShadowSr = playerShadowGo.AddComponent<SpriteRenderer>();
+            playerShadowSr.sprite = fxGlowWhite;
+            playerShadowSr.sharedMaterial = spriteUnlit;
+            playerShadowSr.sortingLayerName = "Ground";
+            playerShadowSr.sortingOrder = 3;
+            BossArenaContactShadow playerShadow = playerShadowGo.AddComponent<BossArenaContactShadow>();
+            playerShadow.Configure(
+                target: playerTransform,
+                shadowRenderer: playerShadowSr,
+                floorY: FloorY,
+                platformTopY: WoodenPlatformTopY,
+                usePlatformAnchoring: true,
+                targetFootOffsetY: 0f,
+                groundedScale: new Vector2(0.52f, 0.12f),
+                groundedAlpha: 0.62f,
+                minAlpha: 0.14f,
+                maxHeightUnits: 5.5f,
+                baseColor: new Color(0.03f, 0.04f, 0.08f, 1f));
+
+            // Boss Death floor projection shadow + subtle necrotic stage rim glow on FloorY
+            var bossShadowGo = new GameObject("BossContactShadow");
+            bossShadowGo.transform.SetParent(shadowsRoot.transform, false);
+            SpriteRenderer bossShadowSr = bossShadowGo.AddComponent<SpriteRenderer>();
+            bossShadowSr.sprite = fxGlowWhite;
+            bossShadowSr.sharedMaterial = spriteUnlit;
+            bossShadowSr.sortingLayerName = "Ground";
+            bossShadowSr.sortingOrder = 3;
+
+            var bossRimGo = new GameObject("BossFloorRimGlow");
+            bossRimGo.transform.SetParent(bossShadowGo.transform, false);
+            bossRimGo.transform.localPosition = Vector3.zero;
+            bossRimGo.transform.localScale = new Vector3(1.24f, 1.24f, 1f);
+            SpriteRenderer bossRimSr = bossRimGo.AddComponent<SpriteRenderer>();
+            bossRimSr.sprite = fxGlowWhite;
+            bossRimSr.sharedMaterial = addMat;
+            bossRimSr.sortingLayerName = "Ground";
+            bossRimSr.sortingOrder = 2;
+            bossRimSr.color = new Color(0.42f, 0.88f, 1.0f, 0.16f);
+
+            BossArenaContactShadow bossShadow = bossShadowGo.AddComponent<BossArenaContactShadow>();
+            bossShadow.Configure(
+                target: bossTransform,
+                shadowRenderer: bossShadowSr,
+                floorY: FloorY,
+                platformTopY: WoodenPlatformTopY,
+                usePlatformAnchoring: false,
+                targetFootOffsetY: data.HitboxHalfHeightUnits,
+                groundedScale: new Vector2(1.08f, 0.18f),
+                groundedAlpha: 0.60f,
+                minAlpha: 0.30f,
+                maxHeightUnits: 6.5f,
+                baseColor: new Color(0.05f, 0.03f, 0.12f, 1f),
+                bossStageSource: bossCtrl,
+                stageRimRenderer: bossRimSr);
         }
 
         private static void CreateParallaxPropLayer(
@@ -2399,7 +2992,13 @@ namespace DeadCells.BossDeath.Editor
             return bounds;
         }
 
-        private static DeathArenaWall InstantiateArenaWall(GameObject wallPrefab, string name, Vector3 position, bool startClosed, int inwardSign = 1)
+        private static DeathArenaWall InstantiateArenaWall(
+            GameObject wallPrefab,
+            string name,
+            Vector3 position,
+            bool startClosed,
+            int inwardSign = 1,
+            CameraFollow2D cameraFollow = null)
         {
             var wallGo = (GameObject)PrefabUtility.InstantiatePrefab(wallPrefab);
             wallGo.name = name;
@@ -2410,6 +3009,7 @@ namespace DeadCells.BossDeath.Editor
             var so = new SerializedObject(wall);
             so.FindProperty("_startClosed").boolValue = startClosed;
             so.FindProperty("_inwardSign").intValue = inwardSign < 0 ? -1 : 1;
+            so.FindProperty("_cameraFollow").objectReferenceValue = cameraFollow;
             so.ApplyModifiedPropertiesWithoutUndo();
 
             BoxCollider2D col = wallGo.GetComponent<BoxCollider2D>();
@@ -2453,6 +3053,7 @@ namespace DeadCells.BossDeath.Editor
         private static DefeatScreen CreateDefeatScreenRoot(RunSession runSession, Font displayFont, Font bodyFont)
         {
             Sprite modalFrameSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_DeathModal_Frame.png");
+            Sprite modalCrestSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_DeathModal_Crest.png");
             Sprite buttonNormalSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_DeathButton_Idle.png");
             Sprite buttonFocusedSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_DeathButton_Focused.png");
             Sprite whitePixel = LoadRequired<Sprite>(WhitePixelSpritePath);
@@ -2476,16 +3077,25 @@ namespace DeadCells.BossDeath.Editor
             backdrop.sprite = whitePixel;
             backdrop.color = new Color32(12, 16, 28, 92); // ~36% atmospheric gothic smoke dim so DAExit PortalBackOut_0 & sky stay luminous behind modal
 
-            // Ornate 9-slice gothic cathedral stone & gold modal panel (ZERO flat purple SaaS box!)
-            GameObject cardGo = CreateUiChild(panelGo.transform, "DialogCard", new Vector2(0.28f, 0.27f), new Vector2(0.72f, 0.73f));
+            // Cathedral-grade beveled stone-velvet & gold modal panel with tightened editorial proportions (0.29..0.71)
+            GameObject cardGo = CreateUiChild(panelGo.transform, "DialogCard", new Vector2(0.29f, 0.29f), new Vector2(0.71f, 0.71f));
             RectTransform cardRt = cardGo.GetComponent<RectTransform>();
             Image cardBg = cardGo.AddComponent<Image>();
             cardBg.sprite = modalFrameSprite;
             cardBg.type = Image.Type.Sliced;
-            cardBg.pixelsPerUnitMultiplier = 0.70f;
-            cardBg.color = new Color32(255, 255, 255, 246);
+            cardBg.pixelsPerUnitMultiplier = 1.0f;
+            cardBg.color = new Color32(255, 255, 255, 250);
 
-            GameObject headingGo = CreateUiChild(cardGo.transform, "Heading", new Vector2(0.08f, 0.64f), new Vector2(0.92f, 0.88f));
+            // Subtle top gothic finial ornament accent inside DialogCard
+            GameObject topCrestGo = CreateUiChild(cardGo.transform, "TopFinialCrest", new Vector2(0.32f, 0.855f), new Vector2(0.68f, 0.935f));
+            Image topCrestImg = topCrestGo.AddComponent<Image>();
+            topCrestImg.sprite = modalCrestSprite;
+            topCrestImg.type = Image.Type.Simple;
+            topCrestImg.preserveAspect = true;
+            topCrestImg.color = new Color(1f, 0.96f, 0.86f, 0.78f);
+            topCrestImg.raycastTarget = false;
+
+            GameObject headingGo = CreateUiChild(cardGo.transform, "Heading", new Vector2(0.08f, 0.65f), new Vector2(0.92f, 0.85f));
             Text headingText = headingGo.AddComponent<Text>();
             headingText.font = displayFont;
             headingText.fontSize = 48;
@@ -2497,12 +3107,21 @@ namespace DeadCells.BossDeath.Editor
             headShadow.effectColor = new Color32(0, 0, 0, 235);
             headShadow.effectDistance = new Vector2(2f, -3f);
 
-            GameObject descGo = CreateUiChild(cardGo.transform, "Description", new Vector2(0.5f, 0.47f), new Vector2(0.5f, 0.47f));
+            // Engraved gothic ruby-gold crown divider between Heading and Description
+            GameObject dividerCrestGo = CreateUiChild(cardGo.transform, "DividerCrest", new Vector2(0.18f, 0.545f), new Vector2(0.82f, 0.655f));
+            Image dividerCrestImg = dividerCrestGo.AddComponent<Image>();
+            dividerCrestImg.sprite = modalCrestSprite;
+            dividerCrestImg.type = Image.Type.Simple;
+            dividerCrestImg.preserveAspect = true;
+            dividerCrestImg.color = Color.white;
+            dividerCrestImg.raycastTarget = false;
+
+            GameObject descGo = CreateUiChild(cardGo.transform, "Description", new Vector2(0.5f, 0.43f), new Vector2(0.5f, 0.43f));
             RectTransform descRt = descGo.GetComponent<RectTransform>();
-            descRt.sizeDelta = new Vector2(700f, 96f);
+            descRt.sizeDelta = new Vector2(660f, 88f);
             Text descText = descGo.AddComponent<Text>();
             descText.font = bodyFont != null ? bodyFont : displayFont;
-            descText.fontSize = 26;
+            descText.fontSize = 25;
             descText.alignment = TextAnchor.MiddleCenter;
             descText.horizontalOverflow = HorizontalWrapMode.Wrap;
             descText.verticalOverflow = VerticalWrapMode.Overflow;
@@ -2512,11 +3131,11 @@ namespace DeadCells.BossDeath.Editor
             descShadow.effectColor = new Color32(0, 0, 0, 200);
             descShadow.effectDistance = new Vector2(1.5f, -2f);
 
-            GameObject retryGo = CreateUiChild(cardGo.transform, "RetryButton", new Vector2(0.30f, 0.12f), new Vector2(0.70f, 0.29f));
+            GameObject retryGo = CreateUiChild(cardGo.transform, "RetryButton", new Vector2(0.28f, 0.11f), new Vector2(0.72f, 0.28f));
             Image retryImg = retryGo.AddComponent<Image>();
             retryImg.sprite = buttonNormalSprite;
             retryImg.type = Image.Type.Sliced;
-            retryImg.pixelsPerUnitMultiplier = 0.70f;
+            retryImg.pixelsPerUnitMultiplier = 1.0f;
             retryImg.color = Color.white;
 
             Button retryBtn = retryGo.AddComponent<Button>();
@@ -2529,6 +3148,8 @@ namespace DeadCells.BossDeath.Editor
                 pressedSprite = buttonFocusedSprite,
                 disabledSprite = buttonNormalSprite
             };
+            // Tactile 90ms unscaled ease-out hover/focus/press juice + subtle UI click SFX
+            retryGo.AddComponent<BossDeathModalJuice>();
 
             GameObject retryLabelGo = CreateUiChild(retryGo.transform, "Label", Vector2.zero, Vector2.one);
             Text retryLabel = retryLabelGo.AddComponent<Text>();
@@ -2597,9 +3218,11 @@ namespace DeadCells.BossDeath.Editor
             Font displayFont,
             Font bodyFont,
             out BossScreenFlashOverlay flashOverlay,
-            out CanvasGroup titleCardGroup)
+            out CanvasGroup titleCardGroup,
+            out CanvasGroup ultiEdgeVignette)
         {
             Sprite titleRibbonSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_BossTitle_Ribbon.png");
+            Sprite ultiVignetteSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_Ulti_Vignette.png");
             Sprite whitePixel = LoadRequired<Sprite>(WhitePixelSpritePath);
 
             var root = new GameObject("BossCinematicOverlays", typeof(RectTransform));
@@ -2612,6 +3235,18 @@ namespace DeadCells.BossDeath.Editor
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             scaler.matchWidthOrHeight = 0.5f;
+
+            // Photosafe radial-edge SoulUltimate vignette living cleanly inside BossCinematicOverlays (preserves 4 distinct root Canvases!)
+            GameObject vigGo = CreateUiChild(root.transform, "UltiEdgeVignette", Vector2.zero, Vector2.one);
+            ultiEdgeVignette = vigGo.AddComponent<CanvasGroup>();
+            ultiEdgeVignette.alpha = 0f;
+            ultiEdgeVignette.blocksRaycasts = false;
+            ultiEdgeVignette.interactable = false;
+            Image vigImg = vigGo.AddComponent<Image>();
+            vigImg.sprite = ultiVignetteSprite;
+            vigImg.type = Image.Type.Simple;
+            vigImg.color = Color.white;
+            vigImg.raycastTarget = false;
 
             // BossScreenFlashOverlay (UltiDarkness is strictly world-space UltiDarknessBackdrop behind Actors/VFX/UI!)
             GameObject flashGo = CreateUiChild(root.transform, "BossScreenFlashOverlay", Vector2.zero, Vector2.one);
@@ -2639,7 +3274,7 @@ namespace DeadCells.BossDeath.Editor
             Image titleBg = titleGo.AddComponent<Image>();
             titleBg.sprite = titleRibbonSprite;
             titleBg.type = Image.Type.Sliced;
-            titleBg.pixelsPerUnitMultiplier = 0.65f;
+            titleBg.pixelsPerUnitMultiplier = 0.85f;
             titleBg.color = Color.white;
             titleBg.raycastTarget = false;
 
