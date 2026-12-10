@@ -62,7 +62,7 @@ Plus in Room A (`I22_WallA_Masonry`): `WallA_SecretLeakLight` at `(0.60, 1.32)` 
 
 ## 4. Custom Sanctuary Shaders, Normal Maps & Materials
 
-All custom shaders enforce `[MainColor]`/`[HDR]` linear tags, `saturate()` + `max(0.001h, ...)` before `pow()`, `sampler_point_clamp` on pixel art, zero hot-loop texture fetches, SRP Batcher CBUFFER parity, and explicit PSO warmup notes (`0 errors, 0 warnings` under `ags media check shader`).
+All custom shaders enforce `[MainColor]`/`[HDR]` linear tags, `saturate()` + `max(0.001h, ...)` before `pow()`, cross-API `sampler_MainTex` (backed by `FilterMode.Point` + `TextureWrapMode.Clamp` sprite importers, verified on both D3D11 and `GLES3x / WebGL`), `"CanUseSpriteAtlas" = "False"` on full-rect UV shaders (`"DisableBatching" = "True"` on `VaultACandleFlame2D`), zero hot-loop texture fetches, SRP Batcher CBUFFER parity, and explicit PSO warmup notes (`0 errors, 0 warnings` under `ags media check shader` and Unity `ShaderData.Pass.CompileVariant` for `GLES3x / BuildTarget.WebGL`).
 
 1. **`DeadCells/VaultASanctuaryGodRay2D`** (`Assets/_Project/Art/Shaders/VaultASanctuaryGodRay2D.shader`) -> `Mat_VaultA_GodRay.mat`:
    - Additive (`Blend SrcAlpha One`) animated diagonal cathedral sunbeam shafts with dual-harmonic dust shimmer + material-configurable rounded-box portrait SDF clearance (`_PortraitBounds = (190.0, 37.5, 3.65, 4.95)`, `_TapestryClearance = 0.84`) so golden light pours dramatically from the skylight while keeping `WallTapestry_04` museum-sharp and haze-free.

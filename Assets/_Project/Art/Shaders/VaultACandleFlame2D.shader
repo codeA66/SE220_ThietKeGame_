@@ -25,7 +25,8 @@ Shader "DeadCells/VaultACandleFlame2D"
             "RenderPipeline" = "UniversalPipeline"
             "IgnoreProjector" = "True"
             "PreviewType" = "Plane"
-            "CanUseSpriteAtlas" = "True"
+            "CanUseSpriteAtlas" = "False"
+            "DisableBatching" = "True"
         }
 
         Blend SrcAlpha OneMinusSrcAlpha
@@ -61,7 +62,7 @@ Shader "DeadCells/VaultACandleFlame2D"
             };
 
             TEXTURE2D(_MainTex);
-            SAMPLER(sampler_point_clamp);
+            SAMPLER(sampler_MainTex);
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _EmissionColor;
@@ -104,7 +105,7 @@ Shader "DeadCells/VaultACandleFlame2D"
                 float stretchV = (sin(t * 1.42 + 0.6) * 0.5 + 0.5) * 0.006 * tipCurve;
                 float2 flameUV = saturate(input.uv + float2(swayU, -stretchV));
 
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, flameUV);
+                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, flameUV);
                 clip(tex.a - 0.001h);
 
                 half breath = max(0.0h, 1.0h + ((half)sin(t) * 0.65h + (half)sin(t * 1.73 + 0.9) * 0.35h) * _FlickerAmount);

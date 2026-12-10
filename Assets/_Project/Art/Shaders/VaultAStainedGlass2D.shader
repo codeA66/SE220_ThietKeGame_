@@ -28,7 +28,7 @@ Shader "DeadCells/VaultAStainedGlass2D"
             "RenderPipeline" = "UniversalPipeline"
             "IgnoreProjector" = "True"
             "PreviewType" = "Plane"
-            "CanUseSpriteAtlas" = "True"
+            "CanUseSpriteAtlas" = "False"
         }
 
         Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
@@ -48,7 +48,6 @@ Shader "DeadCells/VaultAStainedGlass2D"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/ShapeLightShared.hlsl"
 
             #pragma multi_compile_instancing
-            #pragma multi_compile _ DEBUG_DISPLAY
             #pragma multi_compile _ SKINNED_SPRITE
 
             struct Attributes
@@ -65,8 +64,6 @@ Shader "DeadCells/VaultAStainedGlass2D"
             };
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Lit2DCommon.hlsl"
-
-            SAMPLER(sampler_point_clamp);
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
@@ -91,7 +88,7 @@ Shader "DeadCells/VaultAStainedGlass2D"
 
             half4 LitFrag(Varyings input) : SV_Target
             {
-                half4 rawTex = SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, input.uv);
+                half4 rawTex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
                 clip(rawTex.a - 0.001h);
                 half4 albedo = rawTex * input.color;
 

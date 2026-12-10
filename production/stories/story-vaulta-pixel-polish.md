@@ -51,7 +51,7 @@
 
 ## Test Evidence
 
-- **Verification Method**: Live RTX 2050 D3D11 URP 2D GPU captures (5 BEFORE vs 7 AFTER `1280x720`, incl. dais `[E] Quan sát` and West return fissure `[E] Quay lại` shots) + `ags media check sprite/shader/font/value/all` + `dotnet build` (`0 errors`, `0 warnings` in modified VaultA files) + FULL unfiltered Unity EditMode suite (`268/268`, incl. `A12` volumetric cap, zero intra-flame phase seam, mirrored garland unified wind direction, and elevated world-canvas prompt guards) + Unity PlayMode (`1/1` `VaultAPlayTests`) + `ags verify` (`FULL`).
+- **Verification Method**: Live RTX 2050 D3D11 URP 2D GPU captures (5 BEFORE vs 7 AFTER `1280x720`, incl. dais `[E] Quan sát` and West return fissure `[E] Quay lại` shots) + real Unity `ShaderData.Pass.CompileVariant` `GLES3x/WebGL` shader verification (`4/4` shaders, all passes & `INSTANCING_ON`, `0 errors, 0 warnings`) + `ags media check sprite/shader/font/value/all` + `dotnet build` (`0 errors`, `0 warnings` in modified VaultA files) + FULL unfiltered Unity EditMode suite (`269/269`, incl. `A12` volumetric cap, zero intra-flame phase seam, mirrored garland unified wind direction, live GPU motion assertions, GLES3/WebGL compile guard, and elevated world-canvas prompt guards) + Unity PlayMode (`1/1` `VaultAPlayTests`) + `ags verify` (`FULL`).
 - **Story Type**: `Visual/Feel`
 - **Status**: `In Progress (Continuation Round complete — awaiting user Playtest Checkpoint #2 Accept)`
 - **BEFORE/AFTER Live GPU Comparison**: `production/qa/evidence/vaulta-polish/vaulta_before_vs_after_contact.png`

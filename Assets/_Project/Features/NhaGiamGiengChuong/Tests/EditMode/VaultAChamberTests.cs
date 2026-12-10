@@ -1091,5 +1091,274 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                 Assert.AreEqual("DeadCells/VertexSway2D", ivySr.sharedMaterial.shader.name);
             }
         }
+
+        [Test]
+        public void VaultAShaders_CompileCleanlyForWebGLGles3_AndVerifyLiveGpuMotion()
+        {
+            // 1. Real Unity GLES3x / WebGL compilation across all passes and instancing variants for all 4 touched shaders
+            string[] shaderNames =
+            {
+                "DeadCells/VaultACandleFlame2D",
+                "DeadCells/VaultAStainedGlass2D",
+                "DeadCells/VaultASanctuaryGodRay2D",
+                "DeadCells/VertexSway2D",
+            };
+            string[][] keywordSets =
+            {
+                Array.Empty<string>(),
+                new[] { "INSTANCING_ON" },
+            };
+
+            foreach (string sName in shaderNames)
+            {
+                Shader sh = Shader.Find(sName);
+                Assert.IsNotNull(sh, $"Missing shader '{sName}'.");
+                Assert.IsFalse(ShaderUtil.ShaderHasError(sh), $"Shader '{sName}' has active-platform compile errors.");
+
+                ShaderData shaderData = ShaderUtil.GetShaderData(sh);
+                Assert.IsNotNull(shaderData, $"Missing ShaderData for '{sName}'.");
+                ShaderData.Subshader sub = shaderData.ActiveSubshader;
+                Assert.IsNotNull(sub, $"Missing ActiveSubshader for '{sName}'.");
+                Assert.Greater(sub.PassCount, 0, $"Shader '{sName}' has zero passes.");
+
+                for (int p = 0; p < sub.PassCount; p++)
+                {
+                    ShaderData.Pass pass = sub.GetPass(p);
+                    foreach (string[] keywords in keywordSets)
+                    {
+                        string kwLabel = keywords.Length == 0 ? "default" : string.Join(",", keywords);
+                        foreach (var stage in new[] { UnityEditor.Rendering.ShaderType.Vertex, UnityEditor.Rendering.ShaderType.Fragment })
+                        {
+                            var compiled = pass.CompileVariant(
+                                stage,
+                                keywords,
+                                UnityEditor.Rendering.ShaderCompilerPlatform.GLES3x,
+                                BuildTarget.WebGL);
+                            Assert.IsTrue(compiled.Success,
+                                $"Shader '{sName}' Pass[{p}] {stage} [{kwLabel}] failed GLES3x/WebGL compilation.");
+                            foreach (var msg in compiled.Messages)
+                            {
+                                Assert.AreNotEqual(UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error, msg.severity,
+                                    $"GLES3x/WebGL error in '{sName}' Pass[{p}] {stage} [{kwLabel}] line {msg.line}: {msg.message}");
+                                Assert.AreNotEqual(UnityEditor.Rendering.ShaderCompilerMessageSeverity.Warning, msg.severity,
+                                    $"GLES3x/WebGL warning in '{sName}' Pass[{p}] {stage} [{kwLabel}] line {msg.line}: {msg.message}");
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Cross-API sampler_MainTex hygiene & UV-space sprite safety tags
+            foreach (string relPath in new[]
+            {
+                "Assets/_Project/Art/Shaders/VaultACandleFlame2D.shader",
+                "Assets/_Project/Art/Shaders/VaultAStainedGlass2D.shader",
+                "Assets/_Project/Art/Shaders/VaultASanctuaryGodRay2D.shader",
+            })
+            {
+                string src = File.ReadAllText(relPath);
+                StringAssert.DoesNotContain("sampler_point_clamp", src,
+                    $"'{relPath}' should bind cross-API sampler_MainTex instead of inline sampler_point_clamp for WebGL/GLES3 parity.");
+                StringAssert.Contains("\"CanUseSpriteAtlas\" = \"False\"", src,
+                    $"'{relPath}' relies on full-rect [0..1] UVs and must disable SpriteAtlas packing.");
+            }
+            StringAssert.Contains("\"DisableBatching\" = \"True\"",
+                File.ReadAllText("Assets/_Project/Art/Shaders/VaultACandleFlame2D.shader"),
+                "VaultACandleFlame2D must set DisableBatching=True so legacy CPU dynamic batching cannot flatten object origin world X.");
+
+            // Confirm sprites sampled via sampler_MainTex enforce FilterMode.Point + TextureWrapMode.Clamp
+            foreach (string spName in new[]
+            {
+                "VaultA_CandleFlames.png",
+                "VaultA_SunArchWindow.png",
+                "VaultA_CathedralBackdrop.png",
+                "VaultA_SunbeamShaft.png",
+            })
+            {
+                string spPath = $"Assets/_Project/Art/Environment/Prison/Sprites/{spName}";
+                var imp = AssetImporter.GetAtPath(spPath) as TextureImporter;
+                Assert.IsNotNull(imp, $"Missing importer for '{spPath}'.");
+                Assert.AreEqual(FilterMode.Point, imp.filterMode, spPath);
+                Assert.AreEqual(TextureWrapMode.Clamp, imp.wrapMode, spPath);
+            }
+
+            // 3. Live GPU verification (executed whenever a real graphics device is present, e.g. -force-d3d11)
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                return;
+
+            var flameSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Project/Art/Environment/Prison/Sprites/VaultA_CandleFlames.png");
+            var flameMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Art/Materials/Environment/Mat_VaultA_CandleFlame.mat");
+            var ivySprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Project/Art/Environment/Prison/Sprites/VaultA_HangingIvy.png");
+            var ivyMatSrc = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Art/Materials/Environment/Mat_VaultA_IvySway.mat");
+            Assert.IsNotNull(flameSprite);
+            Assert.IsNotNull(flameMat);
+            Assert.IsNotNull(ivySprite);
+            Assert.IsNotNull(ivyMatSrc);
+
+            const int probeLayer = 31;
+            var camGo = Track(new GameObject("VaultAGpuMotionProbeCam"));
+            var cam = camGo.AddComponent<Camera>();
+            cam.orthographic = true;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+            cam.cullingMask = 1 << probeLayer;
+            cam.nearClipPlane = -10f;
+            cam.farClipPlane = 10f;
+
+            var rt = new RenderTexture(512, 256, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            rt.Create();
+            var readTex = new Texture2D(512, 256, TextureFormat.RGBA32, false);
+            var ivyMatTest = new Material(ivyMatSrc);
+            try
+            {
+                cam.targetTexture = rt;
+
+                // 3a. Exact integer-pixel comparison of W (x=184) vs E (x=196) candelabras on identical Background/-9 sorting
+                var wGo = Track(new GameObject("GpuProbeFlameW"));
+                wGo.layer = probeLayer;
+                wGo.transform.position = new Vector3(184.0f, 31.0f, 0f);
+                var wSr = wGo.AddComponent<SpriteRenderer>();
+                wSr.sprite = flameSprite;
+                wSr.sharedMaterial = flameMat;
+                wSr.sortingLayerName = "Background";
+                wSr.sortingOrder = -9;
+
+                var eGo = Track(new GameObject("GpuProbeFlameE"));
+                eGo.layer = probeLayer;
+                eGo.transform.position = new Vector3(196.0f, 31.0f, 0f);
+                var eSr = eGo.AddComponent<SpriteRenderer>();
+                eSr.sprite = flameSprite;
+                eSr.sharedMaterial = flameMat;
+                eSr.sortingLayerName = "Background";
+                eSr.sortingOrder = -9;
+
+                cam.transform.position = new Vector3(190.0f, 32.5f, -5f);
+                cam.orthographicSize = 4.0f;
+                cam.Render();
+
+                RenderTexture.active = rt;
+                readTex.ReadPixels(new Rect(0, 0, 512, 256), 0, 0);
+                readTex.Apply(false, false);
+                RenderTexture.active = null;
+
+                Color32[] fpx = readTex.GetPixels32();
+                int diffPx = 0;
+                int wLitPx = 0;
+                int eLitPx = 0;
+                for (int y = 0; y < 256; y++)
+                {
+                    for (int dx = -48; dx < 48; dx++)
+                    {
+                        Color32 cw = fpx[y * 512 + (64 + dx)];
+                        Color32 ce = fpx[y * 512 + (448 + dx)];
+                        if (cw.r > 10 || cw.g > 10) wLitPx++;
+                        if (ce.r > 10 || ce.g > 10) eLitPx++;
+                        int delta = Math.Max(Math.Abs(cw.r - ce.r), Math.Max(Math.Abs(cw.g - ce.g), Math.Abs(cw.b - ce.b)));
+                        if (delta > 2) diffPx++;
+                    }
+                }
+                Assert.Greater(wLitPx, 80, "West candle flames must render visibly on GPU.");
+                Assert.Greater(eLitPx, 80, "East candle flames must render visibly on GPU.");
+                Assert.Greater(diffPx, 40,
+                    "West and East candelabras sharing Background/-9 must retain distinct per-object world seeds on live GPU.");
+
+                wGo.SetActive(false);
+                eGo.SetActive(false);
+
+                // 3b. Mirrored garland (localScale.x = -1) must sway in the SAME +X world direction as unmirrored (+1)
+                var gLightGo = Track(new GameObject("GpuProbeGlobalLight"));
+                gLightGo.layer = probeLayer;
+                var gLight = gLightGo.AddComponent<Light2D>();
+                gLight.lightType = Light2D.LightType.Global;
+                gLight.intensity = 1.5f;
+                gLight.color = Color.white;
+
+                // _SwayFrequency=0, _SwayPhaseScale=0.05 -> sin(0.05 * x) > +0.90 across both sprites at x=31.42 and x=38.42
+                ivyMatTest.SetFloat("_SwayFrequency", 0.0f);
+                ivyMatTest.SetFloat("_SwayPhaseScale", 0.05f);
+
+                var ivyL = Track(new GameObject("GpuProbeIvyL"));
+                ivyL.layer = probeLayer;
+                ivyL.transform.position = new Vector3(31.4159f, 0f, 0f);
+                ivyL.transform.localScale = Vector3.one;
+                var ivyLSr = ivyL.AddComponent<SpriteRenderer>();
+                ivyLSr.sprite = ivySprite;
+                ivyLSr.sharedMaterial = ivyMatTest;
+                ivyLSr.sortingLayerName = "Background";
+                ivyLSr.sortingOrder = -11;
+
+                var ivyR = Track(new GameObject("GpuProbeIvyR"));
+                ivyR.layer = probeLayer;
+                ivyR.transform.position = new Vector3(38.4159f, 0f, 0f);
+                ivyR.transform.localScale = new Vector3(-1f, 1f, 1f);
+                var ivyRSr = ivyR.AddComponent<SpriteRenderer>();
+                ivyRSr.sprite = ivySprite;
+                ivyRSr.sharedMaterial = ivyMatTest;
+                ivyRSr.sortingLayerName = "Background";
+                ivyRSr.sortingOrder = -11;
+
+                cam.transform.position = new Vector3(34.9159f, 0f, -5f);
+                cam.orthographicSize = 5.0f;
+
+                double MeasureCentroidX(int xStart, int xEnd)
+                {
+                    Color32[] px = readTex.GetPixels32();
+                    double sumW = 0.0;
+                    double sumX = 0.0;
+                    for (int y = 0; y < 256; y++)
+                    {
+                        for (int x = xStart; x < xEnd; x++)
+                        {
+                            Color32 c = px[y * 512 + x];
+                            double lum = c.r + c.g + c.b;
+                            if (lum > 15.0)
+                            {
+                                sumW += lum;
+                                sumX += x * lum;
+                            }
+                        }
+                    }
+                    Assert.Greater(sumW, 1000.0, $"Expected visible garland pixels in x=[{xStart}..{xEnd}).");
+                    return sumX / sumW;
+                }
+
+                foreach (bool sameOrder in new[] { true, false })
+                {
+                    ivyRSr.sortingOrder = sameOrder ? -11 : -10;
+
+                    ivyMatTest.SetFloat("_SwayAmplitude", 0.0f);
+                    cam.Render();
+                    RenderTexture.active = rt;
+                    readTex.ReadPixels(new Rect(0, 0, 512, 256), 0, 0);
+                    readTex.Apply(false, false);
+                    RenderTexture.active = null;
+                    double leftBase = MeasureCentroidX(0, 256);
+                    double rightBase = MeasureCentroidX(256, 512);
+
+                    ivyMatTest.SetFloat("_SwayAmplitude", 0.8f);
+                    cam.Render();
+                    RenderTexture.active = rt;
+                    readTex.ReadPixels(new Rect(0, 0, 512, 256), 0, 0);
+                    readTex.Apply(false, false);
+                    RenderTexture.active = null;
+                    double leftDelta = MeasureCentroidX(0, 256) - leftBase;
+                    double rightDelta = MeasureCentroidX(256, 512) - rightBase;
+
+                    Assert.Greater(leftDelta, 2.0,
+                        $"Unmirrored garland must sway +X under positive sin phase (sameOrder={sameOrder}, dX={leftDelta:F2}px).");
+                    Assert.Greater(rightDelta, 2.0,
+                        $"Mirrored garland (localScale.x=-1) must sway in the SAME +X world direction (sameOrder={sameOrder}, dX={rightDelta:F2}px).");
+                }
+            }
+            finally
+            {
+                cam.targetTexture = null;
+                RenderTexture.active = null;
+                Object.DestroyImmediate(ivyMatTest);
+                Object.DestroyImmediate(readTex);
+                rt.Release();
+                Object.DestroyImmediate(rt);
+            }
+        }
     }
 }

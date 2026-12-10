@@ -23,7 +23,7 @@ Shader "DeadCells/VaultASanctuaryGodRay2D"
             "RenderPipeline" = "UniversalPipeline"
             "IgnoreProjector" = "True"
             "PreviewType" = "Plane"
-            "CanUseSpriteAtlas" = "True"
+            "CanUseSpriteAtlas" = "False"
         }
 
         Blend SrcAlpha One
@@ -59,7 +59,7 @@ Shader "DeadCells/VaultASanctuaryGodRay2D"
             };
 
             TEXTURE2D(_MainTex);
-            SAMPLER(sampler_point_clamp);
+            SAMPLER(sampler_MainTex);
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
@@ -88,7 +88,7 @@ Shader "DeadCells/VaultASanctuaryGodRay2D"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, input.uv);
+                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
 
                 float phaseA = input.uv.x * 16.0 - input.uv.y * 5.0 - _Time.y * _ScrollSpeed * 6.283185;
                 float phaseB = input.uv.x * 29.0 + input.uv.y * 11.0 + _Time.y * _ScrollSpeed * 3.7;
