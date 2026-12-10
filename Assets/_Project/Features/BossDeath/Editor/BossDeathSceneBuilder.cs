@@ -1437,7 +1437,7 @@ namespace DeadCells.BossDeath.Editor
                     new Vector3(x, FloorY - 1.0f, 0f),
                     Vector3.one,
                     "Ground",
-                    0,
+                    -2,
                     Color.white);
             }
 
@@ -1455,7 +1455,7 @@ namespace DeadCells.BossDeath.Editor
                     new Vector3(x, y, 0f),
                     Vector3.one,
                     "Ground",
-                    -3,
+                    -4,
                     new Color(0.76f, 0.80f, 0.86f, 0.90f));
             }
 
@@ -1472,7 +1472,7 @@ namespace DeadCells.BossDeath.Editor
                     new Vector3(foliageXs[i], FloorY - 0.52f, 0f),
                     new Vector3(0.85f, 0.85f, 1f),
                     "Ground",
-                    1,
+                    2,
                     new Color(0.72f, 0.86f, 0.78f, 0.92f));
             }
 
@@ -1489,7 +1489,7 @@ namespace DeadCells.BossDeath.Editor
                     new Vector3(leafXs[i], FloorY + 0.14f, 0f),
                     new Vector3(0.85f, 0.85f, 1f),
                     "Ground",
-                    -1,
+                    2,
                     new Color(0.66f, 0.76f, 0.72f, 0.85f));
             }
 
@@ -1814,14 +1814,14 @@ namespace DeadCells.BossDeath.Editor
                 var mistRoot = new GameObject("GroundMist_DeathArena");
                 var strip = new GameObject("Mist_ArenaFloor");
                 strip.transform.SetParent(mistRoot.transform, false);
-                strip.transform.position = new Vector3(0f, FloorY + 1.30f, 0f);
+                strip.transform.position = new Vector3(0f, FloorY + 1.35f, 0f);
                 strip.transform.localScale = new Vector3(56f * 24f, 2.7f * 24f, 1f);
                 SpriteRenderer mistSr = strip.AddComponent<SpriteRenderer>();
                 mistSr.sprite = whitePixel;
                 mistSr.sharedMaterial = mistMat;
-                mistSr.sortingLayerName = "VFX";
-                mistSr.sortingOrder = -1;
-                mistSr.color = new Color(0.84f, 0.94f, 1.0f, 0.90f);
+                mistSr.sortingLayerName = "Background";
+                mistSr.sortingOrder = 105;
+                mistSr.color = new Color(0.84f, 0.94f, 1.0f, 0.72f);
             }
         }
 
@@ -2001,13 +2001,13 @@ namespace DeadCells.BossDeath.Editor
         {
             var parallaxRoot = new GameObject("DeathArena_Parallax");
 
-            // Layer 1: DeathArena_sky backdrop (luminous nocturnal twilight slate-indigo #22344D — rich moonlit sky, never crushed void!)
+            // Layer 1: DeathArena_sky backdrop (official sky.png is already nocturnal emerald-teal #0C2D1F — use Color.white so it is never double-multiplied to black!)
             Sprite skyTile = LoadRequired<Sprite>(ArenaBgRoot + "/sky.png");
             var skyBgGo = new GameObject("DeathArena_sky");
             skyBgGo.transform.SetParent(parallaxRoot.transform, false);
             skyBgGo.transform.position = new Vector3(0f, 6.5f, 0f);
             skyBgGo.AddComponent<ParallaxLayer2D>().Configure(cameraTransform, new Vector2(0.30f, 0.30f), 0f, pixelSnap: false, pixelsPerUnit: 24f);
-            CreateSceneSprite(skyBgGo.transform, "SkyFill", skyTile, spriteUnlit, Vector3.zero, new Vector3(2400f, 700f, 1f), "ParallaxFar", -40, new Color32(34, 52, 77, 255), localCoords: true);
+            CreateSceneSprite(skyBgGo.transform, "SkyFill", skyTile, spriteUnlit, Vector3.zero, new Vector3(2400f, 700f, 1f), "ParallaxFar", -40, Color.white, localCoords: true);
 
             // Layer 2: Sky_Skeleton Spine vortex rig (exact bone_perspectate scaleY=0.454 + all 10 slots from skeleton.json!)
             Sprite[] skySprites = AssetDatabase.LoadAllAssetsAtPath(SkeletonSkyPath).OfType<Sprite>().ToArray();
@@ -2083,13 +2083,13 @@ namespace DeadCells.BossDeath.Editor
             DeathArenaSkyRig skyRig = skyRoot.AddComponent<DeathArenaSkyRig>();
             skyRig.Configure(bonePerspectate.transform, rigLayers, DeathArenaSkyRig.PerspectiveScaleY);
 
-            // Layer 3: DeathArena_fogBG (luminous atmospheric twilight-emerald horizon haze)
+            // Layer 3: DeathArena_fogBG (luminous atmospheric twilight-emerald horizon haze grading smoothly to upper sky)
             Sprite fogBgSprite = LoadRequired<Sprite>(ArenaBgRoot + "/parallax_fogBG.png");
             var fogBgGo = new GameObject("DeathArena_fogBG");
             fogBgGo.transform.SetParent(parallaxRoot.transform, false);
-            fogBgGo.transform.position = new Vector3(0f, 4.0f, 0f);
+            fogBgGo.transform.position = new Vector3(0f, 5.2f, 0f);
             fogBgGo.AddComponent<ParallaxLayer2D>().Configure(cameraTransform, new Vector2(0.35f, 0.25f), 0f, pixelSnap: false, pixelsPerUnit: 24f);
-            CreateSceneSprite(fogBgGo.transform, "FogBand", fogBgSprite, spriteUnlit, Vector3.zero, new Vector3(1440f, 0.85f, 1f), "ParallaxFar", -22, new Color(0.34f, 0.62f, 0.68f, 0.66f), localCoords: true);
+            CreateSceneSprite(fogBgGo.transform, "FogBand", fogBgSprite, spriteUnlit, Vector3.zero, new Vector3(1440f, 1.05f, 1f), "ParallaxFar", -22, new Color(0.32f, 0.58f, 0.66f, 0.64f), localCoords: true);
 
             // Layers 4-9: All 6 FxGhost layers strictly BEHIND parallax_skeleton* & parallax_ruins* (ParallaxFar -18..-10)
             // One-shot cooldown layers (fx_fog1/2, fx_spectre1/2) start hidden between bursts — ZERO permanent neon smudges!
@@ -2172,16 +2172,16 @@ namespace DeadCells.BossDeath.Editor
             CreateStaticArenaBgProp(parallaxRoot.transform, "DeathArena_corpses2", ArenaBgRoot + "/parallax_corpses2.png", spriteLit, "Background", -11, new Color(0.90f, 0.90f, 0.96f, 1.0f), new[] { new Vector3(-5.5f, FloorY + 0.45f, 0f) });
             CreateStaticArenaBgProp(parallaxRoot.transform, "DeathArena_corpses4", ArenaBgRoot + "/parallax_corpses4.png", spriteLit, "Background", -9, new Color(0.90f, 0.90f, 0.96f, 1.0f), new[] { new Vector3(5.5f, FloorY + 0.45f, 0f) });
 
-            // Layer 19: parallax_corpses5 (tiled bone-and-stone foreground parapet curb hugging FloorY)
+            // Layer 19: parallax_corpses5 (922x50 @ 24 PPU => 2.0833u tall, extents.y=1.0417u -> center at FloorY-1.04f puts bright top walkway flush at FloorY=0.00f!)
             CreateStaticArenaBgProp(
                 parallaxRoot.transform,
                 "DeathArena_corpses5",
                 ArenaBgRoot + "/parallax_corpses5.png",
                 spriteLit,
                 "Ground",
-                -3,
+                1,
                 new Color(0.88f, 0.90f, 0.94f, 1.0f),
-                new[] { new Vector3(-15.5f, FloorY - 0.15f, 0f), new Vector3(22.9f, FloorY - 0.15f, 0f) });
+                new[] { new Vector3(-15.5f, FloorY - 1.04f, 0f), new Vector3(22.9f, FloorY - 1.04f, 0f) });
         }
 
         private static void CreateParallaxPropLayer(
