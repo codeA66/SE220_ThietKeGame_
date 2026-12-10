@@ -46,17 +46,17 @@ Captured 5 real URP 2D GPU frames (`1280x720`, `-force-d3d11`) exposing the root
 
 | Light Name | Position | Color | Intensity | Inner / Outer | Falloff | Volumetric / Flicker | Role |
 |---|---|---|---:|---|---:|---|---|
-| `VaultA_SkylightSunKey` | `(190.0, 45.2)` | `#FFE4B0` | `0.85` | `2.0 / 14.5` | `0.55` | Vol `0.14` / Static | Celestial daylight pouring through rose skylight |
-| `VaultA_TapestrySpotlight` | `(190.0, 37.8)` | `#FFF4E2` | `0.78` | `3.2 / 7.2` | `0.64` | Off / Static | Focused gallery key making `WallTapestry_04` glow as hero |
-| `VaultA_DaisSunPool` | `(190.0, 31.2)` | `#FFD996` | `0.54` | `1.8 / 7.8` | `0.58` | Off / Static | Warm sunlight pool on crimson altar steps & player |
-| `VaultA_CandleLight_W` | `(184.6, 33.4)` | `#FFA844` | `0.86` | `0.6 / 6.2` | `0.62` | Vol `0.10` / Flicker | Warm flickering bronze candelabra bounce (West) |
-| `VaultA_CandleLight_E` | `(195.4, 33.4)` | `#FFA844` | `0.86` | `0.6 / 6.2` | `0.62` | Vol `0.10` / Flicker | Warm flickering bronze candelabra bounce (East) |
-| `VaultA_WingTwilight_W` | `(179.4, 39.6)` | `#4B7BA8` | `0.48` | `1.8 / 10.5` | `0.52` | Off / Static | Cool twilight moonlight fill in West Gothic arcade bay |
-| `VaultA_WingTwilight_E` | `(200.6, 39.6)` | `#4B7BA8` | `0.48` | `1.8 / 10.5` | `0.52` | Off / Static | Cool twilight moonlight fill in East Gothic arcade bay |
-| `VaultA_ReturnFissureSpill` | `(178.2, 30.4)` | `#3A7A88` | `0.46` | `0.4 / 4.4` | `0.65` | Off / Static | Cold dungeon mist bleed signaling exit back to Prison |
-| `VaultA_RelicAlcoveGlow` | `(201.0, 31.4)` | `#F5C878` | `0.46` | `0.8 / 5.4` | `0.60` | Off / Static | Warm gilded highlight illuminating East relic plinths |
+| `VaultA_SkylightSunKey` | `(190.0, 45.2)` | `#FFE4B0` | `0.86` | `2.0 / 14.5` | `0.55` | Vol `0.08` / Static | Celestial daylight pouring through rose skylight (`<= 0.10f` A12 cap) |
+| `VaultA_TapestrySpotlight` | `(190.0, 37.8)` | `#FFF4E2` | `0.90` | `3.2 / 7.2` | `0.64` | Off / Static | Focused gallery key making `WallTapestry_04` glow as hero |
+| `VaultA_DaisSunPool` | `(190.0, 31.0)` | `#FFD996` | `0.78` | `2.4 / 9.0` | `0.55` | Off / Static | Warm sunlight pool on crimson altar steps & player silhouette |
+| `VaultA_CandleLight_W` | `(184.6, 33.4)` | `#FFA844` | `0.84` | `0.6 / 6.2` | `0.62` | Vol `0.07` / Flicker | Warm flickering bronze candelabra bounce (West) |
+| `VaultA_CandleLight_E` | `(195.4, 33.4)` | `#FFA844` | `0.84` | `0.6 / 6.2` | `0.62` | Vol `0.07` / Flicker | Warm flickering bronze candelabra bounce (East) |
+| `VaultA_WingTwilight_W` | `(179.4, 41.0)` | `#5285B8` | `0.58` | `2.2 / 11.5` | `0.50` | Off / Static | Cool twilight moonlight fill in West Gothic arcade bay |
+| `VaultA_WingTwilight_E` | `(200.6, 41.0)` | `#5285B8` | `0.58` | `2.2 / 11.5` | `0.50` | Off / Static | Cool twilight moonlight fill in East Gothic arcade bay |
+| `VaultA_ReturnFissureSpill` | `(178.2, 30.4)` | `#3A7A88` | `0.60` | `0.5 / 4.6` | `0.60` | Vol `0.06` / Static | Cold dungeon mist bleed signaling exit back to Prison |
+| `VaultA_RelicAlcoveGlow` | `(201.0, 30.2)` | `#EBBD73` | `0.36` | `0.7 / 4.8` | `0.60` | Off / Static | Restrained warm plinth highlight preserving readable Power Scrolls |
 
-Plus in Room A (`I22_WallA_Masonry`): `WallA_SecretLeakLight` at `(0.45, 1.35)` (`#FFCA70`, `intensity=0.34`, `outer=2.6`, subtle flicker) giving observant players a warm hint behind the cracked moss-slate brick wall.
+Plus in Room A (`I22_WallA_Masonry`): `WallA_SecretLeakLight` at `(0.60, 1.32)` (`#FFCA70`, `intensity=0.76`, `outer=2.7`, `vol=0.08`, subtle flicker) and `WallA_BreachWarmGlow` (`intensity=0.82`, `vol=0.08`) — all volumetric lights strictly `<= 0.10f` (`A12` compliance).
 
 ---
 
@@ -65,15 +65,16 @@ Plus in Room A (`I22_WallA_Masonry`): `WallA_SecretLeakLight` at `(0.45, 1.35)` 
 All custom shaders enforce `[MainColor]`/`[HDR]` linear tags, `saturate()` + `max(0.001h, ...)` before `pow()`, `sampler_point_clamp` on pixel art, zero hot-loop texture fetches, SRP Batcher CBUFFER parity, and explicit PSO warmup notes (`0 errors, 0 warnings` under `ags media check shader`).
 
 1. **`DeadCells/VaultASanctuaryGodRay2D`** (`Assets/_Project/Art/Shaders/VaultASanctuaryGodRay2D.shader`) -> `Mat_VaultA_GodRay.mat`:
-   - Additive (`Blend SrcAlpha One`) animated diagonal cathedral sunbeam shafts with dual-harmonic dust shimmer + soft portrait-center attenuation (`_TapestryClearance`) so golden light sweeps across the sanctuary without muddying `WallTapestry_04`.
-2. **`DeadCells/VaultAStainedGlass2D`** (`Assets/_Project/Art/Shaders/VaultAStainedGlass2D.shader`) -> `Mat_VaultA_StainedGlass.mat`:
-   - Multi-pass (`Universal2D` + `NormalsRendering`) lit stone arch + selective HDR luminous stained-glass shader: stone voussoirs and wrought-iron tracery receive real 2D normal-mapped lighting while glass panes emit soft warm HDR glow (`> 1.05` Bloom threshold) with slow drifting sunlight shimmer.
+   - Additive (`Blend SrcAlpha One`) animated diagonal cathedral sunbeam shafts with dual-harmonic dust shimmer + material-configurable rounded-box portrait SDF clearance (`_PortraitBounds = (190.0, 37.5, 3.65, 4.95)`, `_TapestryClearance = 0.84`) so golden light pours dramatically from the skylight while keeping `WallTapestry_04` museum-sharp and haze-free.
+2. **`DeadCells/VaultAStainedGlass2D`** (`Assets/_Project/Art/Shaders/VaultAStainedGlass2D.shader`) -> `Mat_VaultA_StainedGlass.mat` (Mode 0) & `Mat_VaultA_CathedralBackdrop.mat` (Mode 1):
+   - Multi-pass (`Universal2D` + `NormalsRendering`) built on official URP `Lit2DCommon.hlsl` & `Normals2DCommon.hlsl` with perceptual-space chroma classification so Linear HDR gold panes, deep ruby medallions, AND twilight sapphire side-bay lancets & oculi emit selective backlit stained-glass glow while carved stone arches, piers, and lead tracery stay 100% normal-mapped 2D-lit stone.
 3. **`DeadCells/VaultACandleFlame2D`** (`Assets/_Project/Art/Shaders/VaultACandleFlame2D.shader`) -> `Mat_VaultA_CandleFlame.mat`:
-   - Unlit HDR emissive pixel-flame shader (`_EmissionColor = (1.85, 1.25, 0.52, 1.0)`) with world-X phase-offset wick-pinned tip sway and gentle irregular candle breath (`<= 1.6 Hz`, well below `3 Hz` flash safety cap) applied to exact-aligned `VaultA_CandleFlames.png` (`60x112 @ 24 PPU Point`) overlays on both candelabras.
-4. **Sanctuary Living Environment Materials** (reusing existing verified shaders):
+   - Unlit HDR emissive pixel-flame shader (`_EmissionColor = (1.92, 1.32, 0.56, 1.0)`) using exact arched wick-baseline pinning (`_CenterWickV = 0.893, _ArchDrop = 0.340, _FlameHeightV = 0.072`) so all 5 flame bases stay 0.00-sway pinned to their wicks while only the unclipped teardrop tips dance (`<= 1.6 Hz`) on exact-aligned `VaultA_CandleFlames.png` (`60x112 @ 24 PPU Point`, `>= 4px` top headroom).
+4. **Sanctuary Living Environment Materials & 9-Slice Pixel-Art UI** (reusing existing verified shaders + bespoke 9-slice Gothic frame):
    - `Mat_VaultA_BannerSway.mat` (`DeadCells/VertexSway2D`, gentle `amp=0.045, freq=1.15`)
    - `Mat_VaultA_IvySway.mat` (`DeadCells/VertexSway2D`, gentle `amp=0.055, freq=0.95`)
-   - `Mat_VaultA_SanctuaryMist.mat` (`DeadCells/GroundMist2D`, warm golden-amber sanctuary floor mist `alpha=0.22`)
-   - `Mat_VaultA_PrisonMistSpill.mat` (`DeadCells/GroundMist2D`, cool dungeon teal mist ribbon at West Return Fissure `alpha=0.32`)
+   - `Mat_VaultA_SanctuaryMist.mat` (`DeadCells/GroundMist2D`, warm golden-amber sanctuary floor mist `alpha=0.15`, `Background/-8` strictly behind `Actors`)
+   - `Mat_VaultA_PrisonMistSpill.mat` (`DeadCells/GroundMist2D`, cool dungeon teal mist ribbon at West Return Fissure `alpha=0.26`, `Background/-8` strictly behind `Actors`)
+   - `VaultA_UiFrame9Slice.png` (`48x48 @ 24 PPU Point`, `14px` 9-slice borders): carved gold/iron/ruby Gothic pixel-art UI frame wired onto `InscriptionBanner` (`pixelsPerUnitMultiplier=2.78`, `DismissHint fontSize=16`) and all 3 VaultA world-space prompt badges (`pixelsPerUnitMultiplier=4.85`).
 5. **Paired `_NormalMap` Secondary Textures (11 Lit VaultA Sprites + Skylight)**:
    - Generated via Unity Editor Sobel normal generator into `Assets/_Project/Art/Environment/Prison/Normals/VaultA_*_n.png` (`TextureImporterType.NormalMap`, `FilterMode.Point`, `Uncompressed`, `mipmapEnabled=false`) and bound as `_NormalMap` secondary texture on all 12 lit/glass sprites (`CathedralBackdrop`, `SunArchWindow`, `SandstoneColumn`, `RoyalBanner`, `Candelabra`, `AltarDais`, `HangingIvy`, `StonePlinth`, `RoyalCarpet`, `MossFlowers`, `CrackedWallPatch`, `DarkFissure`).

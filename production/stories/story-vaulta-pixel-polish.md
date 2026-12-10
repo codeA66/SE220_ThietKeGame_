@@ -51,9 +51,10 @@
 
 ## Test Evidence
 
-- **Verification Method**: Live D3D11 URP 2D GPU captures (5 BEFORE vs 5 AFTER `1280x720`) + `ags media check sprite/shader/font/value/all` + `dotnet build` + Unity EditMode (`25/25`) + Unity PlayMode (`1/1` `VaultAPlayTests`).
+- **Verification Method**: Live D3D11 URP 2D GPU captures (5 BEFORE vs 6 AFTER `1280x720`, incl. `PromptIndicator` & player silhouette shot) + `ags media check sprite/shader/font/value/all` + `dotnet build` + FULL Unity EditMode suite (`267/267`, incl. `A12` volumetric cap) + Unity PlayMode (`1/1` `VaultAPlayTests`) + `ags verify` (`FULL`).
 - **Story Type**: `Visual/Feel`
-- **Status**: `In Progress (Round 2 AGS Look-Dev, Shader, Normal-Map, Lighting & Asset Overhaul complete — awaiting user Playtest Checkpoint #2 Accept)`
+- **Status**: `In Progress (Round 3 Review & Polish complete — awaiting user Playtest Checkpoint #2 Accept)`
 - **BEFORE/AFTER Live GPU Comparison**: `production/qa/evidence/vaulta-polish/vaulta_before_vs_after_contact.png`
-- **AFTER Live GPU Shots**: `production/qa/evidence/vaulta-polish/after_01_sanctuary_wide.png` .. `after_05_rooma_secret_wall.png` (`5/5` `ags media check value` PASS, `0.000%` clip>=240, `0` shader errors on RTX 2050 D3D11).
-- **AFTER Round 2 Sprite Sheet**: `production/qa/evidence/vaulta-polish/after_r2_sprites_contact.png` (`14/14` `ags media check sprite` PASS, `100.0%` palette match, `0` bright fringes).
+- **6-Shot Live GPU Review Sheet**: `production/qa/evidence/vaulta-polish/r3_review_6up_contact.png`
+- **AFTER Live GPU Shots**: `production/qa/evidence/vaulta-polish/after_01_sanctuary_wide.png` .. `after_06_dais_prompt_player.png` (`6/6` `ags media check value` PASS, `0.000%` clip>=250, `0` shader errors on D3D11).
+- **AFTER Sprite Sheet**: `production/qa/evidence/vaulta-polish/after_r2_sprites_contact.png` (`15/15` `ags media check sprite` PASS, `100.0%` palette match, `0` bright fringes, incl. `VaultA_UiFrame9Slice.png` 9-slice Gothic UI frame).

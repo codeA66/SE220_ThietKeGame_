@@ -770,6 +770,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             {
                 ("Mat_VaultA_GodRay.mat", "DeadCells/VaultASanctuaryGodRay2D"),
                 ("Mat_VaultA_StainedGlass.mat", "DeadCells/VaultAStainedGlass2D"),
+                ("Mat_VaultA_CathedralBackdrop.mat", "DeadCells/VaultAStainedGlass2D"),
                 ("Mat_VaultA_CandleFlame.mat", "DeadCells/VaultACandleFlame2D"),
                 ("Mat_VaultA_BannerSway.mat", "DeadCells/VertexSway2D"),
                 ("Mat_VaultA_IvySway.mat", "DeadCells/VertexSway2D"),
@@ -784,7 +785,24 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                 Assert.AreEqual(spec.shaderName, m.shader.name, $"Material '{spec.fileName}' shader mismatch.");
             }
 
-            // 3. All 12 lit/glass VaultA sprites have Point Uncompressed NormalMaps bound as _NormalMap + CandleFlames at 24 PPU Point
+            // 2b. Verify configurable shader parameters (no hardcoded god-ray coordinates, wick-pinned candle arch, dual stained-glass modes)
+            Material godRayMat = AssetDatabase.LoadAssetAtPath<Material>($"{matDir}/Mat_VaultA_GodRay.mat");
+            Vector4 portraitBounds = godRayMat.GetVector("_PortraitBounds");
+            Assert.AreEqual(190.0f, portraitBounds.x, 0.1f, "Mat_VaultA_GodRay._PortraitBounds.x must center on WallTapestry_04.");
+            Assert.AreEqual(37.6f, portraitBounds.y, 0.1f, "Mat_VaultA_GodRay._PortraitBounds.y must center on WallTapestry_04.");
+            Assert.GreaterOrEqual(portraitBounds.z, 3.5f, "Mat_VaultA_GodRay._PortraitBounds.z must cover portrait half-width.");
+            Assert.GreaterOrEqual(portraitBounds.w, 4.8f, "Mat_VaultA_GodRay._PortraitBounds.w must cover portrait half-height.");
+            Assert.GreaterOrEqual(godRayMat.GetFloat("_TapestryClearance"), 0.80f, "Portrait interior clearance must keep WallTapestry_04 haze-free.");
+
+            Material backdropMat = AssetDatabase.LoadAssetAtPath<Material>($"{matDir}/Mat_VaultA_CathedralBackdrop.mat");
+            Assert.AreEqual(1.0f, backdropMat.GetFloat("_GlassMode"), 0.01f, "Mat_VaultA_CathedralBackdrop must use Mode 1 (sapphire side bays).");
+
+            Material flameMat = AssetDatabase.LoadAssetAtPath<Material>($"{matDir}/Mat_VaultA_CandleFlame.mat");
+            Assert.Greater(flameMat.GetFloat("_CenterWickV"), 0.85f, "Mat_VaultA_CandleFlame must pin center wick V baseline.");
+            Assert.Greater(flameMat.GetFloat("_ArchDrop"), 0.25f, "Mat_VaultA_CandleFlame must match arched outer candle wick heights.");
+            Assert.Greater(flameMat.GetFloat("_FlameHeightV"), 0.04f, "Mat_VaultA_CandleFlame must define positive flame V height span.");
+
+            // 3. All 12 lit/glass VaultA sprites have Point Uncompressed NormalMaps bound as _NormalMap + CandleFlames (unclipped!) + UiFrame9Slice
             const string spriteDir = "Assets/_Project/Art/Environment/Prison/Sprites";
             const string normalDir = "Assets/_Project/Art/Environment/Prison/Normals";
             string[] normalSprites =
@@ -824,12 +842,42 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                 Assert.IsTrue(bound, $"Sprite '{spPath}' must bind '{normPath}' as secondary '_NormalMap'.");
             }
 
-            var flameImp = AssetImporter.GetAtPath($"{spriteDir}/VaultA_CandleFlames.png") as TextureImporter;
+            string flamePath = $"{spriteDir}/VaultA_CandleFlames.png";
+            var flameImp = AssetImporter.GetAtPath(flamePath) as TextureImporter;
             Assert.IsNotNull(flameImp, "Missing VaultA_CandleFlames.png importer.");
             Assert.AreEqual(24f, flameImp.spritePixelsPerUnit, 0.01f);
             Assert.AreEqual(FilterMode.Point, flameImp.filterMode);
 
-            // 4. VaultA.prefab wires custom shaders, clears stray TM_VaultDecals, and uses warm-key + cool-twilight rig
+            // Guard against center candle flame top-edge clipping (top 3 PNG rows must stay alpha == 0)
+            Texture2D flameTex = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+            try
+            {
+                Assert.IsTrue(ImageConversion.LoadImage(flameTex, File.ReadAllBytes(flamePath), false));
+                Color32[] fpx = flameTex.GetPixels32();
+                int topEdgeOpaque = 0;
+                for (int y = flameTex.height - 3; y < flameTex.height; y++)
+                {
+                    for (int x = 0; x < flameTex.width; x++)
+                    {
+                        if (fpx[y * flameTex.width + x].a > 0)
+                            topEdgeOpaque++;
+                    }
+                }
+                Assert.AreEqual(0, topEdgeOpaque, "VaultA_CandleFlames.png top 3 rows must remain transparent (zero flame-tip clipping).");
+            }
+            finally
+            {
+                Object.DestroyImmediate(flameTex);
+            }
+
+            // 9-slice Gothic pixel-art UI frame asset
+            var uiFrameImp = AssetImporter.GetAtPath($"{spriteDir}/VaultA_UiFrame9Slice.png") as TextureImporter;
+            Assert.IsNotNull(uiFrameImp, "Missing VaultA_UiFrame9Slice.png importer.");
+            Assert.AreEqual(24f, uiFrameImp.spritePixelsPerUnit, 0.01f);
+            Assert.AreEqual(FilterMode.Point, uiFrameImp.filterMode);
+            Assert.AreEqual(new Vector4(14f, 14f, 14f, 14f), uiFrameImp.spriteBorder, "VaultA_UiFrame9Slice must configure 14px 9-slice borders.");
+
+            // 4. VaultA.prefab wires custom shaders, clears stray TM_VaultDecals, sorts mist/carpet cleanly, and obeys A12 volumetric cap (<= 0.10f)
             var vaultPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Features/NhaGiamGiengChuong/Rooms/VaultA.prefab");
             Assert.IsNotNull(vaultPrefab, "Missing VaultA.prefab.");
 
@@ -841,6 +889,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             SpriteRenderer FindSr(string name) =>
                 vaultPrefab.GetComponentsInChildren<SpriteRenderer>(true).Single(sr => sr.name == name);
 
+            Assert.AreEqual("Mat_VaultA_CathedralBackdrop", FindSr("VaultA_CathedralBackdrop").sharedMaterial.name);
             Assert.AreEqual("Mat_VaultA_StainedGlass", FindSr("VaultA_Skylight").sharedMaterial.name);
             Assert.AreEqual("Mat_VaultA_BannerSway", FindSr("VaultA_Banner_West").sharedMaterial.name);
             Assert.AreEqual("Mat_VaultA_BannerSway", FindSr("VaultA_Banner_East").sharedMaterial.name);
@@ -849,6 +898,21 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.AreEqual("Mat_VaultA_CandleFlame", FindSr("VaultA_CandleFlames_E").sharedMaterial.name);
             Assert.AreEqual("Mat_VaultA_GodRay", FindSr("VaultA_GodrayMain").sharedMaterial.name);
             Assert.AreEqual("Mat_VaultA_SanctuaryMist", FindSr("VaultA_SanctuaryMist").sharedMaterial.name);
+            Assert.AreEqual("Background", FindSr("VaultA_SanctuaryMist").sortingLayerName,
+                "VaultA_SanctuaryMist must sort on Background behind Actors so player silhouette stays crisp.");
+            Assert.AreEqual("Background", FindSr("VaultA_ReturnMistSpill").sortingLayerName,
+                "VaultA_ReturnMistSpill must sort on Background behind Actors.");
+
+            var carpetRenderers = vaultPrefab.GetComponentsInChildren<SpriteRenderer>(true)
+                .Where(sr => sr.name.StartsWith("VaultA_Carpet_", StringComparison.Ordinal))
+                .ToArray();
+            Assert.AreEqual(4, carpetRenderers.Length, "VaultA nave runner must span symmetrically on both West and East wings.");
+            foreach (var csr in carpetRenderers)
+            {
+                Assert.AreEqual("Background", csr.sortingLayerName);
+                Assert.Less(csr.sortingOrder, FindSr("VaultA_Candelabra_W").sortingOrder,
+                    "VaultA_RoyalCarpet must sort behind candelabra tripod feet.");
+            }
 
             var lights = vaultPrefab.GetComponentsInChildren<Light2D>(true).ToDictionary(l => l.name);
             Assert.IsTrue(lights.ContainsKey("VaultA_SkylightSunKey"));
@@ -860,6 +924,33 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                 "Wing twilight fill must maintain cool-fill polarity (blue > red) against warm central key.");
             Assert.Greater(lights["VaultA_SkylightSunKey"].color.r, lights["VaultA_SkylightSunKey"].color.b,
                 "Skylight sun key must maintain warm-key polarity (red > blue).");
+            foreach (var l in lights.Values)
+            {
+                if (l.volumetricEnabled)
+                    Assert.LessOrEqual(l.volumeIntensity, 0.10f + 1e-4f, $"VaultA volumetric light '{l.name}' must obey A12 <= 0.10f cap.");
+            }
+
+            // 5. Verify scene UI uses 9-slice pixel-art frame and DismissHint >= 16px (style-bible min_body_px)
+            EditorSceneManager.OpenScene(Assets.GeometryAuditHelper.ScenePath, OpenSceneMode.Single);
+            var sceneInscription = Object.FindAnyObjectByType<WallInscription>(FindObjectsInactive.Include);
+            Assert.IsNotNull(sceneInscription);
+            var bannerFrame = sceneInscription.BannerRoot.transform.Find("OuterGoldFrame")?.GetComponent<Image>();
+            Assert.IsNotNull(bannerFrame);
+            Assert.IsNotNull(bannerFrame.sprite, "InscriptionBanner OuterGoldFrame must bind VaultA_UiFrame9Slice sprite.");
+            Assert.AreEqual("VaultA_UiFrame9Slice", bannerFrame.sprite.name);
+            Assert.AreEqual(Image.Type.Sliced, bannerFrame.type);
+            Assert.GreaterOrEqual(bannerFrame.pixelsPerUnitMultiplier, 2.0f, "Banner 9-slice border PPU multiplier must keep borders crisp without overlapping text.");
+
+            var promptFrame = sceneInscription.PromptIndicator.transform.Find("OuterGoldFrame")?.GetComponent<Image>();
+            Assert.IsNotNull(promptFrame);
+            Assert.IsNotNull(promptFrame.sprite, "PromptIndicator OuterGoldFrame must bind VaultA_UiFrame9Slice sprite.");
+            Assert.AreEqual("VaultA_UiFrame9Slice", promptFrame.sprite.name);
+            Assert.AreEqual(Image.Type.Sliced, promptFrame.type);
+            Assert.GreaterOrEqual(promptFrame.pixelsPerUnitMultiplier, 4.0f, "Prompt 9-slice border PPU multiplier must keep borders crisp inside 58px badge height.");
+
+            var dismissText = sceneInscription.BannerRoot.transform.Find("DismissHint")?.GetComponent<Text>();
+            Assert.IsNotNull(dismissText);
+            Assert.GreaterOrEqual(dismissText.fontSize, 16, "DismissHint must obey style-bible.yaml min_body_px: 16.");
         }
     }
 }

@@ -32,6 +32,6 @@ Material:
     - _NoiseScale: 2.8
     - _ScrollSpeed: 0.018
     m_Colors:
-    - _MistColor: {r: 0.94, g: 0.78, b: 0.54, a: 0.22}
+    - _MistColor: {r: 0.94, g: 0.78, b: 0.54, a: 0.15}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

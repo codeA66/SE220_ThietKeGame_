@@ -29,9 +29,12 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _ArchDrop: 0.34
+    - _CenterWickV: 0.893
+    - _FlameHeightV: 0.072
     - _FlickerAmount: 0.14
     - _FlickerSpeed: 4.2
-    - _SwayAmount: 0.015
+    - _SwayAmount: 0.014
     m_Colors:
     - _EmissionColor: {r: 1.92, g: 1.32, b: 0.56, a: 1}
   m_BuildTextureStacks: []

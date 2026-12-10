@@ -1,15 +1,17 @@
-// Additive cathedral sanctuary god-ray shader with dual-harmonic dust shimmer and soft tapestry center clearance.
+// Additive cathedral sanctuary god-ray shader with dual-harmonic dust shimmer and configurable rounded-box
+// portrait clearance (_PortraitBounds = center XY, halfSize ZW) so WallTapestry_04 stays razor sharp.
 // PSO warmup: preloaded via Assets/_Project/Art/Materials/Environment/Mat_VaultA_GodRay.mat.
 Shader "DeadCells/VaultASanctuaryGodRay2D"
 {
     Properties
     {
         [MainTexture][NoScaleOffset] _MainTex ("Shaft Texture", 2D) = "white" {}
-        [MainColor] _Color ("Warm Shaft Tint", Color) = (1.0, 0.90, 0.66, 0.42)
+        [MainColor] _Color ("Warm Shaft Tint", Color) = (1.0, 0.90, 0.66, 0.36)
         _ScrollSpeed ("Drift Speed", Float) = 0.08
         _ShimmerStrength ("Shimmer Strength", Range(0, 1)) = 0.24
         _DustSparkle ("Dust Shimmer", Range(0, 1)) = 0.18
-        _TapestryClearance ("Portrait Center Clearance", Range(0, 0.85)) = 0.45
+        _TapestryClearance ("Portrait Interior Clearance", Range(0, 0.95)) = 0.86
+        _PortraitBounds ("Portrait Center XY, HalfSize ZW", Vector) = (190.0, 37.6, 4.05, 5.45)
     }
 
     SubShader
@@ -65,6 +67,7 @@ Shader "DeadCells/VaultASanctuaryGodRay2D"
                 half _ShimmerStrength;
                 half _DustSparkle;
                 half _TapestryClearance;
+                float4 _PortraitBounds;
             CBUFFER_END
 
             Varyings Vert(Attributes input)
@@ -97,13 +100,16 @@ Shader "DeadCells/VaultASanctuaryGodRay2D"
                                   * sin(input.worldXY.x * 8.3 - input.worldXY.y * 5.9 + _Time.y * 0.7);
                 half dust = 1.0h + _DustSparkle * saturate((half)sparkleWave);
 
-                half vFade = smoothstep(0.0h, 0.14h, (half)input.uv.y)
-                           * (1.0h - smoothstep(0.88h, 1.0h, (half)input.uv.y));
+                // Smooth organic fade at top skylight mouth & bottom floor dissipation (zero hard horizontal line!)
+                half vFade = smoothstep(0.0h, 0.18h, (half)input.uv.y)
+                           * (1.0h - smoothstep(0.76h, 0.99h, (half)input.uv.y));
 
-                // Gently soften the beam across WallTapestry_04 portrait center (world x~190, y~38.0) so faces & crowns stay razor sharp
-                float2 toPortrait = (input.worldXY - float2(190.0, 38.0)) / float2(3.7, 4.9);
-                half portraitDist = (half)saturate(length(toPortrait));
-                half portraitFactor = lerp(1.0h - _TapestryClearance, 1.0h, smoothstep(0.18h, 1.0h, portraitDist));
+                // Rounded-box SDF clearance over WallTapestry_04 so faces, crowns & dark oil background stay razor sharp
+                float2 halfExt = max(_PortraitBounds.zw, float2(0.1, 0.1));
+                float2 q = abs(input.worldXY - _PortraitBounds.xy) - (halfExt - float2(0.55, 0.55));
+                float sdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.55;
+                half outsidePortrait = (half)smoothstep(-0.35, 1.35, sdf);
+                half portraitFactor = lerp(1.0h - _TapestryClearance, 1.0h, outsidePortrait);
 
                 half4 col = tex * _Color * input.color;
                 col.rgb *= shimmer * dust;

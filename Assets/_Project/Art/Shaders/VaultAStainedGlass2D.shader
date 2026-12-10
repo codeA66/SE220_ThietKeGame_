@@ -1,6 +1,9 @@
-// URP 2D normal-mapped stained-glass window shader: stone arch & lead tracery receive dynamic 2D lighting
-// while luminous warm/jewel stained-glass panes emit selective HDR sunlight bloom with gentle cloud shimmer.
-// PSO warmup: preloaded via Assets/_Project/Art/Materials/Environment/Mat_VaultA_StainedGlass.mat.
+// URP 2D normal-mapped stained-glass cathedral shader (official Lit2DCommon + Normals2DCommon passes).
+// Carved stone arches, piers & lead tracery receive full dynamic 2D normal-mapped lighting while selective
+// stained-glass panes (warm gold, deep ruby jewels, AND twilight sapphire lancets) emit gentle HDR sunlight/moonlight shimmer.
+// Mode 0 (_GlassMode < 0.5): Rose Skylight (warm gold + ruby + sapphire inside pointed gothic arch).
+// Mode 1 (_GlassMode >= 0.5): Cathedral Backdrop (selective twilight sapphire side-bay lancets & oculi only).
+// PSO warmup: preloaded via Mat_VaultA_StainedGlass.mat and Mat_VaultA_CathedralBackdrop.mat.
 Shader "DeadCells/VaultAStainedGlass2D"
 {
     Properties
@@ -9,10 +12,11 @@ Shader "DeadCells/VaultAStainedGlass2D"
         [NoScaleOffset] _MaskTex ("Mask", 2D) = "white" {}
         [NoScaleOffset] _NormalMap ("Normal Map", 2D) = "bump" {}
         [MainColor] _Color ("Tint", Color) = (1, 1, 1, 1)
-        [HDR] _GlassEmissionColor ("Glass HDR Tint", Color) = (1.42, 1.18, 0.78, 1)
-        _GlassThreshold ("Glass Luminance Threshold", Range(0.2, 0.9)) = 0.56
-        _ShimmerSpeed ("Sunlight Drift Speed", Float) = 0.45
+        [HDR] _GlassEmissionColor ("Glass HDR Tint", Color) = (1.36, 1.12, 0.78, 1)
+        _GlassThreshold ("Glass Classification Threshold", Range(0.15, 0.9)) = 0.48
+        _ShimmerSpeed ("Sunlight Drift Speed", Float) = 0.35
         _ShimmerAmount ("Sunlight Shimmer", Range(0, 0.35)) = 0.10
+        _GlassMode ("Mode (0=Skylight, 1=SapphireBays)", Float) = 0.0
     }
 
     SubShader
@@ -36,37 +40,33 @@ Shader "DeadCells/VaultAStainedGlass2D"
             Tags { "LightMode" = "Universal2D" }
 
             HLSLPROGRAM
-            #pragma vertex Vert
-            #pragma fragment Frag
-            #pragma multi_compile_instancing
-
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Core2D.hlsl"
+
+            #pragma vertex LitVert
+            #pragma fragment LitFrag
+
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/ShapeLightShared.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/CombinedShapeLightShared.hlsl"
+
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ DEBUG_DISPLAY
+            #pragma multi_compile _ SKINNED_SPRITE
 
             struct Attributes
             {
-                float3 positionOS : POSITION;
-                float4 color      : COLOR;
-                float2 uv         : TEXCOORD0;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
+                COMMON_2D_INPUTS
+                half4 color : COLOR;
+                UNITY_SKINNED_VERTEX_INPUTS
             };
 
             struct Varyings
             {
-                float4 positionCS : SV_POSITION;
-                half4  color      : COLOR;
-                float2 uv         : TEXCOORD0;
-                half2  lightingUV : TEXCOORD1;
-                UNITY_VERTEX_OUTPUT_STEREO
+                COMMON_2D_LIT_OUTPUTS
+                half4 color : COLOR;
             };
 
-            TEXTURE2D(_MainTex);
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Lit2DCommon.hlsl"
+
             SAMPLER(sampler_point_clamp);
-            TEXTURE2D(_MaskTex);
-            SAMPLER(sampler_MaskTex);
-            TEXTURE2D(_NormalMap);
-            SAMPLER(sampler_NormalMap);
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
@@ -74,28 +74,26 @@ Shader "DeadCells/VaultAStainedGlass2D"
                 half _GlassThreshold;
                 float _ShimmerSpeed;
                 half _ShimmerAmount;
+                half _GlassMode;
             CBUFFER_END
 
-            Varyings Vert(Attributes input)
+            Varyings LitVert(Attributes input)
             {
-                Varyings output = (Varyings)0;
                 UNITY_SETUP_INSTANCE_ID(input);
-                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
+                UNITY_SKINNED_VERTEX_COMPUTE(input);
                 SetUpSpriteInstanceProperties();
                 input.positionOS = UnityFlipSprite(input.positionOS, unity_SpriteProps.xy);
 
-                output.positionCS = TransformObjectToHClip(input.positionOS);
-                output.uv = input.uv;
-                output.lightingUV = half2(ComputeScreenPos(output.positionCS / max(output.positionCS.w, 1e-4)).xy);
-                output.color = input.color * _Color * unity_SpriteColor;
-                return output;
+                Varyings o = CommonLitVertex(input);
+                o.color = input.color * _Color * unity_SpriteColor;
+                return o;
             }
 
-            half4 Frag(Varyings input) : SV_Target
+            half4 LitFrag(Varyings input) : SV_Target
             {
-                half4 albedo = SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, input.uv);
-                clip(albedo.a - 0.001h);
-                albedo *= input.color;
+                half4 rawTex = SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, input.uv);
+                clip(rawTex.a - 0.001h);
+                half4 albedo = rawTex * input.color;
 
                 half4 mask = SAMPLE_TEXTURE2D(_MaskTex, sampler_MaskTex, input.uv);
                 half3 normalTS = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, input.uv));
@@ -107,21 +105,46 @@ Shader "DeadCells/VaultAStainedGlass2D"
 
                 half4 lit = CombinedShapeLightShared(surfaceData, inputData);
 
-                // Identify luminous glass panes (warm sunlit gold/amber OR saturated jewel panes) vs stone & dark leadwork
-                half lum = dot(albedo.rgb, half3(0.2126h, 0.7152h, 0.0722h));
-                half maxC = max(albedo.r, max(albedo.g, albedo.b));
-                half minC = min(albedo.r, min(albedo.g, albedo.b));
-                half chroma = maxC - minC;
-                half warmBias = saturate((albedo.r - albedo.b) * 1.4h);
-                half glassScore = lum * 0.72h + chroma * 0.55h + warmBias * 0.18h;
-                // Keep outer sandstone arch perimeter (far from window interior) non-emissive
-                float2 centered = (input.uv - float2(0.5, 0.48)) / float2(0.36, 0.42);
-                half insideWindow = 1.0h - smoothstep(0.88h, 1.08h, (half)length(centered));
-                half glassMask = smoothstep(_GlassThreshold, _GlassThreshold + 0.16h, glassScore) * insideWindow;
+                // Perceptual-space chroma & luminance so deep ruby & twilight sapphire glass classify cleanly in Linear HDR
+                half3 percep = sqrt(max(albedo.rgb, half3(0.0001h, 0.0001h, 0.0001h)));
+                half pLum = dot(percep, half3(0.2126h, 0.7152h, 0.0722h));
+                half pMax = max(percep.r, max(percep.g, percep.b));
+                half pMin = min(percep.r, min(percep.g, percep.b));
+                half pSat = (pMax - pMin) / max(pMax, 0.001h);
+
+                half glassMask = 0.0h;
+                if (_GlassMode < 0.5h)
+                {
+                    // Mode 0: Pointed Gothic Rose Skylight interior (preserves apex + lower lancets, excludes sandstone voussoirs)
+                    half dx = abs((half)input.uv.x - 0.5h);
+                    // Pointed gothic arch boundary in UV space (sill v >= 0.095, spring v = 0.45, apex v = 0.87, halfW = 0.345)
+                    half archMaxV = 0.875h - 0.425h * saturate(dx / 0.345h) * saturate(dx / 0.345h);
+                    half insideX = 1.0h - smoothstep(0.325h, 0.355h, dx);
+                    half insideTop = 1.0h - smoothstep(archMaxV - 0.025h, archMaxV + 0.015h, (half)input.uv.y);
+                    half insideBot = smoothstep(0.090h, 0.115h, (half)input.uv.y);
+                    half insideArch = insideX * insideTop * insideBot;
+
+                    // Select luminous gold panes, ruby jewel medallions, AND sapphire border panes while rejecting neutral stone & dark lead
+                    half goldScore = smoothstep(0.56h, 0.72h, pLum) * smoothstep(0.24h, 0.38h, pSat);
+                    half rubyScore = smoothstep(0.20h, 0.34h, percep.r - max(percep.g, percep.b)) * smoothstep(0.30h, 0.42h, percep.r);
+                    half blueScore = smoothstep(0.10h, 0.20h, percep.b - percep.r) * smoothstep(0.26h, 0.40h, percep.b);
+                    half combined = saturate(max(goldScore, max(rubyScore, blueScore * 0.94h)));
+                    glassMask = smoothstep(_GlassThreshold * 0.45h, _GlassThreshold * 0.45h + 0.22h, combined) * insideArch;
+                }
+                else
+                {
+                    // Mode 1: Cathedral Backdrop — strictly select twilight sapphire side-bay lancets & oculi (b >> r, outside central shrine)
+                    half inSideBays = smoothstep(0.20h, 0.24h, abs((half)input.uv.x - 0.5h))
+                                    * smoothstep(0.15h, 0.20h, (half)input.uv.y)
+                                    * (1.0h - smoothstep(0.82h, 0.88h, (half)input.uv.y));
+                    half blueDom = percep.b - max(percep.r, percep.g * 0.90h);
+                    half blueLum = smoothstep(0.20h, 0.36h, percep.b);
+                    glassMask = smoothstep(0.075h, 0.155h, blueDom) * blueLum * inSideBays;
+                }
 
                 half shimmer = 1.0h + _ShimmerAmount * (half)sin(_Time.y * _ShimmerSpeed * 6.283185 + input.uv.x * 5.0 - input.uv.y * 3.0);
                 half3 emissiveGlass = albedo.rgb * _GlassEmissionColor.rgb * shimmer;
-                half3 finalRgb = lerp(lit.rgb, emissiveGlass, glassMask);
+                half3 finalRgb = lerp(lit.rgb, max(lit.rgb, emissiveGlass), glassMask);
 
                 return half4(finalRgb, albedo.a);
             }
@@ -133,36 +156,28 @@ Shader "DeadCells/VaultAStainedGlass2D"
             Tags { "LightMode" = "NormalsRendering" }
 
             HLSLPROGRAM
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Core2D.hlsl"
+
             #pragma vertex NormalsVert
             #pragma fragment NormalsFrag
-            #pragma multi_compile_instancing
 
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Core2D.hlsl"
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ SKINNED_SPRITE
 
             struct Attributes
             {
-                float3 positionOS : POSITION;
-                float4 color      : COLOR;
-                float2 uv         : TEXCOORD0;
-                float4 tangent    : TANGENT;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
+                COMMON_2D_NORMALS_INPUTS
+                float4 color : COLOR;
+                UNITY_SKINNED_VERTEX_INPUTS
             };
 
             struct Varyings
             {
-                float4 positionCS : SV_POSITION;
-                half4  color      : COLOR;
-                float2 uv         : TEXCOORD0;
-                half3  normalWS   : TEXCOORD1;
-                half3  tangentWS  : TEXCOORD2;
-                half3  bitangentWS: TEXCOORD3;
-                UNITY_VERTEX_OUTPUT_STEREO
+                COMMON_2D_NORMALS_OUTPUTS
+                half4 color : COLOR;
             };
 
-            TEXTURE2D(_MainTex);
-            SAMPLER(sampler_point_clamp);
-            TEXTURE2D(_NormalMap);
-            SAMPLER(sampler_NormalMap);
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Normals2DCommon.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
@@ -170,33 +185,25 @@ Shader "DeadCells/VaultAStainedGlass2D"
                 half _GlassThreshold;
                 float _ShimmerSpeed;
                 half _ShimmerAmount;
+                half _GlassMode;
             CBUFFER_END
-
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/NormalsRenderingShared.hlsl"
 
             Varyings NormalsVert(Attributes input)
             {
-                Varyings output = (Varyings)0;
                 UNITY_SETUP_INSTANCE_ID(input);
-                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
+                UNITY_SKINNED_VERTEX_COMPUTE(input);
                 SetUpSpriteInstanceProperties();
                 input.positionOS = UnityFlipSprite(input.positionOS, unity_SpriteProps.xy);
 
-                output.positionCS = TransformObjectToHClip(input.positionOS);
-                output.uv = input.uv;
-                output.color = input.color * _Color * unity_SpriteColor;
-                output.normalWS = half3(0, 0, -1);
-                output.tangentWS = half3(1, 0, 0);
-                output.bitangentWS = half3(0, 1, 0);
-                return output;
+                Varyings o = CommonNormalsVertex(input);
+                o.color = input.color * _Color * unity_SpriteColor;
+                return o;
             }
 
             half4 NormalsFrag(Varyings input) : SV_Target
             {
-                half4 mainTex = SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, input.uv);
-                clip(mainTex.a - 0.001h);
-                half3 normalTS = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, input.uv));
-                return NormalsRenderingShared(mainTex * input.color, normalTS, input.tangentWS, input.bitangentWS, input.normalWS);
+                SetUpSpriteInstanceProperties();
+                return CommonNormalsFragment(input, input.color);
             }
             ENDHLSL
         }

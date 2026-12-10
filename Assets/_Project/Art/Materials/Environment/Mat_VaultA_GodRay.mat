@@ -32,8 +32,9 @@ Material:
     - _DustSparkle: 0.2
     - _ScrollSpeed: 0.08
     - _ShimmerStrength: 0.24
-    - _TapestryClearance: 0.58
+    - _TapestryClearance: 0.84
     m_Colors:
-    - _Color: {r: 1, g: 0.9, b: 0.66, a: 0.44}
+    - _Color: {r: 1, g: 0.9, b: 0.66, a: 0.56}
+    - _PortraitBounds: {r: 190, g: 37.5, b: 3.65, a: 4.95}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
