@@ -7,15 +7,16 @@
 - **Story Approval**: `2026-12-09` *(Swarm worktree `feat/vaulta-pixel-ui-polish` authorized by user)*
 - **Handoff Class**: `Player-facing`
 - **Estimate**: `M` *(13 pixel-art sprites @ 24 PPU + VaultA UI/builder polish + EditMode guard tests)*
-- **Manifest Version**: `2026-12-09`
-- **Last Updated**: `2026-12-09`
+- **Manifest Version**: `2026-12-10`
+- **Last Updated**: `2026-12-10`
 
 ---
 
 ## Context
 
-- **Goal**: Rebuild all 13 `VaultA_*.png` environment/prop sprites into authentic Dead Cells-harmonized **24-PPU `FilterMode.Point`** sunlit warm-sandstone gothic pixel art (eliminating HD Bilinear 48–220 PPU mixel clashes and 296–481 B flat placeholders), preserve the sacred centerpiece `WallTapestry_04.png` byte-for-byte inside a carved pixel-art cathedral niche, and upgrade all VaultA world-space prompts, `InscriptionBanner`, `ScreenFadeOverlay`, and `ChamberFramingSequence` UI craft to curated Vietnamese OFL typography (`crimson_pro_bold.ttf` / `crimson_pro_regular.ttf` / `jetbrains_mono_regular.ttf`) with zero `LegacyRuntime.ttf` and zero tapestry occlusion.
+- **Goal**: Rebuild all 13 `VaultA_*.png` environment/prop sprites (plus aligned `VaultA_CandleFlames.png` HDR flame overlay) into authentic Dead Cells / Castlevania-harmonized **24-PPU `FilterMode.Point`** Gothic sanctuary pixel art harmonized to sacred centerpiece `WallTapestry_04.png` (`mean_lum=0.164`), pair all 12 lit/glass sprites with `FilterMode.Point` URP 2D `_NormalMap` textures, author 3 `NaN`-safe custom URP 2D sanctuary shaders (`VaultASanctuaryGodRay2D`, `VaultAStainedGlass2D`, `VaultACandleFlame2D`) + 7 dedicated sanctuary materials (`VertexSway2D` banners/ivy, `GroundMist2D` warm floor mist & cool prison mist spill), sculpt a 9-light Warm-Key / Cool-Twilight-Fill lighting rig, eliminate stray `TM_VaultDecals` overlap, and upgrade all VaultA world-space prompts, `InscriptionBanner` (balanced 2-line Vietnamese typography), `ScreenFadeOverlay`, and `ChamberFramingSequence` UI craft to curated Vietnamese OFL typography (`crimson_pro_bold.ttf` / `crimson_pro_regular.ttf` / `jetbrains_mono_regular.ttf`).
 - **Asset & UI Spec**: `design/assets/specs/vaulta-pixel-polish-assets.md`
+- **Look-Dev & Shader Spec (Round 2)**: `design/art/vaulta-lookdev-shader-spec.md`
 - **Art / Style Bible**: `design/art/style-bible.yaml` (`style_bible_version: 1`, `max_delta_e: 28`, curated Vietnamese OFL fonts)
 - **Workspace Isolation**: Strictly scoped to `D:\thietkegame\.fortress-workspaces\vaulta-pixel-polish` (`feat/vaulta-pixel-ui-polish`). Never modify files or run git/Unity commands against `d:\thietkegame`.
 - **Engine | Risk**: `Unity 6000.6.9f1 (URP 2D)` | `MEDIUM`
@@ -50,7 +51,9 @@
 
 ## Test Evidence
 
-- **Verification Method**: `ags media check sprite/font` + `dotnet build` + read-only `@critic` (`VC-VISUAL-QA`, `AD-VISUAL`, `UX-FLOW`, `LP-CODE-REVIEW`).
+- **Verification Method**: Live D3D11 URP 2D GPU captures (5 BEFORE vs 5 AFTER `1280x720`) + `ags media check sprite/shader/font/value/all` + `dotnet build` + Unity EditMode (`25/25`) + Unity PlayMode (`1/1` `VaultAPlayTests`).
 - **Story Type**: `Visual/Feel`
-- **Status**: `In Progress (Phase 1 Audit & Spec Complete — handing off to @artist and @ui-engineer)`
-- **BEFORE Evidence**: `C:\Users\habayakka\.gemini\antigravity\brain\e48b4697-0ad8-4bff-a053-d8e03ec6389f\vaulta_before_contact_sheet.png` (all 13 VaultA sprites + WallTapestry_04 + 8 Prison 24-PPU references measured).
+- **Status**: `In Progress (Round 2 AGS Look-Dev, Shader, Normal-Map, Lighting & Asset Overhaul complete — awaiting user Playtest Checkpoint #2 Accept)`
+- **BEFORE/AFTER Live GPU Comparison**: `production/qa/evidence/vaulta-polish/vaulta_before_vs_after_contact.png`
+- **AFTER Live GPU Shots**: `production/qa/evidence/vaulta-polish/after_01_sanctuary_wide.png` .. `after_05_rooma_secret_wall.png` (`5/5` `ags media check value` PASS, `0.000%` clip>=240, `0` shader errors on RTX 2050 D3D11).
+- **AFTER Round 2 Sprite Sheet**: `production/qa/evidence/vaulta-polish/after_r2_sprites_contact.png` (`14/14` `ags media check sprite` PASS, `100.0%` palette match, `0` bright fringes).

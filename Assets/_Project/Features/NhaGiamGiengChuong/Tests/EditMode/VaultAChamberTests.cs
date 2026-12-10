@@ -16,6 +16,8 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.Tilemaps;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
@@ -743,6 +745,121 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             run.ResolvePendingOutcome(frame + 1);
             Assert.IsFalse(MinimapHud.IsSequenceBlocked, "Run end must release MinimapHud.IsSequenceBlocked.");
             Assert.IsFalse(hudCanvas.enabled, "Run end must keep gameplay HUD hidden.");
+        }
+
+        [Test]
+        public void VaultALookDevRound2_ShadersMaterialsNormalsDecalGuardAndTheatricalLightingAreWired()
+        {
+            // 1. Custom VaultA shaders compile cleanly
+            string[] customShaders =
+            {
+                "DeadCells/VaultASanctuaryGodRay2D",
+                "DeadCells/VaultAStainedGlass2D",
+                "DeadCells/VaultACandleFlame2D",
+            };
+            foreach (string shaderName in customShaders)
+            {
+                Shader sh = Shader.Find(shaderName);
+                Assert.IsNotNull(sh, $"Missing VaultA custom shader '{shaderName}'.");
+                Assert.IsFalse(ShaderUtil.ShaderHasError(sh), $"VaultA custom shader '{shaderName}' has compile errors.");
+            }
+
+            // 2. Dedicated VaultA sanctuary materials exist and bind exact shaders
+            const string matDir = "Assets/_Project/Art/Materials/Environment";
+            var expectedMats = new (string fileName, string shaderName)[]
+            {
+                ("Mat_VaultA_GodRay.mat", "DeadCells/VaultASanctuaryGodRay2D"),
+                ("Mat_VaultA_StainedGlass.mat", "DeadCells/VaultAStainedGlass2D"),
+                ("Mat_VaultA_CandleFlame.mat", "DeadCells/VaultACandleFlame2D"),
+                ("Mat_VaultA_BannerSway.mat", "DeadCells/VertexSway2D"),
+                ("Mat_VaultA_IvySway.mat", "DeadCells/VertexSway2D"),
+                ("Mat_VaultA_SanctuaryMist.mat", "DeadCells/GroundMist2D"),
+                ("Mat_VaultA_PrisonMistSpill.mat", "DeadCells/GroundMist2D"),
+            };
+            foreach (var spec in expectedMats)
+            {
+                Material m = AssetDatabase.LoadAssetAtPath<Material>($"{matDir}/{spec.fileName}");
+                Assert.IsNotNull(m, $"Missing VaultA material '{spec.fileName}'.");
+                Assert.IsNotNull(m.shader, $"Material '{spec.fileName}' has null shader.");
+                Assert.AreEqual(spec.shaderName, m.shader.name, $"Material '{spec.fileName}' shader mismatch.");
+            }
+
+            // 3. All 12 lit/glass VaultA sprites have Point Uncompressed NormalMaps bound as _NormalMap + CandleFlames at 24 PPU Point
+            const string spriteDir = "Assets/_Project/Art/Environment/Prison/Sprites";
+            const string normalDir = "Assets/_Project/Art/Environment/Prison/Normals";
+            string[] normalSprites =
+            {
+                "VaultA_CathedralBackdrop.png",
+                "VaultA_SunArchWindow.png",
+                "VaultA_SandstoneColumn.png",
+                "VaultA_RoyalBanner.png",
+                "VaultA_Candelabra.png",
+                "VaultA_AltarDais.png",
+                "VaultA_HangingIvy.png",
+                "VaultA_StonePlinth.png",
+                "VaultA_RoyalCarpet.png",
+                "VaultA_MossFlowers.png",
+                "VaultA_CrackedWallPatch.png",
+                "VaultA_DarkFissure.png",
+            };
+            foreach (string fileName in normalSprites)
+            {
+                string spPath = $"{spriteDir}/{fileName}";
+                string stem = Path.GetFileNameWithoutExtension(fileName);
+                string normPath = $"{normalDir}/{stem}_n.png";
+
+                Texture2D normTex = AssetDatabase.LoadAssetAtPath<Texture2D>(normPath);
+                Assert.IsNotNull(normTex, $"Missing VaultA normal map '{normPath}'.");
+                var normImp = AssetImporter.GetAtPath(normPath) as TextureImporter;
+                Assert.IsNotNull(normImp);
+                Assert.AreEqual(TextureImporterType.NormalMap, normImp.textureType, normPath);
+                Assert.AreEqual(FilterMode.Point, normImp.filterMode, normPath);
+                Assert.AreEqual(TextureImporterCompression.Uncompressed, normImp.textureCompression, normPath);
+                Assert.IsFalse(normImp.mipmapEnabled, normPath);
+
+                var spImp = AssetImporter.GetAtPath(spPath) as TextureImporter;
+                Assert.IsNotNull(spImp);
+                bool bound = spImp.secondarySpriteTextures != null &&
+                             spImp.secondarySpriteTextures.Any(t => t.name == "_NormalMap" && t.texture == normTex);
+                Assert.IsTrue(bound, $"Sprite '{spPath}' must bind '{normPath}' as secondary '_NormalMap'.");
+            }
+
+            var flameImp = AssetImporter.GetAtPath($"{spriteDir}/VaultA_CandleFlames.png") as TextureImporter;
+            Assert.IsNotNull(flameImp, "Missing VaultA_CandleFlames.png importer.");
+            Assert.AreEqual(24f, flameImp.spritePixelsPerUnit, 0.01f);
+            Assert.AreEqual(FilterMode.Point, flameImp.filterMode);
+
+            // 4. VaultA.prefab wires custom shaders, clears stray TM_VaultDecals, and uses warm-key + cool-twilight rig
+            var vaultPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Features/NhaGiamGiengChuong/Rooms/VaultA.prefab");
+            Assert.IsNotNull(vaultPrefab, "Missing VaultA.prefab.");
+
+            var decalTm = vaultPrefab.GetComponentsInChildren<Tilemap>(true).Single(t => t.name == "TM_VaultDecals");
+            var decalRend = decalTm.GetComponent<TilemapRenderer>();
+            Assert.Less(decalRend.sortingOrder, -19, "TM_VaultDecals must stay strictly behind VaultA_CathedralBackdrop (-19).");
+            Assert.AreEqual(0, decalTm.GetUsedTilesCount(), "TM_VaultDecals must contain zero Prison moss decals over the cathedral.");
+
+            SpriteRenderer FindSr(string name) =>
+                vaultPrefab.GetComponentsInChildren<SpriteRenderer>(true).Single(sr => sr.name == name);
+
+            Assert.AreEqual("Mat_VaultA_StainedGlass", FindSr("VaultA_Skylight").sharedMaterial.name);
+            Assert.AreEqual("Mat_VaultA_BannerSway", FindSr("VaultA_Banner_West").sharedMaterial.name);
+            Assert.AreEqual("Mat_VaultA_BannerSway", FindSr("VaultA_Banner_East").sharedMaterial.name);
+            Assert.AreEqual("Mat_VaultA_IvySway", FindSr("VaultA_Ivy_TopL").sharedMaterial.name);
+            Assert.AreEqual("Mat_VaultA_CandleFlame", FindSr("VaultA_CandleFlames_W").sharedMaterial.name);
+            Assert.AreEqual("Mat_VaultA_CandleFlame", FindSr("VaultA_CandleFlames_E").sharedMaterial.name);
+            Assert.AreEqual("Mat_VaultA_GodRay", FindSr("VaultA_GodrayMain").sharedMaterial.name);
+            Assert.AreEqual("Mat_VaultA_SanctuaryMist", FindSr("VaultA_SanctuaryMist").sharedMaterial.name);
+
+            var lights = vaultPrefab.GetComponentsInChildren<Light2D>(true).ToDictionary(l => l.name);
+            Assert.IsTrue(lights.ContainsKey("VaultA_SkylightSunKey"));
+            Assert.IsTrue(lights.ContainsKey("VaultA_TapestrySpotlight"));
+            Assert.IsTrue(lights.ContainsKey("VaultA_WingTwilight_W"));
+            Assert.IsTrue(lights.ContainsKey("VaultA_WingTwilight_E"));
+            Assert.IsTrue(lights.ContainsKey("VaultA_ReturnFissureSpill"));
+            Assert.Greater(lights["VaultA_WingTwilight_W"].color.b, lights["VaultA_WingTwilight_W"].color.r,
+                "Wing twilight fill must maintain cool-fill polarity (blue > red) against warm central key.");
+            Assert.Greater(lights["VaultA_SkylightSunKey"].color.r, lights["VaultA_SkylightSunKey"].color.b,
+                "Skylight sun key must maintain warm-key polarity (red > blue).");
         }
     }
 }
