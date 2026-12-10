@@ -4,7 +4,7 @@ Shader "DeadCells/GroundMist2D"
     Properties
     {
         [MainTexture][NoScaleOffset] _MainTex ("Mist Mask Sprite", 2D) = "white" {}
-        _MistColor ("Mist Color", Color) = (0.52, 0.80, 0.76, 0.62)
+        [MainColor] _MistColor ("Mist Color", Color) = (0.52, 0.80, 0.76, 0.62)
         _ScrollSpeed ("Scroll Speed", Float) = 0.04
         _NoiseScale ("Noise Scale", Float) = 3.5
     }

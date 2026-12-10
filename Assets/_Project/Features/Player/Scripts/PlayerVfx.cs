@@ -79,6 +79,14 @@ namespace DeadCells.Player
             new System.Collections.Generic.Dictionary<(Sprite, int), Sprite>();
         private SpriteRenderer _tearBody;
         private SpriteRenderer[] _activeTearStrips;
+        private SpriteRenderer[] _stunStarPool;
+        private Coroutine _stunStarsRoutine;
+        private Coroutine _scarfLeavesRoutine;
+        private GameObject _activeDriftingScarf;
+        private readonly System.Collections.Generic.List<GameObject> _activeScarfShards =
+            new System.Collections.Generic.List<GameObject>();
+        private readonly System.Collections.Generic.List<Sprite> _activeScarfPieces =
+            new System.Collections.Generic.List<Sprite>();
 
         // The landing cloud is played at the feet, nudged down this many units (3 px) so it sits on the floor.
         private const float LandDownOffset = 3f / 32f;
@@ -165,10 +173,27 @@ namespace DeadCells.Player
             }
         }
 
-        private void OnDisable() => RestoreTearBody();
+        private void OnDisable()
+        {
+            if (_stunStarsRoutine != null)
+            {
+                StopCoroutine(_stunStarsRoutine);
+                _stunStarsRoutine = null;
+            }
+            if (_scarfLeavesRoutine != null)
+            {
+                StopCoroutine(_scarfLeavesRoutine);
+                _scarfLeavesRoutine = null;
+            }
+            SetStunStarsActive(false);
+            CleanupScarfObjects();
+            RestoreTearBody();
+        }
 
         private void OnDestroy()
         {
+            CleanupScarfObjects();
+            DestroyStunStarPool();
             RestoreTearBody();
             foreach (Sprite piece in _tearSprites.Values)
                 DestroyRuntimeObject(piece);
@@ -473,8 +498,8 @@ namespace DeadCells.Player
             }
         }
 
-        // Taking a hit: a spark on the side the blow came from, a light spray of blood thrown the way the player is
-        // pushed, and a quick white flash on the body.
+        // Taking a hit: a spark on the side the blow came from and a light spray of blood thrown the way
+        // the player is pushed. Body _Flash is owned exclusively by PlayerFeedback on unscaled time.
         private void OnHurt(DamageInfo info)
         {
             Vector3 chest = ChestPoint();
@@ -482,7 +507,6 @@ namespace DeadCells.Player
             if (_spawner != null)
                 _spawner.Play(GeneratedVfx.PlayerHitSpark, chest + new Vector3(-push * 0.25f, 0f, 0f), push < 0, Random.Range(-25f, 25f));
             BloodDrops.Emit(chest, push, BloodBurst.Light, _context.GroundMask);
-            StartCoroutine(FlashBody(0.12f));
         }
 
         // Dying: a heavy burst of blood and a mist cloud, thrown the way the killing blow pushed.
@@ -494,8 +518,10 @@ namespace DeadCells.Player
             BloodDrops.Emit(chest, push, BloodBurst.Heavy, _context.GroundMask, Random.Range(-25f, 25f));
             if (_spawner != null)
                 _spawner.Play(GeneratedVfx.PlayerBloodMist, chest, push < 0, Random.Range(-10f, 10f));
-            StartCoroutine(FlashBody(0.2f));
-            StartCoroutine(ScarfLeaves());
+            if (_scarfLeavesRoutine != null)
+                StopCoroutine(_scarfLeavesRoutine);
+            CleanupScarfObjects();
+            _scarfLeavesRoutine = StartCoroutine(ScarfLeaves());
         }
 
         // The scarf (the spawn head sprite) leaves the dead player: a copy of it rises off the neck and floats in the
@@ -504,15 +530,22 @@ namespace DeadCells.Player
         private System.Collections.IEnumerator ScarfLeaves()
         {
             if (_spawnHead == null || _spawnHead.Renderer == null || _spawnHead.Renderer.sprite == null)
+            {
+                _scarfLeavesRoutine = null;
                 yield break;
+            }
             yield return new WaitForSeconds(0.3f);
-            if (_controller.Health.IsAlive)
+            if (_controller == null || _controller.Health == null || _controller.Health.IsAlive)
+            {
+                _scarfLeavesRoutine = null;
                 yield break;
+            }
 
             SpriteRenderer head = _spawnHead.Renderer;
             Vector2 feet = _context.Position;
             int facing = _context.FacingDirection;
             var go = new GameObject("DriftingScarf");
+            _activeDriftingScarf = go;
             go.transform.position = feet + new Vector2(0.24f * facing, 0.15f);
             go.transform.localScale = Vector3.one * _spawnHead.BaseScale;
             var scarf = go.AddComponent<SpriteRenderer>();
@@ -557,7 +590,8 @@ namespace DeadCells.Player
             yield return new WaitForSeconds(0.04f);
             scarf.color = Color.black;
             yield return TearApart(scarf, block);
-            Destroy(go);
+            CleanupScarfObjects();
+            _scarfLeavesRoutine = null;
         }
 
         // The scarf is smitten by the beam: it convulses, then bursts into a grid of black shards thrown out at their own speeds
@@ -570,7 +604,6 @@ namespace DeadCells.Player
             const int rows = 3;
             int count = columns * rows;
             var shards = new SpriteRenderer[count];
-            var pieces = new Sprite[count];
             var startPositions = new Vector3[count];
             var delays = new float[count];
             var speeds = new float[count];
@@ -586,13 +619,15 @@ namespace DeadCells.Player
                 int row = i / columns;
                 var cell = new Rect(rect.x + column * cellWidth, rect.y + row * cellHeight, cellWidth, cellHeight);
                 var pivot = new Vector2((source.pivot.x - column * cellWidth) / cellWidth, (source.pivot.y - row * cellHeight) / cellHeight);
-                pieces[i] = Sprite.Create(source.texture, cell, pivot, source.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+                Sprite piece = Sprite.Create(source.texture, cell, pivot, source.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+                _activeScarfPieces.Add(piece);
 
                 var go = new GameObject("ScarfShard");
+                _activeScarfShards.Add(go);
                 go.transform.SetPositionAndRotation(scarf.transform.position, scarf.transform.rotation);
                 go.transform.localScale = scarf.transform.lossyScale;
                 var shard = go.AddComponent<SpriteRenderer>();
-                shard.sprite = pieces[i];
+                shard.sprite = piece;
                 shard.flipX = scarf.flipX;
                 shard.sharedMaterial = scarf.sharedMaterial;
                 shard.sortingLayerID = scarf.sortingLayerID;
@@ -612,6 +647,8 @@ namespace DeadCells.Player
             {
                 for (int i = 0; i < count; i++)
                 {
+                    if (shards[i] == null)
+                        continue;
                     // Struck: the whole scarf convulses in place under the light, then it blows apart, the shards
                     // thrown out from its centre and falling as they spin and shrink to nothing.
                     float local = t - ScarfConvulseTime - delays[i];
@@ -631,29 +668,10 @@ namespace DeadCells.Player
                 yield return null;
             }
 
-            foreach (SpriteRenderer shard in shards)
-                Destroy(shard.gameObject);
-            foreach (Sprite piece in pieces)
-                Destroy(piece);
+            CleanupScarfShards();
         }
 
         private Vector3 ChestPoint() => (Vector3)_context.Position + Vector3.up * 0.9f;
-
-        private System.Collections.IEnumerator FlashBody(float duration)
-        {
-            var block = new MaterialPropertyBlock();
-            int flashId = Shader.PropertyToID("_Flash");
-            for (float t = 0f; t < duration; t += Time.deltaTime)
-            {
-                _context.Sprite.GetPropertyBlock(block);
-                block.SetFloat(flashId, 1f - t / duration);
-                _context.Sprite.SetPropertyBlock(block);
-                yield return null;
-            }
-            _context.Sprite.GetPropertyBlock(block);
-            block.SetFloat(flashId, 0f);
-            _context.Sprite.SetPropertyBlock(block);
-        }
 
         // A stun: a ring of gold stars circles the head for as long as the player is stunned, with a small spark where it
         // lands. The stars orbit in an ellipse, pass in front of the head and behind it, spin, and shrink away at the end.
@@ -661,41 +679,109 @@ namespace DeadCells.Player
         {
             if (_spawner != null)
                 _spawner.Play(GeneratedVfx.PlayerHitSpark, (Vector3)_context.Position + Vector3.up * StunHeadHeight, false, Random.Range(-20f, 20f), 0.8f);
-            StartCoroutine(StunStars(duration));
+            if (_stunStarsRoutine != null)
+                StopCoroutine(_stunStarsRoutine);
+            _stunStarsRoutine = StartCoroutine(StunStars(duration));
         }
 
         private System.Collections.IEnumerator StunStars(float duration)
         {
             const int count = 3;
             SpriteRenderer body = _context.Sprite;
-            var stars = new SpriteRenderer[count];
+            EnsureStunStarPool(count, body.sortingLayerID);
+            SetStunStarsActive(true);
+
+            try
+            {
+                for (float t = 0f; t < duration; t += Time.deltaTime)
+                {
+                    Vector3 centre = (Vector3)_context.Position + Vector3.up * StunHeadHeight;
+                    float shrink = Mathf.Clamp01((duration - t) / 0.2f);
+                    for (int i = 0; i < count; i++)
+                    {
+                        SpriteRenderer star = _stunStarPool[i];
+                        if (star == null)
+                            continue;
+                        float angle = t * StunOrbitSpeed + i * Mathf.PI * 2f / count;
+                        star.transform.position = centre + new Vector3(Mathf.Cos(angle) * 0.42f, Mathf.Sin(angle) * 0.13f, 0f);
+                        star.transform.rotation = Quaternion.Euler(0f, 0f, t * 240f);
+                        star.transform.localScale = Vector3.one * shrink;
+                        star.sortingLayerID = body.sortingLayerID;
+                        // The star on the near side of the orbit passes in front of the head, the far side behind it.
+                        star.sortingOrder = body.sortingOrder + (Mathf.Sin(angle) < 0f ? 2 : -1);
+                    }
+                    yield return null;
+                }
+            }
+            finally
+            {
+                SetStunStarsActive(false);
+                _stunStarsRoutine = null;
+            }
+        }
+
+        private void EnsureStunStarPool(int count, int sortingLayerId)
+        {
+            if (_stunStarPool == null || _stunStarPool.Length != count)
+                _stunStarPool = new SpriteRenderer[count];
+
             for (int i = 0; i < count; i++)
             {
+                if (_stunStarPool[i] != null)
+                    continue;
                 var go = new GameObject("StunStar");
-                stars[i] = go.AddComponent<SpriteRenderer>();
-                stars[i].sprite = GeneratedVfx.StunStar;
-                stars[i].sharedMaterial = RuntimeSprites.UnlitMaterial;
-                stars[i].sortingLayerID = body.sortingLayerID;
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = GeneratedVfx.StunStar;
+                sr.sharedMaterial = RuntimeSprites.UnlitMaterial;
+                sr.sortingLayerID = sortingLayerId;
+                go.SetActive(false);
+                _stunStarPool[i] = sr;
             }
+        }
 
-            for (float t = 0f; t < duration; t += Time.deltaTime)
+        private void SetStunStarsActive(bool active)
+        {
+            if (_stunStarPool == null)
+                return;
+            for (int i = 0; i < _stunStarPool.Length; i++)
             {
-                Vector3 centre = (Vector3)_context.Position + Vector3.up * StunHeadHeight;
-                float shrink = Mathf.Clamp01((duration - t) / 0.2f);
-                for (int i = 0; i < count; i++)
-                {
-                    float angle = t * StunOrbitSpeed + i * Mathf.PI * 2f / count;
-                    stars[i].transform.position = centre + new Vector3(Mathf.Cos(angle) * 0.42f, Mathf.Sin(angle) * 0.13f, 0f);
-                    stars[i].transform.rotation = Quaternion.Euler(0f, 0f, t * 240f);
-                    stars[i].transform.localScale = Vector3.one * shrink;
-                    // The star on the near side of the orbit passes in front of the head, the far side behind it.
-                    stars[i].sortingOrder = body.sortingOrder + (Mathf.Sin(angle) < 0f ? 2 : -1);
-                }
-                yield return null;
+                if (_stunStarPool[i] != null)
+                    _stunStarPool[i].gameObject.SetActive(active);
             }
+        }
 
-            foreach (SpriteRenderer star in stars)
-                Destroy(star.gameObject);
+        private void DestroyStunStarPool()
+        {
+            if (_stunStarPool == null)
+                return;
+            for (int i = 0; i < _stunStarPool.Length; i++)
+            {
+                if (_stunStarPool[i] != null)
+                    DestroyRuntimeObject(_stunStarPool[i].gameObject);
+                _stunStarPool[i] = null;
+            }
+            _stunStarPool = null;
+        }
+
+        private void CleanupScarfShards()
+        {
+            for (int i = 0; i < _activeScarfShards.Count; i++)
+                DestroyRuntimeObject(_activeScarfShards[i]);
+            _activeScarfShards.Clear();
+
+            for (int i = 0; i < _activeScarfPieces.Count; i++)
+                DestroyRuntimeObject(_activeScarfPieces[i]);
+            _activeScarfPieces.Clear();
+        }
+
+        private void CleanupScarfObjects()
+        {
+            CleanupScarfShards();
+            if (_activeDriftingScarf != null)
+            {
+                DestroyRuntimeObject(_activeDriftingScarf);
+                _activeDriftingScarf = null;
+            }
         }
 
         // One small puff at the feet as the player gets up onto the ledge, trailing behind.

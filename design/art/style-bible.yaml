@@ -38,6 +38,11 @@ sprites_2d:
   max_pivot_jitter_px: 3
   max_scale_drift_pct: 18.0
   max_band_color_drift: 0.28
+  scale_tiers:
+    actors_and_combat_vfx: "32 PPU, FilterMode.Point, Uncompressed (index/palette sprites & crisp pixel combat VFX)"
+    prison_masonry_and_props: "24 PPU, FilterMode.Point, Uncompressed (Stage 1/3 modular tiles & normal-mapped architecture)"
+    vaulta_sanctuary_tier: "48-220 PPU, FilterMode.Bilinear, CompressedHQ (BC7) — intentional painterly sunlit gallery tier isolated inside sealed Room_VaultA (WallTapestry_04 + 9 cathedral props), separated by fade transition from pixel-art dungeon wings"
+    gothic_dungeon_4x_atlas: "128 PPU (4x painted sheet), CompressedHQ (BC7) — Stage 2 Main_Level architectural sheet"
 
 assets_3d:
   hero_max_tris: 15000

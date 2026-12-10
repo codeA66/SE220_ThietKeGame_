@@ -208,8 +208,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 1863466380}
   _fill: {fileID: 487479859}
+  _bar: {fileID: 1863466380}
 --- !u!1 &4023043
 GameObject:
   m_ObjectHideFlags: 0
@@ -268,7 +268,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 21
     m_FontStyle: 0
     m_BestFit: 0
@@ -2781,8 +2781,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 643978850}
   _fill: {fileID: 10798467}
+  _bar: {fileID: 643978850}
 --- !u!1 &14377641
 GameObject:
   m_ObjectHideFlags: 0
@@ -2841,7 +2841,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
     m_FontSize: 19
     m_FontStyle: 1
     m_BestFit: 0
@@ -2920,7 +2920,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -3031,7 +3031,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 21
     m_FontStyle: 0
     m_BestFit: 0
@@ -3458,7 +3458,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -3907,8 +3907,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 1501701841}
   _fill: {fileID: 1353798494}
+  _bar: {fileID: 1501701841}
 --- !u!1 &69985097
 GameObject:
   m_ObjectHideFlags: 0
@@ -4502,7 +4502,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -4714,7 +4714,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -4818,7 +4818,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -4978,8 +4978,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 425390160}
   _fill: {fileID: 2021451919}
+  _bar: {fileID: 425390160}
 --- !u!1 &118744918
 GameObject:
   m_ObjectHideFlags: 0
@@ -5031,7 +5031,7 @@ TextMesh:
   m_FontSize: 48
   m_FontStyle: 0
   m_RichText: 1
-  m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+  m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_Color:
     serializedVersion: 2
     rgba: 4290502655
@@ -5060,7 +5060,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 10100, guid: 0000000000000000e000000000000000, type: 0}
+  - {fileID: 2100000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -5788,8 +5788,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 466443997}
   _fill: {fileID: 667327165}
+  _bar: {fileID: 466443997}
 --- !u!1 &139281794
 GameObject:
   m_ObjectHideFlags: 0
@@ -5937,8 +5937,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 379860438}
   _fill: {fileID: 116594018}
+  _bar: {fileID: 379860438}
 --- !u!1 &143783150
 GameObject:
   m_ObjectHideFlags: 0
@@ -6363,6 +6363,17 @@ MonoBehaviour:
   - {fileID: 914487130}
   - {fileID: 738842718}
   _sleepEnemiesOnStart: 1
+  _clearReward:
+    _gold: 0
+    _anchor: {fileID: 0}
+    _chest: {fileID: 0}
+    _openedSprite: {fileID: 0}
+    _prompt: {fileID: 0}
+    _label: {fileID: 0}
+    _readyGlow: {fileID: 0}
+    _inputActions: {fileID: 0}
+    _vfx: {fileID: 0}
+    _claimVfx: {fileID: 0}
 --- !u!1 &147612475
 GameObject:
   m_ObjectHideFlags: 0
@@ -7114,8 +7125,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 481438925}
   _fill: {fileID: 1107991903}
+  _bar: {fileID: 481438925}
 --- !u!1 &177876232
 GameObject:
   m_ObjectHideFlags: 0
@@ -7338,8 +7349,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 333611765}
   _fill: {fileID: 49499393}
+  _bar: {fileID: 333611765}
 --- !u!1 &191618632
 GameObject:
   m_ObjectHideFlags: 0
@@ -7759,7 +7770,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -8974,7 +8985,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -9585,8 +9596,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 297862395}
   _fill: {fileID: 1698645983}
+  _bar: {fileID: 297862395}
 --- !u!1 &249890367
 GameObject:
   m_ObjectHideFlags: 0
@@ -9641,6 +9652,7 @@ MonoBehaviour:
   _vessel: {fileID: 90390896}
   _emptyVessel: {fileID: 21300000, guid: 0120e43781c6a5c4392c51ae82a4d42a, type: 3}
   _glow: {fileID: 466695999}
+  _goldCost: 0
 --- !u!1 &249906986
 GameObject:
   m_ObjectHideFlags: 0
@@ -10096,8 +10108,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 1748094325}
   _fill: {fileID: 937037307}
+  _bar: {fileID: 1748094325}
 --- !u!1 &268997179
 GameObject:
   m_ObjectHideFlags: 0
@@ -10248,11 +10260,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 614256163941222291, guid: b437f0295c953a94691551e1a94d48d3, type: 3}
       propertyPath: '_variantWeaponPickups.Array.data[0]'
-      value:
+      value: 
       objectReference: {fileID: 8300000109}
     - target: {fileID: 614256163941222291, guid: b437f0295c953a94691551e1a94d48d3, type: 3}
       propertyPath: '_variantWeaponPickups.Array.data[1]'
-      value:
+      value: 
       objectReference: {fileID: 8320000101}
     - target: {fileID: 1325374163017810342, guid: b437f0295c953a94691551e1a94d48d3, type: 3}
       propertyPath: m_SortingLayer
@@ -11270,7 +11282,7 @@ TextMesh:
   m_FontSize: 48
   m_FontStyle: 0
   m_RichText: 1
-  m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+  m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_Color:
     serializedVersion: 2
     rgba: 4290502655
@@ -11299,7 +11311,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 10100, guid: 0000000000000000e000000000000000, type: 0}
+  - {fileID: 2100000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -11378,6 +11390,17 @@ MonoBehaviour:
   - {fileID: 1696171774}
   - {fileID: 226533741}
   _sleepEnemiesOnStart: 1
+  _clearReward:
+    _gold: 0
+    _anchor: {fileID: 0}
+    _chest: {fileID: 0}
+    _openedSprite: {fileID: 0}
+    _prompt: {fileID: 0}
+    _label: {fileID: 0}
+    _readyGlow: {fileID: 0}
+    _inputActions: {fileID: 0}
+    _vfx: {fileID: 0}
+    _claimVfx: {fileID: 0}
 --- !u!1 &309984105
 GameObject:
   m_ObjectHideFlags: 0
@@ -11768,7 +11791,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -11998,7 +12021,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -12463,7 +12486,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
     m_FontSize: 22
     m_FontStyle: 1
     m_BestFit: 0
@@ -12631,8 +12654,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 110858614}
   _fill: {fileID: 53614771}
+  _bar: {fileID: 110858614}
 --- !u!1 &361401106
 GameObject:
   m_ObjectHideFlags: 0
@@ -14929,8 +14952,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 1652215510}
   _fill: {fileID: 2004978941}
+  _bar: {fileID: 1652215510}
 --- !u!1 &436932014
 GameObject:
   m_ObjectHideFlags: 0
@@ -15465,7 +15488,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -16383,7 +16406,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -16972,7 +16995,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -17353,7 +17376,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
     m_FontSize: 17
     m_FontStyle: 1
     m_BestFit: 0
@@ -17937,7 +17960,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -18108,7 +18131,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -19777,7 +19800,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 26
     m_FontStyle: 0
     m_BestFit: 0
@@ -20338,7 +20361,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 18
     m_FontStyle: 0
     m_BestFit: 0
@@ -20662,7 +20685,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -21652,8 +21675,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 1985639526}
   _fill: {fileID: 1421922825}
+  _bar: {fileID: 1985639526}
 --- !u!1 &623073524
 GameObject:
   m_ObjectHideFlags: 0
@@ -22212,7 +22235,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -23394,7 +23417,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -23507,7 +23530,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
     m_FontSize: 17
     m_FontStyle: 1
     m_BestFit: 0
@@ -23616,6 +23639,17 @@ MonoBehaviour:
   - {fileID: 1187033251}
   - {fileID: 441341938}
   _sleepEnemiesOnStart: 1
+  _clearReward:
+    _gold: 0
+    _anchor: {fileID: 0}
+    _chest: {fileID: 0}
+    _openedSprite: {fileID: 0}
+    _prompt: {fileID: 0}
+    _label: {fileID: 0}
+    _readyGlow: {fileID: 0}
+    _inputActions: {fileID: 0}
+    _vfx: {fileID: 0}
+    _claimVfx: {fileID: 0}
 --- !u!1 &675081301
 GameObject:
   m_ObjectHideFlags: 0
@@ -23889,8 +23923,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 1305268191}
   _fill: {fileID: 1783753886}
+  _bar: {fileID: 1305268191}
 --- !u!1 &682802269
 GameObject:
   m_ObjectHideFlags: 0
@@ -24037,6 +24071,7 @@ MonoBehaviour:
   _vessel: {fileID: 1682431680}
   _emptyVessel: {fileID: 21300000, guid: 0120e43781c6a5c4392c51ae82a4d42a, type: 3}
   _glow: {fileID: 326615162}
+  _goldCost: 0
 --- !u!1 &685837951
 GameObject:
   m_ObjectHideFlags: 0
@@ -24240,6 +24275,10 @@ MonoBehaviour:
   _lookAheadSpeedThreshold: 0.5
   _smoothTime: 0.09
   _lookAheadSmoothTime: 0.4
+  _enableGroundLatchY: 1
+  _airborneFollowThresholdY: 3.2
+  _groundedSpeedThresholdY: 0.08
+  _groundedSettleTime: 0.06
   _useBounds: 1
   _bounds:
     serializedVersion: 2
@@ -24376,7 +24415,7 @@ AudioSource:
   m_GameObject: {fileID: 690619958}
   m_Enabled: 1
   serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
+  OutputAudioMixerGroup: {fileID: 437381627225226712, guid: 781e1cb58a58a9c4dad7059c3808e78f, type: 2}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
@@ -25299,7 +25338,7 @@ ParticleSystem:
           m_PostInfinity: 2
           m_RotationOrder: 4
       cycleCount: 1
-      repeatInterval: 0.0001
+      repeatInterval: 0.01
       probability: 1
   SizeModule:
     enabled: 0
@@ -27247,6 +27286,8 @@ MonoBehaviour:
   _playerInput: {fileID: 281073355}
   _projectileSpawner: {fileID: 697376277}
   _hitStop: {fileID: 697376276}
+  _useFixedFormationSeed: 0
+  _fixedFormationSeed: 0
 --- !u!4 &697376279
 Transform:
   m_ObjectHideFlags: 0
@@ -27320,7 +27361,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -27647,7 +27688,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -27707,7 +27748,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
     m_FontSize: 17
     m_FontStyle: 1
     m_BestFit: 0
@@ -32374,8 +32415,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 1665190}
   _fill: {fileID: 364333168}
+  _bar: {fileID: 1665190}
 --- !u!1 &802598588
 GameObject:
   m_ObjectHideFlags: 0
@@ -32704,7 +32745,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
     m_FontSize: 20
     m_FontStyle: 1
     m_BestFit: 0
@@ -33719,7 +33760,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -34094,7 +34135,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 18
     m_FontStyle: 0
     m_BestFit: 0
@@ -34172,6 +34213,17 @@ MonoBehaviour:
   - {fileID: 1189299760}
   - {fileID: 607833791}
   _sleepEnemiesOnStart: 1
+  _clearReward:
+    _gold: 0
+    _anchor: {fileID: 0}
+    _chest: {fileID: 0}
+    _openedSprite: {fileID: 0}
+    _prompt: {fileID: 0}
+    _label: {fileID: 0}
+    _readyGlow: {fileID: 0}
+    _inputActions: {fileID: 0}
+    _vfx: {fileID: 0}
+    _claimVfx: {fileID: 0}
 --- !u!1001 &857576862
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -34848,7 +34900,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -35320,7 +35372,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -37074,8 +37126,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 1951340019}
   _fill: {fileID: 1135609043}
+  _bar: {fileID: 1951340019}
 --- !u!1 &927017539
 GameObject:
   m_ObjectHideFlags: 0
@@ -37622,7 +37674,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
     m_FontSize: 20
     m_FontStyle: 1
     m_BestFit: 0
@@ -37701,7 +37753,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -38281,7 +38333,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -38378,7 +38430,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
     m_FontSize: 22
     m_FontStyle: 1
     m_BestFit: 0
@@ -38533,7 +38585,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 18
     m_FontStyle: 0
     m_BestFit: 0
@@ -38910,8 +38962,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 2118640853}
   _fill: {fileID: 1807084963}
+  _bar: {fileID: 2118640853}
 --- !u!1 &987876142
 GameObject:
   m_ObjectHideFlags: 0
@@ -38967,8 +39019,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 1061282210}
   _fill: {fileID: 375552253}
+  _bar: {fileID: 1061282210}
 --- !u!1 &988374439
 GameObject:
   m_ObjectHideFlags: 0
@@ -39930,7 +39982,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 21
     m_FontStyle: 0
     m_BestFit: 0
@@ -41467,7 +41519,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -41730,7 +41782,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -42022,8 +42074,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 887611481}
   _fill: {fileID: 1390711649}
+  _bar: {fileID: 887611481}
 --- !u!1 &1115418985
 GameObject:
   m_ObjectHideFlags: 0
@@ -42723,7 +42775,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -42963,7 +43015,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -43269,7 +43321,7 @@ TextMesh:
   m_FontSize: 48
   m_FontStyle: 0
   m_RichText: 1
-  m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+  m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_Color:
     serializedVersion: 2
     rgba: 4290502655
@@ -43298,7 +43350,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 10100, guid: 0000000000000000e000000000000000, type: 0}
+  - {fileID: 2100000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -43455,7 +43507,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 26
     m_FontStyle: 0
     m_BestFit: 0
@@ -43531,8 +43583,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 963469098}
   _fill: {fileID: 1634959493}
+  _bar: {fileID: 963469098}
 --- !u!1 &1156121519
 GameObject:
   m_ObjectHideFlags: 0
@@ -43888,7 +43940,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -44652,7 +44704,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -45089,7 +45141,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -45290,8 +45342,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 903315203}
   _fill: {fileID: 1566836221}
+  _bar: {fileID: 903315203}
 --- !u!1 &1227456790
 GameObject:
   m_ObjectHideFlags: 0
@@ -45531,8 +45583,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 1195614344}
   _fill: {fileID: 547727238}
+  _bar: {fileID: 1195614344}
 --- !u!1 &1248188885
 GameObject:
   m_ObjectHideFlags: 0
@@ -45667,7 +45719,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -45805,8 +45857,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 489083081}
   _fill: {fileID: 2006194880}
+  _bar: {fileID: 489083081}
 --- !u!1 &1256249985
 GameObject:
   m_ObjectHideFlags: 0
@@ -46030,7 +46082,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 18
     m_FontStyle: 0
     m_BestFit: 0
@@ -46382,7 +46434,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -46737,7 +46789,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -47000,7 +47052,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -47294,6 +47346,17 @@ MonoBehaviour:
   - {fileID: 836288616}
   - {fileID: 408914937}
   _sleepEnemiesOnStart: 1
+  _clearReward:
+    _gold: 0
+    _anchor: {fileID: 0}
+    _chest: {fileID: 0}
+    _openedSprite: {fileID: 0}
+    _prompt: {fileID: 0}
+    _label: {fileID: 0}
+    _readyGlow: {fileID: 0}
+    _inputActions: {fileID: 0}
+    _vfx: {fileID: 0}
+    _claimVfx: {fileID: 0}
 --- !u!1 &1316147327
 GameObject:
   m_ObjectHideFlags: 0
@@ -47420,7 +47483,7 @@ TextMesh:
   m_FontSize: 48
   m_FontStyle: 0
   m_RichText: 1
-  m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+  m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_Color:
     serializedVersion: 2
     rgba: 4290502655
@@ -47449,7 +47512,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 10100, guid: 0000000000000000e000000000000000, type: 0}
+  - {fileID: 2100000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -47623,7 +47686,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 26
     m_FontStyle: 0
     m_BestFit: 0
@@ -47702,7 +47765,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
     m_FontSize: 22
     m_FontStyle: 1
     m_BestFit: 0
@@ -47772,7 +47835,7 @@ AudioSource:
   m_GameObject: {fileID: 1325554903}
   m_Enabled: 1
   serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
+  OutputAudioMixerGroup: {fileID: 5799178489184342404, guid: 781e1cb58a58a9c4dad7059c3808e78f, type: 2}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
@@ -47967,7 +48030,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -48450,8 +48513,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 2101375804}
   _fill: {fileID: 1886933849}
+  _bar: {fileID: 2101375804}
 --- !u!1 &1342733230
 GameObject:
   m_ObjectHideFlags: 0
@@ -48582,8 +48645,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 722203529}
   _fill: {fileID: 2018537973}
+  _bar: {fileID: 722203529}
 --- !u!1 &1345354449
 GameObject:
   m_ObjectHideFlags: 0
@@ -48910,7 +48973,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -50609,7 +50672,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 21
     m_FontStyle: 0
     m_BestFit: 0
@@ -50688,7 +50751,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 21
     m_FontStyle: 0
     m_BestFit: 0
@@ -51291,7 +51354,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 18
     m_FontStyle: 0
     m_BestFit: 0
@@ -51494,7 +51557,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -51832,8 +51895,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 1817471528}
   _fill: {fileID: 1530668741}
+  _bar: {fileID: 1817471528}
 --- !u!1 &1460027099
 GameObject:
   m_ObjectHideFlags: 0
@@ -52566,6 +52629,17 @@ MonoBehaviour:
   - {fileID: 1405501365}
   - {fileID: 2071800226}
   _sleepEnemiesOnStart: 1
+  _clearReward:
+    _gold: 0
+    _anchor: {fileID: 0}
+    _chest: {fileID: 0}
+    _openedSprite: {fileID: 0}
+    _prompt: {fileID: 0}
+    _label: {fileID: 0}
+    _readyGlow: {fileID: 0}
+    _inputActions: {fileID: 0}
+    _vfx: {fileID: 0}
+    _claimVfx: {fileID: 0}
 --- !u!1 &1501701841
 GameObject:
   m_ObjectHideFlags: 0
@@ -52934,7 +53008,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -54542,8 +54616,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 676591366}
   _fill: {fileID: 24020901}
+  _bar: {fileID: 676591366}
 --- !u!1 &1568956424
 GameObject:
   m_ObjectHideFlags: 0
@@ -54859,6 +54933,17 @@ MonoBehaviour:
   - {fileID: 883940558}
   - {fileID: 1443247466}
   _sleepEnemiesOnStart: 1
+  _clearReward:
+    _gold: 0
+    _anchor: {fileID: 0}
+    _chest: {fileID: 0}
+    _openedSprite: {fileID: 0}
+    _prompt: {fileID: 0}
+    _label: {fileID: 0}
+    _readyGlow: {fileID: 0}
+    _inputActions: {fileID: 0}
+    _vfx: {fileID: 0}
+    _claimVfx: {fileID: 0}
 --- !u!1 &1576418160
 GameObject:
   m_ObjectHideFlags: 0
@@ -55107,8 +55192,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 2080280864}
   _fill: {fileID: 1759100407}
+  _bar: {fileID: 2080280864}
 --- !u!1 &1586143971
 GameObject:
   m_ObjectHideFlags: 0
@@ -55239,7 +55324,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 21
     m_FontStyle: 0
     m_BestFit: 0
@@ -55406,6 +55491,7 @@ MonoBehaviour:
   _vessel: {fileID: 471834645}
   _emptyVessel: {fileID: 21300000, guid: 0120e43781c6a5c4392c51ae82a4d42a, type: 3}
   _glow: {fileID: 971332697}
+  _goldCost: 0
 --- !u!1 &1593887287
 GameObject:
   m_ObjectHideFlags: 0
@@ -56621,7 +56707,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -57541,7 +57627,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
     m_FontSize: 19
     m_FontStyle: 1
     m_BestFit: 0
@@ -57979,7 +58065,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -58591,6 +58677,17 @@ MonoBehaviour:
   - {fileID: 2065874489}
   - {fileID: 476607913}
   _sleepEnemiesOnStart: 1
+  _clearReward:
+    _gold: 0
+    _anchor: {fileID: 0}
+    _chest: {fileID: 0}
+    _openedSprite: {fileID: 0}
+    _prompt: {fileID: 0}
+    _label: {fileID: 0}
+    _readyGlow: {fileID: 0}
+    _inputActions: {fileID: 0}
+    _vfx: {fileID: 0}
+    _claimVfx: {fileID: 0}
 --- !u!1001 &1702356728
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -59076,6 +59173,17 @@ MonoBehaviour:
   _enemies:
   - {fileID: 282917760}
   _sleepEnemiesOnStart: 1
+  _clearReward:
+    _gold: 0
+    _anchor: {fileID: 0}
+    _chest: {fileID: 0}
+    _openedSprite: {fileID: 0}
+    _prompt: {fileID: 0}
+    _label: {fileID: 0}
+    _readyGlow: {fileID: 0}
+    _inputActions: {fileID: 0}
+    _vfx: {fileID: 0}
+    _claimVfx: {fileID: 0}
 --- !u!1 &1730612822
 GameObject:
   m_ObjectHideFlags: 0
@@ -59355,6 +59463,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Combat::DeadCells.Combat.Hurtbox
   _health: {fileID: 1577422746}
+  _renderer: {fileID: 0}
 --- !u!61 &1749297997
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -60167,7 +60276,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -61352,6 +61461,17 @@ MonoBehaviour:
   - {fileID: 613929151}
   - {fileID: 1822438494}
   _sleepEnemiesOnStart: 1
+  _clearReward:
+    _gold: 0
+    _anchor: {fileID: 0}
+    _chest: {fileID: 0}
+    _openedSprite: {fileID: 0}
+    _prompt: {fileID: 0}
+    _label: {fileID: 0}
+    _readyGlow: {fileID: 0}
+    _inputActions: {fileID: 0}
+    _vfx: {fileID: 0}
+    _claimVfx: {fileID: 0}
 --- !u!1 &1801403462
 GameObject:
   m_ObjectHideFlags: 0
@@ -61686,7 +61806,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
     m_FontSize: 23
     m_FontStyle: 1
     m_BestFit: 0
@@ -61849,6 +61969,7 @@ MonoBehaviour:
   _vessel: {fileID: 1284770471}
   _emptyVessel: {fileID: 21300000, guid: 0120e43781c6a5c4392c51ae82a4d42a, type: 3}
   _glow: {fileID: 1353181253}
+  _goldCost: 0
 --- !u!4 &1807615029
 Transform:
   m_ObjectHideFlags: 0
@@ -62277,8 +62398,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 1667317366}
   _fill: {fileID: 1523232406}
+  _bar: {fileID: 1667317366}
 --- !u!1 &1826685709
 GameObject:
   m_ObjectHideFlags: 0
@@ -62851,7 +62972,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3
   m_NormalMapQuality: 2
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -62955,7 +63076,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -63159,7 +63280,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
     m_FontSize: 19
     m_FontStyle: 1
     m_BestFit: 0
@@ -63445,7 +63566,7 @@ TextMesh:
   m_FontSize: 48
   m_FontStyle: 0
   m_RichText: 1
-  m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+  m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_Color:
     serializedVersion: 2
     rgba: 4290502655
@@ -63474,7 +63595,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 10100, guid: 0000000000000000e000000000000000, type: 0}
+  - {fileID: 2100000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -64464,7 +64585,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -65459,8 +65580,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 661209333}
   _fill: {fileID: 1268974296}
+  _bar: {fileID: 661209333}
 --- !u!1 &1951340019
 GameObject:
   m_ObjectHideFlags: 0
@@ -65775,7 +65896,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -66773,7 +66894,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 21
     m_FontStyle: 0
     m_BestFit: 0
@@ -67190,7 +67311,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -67548,6 +67669,7 @@ MonoBehaviour:
   _vessel: {fileID: 816298162}
   _emptyVessel: {fileID: 21300000, guid: 0120e43781c6a5c4392c51ae82a4d42a, type: 3}
   _glow: {fileID: 331461154}
+  _goldCost: 0
 --- !u!1 &2050888506
 GameObject:
   m_ObjectHideFlags: 0
@@ -67695,6 +67817,17 @@ MonoBehaviour:
   _enemies:
   - {fileID: 639596360}
   _sleepEnemiesOnStart: 1
+  _clearReward:
+    _gold: 0
+    _anchor: {fileID: 0}
+    _chest: {fileID: 0}
+    _openedSprite: {fileID: 0}
+    _prompt: {fileID: 0}
+    _label: {fileID: 0}
+    _readyGlow: {fileID: 0}
+    _inputActions: {fileID: 0}
+    _vfx: {fileID: 0}
+    _claimVfx: {fileID: 0}
 --- !u!1 &2054765810
 GameObject:
   m_ObjectHideFlags: 0
@@ -67845,7 +67978,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 21
     m_FontStyle: 0
     m_BestFit: 0
@@ -67996,8 +68129,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 2106715418}
   _fill: {fileID: 909519448}
+  _bar: {fileID: 2106715418}
 --- !u!1 &2062836377
 GameObject:
   m_ObjectHideFlags: 0
@@ -68024,7 +68157,7 @@ AudioSource:
   m_GameObject: {fileID: 2062836377}
   m_Enabled: 1
   serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
+  OutputAudioMixerGroup: {fileID: 4879358432333674732, guid: 781e1cb58a58a9c4dad7059c3808e78f, type: 2}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 8300000, guid: dbc9d20f03341494ba6f0b2bf6bc8409, type: 3}
   m_PlayOnAwake: 0
@@ -69460,7 +69593,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -69763,8 +69896,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 104954498}
   _fill: {fileID: 2126548034}
+  _bar: {fileID: 104954498}
 --- !u!1 &2093716959
 GameObject:
   m_ObjectHideFlags: 0
@@ -70007,12 +70140,12 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
     m_FontSize: 48
     m_FontStyle: 1
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 48
     m_Alignment: 4
     m_AlignByGeometry: 0
     m_RichText: 1
@@ -70157,8 +70290,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 1332003900}
   _fill: {fileID: 192359455}
+  _bar: {fileID: 1332003900}
 --- !u!1 &2101791841
 GameObject:
   m_ObjectHideFlags: 0
@@ -71179,7 +71312,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -71847,8 +71980,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _bar: {fileID: 329758052}
   _fill: {fileID: 1576418161}
+  _bar: {fileID: 329758052}
 --- !u!1 &8200000100
 GameObject:
   m_ObjectHideFlags: 0
@@ -72075,7 +72208,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 073797afb82c5a1438f328866b10b3f0, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Unity.RenderPipelines.Universal.2D.Runtime::UnityEngine.Rendering.Universal.Light2D
   m_ComponentVersion: 4
   m_LightType: 3
@@ -72098,7 +72231,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -72183,7 +72316,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4aa0b582f7be2fe40960d4dc78030c5d, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Player::DeadCells.Player.PowerScrollPickup
   _range: 1.35
   _prompt: {fileID: 8200000112}
@@ -72233,7 +72366,7 @@ TextMesh:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8200000112}
-  m_Text: "N\u00e2ng c\u1ea5p \u00b7 50 v\u00e0ng"
+  m_Text: "N\xE2ng c\u1EA5p \xB7 50 v\xE0ng"
   m_OffsetZ: 0
   m_CharacterSize: 0.045
   m_LineSpacing: 1
@@ -72243,7 +72376,7 @@ TextMesh:
   m_FontSize: 48
   m_FontStyle: 0
   m_RichText: 1
-  m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+  m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_Color:
     serializedVersion: 2
     rgba: 4290502655
@@ -72272,7 +72405,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 10100, guid: 0000000000000000e000000000000000, type: 0}
+  - {fileID: 2100000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -72431,7 +72564,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 073797afb82c5a1438f328866b10b3f0, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Unity.RenderPipelines.Universal.2D.Runtime::UnityEngine.Rendering.Universal.Light2D
   m_ComponentVersion: 4
   m_LightType: 3
@@ -72454,7 +72587,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -72534,7 +72667,7 @@ TextMesh:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8300000103}
-  m_Text: "Ki\u1ebfm Ch\u1ea5n\n[E/\u25b3/Y] \u0110\u1ed5i ki\u1ebfm\n-20% s\u00e1t th\u01b0\u01a1ng \u00b7 +50% \u0111\u1ea9y l\u00f9i"
+  m_Text: "Ki\u1EBFm Ch\u1EA5n\n[E/\u25B3/Y] \u0110\u1ED5i ki\u1EBFm\n-20% s\xE1t th\u01B0\u01A1ng \xB7 +50% \u0111\u1EA9y l\xF9i"
   m_OffsetZ: 0
   m_CharacterSize: 0.045
   m_LineSpacing: 1
@@ -72544,7 +72677,7 @@ TextMesh:
   m_FontSize: 48
   m_FontStyle: 0
   m_RichText: 1
-  m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+  m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_Color:
     serializedVersion: 2
     rgba: 4290502655
@@ -72573,7 +72706,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 10100, guid: 0000000000000000e000000000000000, type: 0}
+  - {fileID: 2100000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -72642,7 +72775,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3bf8f2ea5995c564286e5a0c894d2c77, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Player::DeadCells.Player.StarterWeaponPickup
   _slot: 0
   _range: 1.25
@@ -72650,6 +72783,7 @@ MonoBehaviour:
   _light: {fileID: 8300000102}
   _prompt: {fileID: 8300000103}
   _swordVariant: 1
+  _bowVariant: 0
 --- !u!1 &8300000110
 GameObject:
   m_ObjectHideFlags: 0
@@ -72893,7 +73027,7 @@ RectTransform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8310000105}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 2.4, z: 0}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 0.015, y: 0.015, z: 0.015}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -72985,7 +73119,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
   m_Color: {r: 0.08, g: 0.08, b: 0.12, a: 0.86}
@@ -73060,7 +73194,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5f7201a12d95ffc409449d95f23cf332, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
   m_Material: {fileID: 0}
   m_Color: {r: 1, g: 0.88, b: 0.42, a: 1}
@@ -73071,7 +73205,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 2209d608cf1cead4f9a0b55bfded6a54, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 0
@@ -73083,7 +73217,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "D\u1ecdn khu ch\u1ee9a \u00b7 0/4"
+  m_Text: "D\u1ECDn khu ch\u1EE9a \xB7 0/4"
 --- !u!1 &8310000116
 GameObject:
   m_ObjectHideFlags: 0
@@ -73126,7 +73260,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 073797afb82c5a1438f328866b10b3f0, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Unity.RenderPipelines.Universal.2D.Runtime::UnityEngine.Rendering.Universal.Light2D
   m_ComponentVersion: 4
   m_LightType: 3
@@ -73149,7 +73283,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -73215,13 +73349,14 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3bf8f2ea5995c564286e5a0c894d2c77, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Player::DeadCells.Player.StarterWeaponPickup
   _slot: 1
   _range: 1.25
   _icon: {fileID: 8320000112}
   _light: {fileID: 8320000105}
   _prompt: {fileID: 8320000106}
+  _swordVariant: 0
   _bowVariant: 1
 --- !u!4 &8320000102
 Transform:
@@ -73283,7 +73418,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 073797afb82c5a1438f328866b10b3f0, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Unity.RenderPipelines.Universal.2D.Runtime::UnityEngine.Rendering.Universal.Light2D
   m_ComponentVersion: 4
   m_LightType: 3
@@ -73306,7 +73441,7 @@ MonoBehaviour:
   m_NormalMapDistance: 3.2
   m_NormalMapQuality: 0
   m_UseNormalMap: 0
-  m_ShadowsEnabled: 1
+  m_ShadowsEnabled: 0
   m_ShadowIntensity: 0.75
   m_ShadowSoftness: 0.3
   m_ShadowSoftnessFalloffIntensity: 0.5
@@ -73371,7 +73506,7 @@ TextMesh:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8320000106}
-  m_Text: "Cung D\u00e2y Ng\u1eafn\n[E/\u25b3/Y] \u0110\u1ed5i cung\n-30% th\u1eddi gian k\u00e9o \u00b7 -28% s\u00e1t th\u01b0\u01a1ng"
+  m_Text: "Cung D\xE2y Ng\u1EAFn\n[E/\u25B3/Y] \u0110\u1ED5i cung\n-30% th\u1EDDi gian k\xE9o \xB7 -28% s\xE1t th\u01B0\u01A1ng"
   m_OffsetZ: 0
   m_CharacterSize: 0.045
   m_LineSpacing: 1
@@ -73381,7 +73516,7 @@ TextMesh:
   m_FontSize: 48
   m_FontStyle: 0
   m_RichText: 1
-  m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+  m_Font: {fileID: 12800000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_Color:
     serializedVersion: 2
     rgba: 4294963908
@@ -73410,7 +73545,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 10100, guid: 0000000000000000e000000000000000, type: 0}
+  - {fileID: 2100000, guid: b1ef9f3a118784c4e936ddd6c3bbc645, type: 3}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

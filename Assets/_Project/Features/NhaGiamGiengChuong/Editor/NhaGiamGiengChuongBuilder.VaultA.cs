@@ -27,10 +27,15 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
 
         private static void ConfigureVaultASpriteImporters()
         {
-            // Monumental full-res lossless centerpiece tapestry (1082x1454 @ 135 PPU = 8.01u x 10.77u)
-            ConfigureSingleSpriteImporter($"{VaultASpriteFolder}/WallTapestry_04.png", 135f, FilterMode.Bilinear, 2048);
+            // Monumental full-res centerpiece tapestry (1082x1454 @ 135 PPU = 8.01u x 10.77u), BC7 CompressedHQ
+            ConfigureSingleSpriteImporter(
+                $"{VaultASpriteFolder}/WallTapestry_04.png",
+                135f,
+                FilterMode.Bilinear,
+                2048,
+                TextureImporterCompression.CompressedHQ);
 
-            // High-craft generated Gothic sanctuary sprites (crisp Bilinear at native resolution)
+            // High-craft Gothic sanctuary sprites (Bilinear + BC7 CompressedHQ, Sanctuary Scale Tier in style-bible.yaml)
             (string fileName, float ppu, int maxSize)[] highCraftProps =
             {
                 ("VaultA_CathedralBackdrop.png", 48f, 2048),
@@ -44,7 +49,12 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 ("VaultA_StonePlinth.png", 220f, 512),
             };
             foreach (var item in highCraftProps)
-                ConfigureSingleSpriteImporter($"{VaultASpriteFolder}/{item.fileName}", item.ppu, FilterMode.Bilinear, item.maxSize);
+                ConfigureSingleSpriteImporter(
+                    $"{VaultASpriteFolder}/{item.fileName}",
+                    item.ppu,
+                    FilterMode.Bilinear,
+                    item.maxSize,
+                    TextureImporterCompression.CompressedHQ);
 
             // Native 24-PPU pixel-art masonry & floor sprites
             string[] props24 =
@@ -55,10 +65,20 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 "VaultA_DarkFissure.png",
             };
             foreach (string fileName in props24)
-                ConfigureSingleSpriteImporter($"{VaultASpriteFolder}/{fileName}", 24f, FilterMode.Point, 512);
+                ConfigureSingleSpriteImporter(
+                    $"{VaultASpriteFolder}/{fileName}",
+                    24f,
+                    FilterMode.Point,
+                    512,
+                    TextureImporterCompression.Uncompressed);
         }
 
-        private static void ConfigureSingleSpriteImporter(string assetPath, float ppu, FilterMode filterMode = FilterMode.Point, int maxTextureSize = 2048)
+        private static void ConfigureSingleSpriteImporter(
+            string assetPath,
+            float ppu,
+            FilterMode filterMode = FilterMode.Point,
+            int maxTextureSize = 2048,
+            TextureImporterCompression compression = TextureImporterCompression.Uncompressed)
         {
             var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
             if (importer == null)
@@ -90,9 +110,9 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 importer.maxTextureSize = maxTextureSize;
                 dirty = true;
             }
-            if (importer.textureCompression != TextureImporterCompression.Uncompressed)
+            if (importer.textureCompression != compression)
             {
-                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.textureCompression = compression;
                 dirty = true;
             }
             if (importer.mipmapEnabled)

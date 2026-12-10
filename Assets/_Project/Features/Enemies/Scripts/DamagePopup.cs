@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 
 namespace DeadCells.Enemies
@@ -52,8 +53,9 @@ namespace DeadCells.Enemies
         {
             if (s_font == null)
             {
-                s_font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                s_font.RequestCharactersInTexture(Glyphs, FontSize, FontStyle.Bold);
+                s_font = LoadPopupFont();
+                if (s_font != null)
+                    s_font.RequestCharactersInTexture(Glyphs, FontSize, FontStyle.Bold);
                 s_block = new MaterialPropertyBlock();
             }
 
@@ -106,7 +108,8 @@ namespace DeadCells.Enemies
             text.fontStyle = FontStyle.Bold;
 
             var renderer = go.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = s_font.material;
+            if (s_font != null)
+                renderer.sharedMaterial = s_font.material;
             int vfxLayer = SortingLayer.NameToID("VFX");
             if (vfxLayer != 0)
                 renderer.sortingLayerID = vfxLayer;
@@ -117,6 +120,32 @@ namespace DeadCells.Enemies
             popup._renderer = renderer;
             popup._cachedTransform = go.transform;
             return popup;
+        }
+
+        private static Font LoadPopupFont()
+        {
+            // Load curated OFL display font from the Resources HudFontCatalog without coupling Enemies.asmdef to HUD.asmdef.
+            ScriptableObject catalog = Resources.Load<ScriptableObject>("HudFontCatalog");
+            if (catalog != null)
+            {
+                PropertyInfo prop = catalog.GetType().GetProperty("DisplayFont", BindingFlags.Instance | BindingFlags.Public);
+                if (prop != null && prop.GetValue(catalog) is Font displayFont && displayFont != null)
+                    return displayFont;
+            }
+
+#if UNITY_EDITOR
+            Font editorFont = UnityEditor.AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Art/Fonts/crimson_pro_bold.ttf");
+            if (editorFont != null)
+                return editorFont;
+#endif
+            try
+            {
+                return Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Palatino Linotype", "Cambria" }, FontSize);
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private void Play(Vector3 position, int amount, int direction, bool critical)

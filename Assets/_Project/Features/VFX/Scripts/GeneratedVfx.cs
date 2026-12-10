@@ -288,6 +288,36 @@ namespace DeadCells.VFX
             return pool[index];
         }
 
+        /// <summary>
+        /// Pre-builds common procedural combat and locomotion VFX textures up front during loading
+        /// so first-hit combat never hitches on CPU pixel rasterization.
+        /// </summary>
+        public static void PrewarmCommon()
+        {
+            _ = HitSpark;
+            _ = CritSpark;
+            _ = BloodMist;
+            _ = PlayerHitSpark;
+            _ = PlayerBloodMist;
+            _ = DeathPuff;
+            _ = ShieldClang;
+            _ = MuzzleFlash;
+            _ = MuzzleFlashHeavy;
+            _ = ArrowImpact;
+            _ = ArrowImpactHeavy;
+            _ = StunStar;
+
+            for (int i = 0; i < DustVariants; i++)
+            {
+                if (!IsUsable(s_runDust[i]))
+                    s_runDust[i] = Register(VfxDefinition.Create($"Vfx_RunDust{i}", BuildDust(5 + i * 17), Fps, 1f, 1, 2));
+                if (!IsUsable(s_rollDust[i]))
+                    s_rollDust[i] = Register(VfxDefinition.Create($"Vfx_RollDust{i}", BuildRollDust(77 + i * 13), Fps, 1f, 1, 1));
+                if (!IsUsable(s_ledgeDust[i]))
+                    s_ledgeDust[i] = Register(VfxDefinition.Create($"Vfx_LedgeDust{i}", BuildDust(41 + i * 11), Fps, 0.55f, 1, 1));
+            }
+        }
+
         // Shield clang, drawn for an attacker on the right (flip it for the left): a sharp lens of light
         // standing along the shield face with a short cross glint and diagonal glints, a hot white core, and
         // thin rays fanning out toward the attacker. Pale white and cream, then it breaks up in dithered

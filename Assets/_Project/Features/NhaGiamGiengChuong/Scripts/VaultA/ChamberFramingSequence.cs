@@ -1,21 +1,22 @@
 using System.Collections;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
+using DeadCells.HUD;
 using DeadCells.Player;
 using UnityEngine;
 
 namespace DeadCells.NhaGiamGiengChuong
 {
     /// <summary>
-    /// One-shot unskippable framing sequence inside Room_VaultA: locks player input, waits for
-    /// grounded contact if entered mid-air, hides gameplay HUD, slides letterbox bars, fades in
-    /// gentle chamber piano audio, walks the player slowly to the viewing point while gliding the
-    /// camera up onto WallTapestry_04, holds quietly, returns camera/HUD/control, and unlocks the
-    /// WallInscription quote trigger.
+    /// One-shot skippable (0.6s Hold-to-Skip) framing sequence inside Room_VaultA following the
+    /// Cutscene Sandbox Contract: unscaled waits, try/finally restoration, MinimapHud sequence block,
+    /// atomic end-state snap on skip, and 0.5s post-cutscene invulnerability grace after control restore.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ChamberFramingSequence : MonoBehaviour
     {
+        public const float SkipHoldSeconds = 0.6f;
+        public const float PostCutsceneGraceSeconds = 0.5f;
         [SerializeField] private LevelRunController _run;
         [SerializeField] private PlayerController _player;
         [SerializeField] private Health _playerHealth;
@@ -193,84 +194,202 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             _hasPlayed = true;
             _isPlaying = true;
+            bool skipped = false;
+            float skipHoldElapsed = 0f;
 
-            CaptureAndHideHud();
-
-            if (_player != null)
-                _player.EnterTransitionLock();
-
-            StartChamberAudioFadeIn();
-
-            // Wait for feet to touch solid floor if player entered mid-jump/roll
-            float groundWait = 0f;
-            while (_player != null && _player.Context != null && !_player.Context.IsGrounded && groundWait < 2.0f)
+            try
             {
-                groundWait += Time.deltaTime;
-                yield return null;
-            }
+                CaptureAndHideHud();
+                MinimapHud.SetSequenceBlocked(true);
 
-            if (_player != null)
-                _player.BeginScriptedWalk(_walkTargetX, _walkSpeedMultiplier);
+                if (_player != null)
+                    _player.EnterTransitionLock();
 
-            if (_cameraFollow != null)
-                _cameraFollow.BeginFocusOverride(_cameraFocusPoint, _focusSmoothTime, _focusOrthoSize, bypassBounds: false);
+                StartChamberAudioFadeIn();
 
-            if (_fader != null)
-            {
-                float lbDur = _holdDuration > 0f ? _letterboxDuration : 0f;
-                if (lbDur > 0f)
-                    StartCoroutine(_fader.SlideLetterbox(1f, lbDur));
+                // Wait for feet to touch solid floor if player entered mid-jump/roll (unscaled & pause-safe).
+                float groundWait = 0f;
+                while (_player != null && _player.Context != null && !_player.Context.IsGrounded && groundWait < 2.0f)
+                {
+                    float udt = Time.unscaledDeltaTime;
+                    if (Time.timeScale > 0f)
+                        groundWait += udt;
+                    if (AdvanceSkipHold(ref skipHoldElapsed, udt))
+                    {
+                        skipped = true;
+                        break;
+                    }
+                    yield return null;
+                }
+
+                if (!skipped)
+                {
+                    if (_player != null)
+                        _player.BeginScriptedWalk(_walkTargetX, _walkSpeedMultiplier);
+
+                    if (_cameraFollow != null)
+                        _cameraFollow.BeginFocusOverride(_cameraFocusPoint, _focusSmoothTime, _focusOrthoSize, bypassBounds: false);
+
+                    if (_fader != null)
+                    {
+                        float lbDur = _holdDuration > 0f ? _letterboxDuration : 0f;
+                        if (lbDur > 0f)
+                            StartCoroutine(_fader.SlideLetterbox(1f, lbDur));
+                        else
+                            _fader.SetLetterbox(1f);
+                    }
+
+                    // Wait until player reaches viewing point (bounded by safety timeout).
+                    float walkElapsed = 0f;
+                    while (_player != null && !_player.HasArrivedAtScriptedTarget && walkElapsed < 4.5f)
+                    {
+                        float udt = Time.unscaledDeltaTime;
+                        if (Time.timeScale > 0f)
+                            walkElapsed += udt;
+                        if (AdvanceSkipHold(ref skipHoldElapsed, udt))
+                        {
+                            skipped = true;
+                            break;
+                        }
+                        yield return null;
+                    }
+                }
+
+                // Quiet hold on illuminated tapestry + gentle piano (zero text).
+                if (!skipped && _holdDuration > 0f)
+                {
+                    float held = 0f;
+                    while (held < _holdDuration)
+                    {
+                        float udt = Time.unscaledDeltaTime;
+                        held += udt;
+                        if (AdvanceSkipHold(ref skipHoldElapsed, udt))
+                        {
+                            skipped = true;
+                            break;
+                        }
+                        yield return null;
+                    }
+                }
+
+                if (skipped)
+                {
+                    SnapToEndState();
+                }
                 else
-                    _fader.SetLetterbox(1f);
-            }
-
-            // Wait until player reaches viewing point (bounded by safety timeout)
-            float walkElapsed = 0f;
-            while (_player != null && !_player.HasArrivedAtScriptedTarget && walkElapsed < 4.5f)
-            {
-                walkElapsed += Time.deltaTime;
-                yield return null;
-            }
-
-            // Quiet hold on illuminated tapestry + gentle piano (zero text)
-            if (_holdDuration > 0f)
-            {
-                float held = 0f;
-                while (held < _holdDuration)
                 {
-                    held += Time.deltaTime;
-                    yield return null;
+                    if (_cameraFollow != null)
+                        _cameraFollow.EndFocusOverride(_returnSmoothTime);
+
+                    if (_fader != null)
+                    {
+                        float lbDur = _returnSmoothTime > 0f ? _letterboxDuration : 0f;
+                        if (lbDur > 0f)
+                        {
+                            Coroutine slideOut = StartCoroutine(_fader.SlideLetterbox(0f, lbDur));
+                            float lbElapsed = 0f;
+                            while (lbElapsed < lbDur)
+                            {
+                                float udt = Time.unscaledDeltaTime;
+                                lbElapsed += udt;
+                                if (AdvanceSkipHold(ref skipHoldElapsed, udt))
+                                {
+                                    skipped = true;
+                                    if (slideOut != null)
+                                        StopCoroutine(slideOut);
+                                    SnapToEndState();
+                                    break;
+                                }
+                                yield return null;
+                            }
+                        }
+                        else
+                        {
+                            _fader.SetLetterbox(0f);
+                        }
+                    }
+
+                    if (!skipped && _returnSmoothTime > 0f)
+                    {
+                        float settle = Mathf.Max(0f, _returnSmoothTime - _letterboxDuration + 0.15f);
+                        float waited = 0f;
+                        while (waited < settle)
+                        {
+                            float udt = Time.unscaledDeltaTime;
+                            waited += udt;
+                            if (AdvanceSkipHold(ref skipHoldElapsed, udt))
+                            {
+                                SnapToEndState();
+                                break;
+                            }
+                            yield return null;
+                        }
+                    }
                 }
             }
+            finally
+            {
+                if (_fader != null && _fader.LetterboxAmount > 0.001f)
+                    _fader.SetLetterbox(0f);
+                if (_cameraFollow != null && _cameraFollow.IsFocusOverrideActive)
+                    _cameraFollow.EndFocusOverride(0f);
 
-            if (_cameraFollow != null)
-                _cameraFollow.EndFocusOverride(_returnSmoothTime);
+                MinimapHud.SetSequenceBlocked(false);
+
+                if (_run == null || _run.IsPlaying)
+                    RestoreHud();
+
+                if (_player != null)
+                {
+                    _player.RestorePlayerControlAndPhysics();
+                    if (_playerHealth == null || _playerHealth.IsAlive)
+                        _player.GrantBriefInvulnerability(PostCutsceneGraceSeconds);
+                }
+
+                if (_inscription != null)
+                    _inscription.Unlock();
+
+                _isPlaying = false;
+                _activeCoroutine = null;
+            }
+        }
+
+        private bool AdvanceSkipHold(ref float skipHoldElapsed, float unscaledDt)
+        {
+            bool held = _player != null &&
+                        _player.Context != null &&
+                        _player.Context.Input != null &&
+                        _player.Context.Input.IsSkipHeld;
+            if (!held)
+            {
+                skipHoldElapsed = 0f;
+                return false;
+            }
+
+            skipHoldElapsed += Mathf.Max(0f, unscaledDt);
+            return skipHoldElapsed >= SkipHoldSeconds;
+        }
+
+        private void SnapToEndState()
+        {
+            if (_player != null)
+            {
+                Vector3 pos = _player.transform.position;
+                _player.TeleportTo(new Vector2(_walkTargetX, pos.y), 1);
+                Physics2D.SyncTransforms();
+            }
 
             if (_fader != null)
+                _fader.SetLetterbox(0f);
+
+            if (_cameraFollow != null)
             {
-                float lbDur = _returnSmoothTime > 0f ? _letterboxDuration : 0f;
-                yield return _fader.SlideLetterbox(0f, lbDur);
+                if (_cameraFollow.IsFocusOverrideActive)
+                    _cameraFollow.EndFocusOverride(0f);
+                _cameraFollow.SnapToTarget();
             }
 
-            if (_returnSmoothTime > 0f)
-            {
-                float settle = Mathf.Max(0f, _returnSmoothTime - _letterboxDuration + 0.15f);
-                float waited = 0f;
-                while (waited < settle)
-                {
-                    waited += Time.deltaTime;
-                    yield return null;
-                }
-            }
-
-            RestoreHud();
-            if (_player != null)
-                _player.EndScriptedSequence();
-            if (_inscription != null)
-                _inscription.Unlock();
-
-            _isPlaying = false;
-            _activeCoroutine = null;
+            FadeChamberAudio(_targetAudioVolume, 0f, stopAtZero: false);
         }
 
         private bool CanTriggerNow()
@@ -315,6 +434,7 @@ namespace DeadCells.NhaGiamGiengChuong
         private void RestoreStateAfterInterrupt(bool restoreHud)
         {
             _isPlaying = false;
+            MinimapHud.SetSequenceBlocked(false);
             if (restoreHud)
                 RestoreHud();
             if (_fader != null)
@@ -322,7 +442,11 @@ namespace DeadCells.NhaGiamGiengChuong
             if (_cameraFollow != null && _cameraFollow.IsFocusOverrideActive)
                 _cameraFollow.EndFocusOverride(0f);
             if (_player != null && _player.IsInScriptedSequence)
-                _player.EndScriptedSequence();
+            {
+                _player.RestorePlayerControlAndPhysics();
+                if (_playerHealth == null || _playerHealth.IsAlive)
+                    _player.GrantBriefInvulnerability(PostCutsceneGraceSeconds);
+            }
         }
 
         private void StartChamberAudioFadeIn() =>

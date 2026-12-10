@@ -23,12 +23,41 @@ namespace DeadCells.CameraSystem
         [SerializeField] private float _smoothTime = 0.15f;
         [SerializeField] private float _lookAheadSmoothTime = 0.4f;
 
+        [Header("Platformer Vertical Latch")]
+        [Tooltip("Holds vertical camera anchor steady during routine single jumps and latches on grounded landings or large climbs/drops.")]
+        [SerializeField] private bool _enableGroundLatchY = true;
+        [Tooltip("Airborne vertical excursion (units) beyond which camera follows high climbs or deep drops.")]
+        [SerializeField] private float _airborneFollowThresholdY = 3.2f;
+        [Tooltip("Vertical speed threshold (units/s) below which target is considered settled on a ledge/floor.")]
+        [SerializeField] private float _groundedSpeedThresholdY = 0.08f;
+        [Tooltip("Seconds of settled vertical speed required to latch a new platform height.")]
+        [SerializeField] private float _groundedSettleTime = 0.06f;
+
         [Header("Bounds (optional)")]
         [SerializeField] private bool _useBounds;
         [SerializeField] private Rect _bounds = new Rect(-20f, -5f, 40f, 30f);
 
+        private static float s_screenShakeScale = 1f;
+
+        /// <summary>
+        /// Global accessibility multiplier [0..1] applied to both Screen Shake and directional Camera Punch.
+        /// </summary>
+        public static float ScreenShakeScale
+        {
+            get => s_screenShakeScale;
+            set => s_screenShakeScale = Mathf.Clamp01(value);
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => s_screenShakeScale = 1f;
+
         private Camera _camera;
+        private Rigidbody2D _targetBody;
         private Vector2 _focus;
+        private float _latchedFocusY;
+        private float _groundedSettleTimer;
+        private bool _hasExplicitGroundedState;
+        private bool _explicitGrounded;
         private Vector2 _lastTargetPosition;
         private float _lookAheadCurrent;
         private float _lookAheadVelocity;
@@ -54,6 +83,19 @@ namespace DeadCells.CameraSystem
         public bool IsFocusOverrideActive => _focusOverrideActive;
         public bool UseBounds => _useBounds;
         public Rect CurrentBounds => _bounds;
+        public bool EnableGroundLatchY
+        {
+            get => _enableGroundLatchY;
+            set => _enableGroundLatchY = value;
+        }
+
+        public void SetTargetGrounded(bool isGrounded)
+        {
+            _hasExplicitGroundedState = true;
+            _explicitGrounded = isGrounded;
+        }
+
+        public void ClearExplicitGroundedState() => _hasExplicitGroundedState = false;
 
         private void Awake()
         {
@@ -67,7 +109,10 @@ namespace DeadCells.CameraSystem
         {
             if (_target == null)
                 return;
+            _targetBody = _target.GetComponent<Rigidbody2D>();
             _focus = (Vector2)_target.position + _offset;
+            _latchedFocusY = _focus.y;
+            _groundedSettleTimer = 0f;
             _lastTargetPosition = _target.position;
             transform.position = new Vector3(_focus.x, _focus.y, transform.position.z);
             _basePosition = transform.position;
@@ -112,7 +157,10 @@ namespace DeadCells.CameraSystem
             }
             if (_target != null)
             {
+                _targetBody = _target.GetComponent<Rigidbody2D>();
                 _focus = (Vector2)_target.position + _offset;
+                _latchedFocusY = _focus.y;
+                _groundedSettleTimer = 0f;
                 _lastTargetPosition = _target.position;
                 _lookAheadCurrent = 0f;
                 _lookAheadVelocity = 0f;
@@ -145,13 +193,49 @@ namespace DeadCells.CameraSystem
             else
             {
                 Vector2 targetPos = (Vector2)_target.position + _offset;
+                if (_targetBody == null && _target != null)
+                    _targetBody = _target.GetComponent<Rigidbody2D>();
 
-                // Deadzone: move the focus point only by how far the target leaves the box.
+                // Horizontal deadzone: move focus X only by how far target leaves the box.
                 Vector2 delta = targetPos - _focus;
                 if (Mathf.Abs(delta.x) > _deadzone.x)
                     _focus.x += delta.x - Mathf.Sign(delta.x) * _deadzone.x;
-                if (Mathf.Abs(delta.y) > _deadzone.y)
+
+                if (_enableGroundLatchY)
+                {
+                    float inferredSpeedY = _targetBody != null
+                        ? _targetBody.linearVelocity.y
+                        : (_target.position.y - _lastTargetPosition.y) / Mathf.Max(deltaTime, 0.0001f);
+                    bool isGrounded = _hasExplicitGroundedState
+                        ? _explicitGrounded
+                        : Mathf.Abs(inferredSpeedY) <= _groundedSpeedThresholdY;
+
+                    if (isGrounded)
+                    {
+                        _groundedSettleTimer += deltaTime;
+                        if (_groundedSettleTimer >= _groundedSettleTime)
+                            _latchedFocusY = targetPos.y;
+                    }
+                    else
+                    {
+                        _groundedSettleTimer = 0f;
+                    }
+
+                    float desiredFocusY = _latchedFocusY;
+                    float excursionY = targetPos.y - _latchedFocusY;
+                    if (Mathf.Abs(excursionY) > _airborneFollowThresholdY)
+                        desiredFocusY = targetPos.y - Mathf.Sign(excursionY) * _airborneFollowThresholdY;
+
+                    float dy = desiredFocusY - _focus.y;
+                    if (Mathf.Abs(dy) > _deadzone.y)
+                        _focus.y += dy - Mathf.Sign(dy) * _deadzone.y;
+                    else if (isGrounded && _groundedSettleTimer >= _groundedSettleTime)
+                        _focus.y = Mathf.MoveTowards(_focus.y, _latchedFocusY, Mathf.Max(4f, Mathf.Abs(dy) * 8f) * deltaTime);
+                }
+                else if (Mathf.Abs(delta.y) > _deadzone.y)
+                {
                     _focus.y += delta.y - Mathf.Sign(delta.y) * _deadzone.y;
+                }
 
                 float speedX = (_target.position.x - _lastTargetPosition.x) / Mathf.Max(deltaTime, 0.0001f);
                 _lastTargetPosition = _target.position;
@@ -200,7 +284,10 @@ namespace DeadCells.CameraSystem
                 return;
             if (_camera == null)
                 _camera = GetComponent<Camera>();
+            _targetBody = _target.GetComponent<Rigidbody2D>();
             _focus = (Vector2)_target.position + _offset;
+            _latchedFocusY = _focus.y;
+            _groundedSettleTimer = 0f;
             _lastTargetPosition = _target.position;
             _lookAheadCurrent = 0f;
             _lookAheadVelocity = 0f;
@@ -250,20 +337,24 @@ namespace DeadCells.CameraSystem
 
         private Vector3 PunchOffset()
         {
+            if (s_screenShakeScale <= 0f)
+                return Vector3.zero;
             float remaining = _punchUntil - Time.unscaledTime;
             if (remaining <= 0f || _punchDuration <= 0f)
                 return Vector3.zero;
             float t = 1f - Mathf.Clamp01(remaining / _punchDuration);
             float falloff = (1f - t) * (1f - t);
-            return new Vector3(_punchDir.x, _punchDir.y, 0f) * (_punchAmplitude * falloff);
+            return new Vector3(_punchDir.x, _punchDir.y, 0f) * (_punchAmplitude * falloff * s_screenShakeScale);
         }
 
         private Vector3 ShakeOffset()
         {
+            if (s_screenShakeScale <= 0f)
+                return Vector3.zero;
             float remaining = _shakeUntil - Time.unscaledTime;
             if (remaining <= 0f)
                 return Vector3.zero;
-            float amp = _shakeAmplitude * remaining / _shakeDuration;
+            float amp = (_shakeAmplitude * remaining / _shakeDuration) * s_screenShakeScale;
             return new Vector3(Random.Range(-amp, amp), Random.Range(-amp, amp), 0f);
         }
 

@@ -1,5 +1,6 @@
 // Full URP 2D Lit shader with top-pinned sinusoidal vertex sway for hanging banners and vines.
 // Both Universal2D and NormalsRendering apply identical sway and share the exact UnityPerMaterial CBUFFER.
+// PSO warmup: prewarmed via Assets/_Project/Settings/PrewarmShaders.shadervariants and GraphicsSettings.
 Shader "DeadCells/VertexSway2D"
 {
     Properties
@@ -7,7 +8,7 @@ Shader "DeadCells/VertexSway2D"
         [MainTexture][NoScaleOffset] _MainTex ("Diffuse", 2D) = "white" {}
         [NoScaleOffset] _MaskTex ("Mask", 2D) = "white" {}
         [NoScaleOffset] _NormalMap ("Normal Map", 2D) = "bump" {}
-        _Color ("Tint", Color) = (1, 1, 1, 1)
+        [MainColor] _Color ("Tint", Color) = (1, 1, 1, 1)
         _SwayAmplitude ("Sway Amplitude", Float) = 0.09
         _SwayFrequency ("Sway Frequency", Float) = 1.6
         _SwayPhaseScale ("Sway Phase Scale", Float) = 0.7

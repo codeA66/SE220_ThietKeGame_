@@ -51,6 +51,7 @@ namespace DeadCells.Player
 
         private MaterialPropertyBlock _block;
         private float _flashUntil = -1f;
+        private float _flashDuration = 0.10f;
         private PlayerContext _context;
         private PlayerCombat _combat;
         private PlayerBow _bow;
@@ -99,10 +100,19 @@ namespace DeadCells.Player
 
         private void Update()
         {
-            if (_flashUntil >= 0f && Time.unscaledTime >= _flashUntil)
+            if (_flashUntil >= 0f)
             {
-                _flashUntil = -1f;
-                SetFlash(0f);
+                float remaining = _flashUntil - Time.unscaledTime;
+                if (remaining <= 0f)
+                {
+                    _flashUntil = -1f;
+                    SetFlash(0f);
+                }
+                else
+                {
+                    float t = Mathf.Clamp01(remaining / _flashDuration);
+                    SetFlash(t * t);
+                }
             }
         }
 
@@ -162,8 +172,8 @@ namespace DeadCells.Player
                 _hitStop.Trigger(HurtHitStop);
             if (_camera != null)
                 _camera.Shake(0.24f, 0.18f);
-            TriggerFlash(0.10f);
             bool dead = _health != null && !_health.IsAlive;
+            TriggerFlash(dead ? 0.20f : 0.12f);
             CombatAudioHub.Play(dead ? SfxId.PlayerDeath : SfxId.PlayerHurt, 0.85f);
         }
 
@@ -197,8 +207,9 @@ namespace DeadCells.Player
 
         private void TriggerFlash(float duration)
         {
+            _flashDuration = Mathf.Max(0.001f, duration);
             SetFlash(1f);
-            _flashUntil = Time.unscaledTime + duration;
+            _flashUntil = Time.unscaledTime + _flashDuration;
         }
 
         private void SetFlash(float amount)

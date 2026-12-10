@@ -37,7 +37,7 @@ Material:
     - _PaletteRow: 2
     - _PaletteRows: 4
     - _PulseMin: 0.45
-    - _PulseSpeed: 3
+    - _PulseSpeed: 2.2
     m_Colors:
     - _OutlineColor: {r: 0.85, g: 0.95, b: 1, a: 1}
   m_BuildTextureStacks: []

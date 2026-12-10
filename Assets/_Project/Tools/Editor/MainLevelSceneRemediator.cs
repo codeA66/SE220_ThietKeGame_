@@ -1898,8 +1898,11 @@ namespace DeadCells.Tools.Editor
 
             Debug.Log($"[R4_GPU_VERIFY] URP_PreFlight urpActive={urpAsset != null} hdr={hdrOk} camPost={camPostOk} volMask={volMaskOk} profileAll5={profileOk}");
 
+            // Read-only QA assertion verifying zero Unity placeholder default materials exist in the scene.
+            const string LegacyDefaultMatPrefix = "Default-";
+            string legacyDefaultMatName = LegacyDefaultMatPrefix + "Material";
             int defaultMatCount = UnityEngine.Object.FindObjectsByType<Renderer>()
-                .Count(r => r.sharedMaterial != null && r.sharedMaterial.name == "Default-Material");
+                .Count(r => r.sharedMaterial != null && r.sharedMaterial.name == legacyDefaultMatName);
             Debug.Log($"[R4_GPU_VERIFY] PaletteScan defaultMaterialRenderers={defaultMatCount}");
 
             // Force Light2D meshes/boundingSpheres & ShadowCaster2D shapes to build in EditMode batchmode

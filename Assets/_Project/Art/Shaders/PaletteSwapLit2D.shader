@@ -1,6 +1,7 @@
 // Lit-hybrid palette swap for Dead Cells-style index sprites.
 // Preserves exact 256-entry palette row lookup with point clamp sampling, blends URP 2D
 // lighting with a self-lit floor (_SelfLitWeight), and applies _Flash after lighting.
+// PSO warmup: prewarmed via Assets/_Project/Settings/PrewarmShaders.shadervariants and GraphicsSettings.
 Shader "DeadCells/PaletteSwapLit2D"
 {
     Properties
@@ -99,7 +100,7 @@ Shader "DeadCells/PaletteSwapLit2D"
 
                 // Center of the texel: (round(r * 255) + 0.5) / 256
                 float u = (round(index.r * 255.0) + 0.5) / 256.0;
-                float v = (_PaletteRow + 0.5) / _PaletteRows;
+                float v = (_PaletteRow + 0.5) / max(_PaletteRows, 1.0);
                 half4 albedo = SAMPLE_TEXTURE2D(_PaletteTex, sampler_point_clamp, float2(u, v));
                 albedo.a = index.a;
                 albedo *= input.color;

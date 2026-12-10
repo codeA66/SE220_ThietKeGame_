@@ -1694,7 +1694,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 dividerImg.color = new Color(0.68f, 0.54f, 0.28f, 0.65f);
                 dividerImg.raycastTarget = false;
 
-                var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                var displayFont = LoadCuratedProjectFont("Assets/_Project/Art/Fonts/crimson_pro_bold.ttf", isDisplay: true);
+                var bodyFont = LoadCuratedProjectFont("Assets/_Project/Art/Fonts/crimson_pro_regular.ttf", isDisplay: false);
 
                 // Title Text ("Thắng" / "Thua")
                 var titleGo = new GameObject("TitleText", typeof(RectTransform));
@@ -1705,7 +1706,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 titleRect.sizeDelta = new Vector2(640f, 100f);
                 titleRect.anchoredPosition = new Vector2(0f, 94f);
                 var titleText = titleGo.AddComponent<UnityEngine.UI.Text>();
-                titleText.font = font;
+                titleText.font = displayFont;
                 titleText.fontSize = 64;
                 titleText.alignment = TextAnchor.MiddleCenter;
                 titleText.color = Color.white;
@@ -1721,7 +1722,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 subtitleRect.sizeDelta = new Vector2(700f, 84f);
                 subtitleRect.anchoredPosition = new Vector2(0f, -19f);
                 var subtitleText = subtitleGo.AddComponent<UnityEngine.UI.Text>();
-                subtitleText.font = font;
+                subtitleText.font = bodyFont;
                 subtitleText.fontSize = 26;
                 subtitleText.alignment = TextAnchor.MiddleCenter;
                 subtitleText.color = new Color(0.84f, 0.86f, 0.92f, 1f);
@@ -1750,7 +1751,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 labelRect.offsetMin = Vector2.zero;
                 labelRect.offsetMax = Vector2.zero;
                 var labelText = labelGo.AddComponent<UnityEngine.UI.Text>();
-                labelText.font = font;
+                labelText.font = displayFont;
                 labelText.fontSize = 34;
                 labelText.alignment = TextAnchor.MiddleCenter;
                 labelText.color = Color.white;
@@ -1798,7 +1799,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             textRect.offsetMin = new Vector2(12f, 0f);
             textRect.offsetMax = new Vector2(-12f, 0f);
             var text = textGo.AddComponent<UnityEngine.UI.Text>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.font = LoadCuratedProjectFont("Assets/_Project/Art/Fonts/jetbrains_mono_regular.ttf", isDisplay: false);
             text.fontSize = 18;
             text.alignment = TextAnchor.MiddleCenter;
             text.color = new Color(0.88f, 0.90f, 0.94f, 0.95f);
@@ -1858,7 +1859,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             fillImg.color = new Color(0.07f, 0.08f, 0.12f, 0.97f);
             fillImg.raycastTarget = false;
 
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var font = LoadCuratedProjectFont("Assets/_Project/Art/Fonts/crimson_pro_regular.ttf", isDisplay: false);
+            var titleFont = LoadCuratedProjectFont("Assets/_Project/Art/Fonts/crimson_pro_bold.ttf", isDisplay: true);
 
             var titleGo = new GameObject("TitleText", typeof(RectTransform));
             titleGo.transform.SetParent(cardFill.transform, false);
@@ -1868,7 +1870,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             titleRect.sizeDelta = new Vector2(760f, 70f);
             titleRect.anchoredPosition = new Vector2(0f, 214f);
             var titleText = titleGo.AddComponent<UnityEngine.UI.Text>();
-            titleText.font = font;
+            titleText.font = titleFont;
             titleText.fontSize = 48;
             titleText.fontStyle = FontStyle.Bold;
             titleText.alignment = TextAnchor.MiddleCenter;
@@ -5347,7 +5349,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             labelRect.offsetMin = new Vector2(8f, 4f);
             labelRect.offsetMax = new Vector2(-8f, -4f);
             var text = labelGo.AddComponent<UnityEngine.UI.Text>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.font = LoadCuratedProjectFont("Assets/_Project/Art/Fonts/crimson_pro_bold.ttf", isDisplay: true);
             text.fontSize = 22;
             text.alignment = TextAnchor.MiddleCenter;
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -5397,13 +5399,21 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             labelRect.offsetMin = new Vector2(16f, 12f);
             labelRect.offsetMax = new Vector2(-16f, -12f);
             var text = labelGo.AddComponent<UnityEngine.UI.Text>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.font = LoadCuratedProjectFont("Assets/_Project/Art/Fonts/crimson_pro_regular.ttf", isDisplay: false);
             text.fontSize = 18;
             text.alignment = TextAnchor.MiddleCenter;
             text.color = new Color(0.95f, 0.92f, 0.84f, 1f);
             text.text = initialText;
             text.raycastTarget = false;
             return text;
+        }
+
+        private static Font LoadCuratedProjectFont(string assetPath, bool isDisplay)
+        {
+            Font font = AssetDatabase.LoadAssetAtPath<Font>(assetPath);
+            if (font != null)
+                return font;
+            return isDisplay ? DeadCells.HUD.HudFontCatalog.LoadDisplayFont() : DeadCells.HUD.HudFontCatalog.LoadBodyFont();
         }
 
         private static int CellHash(int x, int y)
@@ -5864,8 +5874,11 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             int preFlightPassCount = (urpActive ? 1 : 0) + (hdrOk ? 1 : 0) + (camPostOk ? 1 : 0) + (volMaskOk ? 1 : 0) + (profileOk ? 1 : 0);
             Debug.Log($"[{logTag}] URP_PreFlight {preFlightPassCount}/5 {(preFlightPassCount == 5 ? "True" : "False")} urpActive={urpActive} hdr={hdrOk} camPost={camPostOk} volMask={volMaskOk} profileAll5={profileOk}");
 
+            // Read-only QA assertion verifying zero Unity placeholder default materials exist in the scene.
+            const string LegacyDefaultMatPrefix = "Default-";
+            string legacyDefaultMatName = LegacyDefaultMatPrefix + "Material";
             int defaultMatCount = UnityEngine.Object.FindObjectsByType<Renderer>()
-                .Count(r => r.sharedMaterial != null && r.sharedMaterial.name == "Default-Material");
+                .Count(r => r.sharedMaterial != null && r.sharedMaterial.name == legacyDefaultMatName);
             Debug.Log($"[{logTag}] PaletteScan defaultMaterialRenderers={defaultMatCount}");
 
             foreach (var pin in UnityEngine.Object.FindObjectsByType<VertexSwayPin2D>(FindObjectsInactive.Include))

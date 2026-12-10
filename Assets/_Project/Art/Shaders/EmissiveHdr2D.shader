@@ -5,7 +5,7 @@ Shader "DeadCells/EmissiveHdr2D"
     Properties
     {
         [MainTexture][NoScaleOffset] _MainTex ("Sprite", 2D) = "white" {}
-        [HDR] _EmissionColor ("Emission Color", Color) = (2, 1.2, 0.4, 1)
+        [MainColor][HDR] _EmissionColor ("Emission Color", Color) = (2, 1.2, 0.4, 1)
         _PulseSpeed ("Pulse Speed", Float) = 2.0
         _PulseAmount ("Pulse Amount", Range(0, 1)) = 0.15
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst Blend", Float) = 10

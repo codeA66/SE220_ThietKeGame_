@@ -61,9 +61,9 @@ Shader "DeadCells/PaletteSwapGlow2D"
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_point_clamp);
             TEXTURE2D(_PaletteTex);
-            float4 _MainTex_TexelSize;
 
             CBUFFER_START(UnityPerMaterial)
+                float4 _MainTex_TexelSize;
                 float _PaletteRow;
                 float _PaletteRows;
                 half4 _OutlineColor;
@@ -105,7 +105,7 @@ Shader "DeadCells/PaletteSwapGlow2D"
                 }
 
                 float u = (round(index.r * 255.0) + 0.5) / 256.0;
-                float v = (_PaletteRow + 0.5) / _PaletteRows;
+                float v = (_PaletteRow + 0.5) / max(_PaletteRows, 1.0);
                 half4 color = SAMPLE_TEXTURE2D(_PaletteTex, sampler_point_clamp, float2(u, v));
                 color.a = index.a;
                 color *= input.color;

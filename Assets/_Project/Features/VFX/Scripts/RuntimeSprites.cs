@@ -14,7 +14,10 @@ namespace DeadCells.VFX
 
         private static Material s_material;
         private static Material s_unlitMaterial;
+        private static Shader s_unlitShader;
+        private static bool s_unlitShaderSearched;
         private static Texture2D s_glow;
+        private static MaterialPropertyBlock s_propertyBlock;
 
         /// <summary>The VFX sorting layer ID, or 0 (Default) if the layer is not registered.</summary>
         public static int VfxSortingLayerId => SortingLayer.NameToID(VfxSortingLayerName);
@@ -47,8 +50,14 @@ namespace DeadCells.VFX
             {
                 if (s_unlitMaterial == null)
                 {
-                    Shader shader = Shader.Find(UnlitShaderName);
-                    s_unlitMaterial = shader != null ? new Material(shader) { hideFlags = HideFlags.HideAndDontSave } : DefaultMaterial;
+                    if (!s_unlitShaderSearched)
+                    {
+                        s_unlitShaderSearched = true;
+                        s_unlitShader = Shader.Find(UnlitShaderName);
+                    }
+                    s_unlitMaterial = s_unlitShader != null
+                        ? new Material(s_unlitShader) { hideFlags = HideFlags.HideAndDontSave }
+                        : DefaultMaterial;
                 }
                 return s_unlitMaterial;
             }
@@ -96,7 +105,10 @@ namespace DeadCells.VFX
                 Object.DestroyImmediate(s_unlitMaterial);
             s_material = null;
             s_unlitMaterial = null;
+            s_unlitShader = null;
+            s_unlitShaderSearched = false;
             s_glow = null;
+            s_propertyBlock = null;
         }
 
         /// <summary>Gives a mesh renderer the sprite material, a texture (white by default) and a sorting slot.</summary>
@@ -104,9 +116,10 @@ namespace DeadCells.VFX
             Texture texture = null, bool unlit = false)
         {
             meshRenderer.sharedMaterial = unlit ? UnlitMaterial : DefaultMaterial;
-            var block = new MaterialPropertyBlock();
-            block.SetTexture(MainTexId, texture != null ? texture : Texture2D.whiteTexture);
-            meshRenderer.SetPropertyBlock(block);
+            s_propertyBlock ??= new MaterialPropertyBlock();
+            s_propertyBlock.Clear();
+            s_propertyBlock.SetTexture(MainTexId, texture != null ? texture : Texture2D.whiteTexture);
+            meshRenderer.SetPropertyBlock(s_propertyBlock);
             meshRenderer.sortingLayerID = sortingLayerId;
             meshRenderer.sortingOrder = sortingOrder;
         }
