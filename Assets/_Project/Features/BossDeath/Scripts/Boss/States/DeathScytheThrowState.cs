@@ -119,9 +119,23 @@ namespace DeadCells.BossDeath
 
         public void Exit()
         {
+            if (_subPhase == SubPhase.RunningFollowUp)
+            {
+                if (SelectedFollowUp == DeathAction.SoulBlast)
+                {
+                    _ctx.Controller.SoulBlastState?.Exit();
+                }
+                else if (SelectedFollowUp == DeathAction.SoulShot)
+                {
+                    _ctx.Controller.SoulShotState?.Exit();
+                }
+            }
+
             _ctx.IsChargingSkill = false;
             _ctx.HasSuperArmor = false;
             _ctx.ActiveSkillInterruptCallback = null;
+            _followUpFinished = false;
+            SelectedFollowUp = DeathAction.None;
             _fromComboChain = false;
             _chargeMultiplier = 1f;
             _subPhase = SubPhase.None;

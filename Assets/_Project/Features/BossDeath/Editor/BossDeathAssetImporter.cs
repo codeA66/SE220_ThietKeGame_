@@ -46,7 +46,7 @@ namespace DeadCells.BossDeath.Editor
         private const string PlayerHudPrefabPath = "Assets/_Project/Features/HUD/Prefabs/PlayerHUD.prefab";
 
         private const string CleanVictoryHeading = "Tử Thần gục ngã!";
-        private const string CleanVictoryDescription = "Cái chết đã bị đánh bại. Chọn Chơi lại để bắt đầu lượt mới.";
+        private const string CleanVictoryDescription = "Tử Thần đã bị đánh bại. Chọn Chơi lại để bắt đầu lượt mới.";
 
         private static readonly Regex FrameSuffixRegex = new Regex(@"^(.+?)_?(\d+)$", RegexOptions.Compiled);
 

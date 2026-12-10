@@ -28,8 +28,20 @@ namespace DeadCells.BossDeath
         private readonly float[] _skillReadyAt;
         private readonly List<GameObject> _activeSickles = new List<GameObject>(8);
         private readonly List<GameObject> _activeSubEntities = new List<GameObject>(16);
+        private readonly List<DeathChainEntity> _activeChains = new List<DeathChainEntity>(8);
+        private readonly List<HomingSoulProjectile> _activeHomingSouls = new List<HomingSoulProjectile>(12);
+        private readonly List<DeathSickleEntity> _activeSickleEntities = new List<DeathSickleEntity>(8);
+        private readonly Stack<DeathChainEntity> _chainPool = new Stack<DeathChainEntity>(4);
+        private readonly Stack<HomingSoulProjectile> _homingSoulPool = new Stack<HomingSoulProjectile>(10);
+        private readonly Stack<DeathSickleEntity> _sicklePool = new Stack<DeathSickleEntity>(4);
+        private readonly Stack<SoulOrbEntity> _soulOrbPool = new Stack<SoulOrbEntity>(6);
+        private readonly HashSet<SoulOrbEntity> _ownedSoulOrbs = new HashSet<SoulOrbEntity>();
+        private readonly HashSet<Health> _hitDedupScratch = new HashSet<Health>();
         private readonly Collider2D[] _overlapScratch = new Collider2D[16];
 
+        private DeathScytheEntity _activeScytheEntity;
+        private Transform _poolRoot;
+        private bool _poolsPrewarmed;
         private Camera _cachedCamera;
         private CameraFollow2D _cachedCameraSource;
         private float _baseBossRimIntensity = 1.15f;
@@ -72,9 +84,13 @@ namespace DeadCells.BossDeath
 
         public GameObject ActiveScythe { get; private set; }
         public DeathScytheEntity ActiveScytheEntity =>
-            ActiveScythe != null ? ActiveScythe.GetComponent<DeathScytheEntity>() : null;
+            _activeScytheEntity != null ? _activeScytheEntity : (ActiveScythe != null ? ActiveScythe.GetComponent<DeathScytheEntity>() : null);
         public IReadOnlyList<GameObject> ActiveSickles => _activeSickles;
         public IReadOnlyList<GameObject> ActiveSubEntities => _activeSubEntities;
+        public int PooledChainCount => _chainPool.Count;
+        public int PooledHomingSoulCount => _homingSoulPool.Count;
+        public int PooledSickleCount => _sicklePool.Count;
+        public int PooledSoulOrbCount => _soulOrbPool.Count;
 
         /// <summary>Optional spawner wired for Stage 0 sickle waves: (spawnPos, targetHeroPos).</summary>
         public Action<Vector2, Vector2> SickleWaveSpawner { get; set; }
@@ -507,6 +523,73 @@ namespace DeadCells.BossDeath
             }
         }
 
+        public void PrewarmPools()
+        {
+            if (_poolsPrewarmed)
+            {
+                return;
+            }
+
+            _poolsPrewarmed = true;
+            Transform root = EnsurePoolRoot();
+
+            if (ChainPrefab != null)
+            {
+                while (_chainPool.Count < 4)
+                {
+                    DeathChainEntity chain = CreatePooledChainInstance(root);
+                    chain.gameObject.SetActive(false);
+                    _chainPool.Push(chain);
+                }
+            }
+
+            if (HomingSoulPrefab != null)
+            {
+                while (_homingSoulPool.Count < 5)
+                {
+                    HomingSoulProjectile proj = CreatePooledHomingSoulInstance(root);
+                    proj.gameObject.SetActive(false);
+                    _homingSoulPool.Push(proj);
+                }
+            }
+
+            if (SicklePrefab != null)
+            {
+                while (_sicklePool.Count < 4)
+                {
+                    DeathSickleEntity sickle = CreatePooledSickleInstance(root);
+                    sickle.gameObject.SetActive(false);
+                    _sicklePool.Push(sickle);
+                }
+            }
+
+            if (SoulOrbPrefab != null)
+            {
+                while (_soulOrbPool.Count < 6)
+                {
+                    SoulOrbEntity orb = CreatePooledSoulOrbInstance(root, _soulOrbPool.Count);
+                    orb.PrepareForPoolReturn();
+                    _soulOrbPool.Push(orb);
+                }
+            }
+        }
+
+        public void DestroyPools()
+        {
+            _poolsPrewarmed = false;
+            ClearPoolStack(_chainPool);
+            ClearPoolStack(_homingSoulPool);
+            ClearPoolStack(_sicklePool);
+            ClearPoolStack(_soulOrbPool);
+            _ownedSoulOrbs.Clear();
+
+            if (_poolRoot != null)
+            {
+                DestroySafe(_poolRoot.gameObject);
+                _poolRoot = null;
+            }
+        }
+
         public DeathScytheEntity SpawnScythe(
             Vector2 startPos,
             Vector2 targetPos,
@@ -530,7 +613,7 @@ namespace DeadCells.BossDeath
                 onHit,
                 hitboxWidthUnits,
                 hitboxHeightUnits);
-            RegisterActiveScythe(scythe.gameObject);
+            RegisterActiveScythe(scythe.gameObject, scythe);
             return scythe;
         }
 
@@ -541,13 +624,19 @@ namespace DeadCells.BossDeath
             Action<DeathChainEntity, Vector2> onTargetGrabbed,
             Vector2 targetOffset = default,
             VfxDefinition grabVfx = null,
-            AudioClip grabSfx = null)
+            AudioClip grabSfx = null,
+            bool playLoopSfx = true,
+            AudioClip loopSfx = null)
         {
-            DeathChainEntity chain = ChainPrefab != null
-                ? UnityEngine.Object.Instantiate(ChainPrefab, originPos, Quaternion.identity)
-                : new GameObject("DeathChain").AddComponent<DeathChainEntity>();
+            DeathChainEntity chain = PopFromPool(_chainPool);
+            if (chain == null)
+            {
+                chain = CreatePooledChainInstance(EnsurePoolRoot());
+            }
 
+            chain.transform.SetPositionAndRotation(new Vector3(originPos.x, originPos.y, 0f), Quaternion.identity);
             chain.AutoTickInUnityLifecycle = Controller.AutoStepInUnityLifecycle;
+            chain.PlayLoopSfx = playLoopSfx;
             chain.Initialize(
                 originPos,
                 target,
@@ -556,8 +645,9 @@ namespace DeadCells.BossDeath
                 targetOffset,
                 Vfx,
                 grabVfx,
-                grabSfx);
-            RegisterSubEntity(chain.gameObject);
+                grabSfx,
+                loopSfx);
+            RegisterChainEntity(chain);
             return chain;
         }
 
@@ -573,10 +663,13 @@ namespace DeadCells.BossDeath
             AudioClip hitSfx = null,
             VfxDefinition hitVfx = null)
         {
-            HomingSoulProjectile projectile = HomingSoulPrefab != null
-                ? UnityEngine.Object.Instantiate(HomingSoulPrefab, originPos, Quaternion.identity)
-                : new GameObject("HomingSoulProjectile").AddComponent<HomingSoulProjectile>();
+            HomingSoulProjectile projectile = PopFromPool(_homingSoulPool);
+            if (projectile == null)
+            {
+                projectile = CreatePooledHomingSoulInstance(EnsurePoolRoot());
+            }
 
+            projectile.transform.SetPositionAndRotation(new Vector3(originPos.x, originPos.y, 0f), Quaternion.identity);
             projectile.AutoTickInUnityLifecycle = Controller.AutoStepInUnityLifecycle;
             projectile.Initialize(
                 originPos,
@@ -590,17 +683,21 @@ namespace DeadCells.BossDeath
                 targetOffset,
                 hitSfx,
                 Vfx,
-                hitVfx);
-            RegisterSubEntity(projectile.gameObject);
+                hitVfx,
+                playSfx: clip => PlaySfx(clip));
+            RegisterHomingSoulEntity(projectile);
             return projectile;
         }
 
         public DeathSickleEntity SpawnSickle(Vector2 spawnPos)
         {
-            DeathSickleEntity sickle = SicklePrefab != null
-                ? UnityEngine.Object.Instantiate(SicklePrefab, spawnPos, Quaternion.identity)
-                : CreateRuntimeSickle(spawnPos);
+            DeathSickleEntity sickle = PopFromPool(_sicklePool);
+            if (sickle == null)
+            {
+                sickle = CreatePooledSickleInstance(EnsurePoolRoot());
+            }
 
+            sickle.transform.SetPositionAndRotation(new Vector3(spawnPos.x, spawnPos.y, 0f), Quaternion.identity);
             sickle.AutoTickInUnityLifecycle = Controller.AutoStepInUnityLifecycle;
             float speed = Data != null ? Data.SickleSpeedUnitsPerSec : DeathSickleEntity.DefaultSpeedUnitsPerSec;
             int damage = Data != null ? Data.SickleDamage : 14;
@@ -615,77 +712,142 @@ namespace DeadCells.BossDeath
                 spawnSfx: Data != null ? Data.Audio.SickleSpawnSfx : null,
                 breakSfx: Data != null ? Data.Audio.SickleBreakSfx : null,
                 vfxSpawner: Vfx,
-                breakVfx: Data != null ? Data.Vfx.ScytheDeleteVfx : null);
+                breakVfx: Data != null ? Data.Vfx.ScytheDeleteVfx : null,
+                playSfx: clip => PlaySfx(clip));
             sickle.SetArenaClamp(ArenaLeftX, ArenaRightX, FloorY + 0.5f, CeilingY - 0.5f);
-            RegisterActiveSickle(sickle.gameObject);
+            RegisterSickleEntity(sickle);
             return sickle;
         }
 
         public ISoulOrbVisual SpawnSoulOrb(int slotIndex, Vector2 spawnPos)
         {
-            SoulOrbEntity orb = SoulOrbPrefab != null
-                ? UnityEngine.Object.Instantiate(SoulOrbPrefab, spawnPos, Quaternion.identity)
-                : new GameObject($"SoulOrb_{slotIndex}").AddComponent<SoulOrbEntity>();
+            SoulOrbEntity orb = PopFromPool(_soulOrbPool);
+            if (orb == null)
+            {
+                orb = CreatePooledSoulOrbInstance(EnsurePoolRoot(), slotIndex);
+            }
+
+            orb.transform.SetPositionAndRotation(new Vector3(spawnPos.x, spawnPos.y, 0f), Quaternion.identity);
             orb.AutoTickInUnityLifecycle = false;
             return orb;
         }
 
-        /// <summary>
-        /// Steps active sub-entities deterministically when AutoStepInUnityLifecycle is false (EditMode tests).
-        /// Skips entities whose AutoTickInUnityLifecycle is true so PlayMode never double-ticks.
-        /// </summary>
-        public void TickManagedSubEntities(float dt)
+        public void ReleaseSoulOrb(ISoulOrbVisual orb)
         {
-            if (dt <= 0f || _activeSubEntities.Count == 0)
+            if (orb == null)
             {
                 return;
             }
 
+            if (orb is SoulOrbEntity soulOrb && _ownedSoulOrbs.Contains(soulOrb))
+            {
+                if (soulOrb != null && soulOrb.gameObject != null)
+                {
+                    soulOrb.PrepareForPoolReturn();
+                    if (!_soulOrbPool.Contains(soulOrb))
+                    {
+                        _soulOrbPool.Push(soulOrb);
+                    }
+                }
+
+                return;
+            }
+
+            if (orb.GameObject != null)
+            {
+                DestroySafe(orb.GameObject);
+            }
+        }
+
+        /// <summary>
+        /// Steps active sub-entities deterministically when AutoStepInUnityLifecycle is false (EditMode tests)
+        /// via typed tracking lists with zero per-frame TryGetComponent calls.
+        /// </summary>
+        public void TickManagedSubEntities(float dt)
+        {
+            if (dt <= 0f)
+            {
+                return;
+            }
+
+            if (_activeScytheEntity != null)
+            {
+                if (!_activeScytheEntity.AutoTickInUnityLifecycle)
+                {
+                    _activeScytheEntity.Tick(dt);
+                }
+            }
+            else if (ActiveScythe != null)
+            {
+                ActiveScythe = null;
+            }
+
+            for (int i = _activeChains.Count - 1; i >= 0; i--)
+            {
+                DeathChainEntity chain = _activeChains[i];
+                if (chain == null || chain.IsDisposed || !chain.gameObject.activeSelf)
+                {
+                    _activeChains.RemoveAt(i);
+                    if (chain != null)
+                    {
+                        _activeSubEntities.Remove(chain.gameObject);
+                    }
+
+                    continue;
+                }
+
+                if (!chain.AutoTickInUnityLifecycle)
+                {
+                    chain.Tick(dt);
+                }
+            }
+
+            for (int i = _activeHomingSouls.Count - 1; i >= 0; i--)
+            {
+                HomingSoulProjectile homing = _activeHomingSouls[i];
+                if (homing == null || homing.IsExpired || homing.HasHitTarget || !homing.gameObject.activeSelf)
+                {
+                    _activeHomingSouls.RemoveAt(i);
+                    if (homing != null)
+                    {
+                        _activeSubEntities.Remove(homing.gameObject);
+                    }
+
+                    continue;
+                }
+
+                if (!homing.AutoTickInUnityLifecycle)
+                {
+                    homing.Tick(dt);
+                }
+            }
+
+            for (int i = _activeSickleEntities.Count - 1; i >= 0; i--)
+            {
+                DeathSickleEntity sickle = _activeSickleEntities[i];
+                if (sickle == null || sickle.IsDead || !sickle.gameObject.activeSelf)
+                {
+                    _activeSickleEntities.RemoveAt(i);
+                    if (sickle != null)
+                    {
+                        _activeSickles.Remove(sickle.gameObject);
+                        _activeSubEntities.Remove(sickle.gameObject);
+                    }
+
+                    continue;
+                }
+
+                if (!sickle.AutoTickInUnityLifecycle)
+                {
+                    sickle.Tick(dt);
+                }
+            }
+
             for (int i = _activeSubEntities.Count - 1; i >= 0; i--)
             {
-                GameObject entity = _activeSubEntities[i];
-                if (entity == null)
+                if (_activeSubEntities[i] == null)
                 {
                     _activeSubEntities.RemoveAt(i);
-                    continue;
-                }
-
-                if (entity.TryGetComponent(out DeathScytheEntity scythe))
-                {
-                    if (!scythe.AutoTickInUnityLifecycle)
-                    {
-                        scythe.Tick(dt);
-                    }
-
-                    continue;
-                }
-
-                if (entity.TryGetComponent(out DeathChainEntity chain))
-                {
-                    if (!chain.AutoTickInUnityLifecycle)
-                    {
-                        chain.Tick(dt);
-                    }
-
-                    continue;
-                }
-
-                if (entity.TryGetComponent(out HomingSoulProjectile homing))
-                {
-                    if (!homing.AutoTickInUnityLifecycle)
-                    {
-                        homing.Tick(dt);
-                    }
-
-                    continue;
-                }
-
-                if (entity.TryGetComponent(out DeathSickleEntity sickle))
-                {
-                    if (!sickle.AutoTickInUnityLifecycle)
-                    {
-                        sickle.Tick(dt);
-                    }
                 }
             }
         }
@@ -716,6 +878,7 @@ namespace DeadCells.BossDeath
                 useTriggers = true
             };
 
+            _hitDedupScratch.Clear();
             int count = Physics2D.OverlapBox(boxCenter, boxSize, 0f, filter, _overlapScratch);
             bool hitPlayerFromPhysics = false;
 
@@ -729,7 +892,7 @@ namespace DeadCells.BossDeath
                 }
 
                 Health targetHealth = ResolveHealth(col);
-                if (targetHealth == null || !targetHealth.IsAlive)
+                if (targetHealth == null || !targetHealth.IsAlive || !_hitDedupScratch.Add(targetHealth))
                 {
                     continue;
                 }
@@ -753,7 +916,8 @@ namespace DeadCells.BossDeath
                 }
             }
 
-            if (!hitPlayerFromPhysics && Player != null && Player.Health != null && Player.Health.IsAlive)
+            if (!hitPlayerFromPhysics && Player != null && Player.Health != null && Player.Health.IsAlive &&
+                _hitDedupScratch.Add(Player.Health))
             {
                 if ((canHitTarget == null || canHitTarget(Player.Health)) &&
                     DoesPlayerOverlapBox(boxCenter, boxSize))
@@ -768,6 +932,7 @@ namespace DeadCells.BossDeath
                 }
             }
 
+            _hitDedupScratch.Clear();
             return hitAny;
         }
 
@@ -794,6 +959,7 @@ namespace DeadCells.BossDeath
                 useTriggers = true
             };
 
+            _hitDedupScratch.Clear();
             int count = Physics2D.OverlapCircle(circleCenter, radius, filter, _overlapScratch);
             bool hitPlayerFromPhysics = false;
 
@@ -807,7 +973,7 @@ namespace DeadCells.BossDeath
                 }
 
                 Health targetHealth = ResolveHealth(col);
-                if (targetHealth == null || !targetHealth.IsAlive)
+                if (targetHealth == null || !targetHealth.IsAlive || !_hitDedupScratch.Add(targetHealth))
                 {
                     continue;
                 }
@@ -826,9 +992,12 @@ namespace DeadCells.BossDeath
                 }
             }
 
-            if (!hitPlayerFromPhysics && Player != null && Player.Health != null && Player.Health.IsAlive)
+            // In PlayMode, Physics2D.OverlapCircle is authoritative (zero phantom +0.45f fallback outside colliders).
+            // In EditMode where transforms may move without SyncTransforms, check exact collider AABB with zero inflation.
+            if (!Application.isPlaying && !hitPlayerFromPhysics && Player != null && Player.Health != null &&
+                Player.Health.IsAlive && _hitDedupScratch.Add(Player.Health))
             {
-                if (Vector2.Distance(HeroCenterPosition, circleCenter) <= radius + 0.45f)
+                if (DoesPlayerOverlapCircle(circleCenter, radius))
                 {
                     int dir = HeroCenterPosition.x >= circleCenter.x ? 1 : -1;
                     var info = new DamageInfo(damage, dir, knockback, 0f, false, Controller.gameObject);
@@ -840,13 +1009,17 @@ namespace DeadCells.BossDeath
                 }
             }
 
+            _hitDedupScratch.Clear();
             return hitAny;
         }
 
-        public void RegisterActiveScythe(GameObject scythe)
+        public void RegisterActiveScythe(GameObject scythe, DeathScytheEntity scytheEntity = null)
         {
             DestroyActiveScythe();
             ActiveScythe = scythe;
+            _activeScytheEntity = scytheEntity != null
+                ? scytheEntity
+                : (scythe != null ? scythe.GetComponent<DeathScytheEntity>() : null);
             if (scythe != null && !_activeSubEntities.Contains(scythe))
             {
                 _activeSubEntities.Add(scythe);
@@ -857,6 +1030,12 @@ namespace DeadCells.BossDeath
         {
             if (sickle == null)
             {
+                return;
+            }
+
+            if (sickle.TryGetComponent(out DeathSickleEntity sickleEntity))
+            {
+                RegisterSickleEntity(sickleEntity);
                 return;
             }
 
@@ -874,9 +1053,34 @@ namespace DeadCells.BossDeath
 
         public void RegisterSubEntity(GameObject entity)
         {
-            if (entity != null && !_activeSubEntities.Contains(entity))
+            if (entity == null)
+            {
+                return;
+            }
+
+            if (!_activeSubEntities.Contains(entity))
             {
                 _activeSubEntities.Add(entity);
+            }
+
+            if (entity.TryGetComponent(out DeathChainEntity chain) && !_activeChains.Contains(chain))
+            {
+                _activeChains.Add(chain);
+            }
+            else if (entity.TryGetComponent(out HomingSoulProjectile homing) && !_activeHomingSouls.Contains(homing))
+            {
+                _activeHomingSouls.Add(homing);
+            }
+            else if (entity.TryGetComponent(out DeathSickleEntity sickle))
+            {
+                if (!_activeSickleEntities.Contains(sickle))
+                {
+                    _activeSickleEntities.Add(sickle);
+                }
+            }
+            else if (entity.TryGetComponent(out DeathScytheEntity scythe) && _activeScytheEntity == null)
+            {
+                _activeScytheEntity = scythe;
             }
         }
 
@@ -897,10 +1101,32 @@ namespace DeadCells.BossDeath
                 DestroySafe(ActiveScythe);
                 ActiveScythe = null;
             }
+
+            _activeScytheEntity = null;
         }
 
         public void DestroyActiveSickles()
         {
+            for (int i = _activeSickleEntities.Count - 1; i >= 0; i--)
+            {
+                DeathSickleEntity sickle = _activeSickleEntities[i];
+                if (sickle != null)
+                {
+                    _activeSickles.Remove(sickle.gameObject);
+                    _activeSubEntities.Remove(sickle.gameObject);
+                    if (sickle.IsPooled)
+                    {
+                        sickle.ReturnToPool();
+                    }
+                    else
+                    {
+                        DestroySafe(sickle.gameObject);
+                    }
+                }
+            }
+
+            _activeSickleEntities.Clear();
+
             for (int i = _activeSickles.Count - 1; i >= 0; i--)
             {
                 GameObject sickle = _activeSickles[i];
@@ -918,6 +1144,37 @@ namespace DeadCells.BossDeath
         {
             DestroyActiveScythe();
             DestroyActiveSickles();
+
+            for (int i = _activeChains.Count - 1; i >= 0; i--)
+            {
+                DeathChainEntity chain = _activeChains[i];
+                if (chain != null)
+                {
+                    _activeSubEntities.Remove(chain.gameObject);
+                    chain.DisposeChain();
+                }
+            }
+
+            _activeChains.Clear();
+
+            for (int i = _activeHomingSouls.Count - 1; i >= 0; i--)
+            {
+                HomingSoulProjectile homing = _activeHomingSouls[i];
+                if (homing != null)
+                {
+                    _activeSubEntities.Remove(homing.gameObject);
+                    if (homing.IsPooled)
+                    {
+                        homing.ReturnToPool();
+                    }
+                    else
+                    {
+                        DestroySafe(homing.gameObject);
+                    }
+                }
+            }
+
+            _activeHomingSouls.Clear();
 
             for (int i = _activeSubEntities.Count - 1; i >= 0; i--)
             {
@@ -977,6 +1234,226 @@ namespace DeadCells.BossDeath
                    center.y >= boxMinY && center.y <= boxMaxY;
         }
 
+        private bool DoesPlayerOverlapCircle(Vector2 circleCenter, float radius)
+        {
+            float rSq = radius * radius;
+            if (Player.TryGetComponent(out BoxCollider2D box))
+            {
+                Vector2 pCenter = (Vector2)Player.transform.position + box.offset;
+                Vector2 pHalf = box.size * 0.5f;
+                float clampedX = Mathf.Clamp(circleCenter.x, pCenter.x - pHalf.x, pCenter.x + pHalf.x);
+                float clampedY = Mathf.Clamp(circleCenter.y, pCenter.y - pHalf.y, pCenter.y + pHalf.y);
+                float dx = circleCenter.x - clampedX;
+                float dy = circleCenter.y - clampedY;
+                return (dx * dx + dy * dy) <= rSq;
+            }
+
+            return (HeroCenterPosition - circleCenter).sqrMagnitude <= rSq;
+        }
+
+        private Transform EnsurePoolRoot()
+        {
+            if (_poolRoot == null && Controller != null)
+            {
+                var poolGo = new GameObject("BossSubEntityPools");
+                poolGo.transform.SetParent(Controller.transform, false);
+                _poolRoot = poolGo.transform;
+            }
+
+            return _poolRoot;
+        }
+
+        private DeathChainEntity CreatePooledChainInstance(Transform parent)
+        {
+            DeathChainEntity chain = ChainPrefab != null
+                ? UnityEngine.Object.Instantiate(ChainPrefab, parent)
+                : CreateRuntimeComponent<DeathChainEntity>("DeathChain", parent);
+            chain.SetPoolRelease(ReleaseChain);
+            return chain;
+        }
+
+        private HomingSoulProjectile CreatePooledHomingSoulInstance(Transform parent)
+        {
+            HomingSoulProjectile proj = HomingSoulPrefab != null
+                ? UnityEngine.Object.Instantiate(HomingSoulPrefab, parent)
+                : CreateRuntimeComponent<HomingSoulProjectile>("HomingSoulProjectile", parent);
+            proj.SetPoolRelease(ReleaseHomingSoul);
+            return proj;
+        }
+
+        private DeathSickleEntity CreatePooledSickleInstance(Transform parent)
+        {
+            DeathSickleEntity sickle = SicklePrefab != null
+                ? UnityEngine.Object.Instantiate(SicklePrefab, parent)
+                : CreateRuntimeSickle(Vector2.zero, parent);
+            sickle.SetPoolRelease(ReleaseSickle);
+            return sickle;
+        }
+
+        private SoulOrbEntity CreatePooledSoulOrbInstance(Transform parent, int slotIndex)
+        {
+            SoulOrbEntity orb = SoulOrbPrefab != null
+                ? UnityEngine.Object.Instantiate(SoulOrbPrefab, parent)
+                : CreateRuntimeComponent<SoulOrbEntity>($"SoulOrb_{slotIndex}", parent);
+            _ownedSoulOrbs.Add(orb);
+            return orb;
+        }
+
+        private void RegisterChainEntity(DeathChainEntity chain)
+        {
+            if (chain == null)
+            {
+                return;
+            }
+
+            if (!_activeChains.Contains(chain))
+            {
+                _activeChains.Add(chain);
+            }
+
+            if (!_activeSubEntities.Contains(chain.gameObject))
+            {
+                _activeSubEntities.Add(chain.gameObject);
+            }
+        }
+
+        private void RegisterHomingSoulEntity(HomingSoulProjectile projectile)
+        {
+            if (projectile == null)
+            {
+                return;
+            }
+
+            if (!_activeHomingSouls.Contains(projectile))
+            {
+                _activeHomingSouls.Add(projectile);
+            }
+
+            if (!_activeSubEntities.Contains(projectile.gameObject))
+            {
+                _activeSubEntities.Add(projectile.gameObject);
+            }
+        }
+
+        private void RegisterSickleEntity(DeathSickleEntity sickle)
+        {
+            if (sickle == null)
+            {
+                return;
+            }
+
+            CompactActiveSickles();
+            if (!_activeSickleEntities.Contains(sickle))
+            {
+                _activeSickleEntities.Add(sickle);
+            }
+
+            if (!_activeSickles.Contains(sickle.gameObject))
+            {
+                _activeSickles.Add(sickle.gameObject);
+            }
+
+            if (!_activeSubEntities.Contains(sickle.gameObject))
+            {
+                _activeSubEntities.Add(sickle.gameObject);
+            }
+        }
+
+        private void ReleaseChain(DeathChainEntity chain)
+        {
+            if (chain == null)
+            {
+                return;
+            }
+
+            _activeChains.Remove(chain);
+            if (chain.gameObject != null)
+            {
+                _activeSubEntities.Remove(chain.gameObject);
+            }
+
+            if (!_chainPool.Contains(chain))
+            {
+                _chainPool.Push(chain);
+            }
+        }
+
+        private void ReleaseHomingSoul(HomingSoulProjectile projectile)
+        {
+            if (projectile == null)
+            {
+                return;
+            }
+
+            _activeHomingSouls.Remove(projectile);
+            if (projectile.gameObject != null)
+            {
+                _activeSubEntities.Remove(projectile.gameObject);
+            }
+
+            if (!_homingSoulPool.Contains(projectile))
+            {
+                _homingSoulPool.Push(projectile);
+            }
+        }
+
+        private void ReleaseSickle(DeathSickleEntity sickle)
+        {
+            if (sickle == null)
+            {
+                return;
+            }
+
+            _activeSickleEntities.Remove(sickle);
+            if (sickle.gameObject != null)
+            {
+                _activeSickles.Remove(sickle.gameObject);
+                _activeSubEntities.Remove(sickle.gameObject);
+            }
+
+            if (!_sicklePool.Contains(sickle))
+            {
+                _sicklePool.Push(sickle);
+            }
+        }
+
+        private static T PopFromPool<T>(Stack<T> pool) where T : Component
+        {
+            while (pool.Count > 0)
+            {
+                T candidate = pool.Pop();
+                if (candidate != null && candidate.gameObject != null)
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
+
+        private static void ClearPoolStack<T>(Stack<T> pool) where T : Component
+        {
+            while (pool.Count > 0)
+            {
+                T item = pool.Pop();
+                if (item != null && item.gameObject != null)
+                {
+                    DestroySafe(item.gameObject);
+                }
+            }
+        }
+
+        private static T CreateRuntimeComponent<T>(string name, Transform parent) where T : Component
+        {
+            var go = new GameObject(name);
+            if (parent != null)
+            {
+                go.transform.SetParent(parent, false);
+            }
+
+            return go.AddComponent<T>();
+        }
+
         private static Health ResolveHealth(Collider2D col)
         {
             if (col.TryGetComponent(out Hurtbox hurtbox) && hurtbox.Target is Health hurtHealth)
@@ -987,9 +1464,14 @@ namespace DeadCells.BossDeath
             return col.GetComponentInParent<Health>();
         }
 
-        private static DeathSickleEntity CreateRuntimeSickle(Vector2 spawnPos)
+        private static DeathSickleEntity CreateRuntimeSickle(Vector2 spawnPos, Transform parent = null)
         {
             var go = new GameObject("DeathSickle");
+            if (parent != null)
+            {
+                go.transform.SetParent(parent, false);
+            }
+
             go.transform.position = spawnPos;
             go.AddComponent<Health>();
             return go.AddComponent<DeathSickleEntity>();
@@ -999,9 +1481,19 @@ namespace DeadCells.BossDeath
         {
             for (int i = _activeSickles.Count - 1; i >= 0; i--)
             {
-                if (_activeSickles[i] == null)
+                GameObject sickleGo = _activeSickles[i];
+                if (sickleGo == null || !sickleGo.activeSelf)
                 {
                     _activeSickles.RemoveAt(i);
+                }
+            }
+
+            for (int i = _activeSickleEntities.Count - 1; i >= 0; i--)
+            {
+                DeathSickleEntity sickle = _activeSickleEntities[i];
+                if (sickle == null || sickle.IsDead || !sickle.gameObject.activeSelf)
+                {
+                    _activeSickleEntities.RemoveAt(i);
                 }
             }
         }

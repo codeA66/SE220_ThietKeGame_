@@ -344,7 +344,10 @@ namespace DeadCells.Player
         {
             if (!_health.IsAlive)
                 return;
-            if (_machine.Current is StateMachine.States.PlayerAttackState attackState && !attackState.CanWeaponSwapCancel)
+            if (_machine.Current is StateMachine.States.PlayerAttackState attackState
+                && (!attackState.CanWeaponSwapCancel || attackState.IsInRecoveryOrActiveLock))
+                return;
+            if (_machine.Current is StateMachine.States.PlayerBowAttackState bowAttackState && !bowAttackState.CanWeaponSwapCancel)
                 return;
             PlayerWeaponSlot slot;
             if (_input.EquipSwordPressed)
@@ -390,6 +393,12 @@ namespace DeadCells.Player
         {
             if (!_health.IsAlive || _context.IsInvulnerable || IsInForcedLock || IsInScriptedSequence || IsPostCutsceneGraceActive)
                 return;
+            if (_machine.Current == _machine.Hurt && _machine.Hurt is StateMachine.States.PlayerHurtState hurtState)
+            {
+                float incomingLock = Mathf.Max(_config.HurtLockDuration, duration);
+                if (incomingLock <= hurtState.RemainingLockTime)
+                    return;
+            }
             _context.Combat.LastDamageTaken = new DamageInfo(0, direction, _config.HurtMinKnockback, duration, false, null);
             _machine.ForceChangeState(_machine.Hurt);
             Staggered?.Invoke(direction);

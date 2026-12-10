@@ -40,7 +40,7 @@ namespace DeadCells.BossDeath.Tests
         private const string PostProcessProfilePath = "Assets/_Project/Settings/DeadCells_PostProcessProfile.asset";
 
         private const string ExpectedVictoryHeading = "Tử Thần gục ngã!";
-        private const string ExpectedVictoryDescription = "Cái chết đã bị đánh bại. Chọn Chơi lại để bắt đầu lượt mới.";
+        private const string ExpectedVictoryDescription = "Tử Thần đã bị đánh bại. Chọn Chơi lại để bắt đầu lượt mới.";
 
         private static readonly string[] RequiredPrefabNames =
         {
@@ -542,6 +542,8 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(soEnc.FindProperty("_musicIntroSource").objectReferenceValue);
             Assert.IsNotNull(soEnc.FindProperty("_musicLoopSource").objectReferenceValue);
             Assert.IsNotNull(soEnc.FindProperty("_sfxSource").objectReferenceValue);
+            Assert.IsNotNull(soEnc.FindProperty("_arenaAmbienceSource").objectReferenceValue,
+                "BossEncounterController must wire _arenaAmbienceSource to ArenaAmbienceSource.");
 
             var bossDoorWall = soEnc.FindProperty("_bossDoorWall").objectReferenceValue as DeathArenaWall;
             var rightArenaWall = soEnc.FindProperty("_rightArenaWall").objectReferenceValue as DeathArenaWall;
@@ -751,6 +753,16 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(globalLight, "DeathArena missing Global Light 2D.");
             Assert.That(globalLight.intensity, Is.InRange(0.38f, 0.52f),
                 $"DeathArena Global Light 2D intensity ({globalLight.intensity:F2}) must follow chiaroscuro ~0.44f calibration (never flat 0.92f).");
+            foreach (Light2D light in UnityEngine.Object.FindObjectsByType<Light2D>(FindObjectsInactive.Include))
+            {
+                var soLight = new SerializedObject(light);
+                SerializedProperty shadowsProp = soLight.FindProperty("m_ShadowsEnabled");
+                if (shadowsProp != null)
+                {
+                    Assert.IsFalse(shadowsProp.boolValue,
+                        $"Decorative Light2D '{light.name}' in DeathArena must disable m_ShadowsEnabled.");
+                }
+            }
             Assert.IsNotNull(GameObject.Find("GroundMist_DeathArena"), "DeathArena missing GroundMist_DeathArena.");
 
             VolumeProfile expectedProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(PostProcessProfilePath);

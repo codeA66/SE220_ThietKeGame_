@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
+using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.RunFlow;
@@ -39,7 +40,6 @@ namespace DeadCells.BossDeath
             public SpriteRenderer WhiteGradientOverlay;
             public VfxDefinition ChainGrabVfx;
             public AudioClip ChainGrabSfx;
-            public AudioSource SfxSource;
             public int DeathArenaBuildIndex = 2;
             public float DiveSpeed = DefaultDiveSpeed;
             public float PreGrabDelaySeconds = DefaultPreGrabDelaySeconds;
@@ -79,6 +79,7 @@ namespace DeadCells.BossDeath
 
                 settings.Player?.EnterTransitionLock();
                 MinimapHud.SetSequenceBlocked(true);
+                CombatAudioHub.FadeAmbient(0f, 0.35f);
 
                 if (settings.Player != null)
                 {
@@ -102,6 +103,7 @@ namespace DeadCells.BossDeath
                     {
                         bool grabSignaled = false;
                         activeChain.AutoTickInUnityLifecycle = settings.WaitUnscaled == null && Application.isPlaying;
+                        activeChain.HonorTargetInvulnerability = false;
                         activeChain.Initialize(
                             chainOrigin,
                             settings.Player.transform,
@@ -178,6 +180,7 @@ namespace DeadCells.BossDeath
                     settings.CameraFollow?.EndFocusOverride(0f);
                     settings.CameraFollow?.SnapToTarget();
                     settings.FadeOverlay?.ResetImmediate();
+                    CombatAudioHub.FadeAmbient(1f, 0.35f);
                     MinimapHud.SetSequenceBlocked(false);
                     settings.Player?.RestorePlayerControlAndPhysics();
                 }

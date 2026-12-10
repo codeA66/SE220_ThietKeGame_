@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DeadCells.Combat;
+using DeadCells.Player;
 using DeadCells.VFX;
 using UnityEngine;
 
@@ -26,6 +27,7 @@ namespace DeadCells.BossDeath
         public const float DefaultSegmentSpacingUnits = 0.625f; // 20 px @ 32 PPU
         public const string DefaultSortingLayerName = "Actors";
         public const int DefaultSortingOrder = -2;
+        public const float DefaultMaxTurnRateDegPerSec = 95f;
         private const int MaxPooledSegments = 64;
 
         [Header("Visuals & Audio")]
@@ -52,12 +54,15 @@ namespace DeadCells.BossDeath
 
         private Transform _target;
         private Health _targetHealth;
+        private PlayerController _targetPlayer;
         private Vector2 _originPosition;
         private Vector2 _tipPosition;
+        private Vector2 _moveDirection = Vector2.right;
         private Vector2 _targetOffset;
         private float _speedUnitsPerSec = MinSpeedUnitsPerSec;
         private float _grabRadiusUnits = DefaultGrabRadiusUnits;
         private Action<DeathChainEntity, Vector2> _onTargetGrabbed;
+        private Action<DeathChainEntity> _poolRelease;
         private VfxSpawner _vfxSpawner;
         private VfxDefinition _grabVfx;
 
@@ -73,6 +78,11 @@ namespace DeadCells.BossDeath
         public bool AutoTickInUnityLifecycle { get; set; } = true;
         public bool SelfCleanWhenTargetDead { get; set; } = true;
         public bool SuppressGrabEffects { get; set; }
+        public bool HonorTargetInvulnerability { get; set; } = true;
+        public bool PlayLoopSfx { get; set; } = true;
+        public float MaxTurnRateDegPerSec { get; set; } = DefaultMaxTurnRateDegPerSec;
+        public bool IsPooled => _poolRelease != null;
+        public Vector2 MoveDirection => _moveDirection;
 
         public Vector2 OriginPosition => _originPosition;
         public Vector2 TipPosition => _tipPosition;
@@ -96,6 +106,19 @@ namespace DeadCells.BossDeath
             return factor * UnitsPerCellTick;
         }
 
+        public void SetPoolRelease(Action<DeathChainEntity> poolRelease)
+        {
+            _poolRelease = poolRelease;
+        }
+
+        public void StopLoopSfx()
+        {
+            if (_sfxSource != null && _sfxSource.isPlaying)
+            {
+                _sfxSource.Stop();
+            }
+        }
+
         public void Initialize(
             Vector2 originPos,
             Transform target,
@@ -104,12 +127,19 @@ namespace DeadCells.BossDeath
             Vector2 targetOffset = default,
             VfxSpawner vfxSpawner = null,
             VfxDefinition grabVfx = null,
-            AudioClip grabSfx = null)
+            AudioClip grabSfx = null,
+            AudioClip loopSfx = null)
         {
+            if (gameObject != null && !gameObject.activeSelf)
+            {
+                gameObject.SetActive(true);
+            }
+
             _originPosition = originPos;
             _tipPosition = originPos;
             _target = target;
             _targetHealth = target != null ? target.GetComponentInParent<Health>() : null;
+            _targetPlayer = target != null ? target.GetComponentInParent<PlayerController>() : null;
             _targetOffset = targetOffset;
             _grabRadiusUnits = Mathf.Max(0.05f, grabRadius);
             _onTargetGrabbed = onTargetGrabbed;
@@ -120,8 +150,15 @@ namespace DeadCells.BossDeath
                 _grabSfx = grabSfx;
             }
 
+            if (loopSfx != null)
+            {
+                _loopSfx = loopSfx;
+            }
+
             Vector2 initialTarget = GetTargetWorldPosition();
-            float initialDistance = Vector2.Distance(_originPosition, initialTarget);
+            Vector2 initialDelta = initialTarget - _originPosition;
+            float initialDistance = initialDelta.magnitude;
+            _moveDirection = initialDistance > 1e-6f ? (initialDelta / initialDistance) : Vector2.right;
             _speedUnitsPerSec = ComputeScaledSpeedUnitsPerSec(initialDistance);
 
             _hasGrabbed = false;
@@ -132,10 +169,16 @@ namespace DeadCells.BossDeath
 
             transform.position = new Vector3(_originPosition.x, _originPosition.y, transform.position.z);
             EnsureVisuals();
+            if (_handRenderer != null)
+            {
+                _handRenderer.enabled = true;
+            }
+
             HideGrabHold();
             UpdateChainVisuals();
 
-            if (_sfxSource != null && _loopSfx != null && _sfxSource.isActiveAndEnabled)
+            StopLoopSfx();
+            if (PlayLoopSfx && _sfxSource != null && _loopSfx != null && _sfxSource.isActiveAndEnabled)
             {
                 _sfxSource.clip = _loopSfx;
                 _sfxSource.loop = true;
@@ -229,12 +272,38 @@ namespace DeadCells.BossDeath
 
             _isDisposed = true;
             _isActive = false;
+            _initialized = false;
+            _hasGrabbed = false;
             _onTargetGrabbed = null;
+            _target = null;
+            _targetHealth = null;
+            _targetPlayer = null;
             HideGrabHold();
+            StopLoopSfx();
 
-            if (_sfxSource != null && _sfxSource.isPlaying)
+            if (_poolRelease != null)
             {
-                _sfxSource.Stop();
+                if (_handRenderer != null)
+                {
+                    _handRenderer.enabled = false;
+                }
+
+                for (int i = 0; i < _segmentPool.Count; i++)
+                {
+                    if (_segmentPool[i] != null)
+                    {
+                        _segmentPool[i].enabled = false;
+                    }
+                }
+
+                ActiveSegmentCount = 0;
+                if (this != null && gameObject != null)
+                {
+                    gameObject.SetActive(false);
+                }
+
+                _poolRelease(this);
+                return;
             }
 
             if (this != null && gameObject != null)
@@ -289,8 +358,31 @@ namespace DeadCells.BossDeath
             Vector2 toTarget = targetWorld - _tipPosition;
             float dist = toTarget.magnitude;
             float step = _speedUnitsPerSec * dt;
+            bool evading = HonorTargetInvulnerability && IsTargetEvadingGrab();
 
-            if (dist <= _grabRadiusUnits || dist - step <= _grabRadiusUnits)
+            // Gently steer toward target with a bounded angular turn-rate so stationary targets are caught cleanly
+            // while rolling/agile players can evade instead of facing instantaneous 180-deg snapping chains.
+            if (!evading && dist > 1e-4f)
+            {
+                Vector2 desiredDir = toTarget / dist;
+                if (MaxTurnRateDegPerSec > 0f && _moveDirection.sqrMagnitude > 1e-6f)
+                {
+                    float curAngle = Mathf.Atan2(_moveDirection.y, _moveDirection.x) * Mathf.Rad2Deg;
+                    float desiredAngle = Mathf.Atan2(desiredDir.y, desiredDir.x) * Mathf.Rad2Deg;
+                    float maxDelta = MaxTurnRateDegPerSec * dt;
+                    float nextAngle = Mathf.MoveTowardsAngle(curAngle, desiredAngle, maxDelta) * Mathf.Deg2Rad;
+                    _moveDirection = new Vector2(Mathf.Cos(nextAngle), Mathf.Sin(nextAngle));
+                }
+                else
+                {
+                    _moveDirection = desiredDir;
+                }
+            }
+
+            Vector2 prevTip = _tipPosition;
+            Vector2 nextTip = prevTip + _moveDirection * step;
+
+            if (!evading && DistancePointToSegment(targetWorld, prevTip, nextTip) <= _grabRadiusUnits)
             {
                 _tipPosition = targetWorld;
                 _hasGrabbed = true;
@@ -326,8 +418,45 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            _tipPosition += (toTarget / dist) * step;
+            _tipPosition = nextTip;
             UpdateChainVisuals();
+        }
+
+        private bool IsTargetEvadingGrab()
+        {
+            if (_targetPlayer != null)
+            {
+                if (_targetPlayer.IsPostCutsceneGraceActive)
+                {
+                    return true;
+                }
+
+                if (_targetPlayer.Context != null && _targetPlayer.Context.IsInvulnerable)
+                {
+                    return true;
+                }
+            }
+
+            if (_targetHealth != null && _targetHealth.IsInvulnerable)
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private static float DistancePointToSegment(Vector2 point, Vector2 segStart, Vector2 segEnd)
+        {
+            Vector2 ab = segEnd - segStart;
+            float sqrLen = ab.sqrMagnitude;
+            if (sqrLen <= 1e-8f)
+            {
+                return Vector2.Distance(point, segStart);
+            }
+
+            float t = Mathf.Clamp01(Vector2.Dot(point - segStart, ab) / sqrLen);
+            Vector2 closest = segStart + ab * t;
+            return Vector2.Distance(point, closest);
         }
 
         private Vector2 GetTargetWorldPosition()
@@ -358,26 +487,7 @@ namespace DeadCells.BossDeath
 
             EnsureGrabHoldRenderer();
 
-            if (_segmentPool.Count == 0 && HasAnyLinkSprite())
-            {
-                for (int i = 0; i < MaxPooledSegments; i++)
-                {
-                    var segGo = new GameObject($"Link_{i}");
-                    segGo.transform.SetParent(transform, false);
-                    var sr = segGo.AddComponent<SpriteRenderer>();
-                    sr.sprite = ResolveLinkSprite(i);
-                    if (_linkMaterial != null)
-                    {
-                        sr.sharedMaterial = _linkMaterial;
-                    }
-
-                    sr.sortingLayerName = _sortingLayerName;
-                    sr.sortingOrder = _sortingOrder;
-                    sr.enabled = false;
-                    _segmentPool.Add(sr);
-                }
-            }
-            else if (_linkMaterial != null)
+            if (_linkMaterial != null)
             {
                 for (int i = 0; i < _segmentPool.Count; i++)
                 {
@@ -386,6 +496,32 @@ namespace DeadCells.BossDeath
                         _segmentPool[i].sharedMaterial = _linkMaterial;
                     }
                 }
+            }
+        }
+
+        private void EnsureSegmentCapacity(int requiredCount)
+        {
+            if (requiredCount <= _segmentPool.Count || !HasAnyLinkSprite())
+            {
+                return;
+            }
+
+            int cappedTarget = Mathf.Min(MaxPooledSegments, requiredCount);
+            for (int i = _segmentPool.Count; i < cappedTarget; i++)
+            {
+                var segGo = new GameObject($"Link_{i}");
+                segGo.transform.SetParent(transform, false);
+                var sr = segGo.AddComponent<SpriteRenderer>();
+                sr.sprite = ResolveLinkSprite(i);
+                if (_linkMaterial != null)
+                {
+                    sr.sharedMaterial = _linkMaterial;
+                }
+
+                sr.sortingLayerName = _sortingLayerName;
+                sr.sortingOrder = _sortingOrder;
+                sr.enabled = false;
+                _segmentPool.Add(sr);
             }
         }
 
@@ -509,14 +645,16 @@ namespace DeadCells.BossDeath
                 _grabHoldRenderer.transform.position = new Vector3(_tipPosition.x, _tipPosition.y, transform.position.z);
             }
 
-            if (_segmentPool.Count == 0)
+            if (!HasAnyLinkSprite())
             {
                 ActiveSegmentCount = 0;
                 return;
             }
 
             float spacing = Mathf.Max(0.2f, _segmentSpacingUnits);
-            int needed = Mathf.Min(_segmentPool.Count, Mathf.FloorToInt(length / spacing));
+            int needed = Mathf.Min(MaxPooledSegments, Mathf.FloorToInt(length / spacing));
+            EnsureSegmentCapacity(needed);
+            needed = Mathf.Min(_segmentPool.Count, needed);
             ActiveSegmentCount = needed;
             Vector2 dir = length > 1e-4f ? delta / length : Vector2.right;
 

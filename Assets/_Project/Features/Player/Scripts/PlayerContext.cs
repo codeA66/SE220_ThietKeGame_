@@ -354,6 +354,7 @@ namespace DeadCells.Player
             }
 
             IsInvulnerable = false;
+            _perfectDodgeUntil = float.NegativeInfinity;
             ClearJumpBuffer();
 
             if (_collider != null)
@@ -442,6 +443,7 @@ namespace DeadCells.Player
         public void EndRoll()
         {
             IsInvulnerable = false;
+            _perfectDodgeUntil = float.NegativeInfinity;
             _body.excludeLayers = _defaultExcludeLayers;
             _rollReadyTime = Time.time + Config.RollCooldown;
         }

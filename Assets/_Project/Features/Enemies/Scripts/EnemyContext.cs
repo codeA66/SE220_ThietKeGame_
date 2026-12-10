@@ -19,6 +19,9 @@ namespace DeadCells.Enemies
         private readonly BoxCollider2D _collider;
         private readonly LayerMask _groundMask;
         private readonly LayerMask _solidWallMask;
+        private readonly ContactFilter2D _groundFilter;
+        private readonly ContactFilter2D _solidWallFilter;
+        private readonly RaycastHit2D[] _probeHits = new RaycastHit2D[4];
         private readonly HitQuery _hits;
         private readonly float[] _skillReadyTime;
         private float _turnTimer;
@@ -35,6 +38,10 @@ namespace DeadCells.Enemies
             int oneWayLayer = LayerMask.NameToLayer("OneWayPlatform");
             int oneWayBit = oneWayLayer >= 0 ? (1 << oneWayLayer) : (1 << 9);
             _solidWallMask = groundMask.value & ~oneWayBit;
+            _groundFilter = new ContactFilter2D { useTriggers = false };
+            _groundFilter.SetLayerMask(_groundMask);
+            _solidWallFilter = new ContactFilter2D { useTriggers = false };
+            _solidWallFilter.SetLayerMask(_solidWallMask);
             _hits = new HitQuery(attackTargets, _solidWallMask);
             _skillReadyTime = new float[data.Skills.Length];
         }
@@ -77,20 +84,39 @@ namespace DeadCells.Enemies
         public void StartSkillCooldown(int index) => _skillReadyTime[index] = Time.time + Data.Skills[index].Cooldown;
 
         /// <summary>First skill whose range contains the player's distance and whose cooldown is over, or -1.</summary>
-        public int PickSkill(float distance)
+        public int PickSkill(float distance) => PickSkill(distance, Player == null ? 0f : VerticalDistanceToPlayer);
+
+        public int PickSkill(float distance, float verticalDistance)
         {
             var skills = Data.Skills;
             for (int i = 0; i < skills.Length; i++)
             {
-                if (IsSkillReady(i) && distance >= skills[i].MinRange && distance <= skills[i].MaxRange)
-                    return i;
+                var skill = skills[i];
+                if (!IsSkillReady(i) || distance < skill.MinRange || distance > skill.MaxRange)
+                    continue;
+                if (RequiresVerticalAlignment(skill) && verticalDistance > GetVerticalReach(skill))
+                    continue;
+                return i;
             }
             return -1;
+        }
+
+        private static bool RequiresVerticalAlignment(EnemyData.Skill skill) =>
+            skill.Kind == EnemyAttackKind.Melee || skill.Kind == EnemyAttackKind.Dash || skill.Kind == EnemyAttackKind.Lunge;
+
+        private static float GetVerticalReach(EnemyData.Skill skill)
+        {
+            float baseHeight = skill.HitHeight > 0f ? skill.HitHeight : 1.5f;
+            if (skill.Kind == EnemyAttackKind.Lunge && skill.LungeUpSpeed > 0f)
+                return baseHeight + 0.5f;
+            return baseHeight;
         }
 
         // ---------- Player sensing ----------
 
         public float DistanceToPlayer => Player == null ? float.PositiveInfinity : Mathf.Abs(Player.position.x - Position.x);
+
+        public float VerticalDistanceToPlayer => Player == null ? float.PositiveInfinity : Mathf.Abs(Player.position.y - Position.y);
 
         public int DirectionToPlayer => Player == null || Player.position.x >= Position.x ? 1 : -1;
 
@@ -103,7 +129,7 @@ namespace DeadCells.Enemies
             Vector2 target = new Vector2(Player.position.x, Player.position.y + PlayerChestHeight);
             if (Mathf.Abs(target.x - eye.x) > range || Mathf.Abs(Player.position.y - Position.y) > Data.MaxHeightDiff)
                 return false;
-            return Data.SeeThroughWalls || !Physics2D.Linecast(eye, target, _solidWallMask);
+            return Data.SeeThroughWalls || Physics2D.Linecast(eye, target, _solidWallFilter, _probeHits) == 0;
         }
 
         // ---------- Facing ----------
@@ -162,6 +188,14 @@ namespace DeadCells.Enemies
             var b = _collider.bounds;
             var origin = new Vector2(b.center.x + dir * (b.extents.x + WallProbe), b.min.y + 0.05f);
             return Physics2D.Raycast(origin, Vector2.down, LedgeProbeDepth, _groundMask);
+        }
+
+        /// <summary>Checks whether non-trigger walkable ground exists ahead within maxDepth below the feet.</summary>
+        public bool HasGroundAheadWithin(int dir, float maxDepth)
+        {
+            var b = _collider.bounds;
+            var origin = new Vector2(b.center.x + dir * (b.extents.x + WallProbe), b.min.y + 0.05f);
+            return Physics2D.Raycast(origin, Vector2.down, _groundFilter, _probeHits, maxDepth) > 0;
         }
 
         /// <summary>Can keep walking that way without hitting a wall or walking off a ledge.</summary>

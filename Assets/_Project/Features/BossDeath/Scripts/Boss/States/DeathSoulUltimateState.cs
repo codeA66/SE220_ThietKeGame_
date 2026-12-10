@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using DeadCells.Combat;
+using DeadCells.Core.Audio;
 using DeadCells.Core.StateMachine;
 using DeadCells.HUD;
 using DeadCells.VFX;
@@ -43,6 +44,7 @@ namespace DeadCells.BossDeath
         private const float DefaultNukeMaxHpRatio = 0.9f;
         private const float DefaultPostAiLockSeconds = 2.5f;
         private const float AbortAiLockSeconds = 0.5f;
+        private const float DefaultAbortCooldownSeconds = 10.0f;
         private const float HeroCenterOffsetY = 0.8f;
 
         private static readonly Color UltimateFlashColor = new Color(0.85f, 0.1f, 0.15f, 1f);
@@ -73,6 +75,7 @@ namespace DeadCells.BossDeath
         public bool AbortedByPlayerDeathOrRunEnd { get; private set; }
         public bool Detonated => _detonated;
         public int LastNukeDamageDealt { get; private set; }
+        public bool PlayedDetonateSfx { get; private set; }
 
         public DeathSoulUltimateState(DeathContext context)
         {
@@ -95,6 +98,7 @@ namespace DeadCells.BossDeath
             AbortedByTimeout = false;
             AbortedByPlayerDeathOrRunEnd = false;
             LastNukeDamageDealt = 0;
+            PlayedDetonateSfx = false;
 
             if (!_ctx.IsPlayerAlive || _ctx.IsRunEnded)
             {
@@ -109,15 +113,11 @@ namespace DeadCells.BossDeath
             _ctx.Motor.ResetForSkillCharge(zeroVelocity: true);
             _ctx.Animator.PlayState("drain_load");
 
-            if (_ctx.Data != null)
-            {
-                _ctx.PlaySfx(_ctx.Data.Audio.ChainLoopSfx);
-            }
-
             float grabRadius = _ctx.Data != null
                 ? _ctx.Data.ChainGrabRadiusUnits
                 : DeathChainEntity.DefaultGrabRadiusUnits;
             Transform target = _ctx.Player.transform;
+            AudioClip chainLoopClip = _ctx.Data != null ? _ctx.Data.Audio.ChainLoopSfx : null;
 
             for (int i = 0; i < ChainCount; i++)
             {
@@ -130,8 +130,11 @@ namespace DeadCells.BossDeath
                     OnChainGrabbed,
                     targetOffset: new Vector2(0f, HeroCenterOffsetY),
                     grabVfx: null,
-                    grabSfx: null);
+                    grabSfx: null,
+                    playLoopSfx: i == 0,
+                    loopSfx: chainLoopClip);
                 chain.SuppressGrabEffects = true;
+                chain.HonorTargetInvulnerability = true;
                 _chains.Add(chain);
             }
 
@@ -204,6 +207,12 @@ namespace DeadCells.BossDeath
             _subPhase = SubPhase.ChargingDrain;
             _chargeTimer = 0f;
             _drainEndPlayed = false;
+
+            // Stop the single looping chain rattle audio immediately upon first grab.
+            for (int i = 0; i < _chains.Count; i++)
+            {
+                _chains[i]?.StopLoopSfx();
+            }
 
             Vector2 heroFoot = _ctx.HeroFootPosition;
             Vector2 heroCenter = _ctx.HeroCenterPosition;
@@ -371,6 +380,20 @@ namespace DeadCells.BossDeath
                     _ctx.CameraFollow.Shake(0.6f, 0.4f);
                 }
 
+                AudioClip detonateClip = _ctx.Data != null
+                    ? (_ctx.Data.SoulUltimate?.SfxRelease ?? _ctx.Data.SoulBlast?.SfxRelease ?? _ctx.Data.Audio.BossDieSfx)
+                    : null;
+                if (detonateClip != null && _ctx.SfxSource != null && _ctx.SfxSource.isActiveAndEnabled)
+                {
+                    _ctx.PlaySfx(detonateClip, 1f);
+                    PlayedDetonateSfx = true;
+                }
+                else
+                {
+                    CombatAudioHub.Play(SfxId.GrenadeExplode, 0.95f);
+                    PlayedDetonateSfx = true;
+                }
+
                 if (_hudHiddenByUltimate)
                 {
                     DarkFantasyHud.SetVisible(true);
@@ -453,6 +476,11 @@ namespace DeadCells.BossDeath
         private void CleanupAfterAbort()
         {
             DisposeAllChains();
+            _ctx.Souls.ClearAll();
+            float abortCooldown = _ctx.Data != null && _ctx.Data.SoulUltimate != null && _ctx.Data.SoulUltimate.CooldownSeconds > 0f
+                ? _ctx.Data.SoulUltimate.CooldownSeconds
+                : DefaultAbortCooldownSeconds;
+            _ctx.PutSkillOnCooldown(DeathSkillId.SoulUltimate, abortCooldown);
             _ctx.IsInvulnerable = false;
             _ctx.HasSuperArmor = false;
             CurrentDarknessAlpha = 0f;

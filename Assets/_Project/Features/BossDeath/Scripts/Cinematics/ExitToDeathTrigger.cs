@@ -187,7 +187,6 @@ namespace DeadCells.BossDeath
                     WhiteGradientOverlay = _whiteGradientOverlay,
                     ChainGrabVfx = _chainGrabVfx,
                     ChainGrabSfx = _chainGrabSfx,
-                    SfxSource = _sfxSource,
                     DeathArenaBuildIndex = _deathArenaBuildIndex,
                     DiveSpeed = _diveSpeed,
                     WaitUnscaled = WaitUnscaled,

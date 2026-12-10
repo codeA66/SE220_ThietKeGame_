@@ -64,7 +64,14 @@ namespace DeadCells.BossDeath
         [SerializeField] private AudioSource _musicIntroSource;
         [SerializeField] private AudioSource _musicLoopSource;
         [SerializeField] private AudioSource _sfxSource;
+        [SerializeField] private AudioSource _arenaAmbienceSource;
         [SerializeField, Min(1f)] private float _arrivalDiveSpeed = EnterDeathArenaSequence.DefaultDiveSpeed;
+
+        private const float DefaultMusicVolume = 0.75f;
+        private const float DefaultArenaAmbienceVolume = 0.45f;
+        private const float DefeatMusicFadeOutSeconds = 0.80f;
+        private const float StopMusicFadeOutSeconds = 0.60f;
+        private const double MusicDspScheduleLeadSeconds = 0.08;
 
         private readonly List<IBossPhase> _phases = new List<IBossPhase>(2);
 
@@ -81,6 +88,21 @@ namespace DeadCells.BossDeath
         private IBossPhase _subscribedPhase;
         private bool _bossMusicPlaying;
         private bool _waitingForLoopTransition;
+
+        private float _musicIntroBaseVolume = DefaultMusicVolume;
+        private float _musicLoopBaseVolume = DefaultMusicVolume;
+        private float _arenaAmbienceBaseVolume = DefaultArenaAmbienceVolume;
+        private bool _isFadingMusic;
+        private float _musicFadeStartIntroVol;
+        private float _musicFadeStartLoopVol;
+        private float _musicFadeDuration;
+        private float _musicFadeElapsed;
+        private bool _restoreAmbientAfterMusicFade;
+        private bool _isFadingAmbience;
+        private float _ambienceFadeStart;
+        private float _ambienceFadeTarget;
+        private float _ambienceFadeDuration;
+        private float _ambienceFadeElapsed;
 
         public Func<float, CancellationToken, Awaitable> WaitUnscaled { get; set; }
         public Func<float> UnscaledDeltaTimeProvider { get; set; }
@@ -99,6 +121,9 @@ namespace DeadCells.BossDeath
         public bool LastIntroWasSkipped { get; private set; }
         public bool LastVictoryJinglePlayedByController { get; private set; }
         public bool IsBossMusicPlaying => _bossMusicPlaying;
+        public bool IsBossMusicFadingOut => _isFadingMusic;
+        public float CurrentArenaAmbienceVolume => _arenaAmbienceSource != null ? _arenaAmbienceSource.volume : 0f;
+        public AudioSource ArenaAmbienceSource => _arenaAmbienceSource;
         public CancellationToken ActiveSequenceToken => _sequenceCts != null ? _sequenceCts.Token : CancellationToken.None;
         internal Awaitable ActiveSequenceTask => _activeSequenceTask;
 
@@ -131,6 +156,7 @@ namespace DeadCells.BossDeath
         {
             RebuildPhasesFromSerialized();
             ResolvePlayerInput();
+            ResolveAndCacheAudioSources();
             ResetBackdropRendererImmediate();
             LockExitAndBossDoor();
         }
@@ -154,6 +180,13 @@ namespace DeadCells.BossDeath
 
             BindDefeatScreenEvent();
             ResolvePlayerInput();
+            ResolveAndCacheAudioSources();
+            if (_arenaAmbienceSource != null)
+            {
+                // Avoid double ambient bed: mute CombatAudioHub procedural drone when DeathArena's authored ambience is present.
+                CombatAudioHub.FadeAmbient(0f, 0.25f);
+            }
+
             LockExitAndBossDoor();
             HideBossForPreIntroIfNeeded();
             BeginArrivalIfNeeded();
@@ -162,6 +195,7 @@ namespace DeadCells.BossDeath
         private void Update()
         {
             UpdateMusicLoopTransition();
+            TickAudioFades(Time.unscaledDeltaTime);
 
             if (!_encounterStarted && !IsSequenceRunning && !_isAborted && IsPlayerInsideRoomDeathTrigger())
             {
@@ -211,7 +245,8 @@ namespace DeadCells.BossDeath
             SpriteRenderer ultiDarknessBackdrop = null,
             DefeatScreen defeatScreen = null,
             BossCinematicLetterboxOverlay cinematicLetterbox = null,
-            DeathDefeatLightningFx defeatLightningFx = null)
+            DeathDefeatLightningFx defeatLightningFx = null,
+            AudioSource arenaAmbienceSource = null)
         {
             UnbindTerminationEvents();
 
@@ -243,10 +278,17 @@ namespace DeadCells.BossDeath
             _musicIntroSource = musicIntroSource;
             _musicLoopSource = musicLoopSource;
             _sfxSource = sfxSource;
+            _arenaAmbienceSource = arenaAmbienceSource;
             _vfxSpawner = vfxSpawner;
             _chainPrefab = chainPrefab;
 
             ResolvePlayerInput();
+            ResolveAndCacheAudioSources();
+            if (_arenaAmbienceSource != null)
+            {
+                CombatAudioHub.FadeAmbient(0f, 0.25f);
+            }
+
             LockExitAndBossDoor();
 
             if (isActiveAndEnabled)
@@ -318,6 +360,7 @@ namespace DeadCells.BossDeath
             _currentPhaseIndex = 0;
             LastIntroWasSkipped = false;
             LockExitAndBossDoor();
+            FadeArenaAmbience(0.20f, 0.45f);
 
             CancellationToken ct = ResetSequenceCancellationToken();
             _activeSequenceTask = RunRoomIntroSequenceAsync(ct);
@@ -647,6 +690,9 @@ namespace DeadCells.BossDeath
             {
                 MinimapHud.SetSequenceBlocked(true);
 
+                // Fade boss music out smoothly BEFORE defeat SFX (rtc_death_die1/2, lightning, jingle_boss_win) play!
+                FadeOutBossMusic(DefeatMusicFadeOutSeconds, restoreAmbientAfterFade: false);
+
                 if (finalPhase != null)
                 {
                     await finalPhase.RunDefeatSequenceAsync(ct);
@@ -655,6 +701,7 @@ namespace DeadCells.BossDeath
                 ct.ThrowIfCancellationRequested();
 
                 StopBossMusic(restoreAmbientImmediately: false);
+                RestorePostFightAmbience(immediate: false);
                 bool phasePlayedWinJingle =
                     finalPhase is DeathBossController deathBoss &&
                     deathBoss.DefeatState != null &&
@@ -796,6 +843,8 @@ namespace DeadCells.BossDeath
         {
             _bossMusicPlaying = true;
             _waitingForLoopTransition = false;
+            _isFadingMusic = false;
+            _restoreAmbientAfterMusicFade = false;
 
             AudioClip introClip = _data != null ? _data.Audio.ArenaIntroMusic : null;
             AudioClip loopClip = _data != null ? _data.Audio.ArenaLoopMusic : null;
@@ -806,28 +855,46 @@ namespace DeadCells.BossDeath
             }
 
             CombatAudioHub.FadeAmbient(0f, 0.5f);
+            FadeArenaAmbience(0f, 0.5f);
 
             if (!Application.isPlaying)
             {
                 return;
             }
 
+            if (_musicIntroSource != null)
+            {
+                _musicIntroSource.volume = _musicIntroBaseVolume;
+            }
+
+            if (_musicLoopSource != null)
+            {
+                _musicLoopSource.volume = _musicLoopBaseVolume;
+            }
+
             if (!skipIntro && introClip != null && _musicIntroSource != null)
             {
+                _musicIntroSource.Stop();
                 _musicIntroSource.clip = introClip;
                 _musicIntroSource.loop = false;
-                _musicIntroSource.Play();
 
-                if (loopClip != null && _musicLoopSource != null)
+                if (loopClip != null && _musicLoopSource != null && introClip.samples > 0 && introClip.frequency > 0)
                 {
+                    _musicLoopSource.Stop();
                     _musicLoopSource.clip = loopClip;
                     _musicLoopSource.loop = true;
-                    _musicLoopSource.PlayScheduled(AudioSettings.dspTime + introClip.length);
+
+                    // Double-schedule both sources on the exact hardware DSP clock for a sample-accurate seam.
+                    double startDsp = AudioSettings.dspTime + MusicDspScheduleLeadSeconds;
+                    double introDurationSeconds = (double)introClip.samples / introClip.frequency;
+                    _musicIntroSource.PlayScheduled(startDsp);
+                    _musicLoopSource.PlayScheduled(startDsp + introDurationSeconds);
                     _waitingForLoopTransition = false;
                 }
-                else if (loopClip != null)
+                else
                 {
-                    _waitingForLoopTransition = true;
+                    _musicIntroSource.Play();
+                    _waitingForLoopTransition = loopClip != null;
                 }
             }
             else if (loopClip != null)
@@ -835,6 +902,7 @@ namespace DeadCells.BossDeath
                 AudioSource target = _musicLoopSource != null ? _musicLoopSource : _musicIntroSource;
                 if (target != null)
                 {
+                    target.Stop();
                     target.clip = loopClip;
                     target.loop = true;
                     target.Play();
@@ -855,6 +923,7 @@ namespace DeadCells.BossDeath
             {
                 _musicIntroSource.clip = loopClip;
                 _musicIntroSource.loop = true;
+                _musicIntroSource.volume = _musicIntroBaseVolume;
                 _musicIntroSource.Play();
             }
         }
@@ -864,23 +933,214 @@ namespace DeadCells.BossDeath
             _bossMusicPlaying = false;
             _waitingForLoopTransition = false;
 
-            if (_musicIntroSource != null && _musicIntroSource.isPlaying)
-            {
-                _musicIntroSource.Stop();
-            }
-
-            if (_musicLoopSource != null && _musicLoopSource.isPlaying)
-            {
-                _musicLoopSource.Stop();
-            }
-
             if (restoreAmbientImmediately)
+            {
+                _isFadingMusic = false;
+                _restoreAmbientAfterMusicFade = false;
+
+                if (_musicIntroSource != null)
+                {
+                    if (_musicIntroSource.isPlaying)
+                    {
+                        _musicIntroSource.Stop();
+                    }
+
+                    _musicIntroSource.volume = _musicIntroBaseVolume;
+                }
+
+                if (_musicLoopSource != null)
+                {
+                    if (_musicLoopSource.isPlaying)
+                    {
+                        _musicLoopSource.Stop();
+                    }
+
+                    _musicLoopSource.volume = _musicLoopBaseVolume;
+                }
+
+                RestorePostFightAmbience(immediate: true);
+                return;
+            }
+
+            FadeOutBossMusic(StopMusicFadeOutSeconds, restoreAmbientAfterFade: true);
+        }
+
+        public void TickAudioFades(float unscaledDt)
+        {
+            if (unscaledDt <= 0f)
+            {
+                return;
+            }
+
+            if (_isFadingMusic)
+            {
+                _musicFadeElapsed += unscaledDt;
+                float t = _musicFadeDuration > 0f ? Mathf.Clamp01(_musicFadeElapsed / _musicFadeDuration) : 1f;
+                float scale = 1f - t;
+
+                if (_musicIntroSource != null)
+                {
+                    _musicIntroSource.volume = _musicFadeStartIntroVol * scale;
+                }
+
+                if (_musicLoopSource != null)
+                {
+                    _musicLoopSource.volume = _musicFadeStartLoopVol * scale;
+                }
+
+                if (t >= 1f)
+                {
+                    _isFadingMusic = false;
+                    if (_musicIntroSource != null)
+                    {
+                        if (_musicIntroSource.isPlaying)
+                        {
+                            _musicIntroSource.Stop();
+                        }
+
+                        _musicIntroSource.volume = _musicIntroBaseVolume;
+                    }
+
+                    if (_musicLoopSource != null)
+                    {
+                        if (_musicLoopSource.isPlaying)
+                        {
+                            _musicLoopSource.Stop();
+                        }
+
+                        _musicLoopSource.volume = _musicLoopBaseVolume;
+                    }
+
+                    if (_restoreAmbientAfterMusicFade)
+                    {
+                        _restoreAmbientAfterMusicFade = false;
+                        RestorePostFightAmbience(immediate: false);
+                    }
+                }
+            }
+
+            if (_isFadingAmbience && _arenaAmbienceSource != null)
+            {
+                _ambienceFadeElapsed += unscaledDt;
+                float t = _ambienceFadeDuration > 0f ? Mathf.Clamp01(_ambienceFadeElapsed / _ambienceFadeDuration) : 1f;
+                _arenaAmbienceSource.volume = Mathf.Lerp(_ambienceFadeStart, _ambienceFadeTarget, t);
+                if (t >= 1f)
+                {
+                    _isFadingAmbience = false;
+                }
+            }
+        }
+
+        private void FadeOutBossMusic(float durationSeconds, bool restoreAmbientAfterFade)
+        {
+            bool anyActive = _bossMusicPlaying ||
+                (_musicIntroSource != null && (_musicIntroSource.isPlaying || _musicIntroSource.volume > 0.001f)) ||
+                (_musicLoopSource != null && (_musicLoopSource.isPlaying || _musicLoopSource.volume > 0.001f));
+
+            _bossMusicPlaying = false;
+            _waitingForLoopTransition = false;
+
+            if (!anyActive || durationSeconds <= 0f)
+            {
+                _isFadingMusic = false;
+                if (_musicIntroSource != null && _musicIntroSource.isPlaying)
+                {
+                    _musicIntroSource.Stop();
+                }
+
+                if (_musicLoopSource != null && _musicLoopSource.isPlaying)
+                {
+                    _musicLoopSource.Stop();
+                }
+
+                if (restoreAmbientAfterFade)
+                {
+                    RestorePostFightAmbience(immediate: false);
+                }
+
+                return;
+            }
+
+            if (_isFadingMusic)
+            {
+                _restoreAmbientAfterMusicFade |= restoreAmbientAfterFade;
+                return;
+            }
+
+            _musicFadeStartIntroVol = _musicIntroSource != null ? _musicIntroSource.volume : 0f;
+            _musicFadeStartLoopVol = _musicLoopSource != null ? _musicLoopSource.volume : 0f;
+            _musicFadeDuration = Mathf.Max(0.05f, durationSeconds);
+            _musicFadeElapsed = 0f;
+            _restoreAmbientAfterMusicFade = restoreAmbientAfterFade;
+            _isFadingMusic = true;
+        }
+
+        private void FadeArenaAmbience(float targetNormalized, float durationSeconds)
+        {
+            if (_arenaAmbienceSource == null)
+            {
+                return;
+            }
+
+            float targetVol = _arenaAmbienceBaseVolume * Mathf.Clamp01(targetNormalized);
+            if (durationSeconds <= 0f)
+            {
+                _isFadingAmbience = false;
+                _arenaAmbienceSource.volume = targetVol;
+                return;
+            }
+
+            _ambienceFadeStart = _arenaAmbienceSource.volume;
+            _ambienceFadeTarget = targetVol;
+            _ambienceFadeDuration = durationSeconds;
+            _ambienceFadeElapsed = 0f;
+            _isFadingAmbience = true;
+        }
+
+        private void RestorePostFightAmbience(bool immediate)
+        {
+            if (_arenaAmbienceSource != null)
+            {
+                // Keep CombatAudioHub procedural drone muted while restoring authored death_arena_amb.ogg.
+                CombatAudioHub.SetAmbientMultiplier(0f);
+                FadeArenaAmbience(1f, immediate ? 0f : 0.85f);
+                return;
+            }
+
+            if (immediate)
             {
                 CombatAudioHub.SetAmbientMultiplier(1f);
             }
             else
             {
                 CombatAudioHub.FadeAmbient(1f, 0.5f);
+            }
+        }
+
+        private void ResolveAndCacheAudioSources()
+        {
+            if (_arenaAmbienceSource == null)
+            {
+                Transform ambTr = transform.Find("ArenaAmbienceSource");
+                if (ambTr != null)
+                {
+                    ambTr.TryGetComponent(out _arenaAmbienceSource);
+                }
+            }
+
+            if (_musicIntroSource != null && _musicIntroSource.volume > 0.001f)
+            {
+                _musicIntroBaseVolume = _musicIntroSource.volume;
+            }
+
+            if (_musicLoopSource != null && _musicLoopSource.volume > 0.001f)
+            {
+                _musicLoopBaseVolume = _musicLoopSource.volume;
+            }
+
+            if (_arenaAmbienceSource != null && _arenaAmbienceSource.volume > 0.001f)
+            {
+                _arenaAmbienceBaseVolume = _arenaAmbienceSource.volume;
             }
         }
 

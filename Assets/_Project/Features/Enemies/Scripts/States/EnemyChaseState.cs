@@ -44,7 +44,7 @@ namespace DeadCells.Enemies.States
 
             if (visible && Ctx.IsGrounded && facingPlayer)
             {
-                int skill = Ctx.PickSkill(dist);
+                int skill = Ctx.PickSkill(dist, Ctx.VerticalDistanceToPlayer);
                 if (skill >= 0)
                 {
                     Ctx.CurrentSkill = skill;

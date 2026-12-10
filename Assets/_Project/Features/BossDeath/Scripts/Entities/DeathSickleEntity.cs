@@ -56,6 +56,8 @@ namespace DeadCells.BossDeath
         private LayerMask _targetMask;
         private ContactFilter2D _contactFilter;
         private Action<DeathSickleEntity> _onDestroyed;
+        private Action<DeathSickleEntity> _poolRelease;
+        private Action<AudioClip> _externalSfxPlayer;
         private VfxSpawner _vfxSpawner;
 
         private float _fadeElapsed;
@@ -73,6 +75,8 @@ namespace DeadCells.BossDeath
         public Func<float, float, float> RandomRange { get; set; }
         public bool AutoTickInUnityLifecycle { get; set; } = true;
         public bool DestroyGameObjectOnDeath { get; set; } = true;
+        public Action<AudioClip> ExternalSfxPlayer { get => _externalSfxPlayer; set => _externalSfxPlayer = value; }
+        public bool IsPooled => _poolRelease != null;
 
         public Health Health => _health;
         public Vector2 Position => _position;
@@ -95,11 +99,41 @@ namespace DeadCells.BossDeath
             {
                 _spriteRenderer = GetComponentInChildren<SpriteRenderer>();
             }
+
+            if (_hurtboxCollider == null)
+            {
+                _hurtboxCollider = GetComponent<Collider2D>() ?? GetComponentInChildren<Collider2D>();
+            }
         }
 
         private void OnDestroy()
         {
             UnhookHealth();
+        }
+
+        public void SetPoolRelease(Action<DeathSickleEntity> poolRelease)
+        {
+            _poolRelease = poolRelease;
+        }
+
+        public void ReturnToPool()
+        {
+            UnhookHealth();
+            _isDead = true;
+            _initialized = false;
+            _isDashing = false;
+            _velocity = Vector2.zero;
+            _target = null;
+            _onDestroyed = null;
+            _cooldowns.Clear();
+            SetHurtboxEnabled(false);
+
+            if (this != null && gameObject != null)
+            {
+                gameObject.SetActive(false);
+            }
+
+            _poolRelease?.Invoke(this);
         }
 
         public void Initialize(
@@ -112,8 +146,14 @@ namespace DeadCells.BossDeath
             AudioClip spawnSfx = null,
             AudioClip breakSfx = null,
             VfxSpawner vfxSpawner = null,
-            VfxDefinition breakVfx = null)
+            VfxDefinition breakVfx = null,
+            Action<AudioClip> playSfx = null)
         {
+            if (gameObject != null && !gameObject.activeSelf)
+            {
+                gameObject.SetActive(true);
+            }
+
             if (_health == null)
             {
                 _health = GetComponent<Health>();
@@ -122,6 +162,11 @@ namespace DeadCells.BossDeath
             if (_spriteRenderer == null)
             {
                 _spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+            }
+
+            if (_hurtboxCollider == null)
+            {
+                _hurtboxCollider = GetComponent<Collider2D>() ?? GetComponentInChildren<Collider2D>();
             }
 
             UnhookHealth();
@@ -134,6 +179,7 @@ namespace DeadCells.BossDeath
             _damage = Mathf.Max(1, damage);
             _targetMask = targetMask;
             _onDestroyed = onDestroyed;
+            if (playSfx != null) _externalSfxPlayer = playSfx;
             if (spawnSfx != null) _spawnSfx = spawnSfx;
             if (breakSfx != null) _breakSfx = breakSfx;
             if (vfxSpawner != null) _vfxSpawner = vfxSpawner;
@@ -287,6 +333,12 @@ namespace DeadCells.BossDeath
 
             _onDestroyed?.Invoke(this);
 
+            if (_poolRelease != null)
+            {
+                ReturnToPool();
+                return;
+            }
+
             if (DestroyGameObjectOnDeath)
             {
                 if (Application.isPlaying)
@@ -399,7 +451,18 @@ namespace DeadCells.BossDeath
 
         private void PlaySfx(AudioClip clip)
         {
-            if (clip != null && _sfxSource != null && _sfxSource.isActiveAndEnabled)
+            if (clip == null)
+            {
+                return;
+            }
+
+            if (_externalSfxPlayer != null)
+            {
+                _externalSfxPlayer(clip);
+                return;
+            }
+
+            if (_sfxSource != null && _sfxSource.isActiveAndEnabled)
             {
                 _sfxSource.PlayOneShot(clip);
             }

@@ -83,6 +83,7 @@ namespace DeadCells.BossDeath
         public bool MusicStarted { get; private set; }
         public bool PlayedSequentialShadows { get; private set; }
         public bool PlayedArrivalScream { get; private set; }
+        public int WallCloseSfxPlayCount { get; private set; }
 
         public async Awaitable<bool> RunAsync(Settings settings, CancellationToken ct)
         {
@@ -92,6 +93,7 @@ namespace DeadCells.BossDeath
             MusicStarted = false;
             PlayedSequentialShadows = false;
             PlayedArrivalScream = false;
+            WallCloseSfxPlayCount = 0;
 
             if (settings == null)
             {
@@ -198,11 +200,15 @@ namespace DeadCells.BossDeath
                     await FadeTitleCardAsync(settings, 1f, 0f, settings.TitleFadeDurationSeconds, ct);
                 }
 
-                // Slam both DeathArenaWalls shut with dust/camera shake, then fade in BossHealthBarHud
+                // Slam both DeathArenaWalls shut with dust/camera shake, firing WallCloseSfx strictly once centrally
                 if (!WasSkipped)
                 {
                     CloseWallsAndDoor(settings, animateWalls: true);
-                    PlaySfxClip(settings, settings.WallCloseSfx, 0.9f);
+                    if (PlaySfxClip(settings, settings.WallCloseSfx, 0.9f))
+                    {
+                        WallCloseSfxPlayCount++;
+                    }
+
                     settings.CameraFollow?.Shake(0.22f, 0.25f);
                     BindHealthBar(settings, immediate: false);
                     await WaitSkippableAsync(settings, settings.WallLockDurationSeconds, ct, onStep: null);
@@ -562,8 +568,9 @@ namespace DeadCells.BossDeath
 
         private static void CloseWallsAndDoor(Settings settings, bool animateWalls)
         {
-            settings.LeftArenaWall?.Close(animate: animateWalls);
-            settings.RightArenaWall?.Close(animate: animateWalls);
+            // Suppress per-wall SFX during synced cutscene close so WallCloseSfx fires once cleanly (zero 3x coherent clipping).
+            settings.LeftArenaWall?.Close(animate: animateWalls, playSfx: false);
+            settings.RightArenaWall?.Close(animate: animateWalls, playSfx: false);
             settings.LockBossDoor?.Invoke();
         }
 
@@ -680,12 +687,15 @@ namespace DeadCells.BossDeath
             }
         }
 
-        private static void PlaySfxClip(Settings settings, AudioClip clip, float volume)
+        private static bool PlaySfxClip(Settings settings, AudioClip clip, float volume)
         {
             if (clip != null && settings.SfxSource != null && settings.SfxSource.isActiveAndEnabled)
             {
                 settings.SfxSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+                return true;
             }
+
+            return false;
         }
     }
 }

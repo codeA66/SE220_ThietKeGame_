@@ -232,6 +232,23 @@ namespace DeadCells.BossDeath
             StepHaloPulse(dt);
         }
 
+        public void PrepareForPoolReturn()
+        {
+            _initialized = false;
+            _isSpiraling = false;
+            _bossCenter = null;
+            _chestAnchor = null;
+            if (_trailRenderer != null)
+            {
+                _trailRenderer.Clear();
+            }
+
+            if (this != null && gameObject != null)
+            {
+                gameObject.SetActive(false);
+            }
+        }
+
         private void SetupCore(
             Vector2 spawnPos,
             Vector2 bossCenterPos,
@@ -241,6 +258,11 @@ namespace DeadCells.BossDeath
             float spiralAngularSpeed,
             float easeDurationSeconds)
         {
+            if (gameObject != null && !gameObject.activeSelf)
+            {
+                gameObject.SetActive(true);
+            }
+
             _lastBossCenterPos = bossCenterPos;
             _spawnPos = spawnPos;
             _position = spawnPos;

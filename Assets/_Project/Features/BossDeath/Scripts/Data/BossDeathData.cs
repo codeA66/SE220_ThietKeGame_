@@ -518,7 +518,7 @@ namespace DeadCells.BossDeath
             radiusCells: 4.5f, selectionWeight: 4, aiLockAfterRange: new Vector2(0.75f, 1.5f));
 
         [SerializeField] private BossSkillConfig _soulUltimate = new BossSkillConfig(
-            "soulUltimate", DeathSkillId.SoulUltimate, damage: 0, chargeSeconds: 7.0f, cooldownSeconds: 0f,
+            "soulUltimate", DeathSkillId.SoulUltimate, damage: 0, chargeSeconds: 7.0f, cooldownSeconds: 10.0f,
             speed: 2.5f, selectionWeight: 0, aiLockAfterRange: new Vector2(2.5f, 2.5f));
 
         [Header("Soul Ultimate Parameters")]
@@ -536,7 +536,7 @@ namespace DeadCells.BossDeath
         [SerializeField] private Color _glowOuterColor = new Color32(88, 48, 120, 255);
         [SerializeField] private string _victoryHeading = "Tử Thần gục ngã!";
         [SerializeField] private string _victoryDescription =
-            "Cái chết đã bị đánh bại. Chọn Chơi lại để bắt đầu lượt mới.";
+            "Tử Thần đã bị đánh bại. Chọn Chơi lại để bắt đầu lượt mới.";
 
         public string PhaseId => _phaseId;
         public string DisplayName => _displayName;

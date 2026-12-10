@@ -220,6 +220,7 @@ namespace DeadCells.BossDeath
             _subPhase = SubPhase.Execute;
             _phaseTimer = 0f;
             _hitTickAccum = 0f;
+            _lastHitboxBossPos = _ctx.CenterPosition;
 
             _ctx.IsChargingSkill = false;
             _ctx.ActiveSkillInterruptCallback = null;
@@ -252,10 +253,15 @@ namespace DeadCells.BossDeath
                 : DefaultTickIntervalSeconds;
 
             _hitTickAccum += dt;
-            while (_hitTickAccum >= tickInterval)
+            if (_hitTickAccum >= tickInterval)
             {
-                _hitTickAccum -= tickInterval;
-                EvaluateFrontHitbox();
+                while (_hitTickAccum >= tickInterval)
+                {
+                    _hitTickAccum -= tickInterval;
+                }
+
+                EvaluateFrontHitbox(_lastHitboxBossPos, _ctx.CenterPosition);
+                _lastHitboxBossPos = _ctx.CenterPosition;
             }
 
             if (_ctx.Motor.HasArrived || _phaseTimer >= DashSafetyTimeoutSeconds)
@@ -321,17 +327,34 @@ namespace DeadCells.BossDeath
             _ctx.LockAi(interruptLock);
         }
 
+        private Vector2 _lastHitboxBossPos;
+
         private void EvaluateFrontHitbox()
+        {
+            Vector2 pos = _ctx.CenterPosition;
+            EvaluateFrontHitbox(pos, pos);
+            _lastHitboxBossPos = pos;
+        }
+
+        private void EvaluateFrontHitbox(Vector2 prevBossPos, Vector2 curBossPos)
         {
             BossDeathData.BossSkillConfig skill = _ctx.Data != null ? _ctx.Data.ScytheCombo : null;
             int damage = _ctx.Data != null && skill != null ? _ctx.Data.GetScaledDamage(skill) : 22;
             float width = ResolveSkillWidth();
             float height = ResolveSkillHeight();
-            Vector2 boxCenter = new Vector2(_ctx.CenterPosition.x + _dashDirection * (width * 0.5f), _ctx.CenterPosition.y);
+
+            Vector2 prevCenter = new Vector2(prevBossPos.x + _dashDirection * (width * 0.5f), prevBossPos.y);
+            Vector2 curCenter = new Vector2(curBossPos.x + _dashDirection * (width * 0.5f), curBossPos.y);
+            float minX = Mathf.Min(prevCenter.x, curCenter.x) - width * 0.5f;
+            float maxX = Mathf.Max(prevCenter.x, curCenter.x) + width * 0.5f;
+            float minY = Mathf.Min(prevCenter.y, curCenter.y) - height * 0.5f;
+            float maxY = Mathf.Max(prevCenter.y, curCenter.y) + height * 0.5f;
+            Vector2 sweptCenter = new Vector2((minX + maxX) * 0.5f, (minY + maxY) * 0.5f);
+            Vector2 sweptSize = new Vector2(maxX - minX, maxY - minY);
 
             _ctx.TryDealBoxDamage(
-                boxCenter,
-                new Vector2(width, height),
+                sweptCenter,
+                sweptSize,
                 damage,
                 _dashDirection,
                 knockback: 5f,

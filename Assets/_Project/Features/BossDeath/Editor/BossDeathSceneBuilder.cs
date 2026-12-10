@@ -84,7 +84,7 @@ namespace DeadCells.BossDeath.Editor
         private const string MainLevelScenePath = RunSession.SecondStagePath;
 
         private const string BossVictoryHeading = "Tử Thần gục ngã!";
-        private const string BossVictoryDescription = "Cái chết đã bị đánh bại. Chọn Chơi lại để bắt đầu lượt mới.";
+        private const string BossVictoryDescription = "Tử Thần đã bị đánh bại. Chọn Chơi lại để bắt đầu lượt mới.";
         private const string QaEvidenceRelativeDir = "production/qa/evidence/story-boss-death-phase1";
 
         private sealed class BuiltPrefabs
@@ -711,7 +711,7 @@ namespace DeadCells.BossDeath.Editor
                 grabAuraSr.sharedMaterial = addMat;
                 grabAuraSr.sortingLayerName = "VFX";
                 grabAuraSr.sortingOrder = 17;
-                grabAuraSr.color = new Color(0.722f, 0.298f, 1.0f, 0.60f); // #B84CFF
+                grabAuraSr.color = new Color(0.722f, 0.298f, 1.0f, 0.49f); // #B84CFF softened ~18% for crisp Hero readability
                 grabAuraSr.enabled = false;
 
                 // Pooled necrotic sparks pulsing around choked Hero while _grabHoldVisible
@@ -1643,6 +1643,7 @@ namespace DeadCells.BossDeath.Editor
             soEnc.FindProperty("_musicIntroSource").objectReferenceValue = musicIntroSrc;
             soEnc.FindProperty("_musicLoopSource").objectReferenceValue = musicLoopSrc;
             soEnc.FindProperty("_sfxSource").objectReferenceValue = encounterSfxSrc;
+            soEnc.FindProperty("_arenaAmbienceSource").objectReferenceValue = ambienceSrc;
             soEnc.FindProperty("_arrivalDiveSpeed").floatValue = EnterDeathArenaSequence.DefaultDiveSpeed;
             soEnc.ApplyModifiedPropertiesWithoutUndo();
 
@@ -1932,11 +1933,11 @@ namespace DeadCells.BossDeath.Editor
                     Vector3.one,
                     "Ground",
                     -2,
-                    new Color(0.92f, 0.90f, 0.86f, 1f));
+                    new Color(0.78f, 0.76f, 0.73f, 1f));
             }
 
-            CreateSceneSprite(artGo.transform, "CornerLeft", cornerLeft, spriteLit, new Vector3(xMin + 0.35f, topY - 0.85f, 0f), new Vector3(0.65f, 0.65f, 1f), "Ground", -3, new Color(0.84f, 0.82f, 0.78f, 0.95f));
-            CreateSceneSprite(artGo.transform, "CornerRight", cornerRight, spriteLit, new Vector3(xMax - 0.35f, topY - 0.85f, 0f), new Vector3(0.65f, 0.65f, 1f), "Ground", -3, new Color(0.84f, 0.82f, 0.78f, 0.95f));
+            CreateSceneSprite(artGo.transform, "CornerLeft", cornerLeft, spriteLit, new Vector3(xMin + 0.35f, topY - 0.85f, 0f), new Vector3(0.65f, 0.65f, 1f), "Ground", -3, new Color(0.71f, 0.70f, 0.66f, 0.95f));
+            CreateSceneSprite(artGo.transform, "CornerRight", cornerRight, spriteLit, new Vector3(xMax - 0.35f, topY - 0.85f, 0f), new Vector3(0.65f, 0.65f, 1f), "Ground", -3, new Color(0.71f, 0.70f, 0.66f, 0.95f));
         }
 
         private static DeathArenaWall BuildDistinctGothicBossDoor(BossDeathData data, Material spriteLit, Vector3 position)
@@ -2430,7 +2431,7 @@ namespace DeadCells.BossDeath.Editor
             return light;
         }
 
-        private static void ConfigureLightSortingLayers(Light2D light, int[] targetSortingLayers)
+        private static void ConfigureLightSortingLayers(Light2D light, int[] targetSortingLayers, bool shadowsEnabled = false)
         {
             if (light == null || targetSortingLayers == null)
             {
@@ -2446,9 +2447,15 @@ namespace DeadCells.BossDeath.Editor
                 {
                     layersProp.GetArrayElementAtIndex(i).intValue = targetSortingLayers[i];
                 }
-
-                so.ApplyModifiedPropertiesWithoutUndo();
             }
+
+            SerializedProperty shadowsProp = so.FindProperty("m_ShadowsEnabled");
+            if (shadowsProp != null)
+            {
+                shadowsProp.boolValue = shadowsEnabled;
+            }
+
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static int[] GetAllSortingLayerIds()
@@ -2641,11 +2648,11 @@ namespace DeadCells.BossDeath.Editor
             // Layers 16-19: World-space normal-mapped corpse mounds (Background -12..-9, LIT!)
             // corpses1 & corpses3 are low skull piles hugging the floor; corpses2 & corpses4 are flat-topped bone-arch buttresses
             // positioned directly UNDERNEATH the two y=3.75u wooden one-way platforms (top <= 3.75u — NEVER floating behind Boss!)
-            Color corpseLitTint = new Color(0.98f, 0.96f, 1.00f, 1.0f);
+            Color corpseLitTint = new Color(0.83f, 0.82f, 0.85f, 1.0f);
             CreateStaticArenaBgProp(parallaxRoot.transform, "DeathArena_corpses1", ArenaBgRoot + "/parallax_corpses1.png", spriteLit, "Background", -12, corpseLitTint, new[] { new Vector3(-8.5f, FloorY + 3.45f, 0f) });
             CreateStaticArenaBgProp(parallaxRoot.transform, "DeathArena_corpses3", ArenaBgRoot + "/parallax_corpses3.png", spriteLit, "Background", -10, corpseLitTint, new[] { new Vector3(10.5f, FloorY + 3.45f, 0f), new Vector3(-20.5f, FloorY + 3.45f, 0f) });
-            CreateStaticArenaBgProp(parallaxRoot.transform, "DeathArena_corpses2", ArenaBgRoot + "/parallax_corpses2.png", spriteLit, "Background", -11, new Color(0.90f, 0.90f, 0.96f, 1.0f), new[] { new Vector3(-5.5f, FloorY + 0.45f, 0f) });
-            CreateStaticArenaBgProp(parallaxRoot.transform, "DeathArena_corpses4", ArenaBgRoot + "/parallax_corpses4.png", spriteLit, "Background", -9, new Color(0.90f, 0.90f, 0.96f, 1.0f), new[] { new Vector3(5.5f, FloorY + 0.45f, 0f) });
+            CreateStaticArenaBgProp(parallaxRoot.transform, "DeathArena_corpses2", ArenaBgRoot + "/parallax_corpses2.png", spriteLit, "Background", -11, new Color(0.76f, 0.76f, 0.82f, 1.0f), new[] { new Vector3(-5.5f, FloorY + 0.45f, 0f) });
+            CreateStaticArenaBgProp(parallaxRoot.transform, "DeathArena_corpses4", ArenaBgRoot + "/parallax_corpses4.png", spriteLit, "Background", -9, new Color(0.76f, 0.76f, 0.82f, 1.0f), new[] { new Vector3(5.5f, FloorY + 0.45f, 0f) });
 
             // Layer 19: parallax_corpses5 (922x50 @ 24 PPU => 2.0833u tall, extents.y=1.0417u -> center at FloorY-1.04f puts bright top walkway flush at FloorY=0.00f!)
             CreateStaticArenaBgProp(

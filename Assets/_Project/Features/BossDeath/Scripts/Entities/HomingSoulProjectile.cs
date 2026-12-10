@@ -48,11 +48,15 @@ namespace DeadCells.BossDeath
         private LayerMask _targetMask;
         private ContactFilter2D _contactFilter;
         private Action<HomingSoulProjectile> _onExpiredOrHit;
+        private Action<HomingSoulProjectile> _poolRelease;
+        private Action<AudioClip> _externalSfxPlayer;
         private VfxSpawner _vfxSpawner;
         private bool _initialized;
 
         public bool AutoTickInUnityLifecycle { get; set; } = true;
         public bool DestroyGameObjectOnFinish { get; set; } = true;
+        public Action<AudioClip> ExternalSfxPlayer { get => _externalSfxPlayer; set => _externalSfxPlayer = value; }
+        public bool IsPooled => _poolRelease != null;
 
         public Vector2 Position => _position;
         public Vector2 Velocity => _velocity;
@@ -79,6 +83,28 @@ namespace DeadCells.BossDeath
             return angleRad;
         }
 
+        public void SetPoolRelease(Action<HomingSoulProjectile> poolRelease)
+        {
+            _poolRelease = poolRelease;
+        }
+
+        public void ReturnToPool()
+        {
+            _initialized = false;
+            _target = null;
+            _targetHealth = null;
+            _onExpiredOrHit = null;
+            IsExpired = true;
+            HasHitTarget = false;
+
+            if (this != null && gameObject != null)
+            {
+                gameObject.SetActive(false);
+            }
+
+            _poolRelease?.Invoke(this);
+        }
+
         public void Initialize(
             Vector2 originPos,
             float initialAngleRad,
@@ -91,8 +117,14 @@ namespace DeadCells.BossDeath
             Vector2 targetOffset = default,
             AudioClip hitSfx = null,
             VfxSpawner vfxSpawner = null,
-            VfxDefinition hitVfx = null)
+            VfxDefinition hitVfx = null,
+            Action<AudioClip> playSfx = null)
         {
+            if (gameObject != null && !gameObject.activeSelf)
+            {
+                gameObject.SetActive(true);
+            }
+
             _position = originPos;
             _initialAngleRad = NormalizeAngleRad(initialAngleRad);
             _initialSpeedUnitsPerSec = Mathf.Max(0.01f, initialSpeedUnitsPerSec);
@@ -111,6 +143,7 @@ namespace DeadCells.BossDeath
             if (hitSfx != null) _hitSfx = hitSfx;
             if (vfxSpawner != null) _vfxSpawner = vfxSpawner;
             if (hitVfx != null) _hitVfx = hitVfx;
+            if (playSfx != null) _externalSfxPlayer = playSfx;
 
             _contactFilter = new ContactFilter2D
             {
@@ -170,11 +203,12 @@ namespace DeadCells.BossDeath
                 }
             }
 
-            // Ignores walls: directly integrate world position
+            // Ignores walls: directly integrate world position and sweep prev->cur segment against targets
+            Vector2 prevPos = _position;
             _position += _velocity * dt;
             SyncTransform();
 
-            if (EvaluateHit())
+            if (EvaluateHit(prevPos, _position))
             {
                 return;
             }
@@ -203,9 +237,23 @@ namespace DeadCells.BossDeath
             }
         }
 
-        private bool EvaluateHit()
+        private bool EvaluateHit(Vector2 prevPos, Vector2 curPos)
         {
-            int count = Physics2D.OverlapCircle(_position, _radiusUnits, _contactFilter, _hitScratch);
+            Vector2 seg = curPos - prevPos;
+            float segLen = seg.magnitude;
+            int count;
+            if (segLen <= 1e-4f)
+            {
+                count = Physics2D.OverlapCircle(curPos, _radiusUnits, _contactFilter, _hitScratch);
+            }
+            else
+            {
+                Vector2 mid = (prevPos + curPos) * 0.5f;
+                float angleDeg = Mathf.Atan2(seg.y, seg.x) * Mathf.Rad2Deg;
+                Vector2 capsuleSize = new Vector2(segLen + _radiusUnits * 2f, _radiusUnits * 2f);
+                count = Physics2D.OverlapCapsule(mid, capsuleSize, CapsuleDirection2D.Horizontal, angleDeg, _contactFilter, _hitScratch);
+            }
+
             for (int i = 0; i < count; i++)
             {
                 Collider2D col = _hitScratch[i];
@@ -253,9 +301,16 @@ namespace DeadCells.BossDeath
 
         private void PlayHitFeedback()
         {
-            if (_hitSfx != null && _sfxSource != null && _sfxSource.isActiveAndEnabled)
+            if (_hitSfx != null)
             {
-                _sfxSource.PlayOneShot(_hitSfx);
+                if (_externalSfxPlayer != null)
+                {
+                    _externalSfxPlayer(_hitSfx);
+                }
+                else if (_sfxSource != null && _sfxSource.isActiveAndEnabled)
+                {
+                    _sfxSource.PlayOneShot(_hitSfx);
+                }
             }
 
             if (_vfxSpawner != null && _hitVfx != null)
@@ -273,10 +328,24 @@ namespace DeadCells.BossDeath
 
             HasHitTarget = hitTarget;
             IsExpired = !hitTarget;
+            _initialized = false;
 
             Action<HomingSoulProjectile> callback = _onExpiredOrHit;
             _onExpiredOrHit = null;
             callback?.Invoke(this);
+
+            if (_poolRelease != null)
+            {
+                _target = null;
+                _targetHealth = null;
+                if (this != null && gameObject != null)
+                {
+                    gameObject.SetActive(false);
+                }
+
+                _poolRelease(this);
+                return;
+            }
 
             if (DestroyGameObjectOnFinish && this != null && gameObject != null)
             {

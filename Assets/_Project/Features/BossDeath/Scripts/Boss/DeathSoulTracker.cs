@@ -28,6 +28,7 @@ namespace DeadCells.BossDeath
         private float _sharedPhaseAngleRad;
 
         public Func<int, Vector2, ISoulOrbVisual> OrbSpawner { get; set; }
+        public Action<ISoulOrbVisual> OrbReleaser { get; set; }
 
         public int MaxSouls => _data != null ? _data.SoulsRequired : 6;
         public int SoulLevel { get; private set; }
@@ -124,7 +125,14 @@ namespace DeadCells.BossDeath
                 ISoulOrbVisual orb = _orbs[i];
                 if (orb != null && orb.GameObject != null)
                 {
-                    DestroySafe(orb.GameObject);
+                    if (OrbReleaser != null)
+                    {
+                        OrbReleaser(orb);
+                    }
+                    else
+                    {
+                        DestroySafe(orb.GameObject);
+                    }
                 }
             }
 

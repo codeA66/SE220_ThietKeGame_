@@ -24,7 +24,7 @@ namespace DeadCells.Enemies.States
         {
             if (!_stopped)
                 Ctx.Strike(Skill);
-            return ExecuteTime >= Skill.TravelDuration;
+            return _stopped || ExecuteTime >= Skill.TravelDuration;
         }
 
         protected override void ExecuteFixedTick()

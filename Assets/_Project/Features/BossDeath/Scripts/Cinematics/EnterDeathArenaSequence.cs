@@ -111,6 +111,7 @@ namespace DeadCells.BossDeath
                         float initialDist = Vector2.Distance(chainOrigin, dropTop);
                         activeChain.AutoTickInUnityLifecycle = settings.WaitUnscaled == null && Application.isPlaying;
                         activeChain.SuppressGrabEffects = true;
+                        activeChain.HonorTargetInvulnerability = false;
                         activeChain.Initialize(
                             chainOrigin,
                             settings.Player.transform,

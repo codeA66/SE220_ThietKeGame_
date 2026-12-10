@@ -14,6 +14,18 @@ namespace DeadCells.BossDeath
         public const float MinPhotosafeIntervalSeconds = 0.34f;
         public const float DefaultMaxAlpha = 0.85f;
 
+        /// <summary>
+        /// Accessibility flash-intensity multiplier in [0, 1] (default 1.0 = full intensity, 0.0 = suppressed).
+        /// Applied to both full-screen flash pulses and DeathDefeatLightningFx strike luminance.
+        /// </summary>
+        public static float ReducedFlashScale { get; set; } = 1f;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticAccessibilitySettings()
+        {
+            ReducedFlashScale = 1f;
+        }
+
         [SerializeField] private Image _flashImage;
         [SerializeField] private CanvasGroup _canvasGroup;
         [SerializeField, Min(MinPhotosafeIntervalSeconds)] private float _minIntervalSeconds = MinPhotosafeIntervalSeconds;
@@ -85,7 +97,8 @@ namespace DeadCells.BossDeath
             _lastFlashTime = now;
             _activeDuration = Mathf.Max(0.01f, duration);
             _remainingDuration = _activeDuration;
-            _peakAlpha = Mathf.Clamp(maxAlpha, 0f, _maxAllowedAlpha);
+            float flashScale = Mathf.Clamp01(ReducedFlashScale);
+            _peakAlpha = Mathf.Clamp(maxAlpha, 0f, _maxAllowedAlpha) * flashScale;
             CurrentColor = new Color(color.r, color.g, color.b, 1f);
             ApplyVisual(_peakAlpha);
             return true;

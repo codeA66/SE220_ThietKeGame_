@@ -291,6 +291,9 @@ namespace DeadCells.BossDeath
         private void ApplyIntensity(float intensity01, float normalizedTime)
         {
             float clamped = Mathf.Clamp01(intensity01);
+            float flashScale = Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale);
+            float coreIntensity = clamped * Mathf.Lerp(0.45f, 1f, flashScale);
+            float glareIntensity = clamped * flashScale;
             CurrentIntensity = clamped;
 
             if (_primaryBolt != null)
@@ -299,49 +302,49 @@ namespace DeadCells.BossDeath
                 _primaryBolt.widthMultiplier = Mathf.Lerp(0.08f, 0.34f, clamped);
                 Color s = CoreBoltStartColor;
                 Color e = CoreBoltEndColor;
-                s.a *= clamped;
-                e.a *= clamped;
+                s.a *= coreIntensity;
+                e.a *= coreIntensity;
                 _primaryBolt.startColor = s;
                 _primaryBolt.endColor = e;
             }
 
             if (_outerGlowBolt != null)
             {
-                _outerGlowBolt.enabled = clamped > 0.01f;
+                _outerGlowBolt.enabled = glareIntensity > 0.01f;
                 _outerGlowBolt.widthMultiplier = Mathf.Lerp(0.45f, 1.35f, clamped);
                 Color s = OuterCoronaStartColor;
                 Color e = OuterCoronaEndColor;
-                s.a *= clamped;
-                e.a *= clamped;
+                s.a *= glareIntensity;
+                e.a *= glareIntensity;
                 _outerGlowBolt.startColor = s;
                 _outerGlowBolt.endColor = e;
             }
 
-            ApplyBranchVisual(_branchLeft, clamped * 0.90f);
-            ApplyBranchVisual(_branchRight, clamped * 0.85f);
+            ApplyBranchVisual(_branchLeft, coreIntensity * 0.90f);
+            ApplyBranchVisual(_branchRight, coreIntensity * 0.85f);
 
             if (_beamGlow != null)
             {
-                _beamGlow.enabled = clamped > 0.01f;
+                _beamGlow.enabled = glareIntensity > 0.01f;
                 Color c = BeamBaseColor;
-                c.a = BeamBaseColor.a * clamped;
+                c.a = BeamBaseColor.a * glareIntensity;
                 _beamGlow.color = c;
             }
 
             if (_impactHalo != null)
             {
-                _impactHalo.enabled = clamped > 0.01f;
+                _impactHalo.enabled = glareIntensity > 0.01f;
                 float scale = Mathf.Lerp(ImpactHaloStartScale, ImpactHaloEndScale, 1f - Mathf.Pow(1f - normalizedTime, 2f));
                 _impactHalo.transform.localScale = new Vector3(scale, scale, 1f);
                 Color c = ImpactHaloBaseColor;
-                c.a = ImpactHaloBaseColor.a * clamped;
+                c.a = ImpactHaloBaseColor.a * glareIntensity;
                 _impactHalo.color = c;
             }
 
             if (_strikeLight != null)
             {
-                _strikeLight.enabled = clamped > 0.01f;
-                _strikeLight.intensity = _lightPeakIntensity * clamped;
+                _strikeLight.enabled = glareIntensity > 0.01f;
+                _strikeLight.intensity = _lightPeakIntensity * glareIntensity;
             }
         }
 

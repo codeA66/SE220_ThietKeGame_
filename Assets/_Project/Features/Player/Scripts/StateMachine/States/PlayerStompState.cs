@@ -39,6 +39,7 @@ namespace DeadCells.Player.StateMachine.States
                 if (Ctx.IsGrounded)
                 {
                     _landed = true;
+                    Ctx.SetGravityScale(Ctx.Config.GravityScale);
                     Ctx.NotifyLanded();
                     Ctx.NotifyStomped();
                     Ctx.Combat.PerformStomp(Ctx.Config.StompDamage, Ctx.Config.StompStun, Ctx.Config.StompArea);
@@ -59,6 +60,8 @@ namespace DeadCells.Player.StateMachine.States
             Ctx.SetHorizontalVelocity(0f);
             if (!_landed)
                 Ctx.SetVerticalVelocity(-Ctx.Config.StompSpeed);
+            else
+                Ctx.ClampFallSpeed();
         }
     }
 }

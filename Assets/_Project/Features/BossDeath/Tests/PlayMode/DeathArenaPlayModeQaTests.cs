@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
+using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.RunFlow;
@@ -41,6 +42,7 @@ namespace DeadCells.BossDeath.Tests.Play
 
             _tempSpawned.Clear();
             Time.timeScale = 1f;
+            BossScreenFlashOverlay.ReducedFlashScale = 1f;
             RunSession.ClearContinuation();
         }
 
@@ -521,6 +523,125 @@ namespace DeadCells.BossDeath.Tests.Play
             Assert.IsFalse(player.IsInScriptedSequence, "Player control must be fully restored.");
             Assert.IsFalse(player.IsInForcedLock, "Player physics must be Dynamic and unlocked.");
             Assert.AreEqual(1f, Time.timeScale, 1e-4f, "TimeScale must be 1.0 after intro.");
+        }
+
+        [UnityTest]
+        public IEnumerator DeathArena_LiveBossCombat_AutoStepTicksEscalatesAndCompletesDefeatCleanly()
+        {
+            RunSession.ClearContinuation();
+            AsyncOperation loadOp = SceneManager.LoadSceneAsync("DeathArena", LoadSceneMode.Single);
+            Assert.IsNotNull(loadOp, "DeathArena scene must be registered in BuildSettings.");
+            while (!loadOp.isDone)
+            {
+                yield return null;
+            }
+
+            for (int i = 0; i < 6; i++)
+            {
+                yield return null;
+            }
+
+            yield return new WaitForFixedUpdate();
+
+            PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            PlayerInputReader playerInput = player != null ? player.GetComponent<PlayerInputReader>() : null;
+            DeathBossController boss = UnityEngine.Object.FindAnyObjectByType<DeathBossController>();
+            DeathArenaBounds bounds = UnityEngine.Object.FindAnyObjectByType<DeathArenaBounds>();
+            BossEncounterController encounter = UnityEngine.Object.FindAnyObjectByType<BossEncounterController>();
+            BossHealthBarHud bossHud = UnityEngine.Object.FindAnyObjectByType<BossHealthBarHud>(FindObjectsInactive.Include);
+
+            Assert.IsNotNull(player);
+            Assert.IsNotNull(playerInput);
+            Assert.IsNotNull(boss);
+            Assert.IsNotNull(bounds);
+            Assert.IsNotNull(encounter);
+            Assert.IsNotNull(bossHud);
+            Assert.IsTrue(boss.AutoStepInUnityLifecycle, "Live PlayMode combat test MUST run with AutoStepInUnityLifecycle == true.");
+            Assert.IsNotNull(encounter.ArenaAmbienceSource, "BossEncounterController must wire ArenaAmbienceSource in DeathArena.");
+
+            PlacePlayerGrounded(player, new Vector3(-4.0f, bounds.FloorY, 0f));
+            yield return new WaitForFixedUpdate();
+
+            // Activate live encounter combat (Stage 0 roam -> Update/FixedUpdate step boss motor live)
+            encounter.StartEncounter();
+            Assert.IsTrue(boss.IsCombatActive);
+            Assert.IsInstanceOf<DeathPhase0RoamState>(boss.ActiveState);
+            Assert.IsTrue(bossHud.IsVisible);
+
+            Vector3 startPos = boss.transform.position;
+            float moveDeadline = Time.realtimeSinceStartup + 1.5f;
+            while (Vector3.Distance(boss.transform.position, startPos) < 0.05f && Time.realtimeSinceStartup < moveDeadline)
+            {
+                yield return null;
+            }
+
+            Assert.Greater(Vector3.Distance(boss.transform.position, startPos), 0.05f,
+                "Live Boss Death Update/FixedUpdate loop must actively move the boss during Stage 0 roam.");
+
+            // Player damages Boss past 80% HP threshold -> live Stage 1 escalation scream + melee hit-impact SFX
+            int damageToStage1 = Mathf.CeilToInt(boss.Health.Max * 0.22f);
+            Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(damageToStage1, 1, 0f, 0f, false, player.gameObject)));
+            Assert.AreEqual(1, boss.CurrentStage, "Damaging Boss past 80% HP must escalate live to Stage 1.");
+            Assert.IsInstanceOf<DeathStageScreamState>(boss.ActiveState);
+            Assert.GreaterOrEqual(boss.HitImpactSfxPlayCount, 1, "Damaging Boss live must emit melee hit-impact SFX.");
+
+            // Wait live past the 1.1s scream lock so Boss exits into combat AI on its own Update() tick
+            float screamDeadline = Time.realtimeSinceStartup + 3.0f;
+            while (boss.ActiveState is DeathStageScreamState && Time.realtimeSinceStartup < screamDeadline)
+            {
+                yield return null;
+            }
+
+            Assert.IsNotInstanceOf<DeathStageScreamState>(boss.ActiveState,
+                "Live Boss Death must complete StageScream and enter active combat AI.");
+            Assert.IsTrue(boss.IsCombatActive);
+
+            // Step a few live frames of active combat before delivering lethal blow -> clean defeat handoff!
+            for (int i = 0; i < 6; i++)
+            {
+                yield return null;
+            }
+
+            try
+            {
+                Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(99999, 1, 0f, 0f, true, player.gameObject)));
+                Assert.IsTrue(boss.IsPhaseCompleted);
+                Assert.AreEqual(1, boss.Health.Current);
+                Assert.IsTrue(encounter.DefeatStarted);
+                Assert.IsFalse(encounter.IsBossMusicPlaying, "Boss music must begin fading out immediately on defeat.");
+
+                // Hold Skip cleanly through the live defeat sequence so the test completes deterministically and verifies unlock
+                playerInput.SetSkipHeldForTests(true);
+                float defeatDeadline = Time.realtimeSinceStartup + 8.0f;
+                while (encounter.IsSequenceRunning && Time.realtimeSinceStartup < defeatDeadline)
+                {
+                    yield return null;
+                }
+            }
+            finally
+            {
+                playerInput.SetSkipHeldForTests(false);
+            }
+
+            Assert.IsFalse(encounter.IsSequenceRunning, "Defeat sequence must finish cleanly with zero softlock.");
+            Assert.IsTrue(encounter.IsEncounterCompleted);
+            Assert.IsTrue(encounter.IsExitUnlocked, "DAExit must unlock after defeat.");
+            Assert.IsTrue(boss.Context.IsBossVisualHidden, "Boss visual must stay hidden after defeat.");
+            Assert.IsFalse(boss.IsCombatActive, "Boss must stay inactive after defeat.");
+            Assert.IsFalse(player.IsInScriptedSequence, "Player control must be restored after defeat.");
+            Assert.IsFalse(player.IsInForcedLock, "Player physics must be Dynamic after defeat.");
+            Assert.IsTrue(DarkFantasyHud.IsVisible, "PlayerHUD must be restored after defeat.");
+            Assert.IsFalse(MinimapHud.IsSequenceBlocked, "MinimapHud must be unblocked after defeat.");
+            Assert.AreEqual(1f, Time.timeScale, 1e-4f, "TimeScale must be 1.0 after defeat.");
+
+            // Negative check: stepping additional live frames after defeat must never resurrect Boss combat AI
+            for (int i = 0; i < 6; i++)
+            {
+                yield return null;
+            }
+
+            Assert.IsFalse(boss.IsCombatActive);
+            Assert.IsNotInstanceOf<DeathActionSelectState>(boss.ActiveState);
         }
 
         private static void SyncContactShadows(BossArenaContactShadow[] shadows, float unscaledTime)

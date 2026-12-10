@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using DeadCells.Core.Audio;
 using DeadCells.Core.StateMachine;
 using DeadCells.HUD;
 using UnityEngine;
@@ -26,6 +27,7 @@ namespace DeadCells.BossDeath
         private const float DeathZoomDurationSeconds = 4.0f;
         private const float DeathVfxWaitSeconds = 1.0f;
         private const float LightningImpactVisibleHoldSeconds = 0.18f;
+        private const float LightningToWinJingleDelaySeconds = 0.35f;
         private const float FinalTailWaitSeconds = 0.5f;
         private const float TremorPulseIntervalSeconds = 0.65f;
 
@@ -48,6 +50,7 @@ namespace DeadCells.BossDeath
         public bool LightningFired { get; private set; }
         public bool OpenedArenaWalls { get; private set; }
         public bool OpenedBossDoor { get; private set; }
+        public bool PlayedLightningImpactSfx { get; private set; }
         public bool PlayedWinJingle { get; private set; }
 
         public DeathDefeatState(DeathContext context)
@@ -89,6 +92,7 @@ namespace DeadCells.BossDeath
             LightningFired = false;
             OpenedArenaWalls = false;
             OpenedBossDoor = false;
+            PlayedLightningImpactSfx = false;
             PlayedWinJingle = false;
             bool canceled = false;
 
@@ -221,7 +225,7 @@ namespace DeadCells.BossDeath
                     return;
                 }
 
-                // Beat 7: Sky-Vortex Lightning Bolt at (x + 3.0u, centerY + 6.0u) + flash + impact shake + win jingle + HitStop.Slow + vanish + open BossDoor
+                // Beat 7: Sky-Vortex Lightning Bolt at (x + 3.0u, centerY + 6.0u) + flash + impact shake + crisp thunder/die beat -> 0.35s later win jingle + HitStop.Slow + vanish + open BossDoor
                 LightningPosition = new Vector2(_ctx.CenterPosition.x + 3.0f, _ctx.CenterPosition.y + 6.0f);
                 LightningFired = true;
                 _ctx.DefeatLightningFx?.PlayStrike(
@@ -236,15 +240,21 @@ namespace DeadCells.BossDeath
 
                 _ctx.CameraFollow?.Shake(0.45f, 0.45f);
 
+                // Crisp thunder/impact beat at exact lightning strike, cleanly separated from jingle_boss_win (~0.35s later)
+                AudioClip thunderClip = ProceduralSfxLibrary.GetClip(SfxId.GrenadeExplode);
+                if (thunderClip != null && _ctx.SfxSource != null && _ctx.SfxSource.isActiveAndEnabled)
+                {
+                    _ctx.PlaySfx(thunderClip, 0.78f);
+                    PlayedLightningImpactSfx = true;
+                }
+                else
+                {
+                    CombatAudioHub.Play(SfxId.GrenadeExplode, 0.78f);
+                    PlayedLightningImpactSfx = true;
+                }
+
                 if (_ctx.Data != null)
                 {
-                    AudioClip winJingle = _ctx.Data.Audio.BossWinJingleSfx;
-                    if (winJingle != null && _ctx.SfxSource != null && _ctx.SfxSource.isActiveAndEnabled)
-                    {
-                        _ctx.PlaySfx(winJingle);
-                        PlayedWinJingle = true;
-                    }
-
                     _ctx.PlaySfx(_ctx.Data.Audio.BossDieSfx);
                 }
 
@@ -275,6 +285,28 @@ namespace DeadCells.BossDeath
                 _ctx.OpenBossDoor();
                 OpenedBossDoor = true;
 
+                // Finish the ~0.35s window after lightning/enm_beholder_die before ringing jingle_boss_win cleanly
+                float jingleLeadRemaining = Mathf.Max(0f, LightningToWinJingleDelaySeconds - LightningImpactVisibleHoldSeconds);
+                if (WaitUnscaled == null && jingleLeadRemaining > 0f)
+                {
+                    await WaitWithSkipAsync(jingleLeadRemaining, ct);
+                    if (_skipped)
+                    {
+                        ApplySnapFinalState();
+                        return;
+                    }
+                }
+
+                if (_ctx.Data != null)
+                {
+                    AudioClip winJingle = _ctx.Data.Audio.BossWinJingleSfx;
+                    if (winJingle != null && _ctx.SfxSource != null && _ctx.SfxSource.isActiveAndEnabled)
+                    {
+                        _ctx.PlaySfx(winJingle);
+                        PlayedWinJingle = true;
+                    }
+                }
+
                 if (WaitUnscaled != null)
                 {
                     _ctx.CinematicLetterbox?.ResetImmediate();
@@ -284,7 +316,10 @@ namespace DeadCells.BossDeath
                     _ctx.CinematicLetterbox?.Hide(0.45f);
                 }
 
-                await WaitWithSkipAsync(FinalTailWaitSeconds, ct);
+                float tailWait = WaitUnscaled == null
+                    ? Mathf.Max(0.15f, FinalTailWaitSeconds - jingleLeadRemaining)
+                    : FinalTailWaitSeconds;
+                await WaitWithSkipAsync(tailWait, ct);
                 if (_skipped)
                 {
                     ApplySnapFinalState();

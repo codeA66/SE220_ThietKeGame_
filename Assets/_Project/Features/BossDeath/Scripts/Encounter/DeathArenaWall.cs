@@ -49,6 +49,7 @@ namespace DeadCells.BossDeath
         public int InwardSign => _inwardSign < 0 ? -1 : 1;
         public BoxCollider2D WallCollider => _wallCollider;
         public Transform VisualRoot => _visualRoot;
+        public int CloseSfxPlayCount { get; private set; }
 
         private void Awake()
         {
@@ -97,7 +98,7 @@ namespace DeadCells.BossDeath
             ApplyInwardOrientation();
         }
 
-        public void Close(bool animate = true)
+        public void Close(bool animate = true, bool playSfx = true)
         {
             EnsureSetup();
             bool wasClosed = IsClosed;
@@ -124,7 +125,10 @@ namespace DeadCells.BossDeath
                     _pendingSlamBurst = true;
                     ApplyVisualSlide(SlideProgress);
                     UpdateSpectralRim(SlideProgress, visible: true);
-                    PlayCloseSfx();
+                    if (playSfx)
+                    {
+                        PlayCloseSfx();
+                    }
                 }
             }
             else
@@ -302,6 +306,7 @@ namespace DeadCells.BossDeath
             }
 
             _audioSource.PlayOneShot(_closeSfx);
+            CloseSfxPlayCount++;
         }
 
         private void UpdateSpectralRim(float slideProgress, bool visible)
