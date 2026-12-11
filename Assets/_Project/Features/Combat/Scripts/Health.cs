@@ -98,6 +98,25 @@ namespace DeadCells.Combat
             Changed?.Invoke(Current, _maxHealth);
         }
 
+        /// <summary>
+        /// Restores up to <paramref name="amount"/> hit points while alive, clamped to Max.
+        /// Fires <see cref="Changed"/> only when hit points actually increase.
+        /// </summary>
+        public int Heal(int amount)
+        {
+            if (!IsAlive || amount <= 0)
+                return 0;
+
+            int missing = Mathf.Max(0, _maxHealth - Current);
+            int healed = Mathf.Min(amount, missing);
+            if (healed <= 0)
+                return 0;
+
+            Current += healed;
+            Changed?.Invoke(Current, _maxHealth);
+            return healed;
+        }
+
         public void RestoreLivingHealth(int max, int current)
         {
             _maxHealth = Mathf.Max(1, max);
