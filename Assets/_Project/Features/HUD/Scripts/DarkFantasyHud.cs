@@ -51,7 +51,7 @@ namespace DeadCells.HUD
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateInScene()
         {
-            if (FindFirstObjectByType<DarkFantasyHud>() != null || FindFirstObjectByType<HealthBarView>() == null)
+            if (FindAnyObjectByType<DarkFantasyHud>() != null || FindAnyObjectByType<HealthBarView>() == null)
                 return;
             new GameObject("DarkFantasyHud").AddComponent<DarkFantasyHud>();
         }
@@ -75,17 +75,17 @@ namespace DeadCells.HUD
 
         private void Start()
         {
-            _health = FindFirstObjectByType<HealthBarView>();
+            _health = FindAnyObjectByType<HealthBarView>();
             if (_health != null)
                 StyleHealth();
-            foreach (WeaponSlotView slot in FindObjectsByType<WeaponSlotView>(FindObjectsSortMode.None))
+            foreach (WeaponSlotView slot in FindObjectsByType<WeaponSlotView>())
                 StyleSlot(slot);
-            foreach (BowAmmoView ammo in FindObjectsByType<BowAmmoView>(FindObjectsSortMode.None))
+            foreach (BowAmmoView ammo in FindObjectsByType<BowAmmoView>())
                 ammo.ApplyPalette(Blood, Bone);
-            var gold = FindFirstObjectByType<GoldHud>();
+            var gold = FindAnyObjectByType<GoldHud>();
             if (gold != null && gold.Amount != null)
                 StyleGold(gold.Amount);
-            StyleRunStats(FindFirstObjectByType<PlayerController>());
+            StyleRunStats(FindAnyObjectByType<PlayerController>());
             StyleControlsHint();
         }
 
@@ -291,7 +291,7 @@ namespace DeadCells.HUD
             if (_runStats != null)
             {
                 _runStats.Changed += RenderRunStats;
-                RenderRunStats(_runStats);
+                RenderRunStats();
             }
         }
 
