@@ -751,6 +751,117 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.IsTrue(chest.IsConsumed);
         }
 
+        [TestCase(0)]
+        [TestCase(1)]
+        public void FlaskCapacityPickup_UpgradesFromSpentFlasksTo3Of3Full_SingleClaim_AndRejectsDeadOrBlocked(int initialFlasksRemaining)
+        {
+            var player = CreatePlayerFromPrefab(new Vector2(54.25f, 24.0f));
+            var health = player.Health;
+            var playerCol = player.GetComponent<BoxCollider2D>();
+
+            var runGo = Track(new GameObject("PickupRun"));
+            var run = runGo.AddComponent<LevelRunController>();
+            run.Configure(player, health);
+            Assert.IsTrue(run.TickIntro(new DummyPlayState(), 0f));
+
+            // Drain flasks down to initialFlasksRemaining (0/2 or 1/2).
+            int toSpend = 2 - initialFlasksRemaining;
+            for (int i = 0; i < toSpend; i++)
+                SpendOneFlask(health, player.Flasks, 25);
+            Assert.AreEqual(initialFlasksRemaining, player.Flasks.CurrentFlasks);
+            Assert.AreEqual(2, player.Flasks.MaxFlasks);
+
+            var pickupGo = Track(new GameObject("I28_FlaskCapacityPickup"));
+            pickupGo.transform.position = new Vector3(54.25f, 24.0f, 0f);
+            var trigger = pickupGo.AddComponent<BoxCollider2D>();
+            trigger.isTrigger = true;
+            trigger.offset = new Vector2(0f, 0.75f);
+            trigger.size = new Vector2(2.2f, 1.5f);
+
+            var promptGo = Track(new GameObject("Prompt"));
+            promptGo.transform.SetParent(pickupGo.transform, false);
+            var promptText = Track(new GameObject("Label", typeof(RectTransform))).AddComponent<Text>();
+            promptText.transform.SetParent(promptGo.transform, false);
+            var glowGo = Track(new GameObject("Glow"));
+            glowGo.transform.SetParent(pickupGo.transform, false);
+            var visualGo = Track(new GameObject("Visual"));
+            visualGo.transform.SetParent(pickupGo.transform, false);
+            visualGo.AddComponent<SpriteRenderer>();
+
+            var pickup = pickupGo.AddComponent<FlaskCapacityPickup>();
+            int collectedCount = 0;
+            pickup.Collected += () => collectedCount++;
+            pickup.Configure(run, player, trigger, null, promptGo, glowGo, health, playerCol, player.Flasks, visualGo);
+
+            Assert.AreEqual(FlaskCapacityPickup.DefaultPromptText, promptText.text);
+            Assert.IsTrue(pickup.PromptVisible);
+            Assert.IsTrue(pickup.GlowVisible);
+
+            // Negative control 1: outside trigger zone -> cannot claim.
+            player.transform.position = new Vector3(48f, 24f, 0f);
+            pickup.RefreshVisualState();
+            Assert.IsFalse(pickup.PromptVisible);
+            Assert.IsFalse(pickup.TryInteract());
+            Assert.AreEqual(initialFlasksRemaining, player.Flasks.CurrentFlasks);
+            Assert.AreEqual(2, player.Flasks.MaxFlasks);
+
+            // Negative control 2: scripted sequence lock inside trigger -> blocked.
+            player.transform.position = new Vector3(54.25f, 24f, 0f);
+            player.EnterTransitionLock();
+            pickup.RefreshVisualState();
+            Assert.IsFalse(pickup.PromptVisible);
+            Assert.IsFalse(pickup.TryInteract());
+            player.EndScriptedSequence();
+
+            // Positive control (0/2 -> 3/3 AND 1/2 -> 3/3 full on single claim).
+            pickup.RefreshVisualState();
+            Assert.IsTrue(pickup.PromptVisible);
+            Assert.IsTrue(pickup.TryInteract());
+            Assert.AreEqual(1, collectedCount);
+            Assert.IsTrue(pickup.IsCollected);
+            Assert.IsFalse(pickup.IsAvailable);
+            Assert.IsFalse(pickup.PromptVisible);
+            Assert.IsFalse(pickup.GlowVisible);
+            Assert.IsFalse(visualGo.activeSelf);
+            Assert.AreEqual(3, player.Flasks.MaxFlasks);
+            Assert.AreEqual(3, player.Flasks.CurrentFlasks);
+
+            // Negative control 3: duplicate claim ignored.
+            Assert.IsFalse(pickup.TryInteract());
+            Assert.AreEqual(1, collectedCount);
+        }
+
+        [Test]
+        public void FlaskCapacityPickup_RejectsDeadPlayerAndMissingTriggerOverlap()
+        {
+            var player = CreatePlayerFromPrefab(new Vector2(54.25f, 24.0f));
+            var health = player.Health;
+            var playerCol = player.GetComponent<BoxCollider2D>();
+
+            var runGo = Track(new GameObject("DeadPickupRun"));
+            var run = runGo.AddComponent<LevelRunController>();
+            run.Configure(player, health);
+            Assert.IsTrue(run.TickIntro(new DummyPlayState(), 0f));
+
+            var pickupGo = Track(new GameObject("I28_FlaskCapacityPickup_Dead"));
+            pickupGo.transform.position = new Vector3(54.25f, 24.0f, 0f);
+            var trigger = pickupGo.AddComponent<BoxCollider2D>();
+            trigger.isTrigger = true;
+            trigger.offset = new Vector2(0f, 0.75f);
+            trigger.size = new Vector2(2.2f, 1.5f);
+
+            var pickup = pickupGo.AddComponent<FlaskCapacityPickup>();
+            pickup.Configure(run, player, trigger, null, null, null, health, playerCol, player.Flasks);
+
+            health.TakeDamage(new DamageInfo(999, -1, 0f, 0f, false, null));
+            Assert.IsFalse(health.IsAlive);
+            pickup.RefreshVisualState();
+            Assert.IsFalse(pickup.PromptVisible);
+            Assert.IsFalse(pickup.TryInteract());
+            Assert.IsTrue(pickup.IsAvailable);
+            Assert.AreEqual(2, player.Flasks.MaxFlasks);
+        }
+
         private PlayerController CreatePlayerFromPrefab(Vector2 position)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
