@@ -1436,6 +1436,99 @@ namespace DeadCells.Core.Tests
             Assert.Less(lookAheadAfterBlink, 0f);
         }
 
+        [Test]
+        public void PlayerFlaskHud_RendersChargesUpdatesOnEventsAndNeverUsesBannedLegacyRuntimeFont()
+        {
+            var playerGo = new GameObject("FlaskHudPlayer");
+            playerGo.transform.SetParent(_root.transform, false);
+            var health = playerGo.AddComponent<Health>();
+            health.Initialize(100, 0f);
+            var inventory = new PlayerFlaskInventory(health);
+
+            var hudRoot = new GameObject("PlayerFlaskHud", typeof(RectTransform));
+            hudRoot.transform.SetParent(_root.transform, false);
+
+            var slots = new Image[3];
+            for (int i = 0; i < 3; i++)
+            {
+                var slotGo = new GameObject($"Slot_{i}", typeof(RectTransform), typeof(Image));
+                slotGo.transform.SetParent(hudRoot.transform, false);
+                slots[i] = slotGo.GetComponent<Image>();
+            }
+
+            var countText = new GameObject("CountText", typeof(RectTransform)).AddComponent<Text>();
+            countText.transform.SetParent(hudRoot.transform, false);
+            var keycapText = new GameObject("KeycapText", typeof(RectTransform)).AddComponent<Text>();
+            keycapText.transform.SetParent(hudRoot.transform, false);
+            var feedbackText = new GameObject("FeedbackText", typeof(RectTransform)).AddComponent<Text>();
+            feedbackText.transform.SetParent(hudRoot.transform, false);
+
+            var flaskHud = hudRoot.AddComponent<PlayerFlaskHud>();
+            flaskHud.Configure(null, slots, countText, keycapText, feedbackText);
+            flaskHud.Bind(inventory);
+
+            // Starts at 2/2: slots 0 & 1 active, slot 2 hidden.
+            Assert.AreEqual(2, flaskHud.DisplayedCurrent);
+            Assert.AreEqual(2, flaskHud.DisplayedMax);
+            Assert.AreEqual(2, flaskHud.ActiveSlotCount);
+            Assert.AreEqual("2/2", flaskHud.CurrentCountText);
+            Assert.AreEqual("[F]", flaskHud.CurrentKeycapText);
+            Assert.IsTrue(slots[0].gameObject.activeSelf);
+            Assert.IsTrue(slots[1].gameObject.activeSelf);
+            Assert.IsFalse(slots[2].gameObject.activeSelf);
+
+            // ZERO LegacyRuntime.ttf anywhere on PlayerFlaskHud texts.
+            Font bannedLegacy = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Assert.IsNotNull(keycapText.font);
+            Assert.IsNotNull(countText.font);
+            Assert.IsNotNull(feedbackText.font);
+            Assert.AreNotSame(bannedLegacy, keycapText.font);
+            Assert.AreNotSame(bannedLegacy, countText.font);
+            Assert.AreNotSame(bannedLegacy, feedbackText.font);
+            Assert.AreNotEqual("Arial", keycapText.font.name);
+
+            // Full HP drink blocked -> FeedbackShown renders "Đầy máu", hides after duration.
+            Assert.IsFalse(inventory.TryStartDrink(false));
+            Assert.IsTrue(flaskHud.IsFeedbackVisible);
+            Assert.AreEqual(PlayerFlaskInventory.FullHealthMessage, flaskHud.CurrentFeedbackText);
+            flaskHud.TickFeedback(2.0f);
+            Assert.IsFalse(flaskHud.IsFeedbackVisible);
+            Assert.AreEqual(string.Empty, flaskHud.CurrentFeedbackText);
+
+            // Take damage and drink 1 flask -> 1/2 active slot.
+            Assert.IsTrue(health.TakeDamage(new DamageInfo(35, -1, 0f, 0f, false, _root)));
+            Assert.IsTrue(inventory.TryStartDrink(false));
+            Assert.IsTrue(inventory.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
+            Assert.AreEqual(1, flaskHud.DisplayedCurrent);
+            Assert.AreEqual(1, flaskHud.ActiveSlotCount);
+            Assert.AreEqual("1/2", flaskHud.CurrentCountText);
+
+            // Capacity upgrade -> 3/3 active slots, slot 2 enabled.
+            Assert.IsTrue(inventory.UpgradeCapacityTo(PlayerFlaskInventory.UpgradedMaxFlasks));
+            Assert.AreEqual(3, flaskHud.DisplayedCurrent);
+            Assert.AreEqual(3, flaskHud.DisplayedMax);
+            Assert.AreEqual(3, flaskHud.ActiveSlotCount);
+            Assert.AreEqual("3/3", flaskHud.CurrentCountText);
+            Assert.IsTrue(slots[2].gameObject.activeSelf);
+
+            // DarkFantasyHud integration check (null-safe & styles PlayerFlaskHud cleanly without LegacyRuntime.ttf).
+            var darkHudGo = new GameObject("DarkFantasyHud_FlaskTest");
+            darkHudGo.transform.SetParent(_root.transform, false);
+            var darkHud = darkHudGo.AddComponent<DarkFantasyHud>();
+            var resetStatics = typeof(DarkFantasyHud).GetMethod("ResetStatics", BindingFlags.Static | BindingFlags.NonPublic);
+            try
+            {
+                InvokePrivateMethod(darkHud, "Start");
+                Assert.AreNotSame(bannedLegacy, keycapText.font);
+                Assert.AreNotSame(bannedLegacy, countText.font);
+                Assert.AreNotSame(bannedLegacy, feedbackText.font);
+            }
+            finally
+            {
+                resetStatics?.Invoke(null, null);
+            }
+        }
+
         private static int CountNamedDescendants(Transform root, string exactName)
         {
             int count = 0;
