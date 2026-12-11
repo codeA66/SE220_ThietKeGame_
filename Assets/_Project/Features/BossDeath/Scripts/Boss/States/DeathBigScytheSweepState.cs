@@ -42,6 +42,7 @@ namespace DeadCells.BossDeath
         private readonly DeathContext _ctx;
         private readonly Vector2[] _warningPillars = new Vector2[3];
         private readonly PooledVfx[] _activeWarningPillarVfx = new PooledVfx[3];
+        private readonly PooledVfx[] _activeWarningBeamVfx = new PooledVfx[3];
 
         private SubPhase _subPhase;
         private float _phaseTimer;
@@ -55,6 +56,7 @@ namespace DeadCells.BossDeath
         public string LastDeleteClipName { get; private set; } = string.Empty;
         public IReadOnlyList<Vector2> WarningPillarPositions => _warningPillars;
         public IReadOnlyList<PooledVfx> ActiveWarningPillarVfx => _activeWarningPillarVfx;
+        public IReadOnlyList<PooledVfx> ActiveWarningBeamVfx => _activeWarningBeamVfx;
         public int WarningPillarResyncCount { get; private set; }
 
         public DeathBigScytheSweepState(DeathContext context)
@@ -370,19 +372,24 @@ namespace DeadCells.BossDeath
             SuppressActiveWarningPillarVfx();
             UpdateWarningPillarPositions();
             _pillarRepulseTimer = 0f;
-            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.BigScythePreshotLoopVfx != null)
+            if (_ctx.Vfx != null && _ctx.Data != null)
             {
                 VfxDefinition def = _ctx.Data.Vfx.BigScythePreshotLoopVfx;
                 VfxDefinition beamDef = _ctx.Data.Vfx.BigScythePreshotBeamVfx;
                 bool flipX = _ctx.Motor.FacingDirection < 0;
                 for (int i = 0; i < _warningPillars.Length; i++)
                 {
-                    _ctx.Vfx.Play(def, _warningPillars[i], flipX: flipX, scale: 1.20f);
-                    _activeWarningPillarVfx[i] = CaptureSpawnedWarningPillarVfx(def, _warningPillars[i], i);
+                    if (def != null)
+                    {
+                        _ctx.Vfx.Play(def, _warningPillars[i], flipX: flipX, scale: 1.20f);
+                        _activeWarningPillarVfx[i] = CaptureSpawnedWarningVfx(def, _warningPillars[i], _activeWarningPillarVfx, i);
+                    }
+
                     if (beamDef != null)
                     {
                         Vector2 beamPos = new Vector2(_warningPillars[i].x, _ctx.FloorY + WarningPillarBeamOffsetYFromFloor);
                         _ctx.Vfx.Play(beamDef, beamPos, flipX: flipX, scale: 1.0f);
+                        _activeWarningBeamVfx[i] = CaptureSpawnedWarningVfx(beamDef, beamPos, _activeWarningBeamVfx, i);
                     }
                 }
             }
@@ -390,7 +397,8 @@ namespace DeadCells.BossDeath
 
         private void TickWarningPillarRepulse(float dt)
         {
-            if (_ctx.Vfx == null || _ctx.Data == null || _ctx.Data.Vfx.BigScythePreshotLoopVfx == null)
+            if (_ctx.Vfx == null || _ctx.Data == null ||
+                (_ctx.Data.Vfx.BigScythePreshotLoopVfx == null && _ctx.Data.Vfx.BigScythePreshotBeamVfx == null))
             {
                 return;
             }
@@ -402,17 +410,24 @@ namespace DeadCells.BossDeath
             }
 
             _pillarRepulseTimer -= WarningPillarRepulseIntervalSeconds;
+            SuppressActiveWarningPillarVfx();
+
             VfxDefinition def = _ctx.Data.Vfx.BigScythePreshotLoopVfx;
             VfxDefinition beamDef = _ctx.Data.Vfx.BigScythePreshotBeamVfx;
             bool flipX = _ctx.Motor.FacingDirection < 0;
             for (int i = 0; i < _warningPillars.Length; i++)
             {
-                _ctx.Vfx.Play(def, _warningPillars[i], flipX: flipX, scale: 1.20f);
-                _activeWarningPillarVfx[i] = CaptureSpawnedWarningPillarVfx(def, _warningPillars[i], i);
+                if (def != null)
+                {
+                    _ctx.Vfx.Play(def, _warningPillars[i], flipX: flipX, scale: 1.20f);
+                    _activeWarningPillarVfx[i] = CaptureSpawnedWarningVfx(def, _warningPillars[i], _activeWarningPillarVfx, i);
+                }
+
                 if (beamDef != null)
                 {
                     Vector2 beamPos = new Vector2(_warningPillars[i].x, _ctx.FloorY + WarningPillarBeamOffsetYFromFloor);
                     _ctx.Vfx.Play(beamDef, beamPos, flipX: flipX, scale: 1.0f);
+                    _activeWarningBeamVfx[i] = CaptureSpawnedWarningVfx(beamDef, beamPos, _activeWarningBeamVfx, i);
                 }
             }
         }
@@ -425,35 +440,57 @@ namespace DeadCells.BossDeath
             }
 
             WarningPillarResyncCount++;
-            if (_ctx.Vfx == null || _ctx.Data == null || _ctx.Data.Vfx.BigScythePreshotLoopVfx == null)
+            SuppressWarningVfxSlots(_activeWarningBeamVfx);
+            if (_ctx.Vfx == null || _ctx.Data == null)
             {
+                SuppressWarningVfxSlots(_activeWarningPillarVfx);
                 return;
             }
 
             VfxDefinition def = _ctx.Data.Vfx.BigScythePreshotLoopVfx;
+            VfxDefinition beamDef = _ctx.Data.Vfx.BigScythePreshotBeamVfx;
             bool flipX = _ctx.Motor.FacingDirection < 0;
 
             for (int i = 0; i < _warningPillars.Length; i++)
             {
-                PooledVfx handle = _activeWarningPillarVfx[i];
-                if (handle != null && handle.gameObject.activeSelf && handle.Definition == def)
+                if (def != null)
                 {
-                    Vector3 cur = handle.transform.position;
-                    handle.transform.position = new Vector3(_warningPillars[i].x, _warningPillars[i].y, cur.z);
-                    if (handle.TryGetComponent(out SpriteRenderer sr))
+                    PooledVfx handle = _activeWarningPillarVfx[i];
+                    if (handle != null &&
+                        handle.gameObject.activeSelf &&
+                        handle.transform.localScale.sqrMagnitude > 1e-6f &&
+                        handle.Definition == def)
                     {
-                        sr.flipX = flipX;
+                        Vector3 cur = handle.transform.position;
+                        handle.transform.position = new Vector3(_warningPillars[i].x, _warningPillars[i].y, cur.z);
+                        if (handle.TryGetComponent(out SpriteRenderer sr))
+                        {
+                            sr.flipX = flipX;
+                        }
+                    }
+                    else
+                    {
+                        if (handle != null && handle.gameObject.activeSelf)
+                        {
+                            handle.transform.localScale = Vector3.zero;
+                        }
+
+                        _activeWarningPillarVfx[i] = null;
+                        _ctx.Vfx.Play(def, _warningPillars[i], flipX: flipX, scale: 1.20f);
+                        _activeWarningPillarVfx[i] = CaptureSpawnedWarningVfx(def, _warningPillars[i], _activeWarningPillarVfx, i);
                     }
                 }
-                else
+
+                if (beamDef != null)
                 {
-                    _ctx.Vfx.Play(def, _warningPillars[i], flipX: flipX);
-                    _activeWarningPillarVfx[i] = CaptureSpawnedWarningPillarVfx(def, _warningPillars[i], i);
+                    Vector2 beamPos = new Vector2(_warningPillars[i].x, _ctx.FloorY + WarningPillarBeamOffsetYFromFloor);
+                    _ctx.Vfx.Play(beamDef, beamPos, flipX: flipX, scale: 1.0f);
+                    _activeWarningBeamVfx[i] = CaptureSpawnedWarningVfx(beamDef, beamPos, _activeWarningBeamVfx, i);
                 }
             }
         }
 
-        private PooledVfx CaptureSpawnedWarningPillarVfx(VfxDefinition def, Vector2 expectedPos, int slotIndex)
+        private PooledVfx CaptureSpawnedWarningVfx(VfxDefinition def, Vector2 expectedPos, PooledVfx[] trackedSlots, int slotIndex)
         {
             if (_ctx.Vfx == null || def == null)
             {
@@ -468,7 +505,10 @@ namespace DeadCells.BossDeath
             for (int c = 0; c < childCount; c++)
             {
                 Transform child = spawnerRoot.GetChild(c);
-                if (!child.gameObject.activeSelf || !child.TryGetComponent(out PooledVfx pooled) || pooled.Definition != def)
+                if (!child.gameObject.activeSelf ||
+                    child.localScale.sqrMagnitude <= 1e-6f ||
+                    !child.TryGetComponent(out PooledVfx pooled) ||
+                    pooled.Definition != def)
                 {
                     continue;
                 }
@@ -476,7 +516,7 @@ namespace DeadCells.BossDeath
                 bool alreadyTracked = false;
                 for (int k = 0; k < slotIndex; k++)
                 {
-                    if (ReferenceEquals(_activeWarningPillarVfx[k], pooled))
+                    if (ReferenceEquals(trackedSlots[k], pooled))
                     {
                         alreadyTracked = true;
                         break;
@@ -501,16 +541,22 @@ namespace DeadCells.BossDeath
 
         private void SuppressActiveWarningPillarVfx()
         {
-            for (int i = 0; i < _activeWarningPillarVfx.Length; i++)
+            SuppressWarningVfxSlots(_activeWarningPillarVfx);
+            SuppressWarningVfxSlots(_activeWarningBeamVfx);
+        }
+
+        private static void SuppressWarningVfxSlots(PooledVfx[] slots)
+        {
+            for (int i = 0; i < slots.Length; i++)
             {
-                PooledVfx handle = _activeWarningPillarVfx[i];
+                PooledVfx handle = slots[i];
                 if (handle != null && handle.gameObject.activeSelf)
                 {
                     // Hide visually via zero scale so PooledVfx.Update still completes and returns cleanly to VfxSpawner's pool.
                     handle.transform.localScale = Vector3.zero;
                 }
 
-                _activeWarningPillarVfx[i] = null;
+                slots[i] = null;
             }
         }
 
