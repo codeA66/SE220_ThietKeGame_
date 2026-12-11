@@ -108,6 +108,7 @@ namespace DeadCells.Core.Audio
                 SfxId.UiConfirm => BuildUiTwoTone($"SFX_{id}", 0.12f, 587.33f, 880.0f, 0.52f),
                 SfxId.UiCancel => BuildUiTwoTone($"SFX_{id}", 0.11f, 523.25f, 349.23f, 0.48f),
                 SfxId.FootstepStone => BuildFootstep($"SFX_{id}", 0.07f, 0x1717u),
+                SfxId.FlaskDrink => BuildFlaskDrink($"SFX_{id}", 0.26f, 0x1818u),
                 _ => BuildImpact($"SFX_{id}", 0.10f, 220f, 110f, 0.50f, 0x1616u)
             };
         }
@@ -292,6 +293,43 @@ namespace DeadCells.Core.Audio
                 lp += 0.28f * (grit - lp);
                 float tap = (grit - lp) * 0.42f * Mathf.Pow(1f - u, 3.5f);
                 data[i] = Mathf.Clamp((thud + tap) * env * 0.62f, -0.68f, 0.68f);
+            }
+
+            return CreateMonoClip(name, data);
+        }
+
+        private static AudioClip BuildFlaskDrink(string name, float duration, uint seed)
+        {
+            int count = Mathf.Max(1, Mathf.RoundToInt(SampleRate * duration));
+            float[] data = new float[count];
+            float gulpPhase = 0f;
+            float lpNoise = 0f;
+            uint rng = seed;
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / SampleRate;
+                float u = (float)i / count;
+                float attack = Mathf.Min(1f, i / (SampleRate * 0.004f + 1f));
+
+                // Liquid gulp upward bubble (0..0.11s)
+                float gulpEnv = u < 0.42f ? attack * Mathf.Sin(Mathf.PI * (u / 0.42f)) : 0f;
+                float gulpHz = Mathf.Lerp(260f, 660f, Mathf.Clamp01(u / 0.42f));
+                gulpPhase += 2f * Mathf.PI * gulpHz / SampleRate;
+                float white = NextSigned(ref rng);
+                lpNoise += 0.18f * (white - lpNoise);
+                float gulp = (Mathf.Sin(gulpPhase) * 0.48f + lpNoise * 0.24f) * gulpEnv;
+
+                // Crystalline flask chime tail (G5 + D6 + G6 shimmer)
+                float chimeU = Mathf.Clamp01((u - 0.12f) / 0.88f);
+                float chimeEnv = u >= 0.12f
+                    ? Mathf.Min(1f, chimeU / 0.05f) * Mathf.Pow(1f - chimeU, 1.55f)
+                    : 0f;
+                float chime = (Mathf.Sin(2f * Mathf.PI * 783.99f * t) * 0.36f
+                            + Mathf.Sin(2f * Mathf.PI * 1174.66f * t) * 0.28f
+                            + Mathf.Sin(2f * Mathf.PI * 1567.98f * t) * 0.16f) * chimeEnv;
+
+                data[i] = Mathf.Clamp((gulp + chime) * 0.85f, -0.88f, 0.88f);
             }
 
             return CreateMonoClip(name, data);
