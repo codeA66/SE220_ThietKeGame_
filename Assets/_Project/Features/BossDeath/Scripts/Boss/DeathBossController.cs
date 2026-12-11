@@ -9,6 +9,7 @@ using DeadCells.Player;
 using DeadCells.RunFlow;
 using DeadCells.VFX;
 using UnityEngine;
+using UnityEngine.Audio;
 using UnityEngine.Rendering.Universal;
 
 namespace DeadCells.BossDeath
@@ -283,7 +284,6 @@ namespace DeadCells.BossDeath
             _phaseCompletedRaised = false;
             _pendingPhaseCompleted = false;
             CurrentStage = 0;
-            ApplyStageVisualAura(CurrentStage);
             ForcedAction = DeathAction.None;
             CurrentAction = DeathAction.None;
             _lastDispatchedAction = DeathAction.None;
@@ -298,6 +298,7 @@ namespace DeadCells.BossDeath
             Context.IsInvulnerable = false;
             Context.SetUltiDarknessAlpha(0f);
             Context.SetBossCorpseOnGround(false, Context.FloorY);
+            ApplyStageVisualAura(CurrentStage);
             Context.SetBossVisualVisible(true);
             Context.Souls.ClearAll();
             Context.DestroyAllSubEntities();
@@ -318,7 +319,6 @@ namespace DeadCells.BossDeath
             _phaseCompletedRaised = false;
             _pendingPhaseCompleted = false;
             CurrentStage = 0;
-            ApplyStageVisualAura(CurrentStage);
             ForcedAction = DeathAction.None;
             CurrentAction = DeathAction.None;
             _lastDispatchedAction = DeathAction.None;
@@ -328,6 +328,7 @@ namespace DeadCells.BossDeath
             Context.HasSuperArmor = false;
             Context.IsInvulnerable = false;
             Context.SetBossCorpseOnGround(false, Context.FloorY);
+            ApplyStageVisualAura(CurrentStage);
             Context.SetBossVisualVisible(true);
             Context.ClearAiLock();
             if (Application.isPlaying)
@@ -394,6 +395,7 @@ namespace DeadCells.BossDeath
                 Context.SetBossCorpseOnGround(false, Context.FloorY);
             }
 
+            ApplyStageVisualAura(CurrentStage);
             BossDamagePopup.ClearAllActive();
         }
 
@@ -1075,6 +1077,11 @@ namespace DeadCells.BossDeath
         {
             if (_hitImpactSfxSource != null)
             {
+                if (_hitImpactSfxSource.outputAudioMixerGroup == null)
+                {
+                    _hitImpactSfxSource.outputAudioMixerGroup = ResolveHitImpactMixerGroup();
+                }
+
                 return _hitImpactSfxSource;
             }
 
@@ -1090,7 +1097,18 @@ namespace DeadCells.BossDeath
             _hitImpactSfxSource.loop = false;
             _hitImpactSfxSource.spatialBlend = 0f;
             _hitImpactSfxSource.volume = 1f;
+            _hitImpactSfxSource.outputAudioMixerGroup = ResolveHitImpactMixerGroup();
             return _hitImpactSfxSource;
+        }
+
+        private AudioMixerGroup ResolveHitImpactMixerGroup()
+        {
+            if (_sfxSource != null && _sfxSource.outputAudioMixerGroup != null)
+            {
+                return _sfxSource.outputAudioMixerGroup;
+            }
+
+            return AudioSettingsService.GetGroup(AudioBus.SfxGameplay);
         }
 
         private bool OnLethalDamageIntercepted(DamageInfo info)

@@ -45,6 +45,11 @@ namespace DeadCells.BossDeath
         private Camera _cachedCamera;
         private CameraFollow2D _cachedCameraSource;
         private float _baseBossRimIntensity = 1.15f;
+        private bool _hasCorpseBaselineRim;
+        private Color _corpseBaselineRimColor = Color.white;
+        private float _corpseBaselineRimOuterRadius = 4.2f;
+        private bool _hasCorpseBaselineCloakRate;
+        private ParticleSystem.MinMaxCurve _corpseBaselineCloakEmissionRate;
 
         public DeathBossController Controller { get; }
         public BossDeathData Data { get; }
@@ -569,6 +574,13 @@ namespace DeadCells.BossDeath
 
                 if (BossRimLight != null)
                 {
+                    if (!_hasCorpseBaselineRim)
+                    {
+                        _corpseBaselineRimColor = BossRimLight.color;
+                        _corpseBaselineRimOuterRadius = BossRimLight.pointLightOuterRadius;
+                        _hasCorpseBaselineRim = true;
+                    }
+
                     BossRimLight.enabled = true;
                     BossRimLight.color = new Color32(157, 120, 255, 255);
                     BossRimLight.intensity = 0.35f;
@@ -578,6 +590,12 @@ namespace DeadCells.BossDeath
                 if (CloakWisps != null)
                 {
                     var emission = CloakWisps.emission;
+                    if (!_hasCorpseBaselineCloakRate)
+                    {
+                        _corpseBaselineCloakEmissionRate = emission.rateOverTime;
+                        _hasCorpseBaselineCloakRate = true;
+                    }
+
                     emission.rateOverTime = 3f;
                     if (Application.isPlaying && !CloakWisps.isPlaying)
                     {
@@ -607,6 +625,28 @@ namespace DeadCells.BossDeath
                     {
                         Animator.Animator.speed = 1f;
                     }
+                }
+
+                if (BossRimLight != null)
+                {
+                    if (_hasCorpseBaselineRim)
+                    {
+                        BossRimLight.color = _corpseBaselineRimColor;
+                        BossRimLight.pointLightOuterRadius = _corpseBaselineRimOuterRadius;
+                        _hasCorpseBaselineRim = false;
+                    }
+
+                    if (!IsBossVisualHidden)
+                    {
+                        BossRimLight.intensity = _baseBossRimIntensity;
+                    }
+                }
+
+                if (CloakWisps != null && _hasCorpseBaselineCloakRate)
+                {
+                    var emission = CloakWisps.emission;
+                    emission.rateOverTime = _corpseBaselineCloakEmissionRate;
+                    _hasCorpseBaselineCloakRate = false;
                 }
             }
         }
