@@ -541,7 +541,9 @@ namespace DeadCells.BossDeath
                     HitStop = _hitStop,
                     VfxSpawner = _vfxSpawner,
                     ChainPrefab = _chainPrefab,
-                    LandingVfx = _data != null ? _data.Vfx.ChainGrabVfx : null,
+                    LandingVfx = _data != null
+                        ? (_data.Vfx.SoulScatterVfx != null ? _data.Vfx.SoulScatterVfx : _data.Vfx.ScytheDeleteVfx)
+                        : null,
                     ChainGrabSfx = _data != null ? _data.Audio.ChainGrabSfx : null,
                     LandingSfx = _data != null ? _data.Audio.ChainHookSfx : null,
                     SfxSource = _sfxSource,

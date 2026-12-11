@@ -122,6 +122,7 @@ namespace DeadCells.BossDeath
                             grabVfx: null,
                             grabSfx: null);
                         activeChain.Tick(0.016f);
+                        activeChain.ShowGrabHold(dropTop + new Vector2(0f, 0.8f), facingDirection: 1);
                     }
 
                     settings.Player.BeginForcedDive(Mathf.Max(1f, settings.DiveSpeed), noclipGround: false);

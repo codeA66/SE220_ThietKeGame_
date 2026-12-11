@@ -26,7 +26,8 @@ namespace DeadCells.BossDeath
         public const float DefaultChainMaxTravelSeconds = 1.6f;
         public const float DefaultDiveDurationSeconds = 0.72f;
         public const float DefaultFadeOutDurationSeconds = 0.42f;
-        private const float ChainSpawnDepthOffsetUnits = 6.5f;
+        private const float ChainSpawnDepthOffsetUnits = 7.5f;
+        private const float DiveChainAnchorDepthOffsetUnits = 24.0f;
         private const float SyncStepFallbackSeconds = 0.05f;
         private static readonly Color CyanGradientColor = new Color(0.25f, 0.92f, 1f, 0.85f);
 
@@ -156,6 +157,11 @@ namespace DeadCells.BossDeath
                         smoothTime: 0.40f,
                         targetOrthoSize: baseOrtho * 0.90f,
                         bypassBounds: true);
+                    if (activeChain != null)
+                    {
+                        activeChain.SetOriginPosition(new Vector2(playerPos.x, playerPos.y - DiveChainAnchorDepthOffsetUnits));
+                    }
+
                     settings.Player.BeginForcedDive(Mathf.Max(1f, settings.DiveSpeed), noclipGround: true);
                 }
 
