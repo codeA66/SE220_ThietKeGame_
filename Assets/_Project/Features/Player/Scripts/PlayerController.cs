@@ -1,4 +1,5 @@
 using DeadCells.Combat;
+using DeadCells.Core.Audio;
 using DeadCells.Player.StateMachine;
 using UnityEngine;
 
@@ -52,26 +53,50 @@ namespace DeadCells.Player
         public Health Health => _health;
         public PlayerWeaponLoadout Weapons => _context?.Weapons;
         public PlayerRunStats RunStats { get; private set; }
+        public PlayerFlaskInventory Flasks { get; private set; }
         public event System.Action<int> Staggered;
 
         public readonly struct RunProgress
         {
             public readonly PlayerRunStats.Progress Stats;
             public readonly PlayerWeaponLoadout.Progress Weapons;
+            public readonly PlayerFlaskInventory.Progress Flasks;
 
             public RunProgress(PlayerRunStats.Progress stats, PlayerWeaponLoadout.Progress weapons)
+                : this(
+                    stats,
+                    weapons,
+                    new PlayerFlaskInventory.Progress(
+                        PlayerFlaskInventory.DefaultStartingFlasks,
+                        PlayerFlaskInventory.DefaultStartingFlasks))
+            {
+            }
+
+            public RunProgress(
+                PlayerRunStats.Progress stats,
+                PlayerWeaponLoadout.Progress weapons,
+                PlayerFlaskInventory.Progress flasks)
             {
                 Stats = stats;
                 Weapons = weapons;
+                Flasks = flasks;
             }
         }
 
-        public RunProgress CaptureRunProgress() => new RunProgress(RunStats.CaptureProgress(), Weapons.CaptureProgress());
+        public RunProgress CaptureRunProgress() => new RunProgress(
+            RunStats.CaptureProgress(),
+            Weapons.CaptureProgress(),
+            Flasks != null
+                ? Flasks.CaptureProgress()
+                : new PlayerFlaskInventory.Progress(
+                    PlayerFlaskInventory.DefaultStartingFlasks,
+                    PlayerFlaskInventory.DefaultStartingFlasks));
 
         public void RestoreRunProgress(RunProgress progress)
         {
             RunStats.RestoreProgress(progress.Stats);
             Weapons.RestoreProgress(progress.Weapons);
+            Flasks?.RestoreProgress(progress.Flasks);
             foreach (var pickup in _starterWeaponPickups)
             {
                 if (pickup != null && Weapons.Owns(pickup.Slot))
@@ -85,6 +110,8 @@ namespace DeadCells.Player
             var collider = GetComponent<BoxCollider2D>();
             _context = new PlayerContext(_body, collider, _sprite, _groundMask, _rollPassThroughMask, _climbableMask, _config, _input, _animator);
             RunStats = new PlayerRunStats(_health);
+            Flasks = new PlayerFlaskInventory(_health);
+            Flasks.DrinkCompleted += OnFlaskDrinkCompleted;
             _context.Combat = new PlayerCombat(transform, collider, _weapon, _attackTargets, RunStats, _context.SolidWallMask);
             if (_bow == null)
                 throw new System.InvalidOperationException("PlayerController requires its PlayerBow reference.");
@@ -108,6 +135,11 @@ namespace DeadCells.Player
         private void OnDestroy()
         {
             RestorePlayerControlAndPhysics();
+            if (Flasks != null)
+            {
+                Flasks.CancelDrink();
+                Flasks.DrinkCompleted -= OnFlaskDrinkCompleted;
+            }
             if (_context?.Combat != null)
                 _context.Combat.TargetHit -= OnMeleeTargetHit;
             if (_health == null)
@@ -157,6 +189,7 @@ namespace DeadCells.Player
         {
             if (_machine == null || _context == null)
                 return;
+            Flasks?.CancelDrink();
             _machine.Choke.Configure(anchorPosition, facingDirection);
             _machine.ForceChangeState(_machine.Choke);
             transform.position = new Vector3(anchorPosition.x, anchorPosition.y, transform.position.z);
@@ -175,6 +208,7 @@ namespace DeadCells.Player
         {
             if (_machine == null || _context == null)
                 return;
+            Flasks?.CancelDrink();
             _machine.ForcedDive.Configure(diveSpeed, noclipGround);
             _machine.ForceChangeState(_machine.ForcedDive);
         }
@@ -211,6 +245,7 @@ namespace DeadCells.Player
         {
             if (_machine == null || _context == null)
                 return;
+            Flasks?.CancelDrink();
             _machine.ScriptedWalk.ConfigureHold();
             if (_machine.Current != _machine.ScriptedWalk)
                 _machine.ForceChangeState(_machine.ScriptedWalk);
@@ -222,6 +257,7 @@ namespace DeadCells.Player
         {
             if (_machine == null || _context == null)
                 return;
+            Flasks?.CancelDrink();
             _machine.ScriptedWalk.ConfigureWalk(targetX, speedMultiplier);
             if (_machine.Current != _machine.ScriptedWalk)
                 _machine.ForceChangeState(_machine.ScriptedWalk);
@@ -260,6 +296,7 @@ namespace DeadCells.Player
 
             if (IsInForcedLock)
             {
+                Flasks?.CancelDrink();
                 _context.RefreshFrame();
                 _machine.Tick();
                 bool diveLanded = _machine.Current == _machine.ForcedDive && _machine.ForcedDive.HasLanded;
@@ -274,18 +311,30 @@ namespace DeadCells.Player
                 return;
 
             if (RunStats.BlocksGameplayInput)
+            {
+                Flasks?.CancelDrink();
                 return;
+            }
 
             _context.RefreshFrame();
             if (IsInScriptedSequence)
             {
+                Flasks?.CancelDrink();
                 _machine.Tick();
                 _animator.SetLocomotion(Mathf.Abs(_body.linearVelocity.x), _context.IsGrounded, _body.linearVelocity.y);
                 return;
             }
 
             if (_powerScrolls != null && _powerScrolls.Tick(_body.position, CanReadScroll(), _input.InteractPressed, RunStats))
+            {
+                Flasks?.CancelDrink();
                 return;
+            }
+
+            bool flaskBlocked = !_health.IsAlive || Time.timeScale <= 0f || RunStats.BlocksGameplayInput || IsInScriptedSequence || IsInForcedLock;
+            bool startedDrinkThisFrame = _input.UseFlaskPressed && (Flasks?.TryStartDrink(flaskBlocked) ?? false);
+            if (!startedDrinkThisFrame)
+                Flasks?.TickDrink(Time.deltaTime);
 
             UpdateWeaponPickup();
             UpdateWeaponSelection();
@@ -381,6 +430,7 @@ namespace DeadCells.Player
 
         private void OnDamaged(DamageInfo info)
         {
+            Flasks?.CancelDrink();
             _context.Combat.LastDamageTaken = info;
             _machine.ForceChangeState(_machine.Hurt);
         }
@@ -406,6 +456,7 @@ namespace DeadCells.Player
 
         private void OnDied(DamageInfo info)
         {
+            Flasks?.CancelDrink();
             RestorePlayerControlAndPhysics();
             _context.Combat.LastDamageTaken = info;
             _machine.ForceChangeState(_machine.Dead);
@@ -413,9 +464,20 @@ namespace DeadCells.Player
                 _respawnAt = Time.time + _respawnDelay;
         }
 
+        private void OnFlaskDrinkCompleted()
+        {
+            CombatAudioHub.Play(SfxId.FlaskDrink);
+            AudioSettingsService.EmitCaption(
+                "sfx_player_flask_drink",
+                "[Uống bình máu]",
+                AudioBus.SfxGameplay,
+                AudioPriority.High);
+        }
+
         private void Respawn()
         {
             _respawnAt = -1f;
+            Flasks?.CancelDrink();
             _body.position = _spawnPoint;
             _body.linearVelocity = Vector2.zero;
             transform.position = new Vector3(_spawnPoint.x, _spawnPoint.y, transform.position.z);
