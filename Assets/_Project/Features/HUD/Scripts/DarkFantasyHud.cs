@@ -1,3 +1,4 @@
+using DeadCells.Player;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -34,6 +35,7 @@ namespace DeadCells.HUD
         [SerializeField] private Font _customSerifFont;
 
         private HealthBarView _health;
+        private PlayerFlaskHud _flaskHud;
         private CanvasGroup _rootCanvasGroup;
         private RectTransform _fill;
         private Image _fillImage;
@@ -166,6 +168,9 @@ namespace DeadCells.HUD
             var gold = FindFirstObjectByType<GoldHud>();
             if (gold != null && gold.Amount != null)
                 StyleGold(gold.Amount);
+            _flaskHud = FindFirstObjectByType<PlayerFlaskHud>(FindObjectsInactive.Include);
+            if (_flaskHud != null)
+                StyleFlaskHud(_flaskHud);
 
             SetVisible(true);
         }
@@ -190,6 +195,11 @@ namespace DeadCells.HUD
             var gold = FindFirstObjectByType<GoldHud>();
             if (gold != null && gold.Amount != null)
                 gold.Amount.font = activeFont;
+
+            if (_flaskHud == null)
+                _flaskHud = FindFirstObjectByType<PlayerFlaskHud>(FindObjectsInactive.Include);
+            if (_flaskHud != null)
+                _flaskHud.ApplyStyle(activeFont, ResolveMonoFont(activeFont));
         }
 
         private void OnDestroy()
@@ -258,6 +268,37 @@ namespace DeadCells.HUD
             StyleText(amount, BrightGold);
             if (amount.transform is RectTransform rect)
                 AddDiamond(rect, new Vector2(0f, 0.5f), 14f, new Vector2(-12f, 0f));
+        }
+
+        private static void StyleFlaskHud(PlayerFlaskHud flaskHud)
+        {
+            if (flaskHud.BoundInventory == null)
+            {
+                var player = FindFirstObjectByType<PlayerController>();
+                if (player != null && player.Flasks != null)
+                    flaskHud.Bind(player.Flasks);
+            }
+
+            Font monoFont = ResolveMonoFont(Serif);
+            flaskHud.ApplyStyle(Serif, monoFont);
+            if (flaskHud.CountText != null)
+            {
+                StyleText(flaskHud.CountText, Bone);
+                flaskHud.CountText.font = monoFont;
+            }
+            if (flaskHud.KeycapText != null)
+            {
+                StyleText(flaskHud.KeycapText, BrightGold);
+                flaskHud.KeycapText.font = monoFont;
+            }
+            if (flaskHud.FeedbackText != null)
+                StyleText(flaskHud.FeedbackText, Ember);
+        }
+
+        private static Font ResolveMonoFont(Font fallback)
+        {
+            Font catalogMono = HudFontCatalog.LoadMonoFont();
+            return catalogMono != null ? catalogMono : fallback;
         }
 
         // ---------- Helpers ----------
