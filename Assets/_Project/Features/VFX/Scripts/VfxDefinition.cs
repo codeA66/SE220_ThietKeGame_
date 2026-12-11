@@ -12,6 +12,7 @@ namespace DeadCells.VFX
         [Tooltip("Playback rate in frames per second.")]
         [SerializeField] private float _fps = 30f;
         [Tooltip("Multiplied with the frames' colours. White frames (e.g. Dead Cells weapon swings) take this colour.")]
+        [ColorUsage(true, true)]
         [SerializeField] private Color _tint = Color.white;
         [Tooltip("Uniform scale applied when the effect plays.")]
         [Min(0.01f)]
@@ -23,6 +24,8 @@ namespace DeadCells.VFX
         [SerializeField] private int _prewarmCount = 3;
         [Tooltip("Draw with an unlit material so scene lighting cannot dim the frames, for effects that are light themselves.")]
         [SerializeField] private bool _unlit;
+        [Tooltip("Optional material override (e.g. additive HDR glow material for luminous boss spell VFX).")]
+        [SerializeField] private Material _materialOverride = null;
 
         /// <summary>Builds a definition at runtime from generated frames, for effects that have no asset.</summary>
         public static VfxDefinition Create(string definitionName, Sprite[] frames, float fps, float scale, int sortingOrder, int prewarmCount)
@@ -45,6 +48,7 @@ namespace DeadCells.VFX
         public int SortingOrder => _sortingOrder;
         public int PrewarmCount => _prewarmCount;
         public bool Unlit => _unlit;
+        public Material MaterialOverride => _materialOverride;
 
         /// <summary>Marks a runtime-built definition as unlit and returns it.</summary>
         public VfxDefinition AsUnlit()

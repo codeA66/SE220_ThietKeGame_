@@ -1,0 +1,52 @@
+{
+  "notes": "Boss Death (Adele) Encounter Phase 1 pre-PR rebalance: 1950 HP matching BossDeathData.asset; fair SoulUltimate tuning (0.55 MaxHP ratio, 3.5s dodge window, 1 soul harvested on stage escalation, 18s cooldown).",
+  "armor_constant": 100,
+  "min_ttk_sec": 12.0,
+  "max_ttk_sec": 75.0,
+  "attackers": [
+    {
+      "id": "hero_sword_0scrolls",
+      "base_damage": 33.3,
+      "attack_rate": 2.0,
+      "additive_bonus": 0.0,
+      "mult_bonus": 1.0,
+      "crit_chance": 0.33,
+      "crit_mult": 1.5
+    },
+    {
+      "id": "hero_sword_4scrolls",
+      "base_damage": 33.3,
+      "attack_rate": 2.0,
+      "additive_bonus": 0.75,
+      "mult_bonus": 1.0,
+      "crit_chance": 0.33,
+      "crit_mult": 1.5
+    },
+    {
+      "id": "hero_bow_0scrolls",
+      "base_damage": 45.0,
+      "attack_rate": 1.35,
+      "additive_bonus": 0.0,
+      "mult_bonus": 1.0,
+      "crit_chance": 0.0,
+      "crit_mult": 1.0
+    },
+    {
+      "id": "hero_bow_4scrolls",
+      "base_damage": 45.0,
+      "attack_rate": 1.35,
+      "additive_bonus": 0.75,
+      "mult_bonus": 1.0,
+      "crit_chance": 0.0,
+      "crit_mult": 1.0
+    }
+  ],
+  "defenders": [
+    {
+      "id": "boss_death_phase1_tuned_1950hp",
+      "hp": 1950,
+      "armor": 0,
+      "flat_dr": 0
+    }
+  ]
+}

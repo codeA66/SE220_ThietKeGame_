@@ -1,4 +1,5 @@
 using DeadCells.Combat;
+using DeadCells.Core.Audio;
 using UnityEngine;
 
 namespace DeadCells.Player.StateMachine.States
@@ -21,6 +22,9 @@ namespace DeadCells.Player.StateMachine.States
 
         public PlayerBowAttackState(PlayerContext context, PlayerStateMachine machine) : base(context, machine) { }
 
+        /// <summary>Weapon swap is allowed while charging (no shot fired) or once post-shot recovery finishes.</summary>
+        public bool CanWeaponSwapCancel => !_released || _timer >= _recoveryDuration;
+
         public override void Enter()
         {
             _queued = false;
@@ -33,12 +37,14 @@ namespace DeadCells.Player.StateMachine.States
 
         private void BeginDraw()
         {
+            _queued = false;
             _shot = Ctx.Bow.GetNextShot(Ctx.Weapons?.BowVariant ?? RangedVariant.Standard);
             _timer = 0f;
             _released = false;
             Ctx.FaceInput();
             UpdateCrouching();
             Ctx.Animator.DrawBow(_crouching, 0f);
+            CombatAudioHub.Play(SfxId.BowDraw, 0.55f);
         }
 
         public override void Exit()
@@ -77,6 +83,9 @@ namespace DeadCells.Player.StateMachine.States
                 FinishAttack();
                 return;
             }
+
+            if (Ctx.Input.AttackPressed && (_shot.ChargeTime <= 0f || _timer >= _shot.ChargeTime * 0.5f))
+                _queued = true;
 
             Ctx.FaceInput();
             if (!jumped)

@@ -16,7 +16,10 @@ namespace DeadCells.VFX
         [SerializeField] private float _speed = 3.2f;
         [SerializeField] private float _phaseOffset;
 
+        private const float RadiusUpdateInterval = 1f / 12f;
+
         private Camera _mainCam;
+        private float _nextRadiusUpdateTime = float.NegativeInfinity;
 
         private void Awake()
         {
@@ -91,7 +94,14 @@ namespace DeadCells.VFX
                 return;
 
             _targetLight.intensity = EvaluateIntensity(time);
-            _targetLight.pointLightOuterRadius = EvaluateOuterRadius(time);
+#if !UNITY_WEBGL
+            // Throttle outer-radius updates (~12 Hz) so room torches don't rebuild URP 2D light meshes every frame.
+            if (time >= _nextRadiusUpdateTime || time < _nextRadiusUpdateTime - 1f)
+            {
+                _targetLight.pointLightOuterRadius = EvaluateOuterRadius(time);
+                _nextRadiusUpdateTime = time + RadiusUpdateInterval;
+            }
+#endif
         }
 
         private float EvaluateNormalizedWave(float time)

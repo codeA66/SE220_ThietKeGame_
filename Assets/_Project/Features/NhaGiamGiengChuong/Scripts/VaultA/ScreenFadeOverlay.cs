@@ -58,7 +58,9 @@ namespace DeadCells.NhaGiamGiengChuong
             while (elapsed < duration)
             {
                 elapsed += Time.unscaledDeltaTime;
-                SetAlphaImmediate(Mathf.Lerp(start, clampedTarget, Mathf.Clamp01(elapsed / duration)));
+                float t = Mathf.Clamp01(elapsed / duration);
+                float eased = t * t * (3f - 2f * t);
+                SetAlphaImmediate(Mathf.Lerp(start, clampedTarget, eased));
                 yield return null;
             }
             SetAlphaImmediate(clampedTarget);
@@ -86,7 +88,10 @@ namespace DeadCells.NhaGiamGiengChuong
             while (elapsed < duration)
             {
                 elapsed += Time.unscaledDeltaTime;
-                SetLetterbox(Mathf.Lerp(start, target, Mathf.Clamp01(elapsed / duration)));
+                float t = Mathf.Clamp01(elapsed / duration);
+                float inv = 1f - t;
+                float eased = 1f - inv * inv * inv;
+                SetLetterbox(Mathf.Lerp(start, target, eased));
                 yield return null;
             }
             SetLetterbox(target);

@@ -16,6 +16,7 @@ namespace DeadCells.VFX
         private const int MaxBounces = 3;
         private const float RestTime = 0.7f;
         private const float ShrinkTime = 0.25f;
+        private const float MaxFlightTime = 3.5f;
         private const int MaxChunks = 200;
         private const int SortingOrder = 3;
 
@@ -49,6 +50,7 @@ namespace DeadCells.VFX
             public float Angle;
             public float Spin;
             public float Delay;
+            public float FlightAge;
             public float RestedFor;
             public int Bounces;
             public int Tone;
@@ -118,6 +120,7 @@ namespace DeadCells.VFX
                 chunk.Angle = Random.Range(0f, 360f);
                 chunk.Spin = Random.Range(-540f, 540f) * Mathf.Lerp(1f, 0.35f, heavy);
                 chunk.Delay = arrival * duration;
+                chunk.FlightAge = 0f;
                 chunk.RestedFor = 0f;
                 chunk.Bounces = 0;
                 chunk.Tone = heavy > 0.5f || Random.value < 0.4f ? 1 : 0;
@@ -143,7 +146,16 @@ namespace DeadCells.VFX
                 }
 
                 if (!chunk.IsResting)
+                {
+                    chunk.FlightAge += dt;
+                    if (chunk.FlightAge >= MaxFlightTime)
+                    {
+                        _active.RemoveAt(i);
+                        _free.Push(chunk);
+                        continue;
+                    }
                     Fly(chunk, dt);
+                }
                 else
                 {
                     chunk.RestedFor += dt;

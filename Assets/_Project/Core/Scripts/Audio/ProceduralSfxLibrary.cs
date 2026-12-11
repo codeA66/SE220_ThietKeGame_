@@ -1,10 +1,11 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace DeadCells.Core.Audio
 {
     /// <summary>
-    /// Deterministic mono 22050 Hz PCM synthesizer and cache for all 21 gameplay SFX and the dungeon ambient loop.
+    /// Deterministic mono 22050 Hz PCM synthesizer and cache for gameplay/UI SFX and the dungeon ambient loop.
     /// </summary>
     public static class ProceduralSfxLibrary
     {
@@ -13,6 +14,28 @@ namespace DeadCells.Core.Audio
 
         private static readonly Dictionary<SfxId, AudioClip> Clips = new();
         private static AudioClip _ambientClip;
+
+        public static int CachedClipCount => Clips.Count;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            ResetCache();
+        }
+
+        public static void ResetCache()
+        {
+            Clips.Clear();
+            _ambientClip = null;
+        }
+
+        public static void PrewarmAll()
+        {
+            var ids = (SfxId[])Enum.GetValues(typeof(SfxId));
+            for (int i = 0; i < ids.Length; i++)
+                GetClip(ids[i]);
+            GetAmbientLoopClip();
+        }
 
         public static AudioClip GetClip(SfxId id)
         {
@@ -81,6 +104,10 @@ namespace DeadCells.Core.Audio
                 SfxId.TeleportWarp => BuildSweepNoise($"SFX_{id}", 0.32f, 280f, 1180f, 0.60f, 0.25f, 0x1313u, metalRingHz: 620f),
                 SfxId.GrenadeBounce => BuildImpact($"SFX_{id}", 0.08f, 380f, 190f, 0.55f, 0x1414u),
                 SfxId.GrenadeExplode => BuildExplosion($"SFX_{id}", 0.36f, 0x1515u),
+                SfxId.UiHover => BuildUiTick($"SFX_{id}", 0.045f, 920f, 1180f, 0.36f),
+                SfxId.UiConfirm => BuildUiTwoTone($"SFX_{id}", 0.12f, 587.33f, 880.0f, 0.52f),
+                SfxId.UiCancel => BuildUiTwoTone($"SFX_{id}", 0.11f, 523.25f, 349.23f, 0.48f),
+                SfxId.FootstepStone => BuildFootstep($"SFX_{id}", 0.07f, 0x1717u),
                 _ => BuildImpact($"SFX_{id}", 0.10f, 220f, 110f, 0.50f, 0x1616u)
             };
         }
@@ -193,6 +220,78 @@ namespace DeadCells.Core.Audio
                 lp += 0.14f * (white - lp);
                 float crack = lp * 0.75f;
                 data[i] = Mathf.Clamp((boom + crack) * env, -0.95f, 0.95f);
+            }
+
+            return CreateMonoClip(name, data);
+        }
+
+        private static AudioClip BuildUiTick(string name, float duration, float startHz, float endHz, float gain)
+        {
+            int count = Mathf.Max(1, Mathf.RoundToInt(SampleRate * duration));
+            float[] data = new float[count];
+            float phase = 0f;
+
+            for (int i = 0; i < count; i++)
+            {
+                float u = (float)i / count;
+                float attack = Mathf.Min(1f, i / (SampleRate * 0.002f + 1f));
+                float release = Mathf.Pow(1f - u, 2.4f);
+                float hz = Mathf.Lerp(startHz, endHz, u);
+                phase += 2f * Mathf.PI * hz / SampleRate;
+                float body = Mathf.Sin(phase) * 0.75f + Mathf.Sin(phase * 2f) * 0.25f;
+                data[i] = Mathf.Clamp(body * attack * release * gain, -0.68f, 0.68f);
+            }
+
+            return CreateMonoClip(name, data);
+        }
+
+        private static AudioClip BuildUiTwoTone(string name, float duration, float hzA, float hzB, float gain)
+        {
+            int count = Mathf.Max(1, Mathf.RoundToInt(SampleRate * duration));
+            float[] data = new float[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / SampleRate;
+                float u = (float)i / count;
+                float attackA = Mathf.Min(1f, i / (SampleRate * 0.003f + 1f));
+                float envA = attackA * Mathf.Pow(1f - u, 2.0f);
+                float sig = Mathf.Sin(2f * Mathf.PI * hzA * t) * 0.65f * envA;
+
+                if (u >= 0.35f)
+                {
+                    float u2 = (u - 0.35f) / 0.65f;
+                    float attackB = Mathf.Min(1f, u2 / 0.06f);
+                    float envB = attackB * Mathf.Pow(1f - u2, 1.8f);
+                    sig += (Mathf.Sin(2f * Mathf.PI * hzB * t) * 0.72f + Mathf.Sin(4f * Mathf.PI * hzB * t) * 0.18f) * envB;
+                }
+
+                data[i] = Mathf.Clamp(sig * gain, -0.68f, 0.68f);
+            }
+
+            return CreateMonoClip(name, data);
+        }
+
+        private static AudioClip BuildFootstep(string name, float duration, uint seed)
+        {
+            int count = Mathf.Max(1, Mathf.RoundToInt(SampleRate * duration));
+            float[] data = new float[count];
+            float phase = 0f;
+            float lp = 0f;
+            uint rng = seed;
+
+            for (int i = 0; i < count; i++)
+            {
+                float u = (float)i / count;
+                float attack = Mathf.Min(1f, i / (SampleRate * 0.002f + 1f));
+                float env = attack * Mathf.Pow(1f - u, 2.8f);
+                float hz = Mathf.Lerp(210f, 88f, Mathf.Sqrt(u));
+                phase += 2f * Mathf.PI * hz / SampleRate;
+                float thud = Mathf.Sin(phase) * 0.48f;
+                float grit = NextSigned(ref rng);
+                lp += 0.28f * (grit - lp);
+                float tap = (grit - lp) * 0.42f * Mathf.Pow(1f - u, 3.5f);
+                data[i] = Mathf.Clamp((thud + tap) * env * 0.62f, -0.68f, 0.68f);
             }
 
             return CreateMonoClip(name, data);

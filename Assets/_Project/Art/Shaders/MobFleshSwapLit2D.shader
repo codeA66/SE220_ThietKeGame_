@@ -1,5 +1,6 @@
 // Lit-hybrid enemy sprite shader: replaces pure magenta (255,0,255) with _FleshColor,
 // blends URP 2D lighting with a self-lit floor (_SelfLitWeight), and applies _Flash after lighting.
+// PSO warmup: prewarmed via Assets/_Project/Settings/PrewarmShaders.shadervariants and GraphicsSettings.
 Shader "DeadCells/MobFleshSwapLit2D"
 {
     Properties

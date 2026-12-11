@@ -67,7 +67,15 @@ namespace DeadCells.HUD
 
         public static MinimapHud Active => s_active;
         public static bool IsAnyFullMapOpen => s_active != null && s_active.IsFullMapOpen;
+        public static bool IsSequenceBlocked { get; private set; }
         public static int LastEscapeCloseFrame { get; private set; } = -1;
+
+        public static void SetSequenceBlocked(bool blocked)
+        {
+            IsSequenceBlocked = blocked;
+            if (blocked && s_active != null && s_active.IsFullMapOpen)
+                s_active.SetFullMapOpen(false);
+        }
 
         public static bool CloseAnyFullMap()
         {
@@ -101,6 +109,7 @@ namespace DeadCells.HUD
         private static void ResetStaticState()
         {
             s_active = null;
+            IsSequenceBlocked = false;
             LastEscapeCloseFrame = -1;
         }
 
@@ -151,6 +160,12 @@ namespace DeadCells.HUD
             var healthHud = FindAnyObjectByType<PlayerHealthHud>();
             if (healthHud != null)
                 _gameplayHudCanvas = healthHud.GetComponentInParent<Canvas>();
+            if (_gameplayHudCanvas == null)
+            {
+                var healthBarView = FindFirstObjectByType<HealthBarView>();
+                if (healthBarView != null)
+                    _gameplayHudCanvas = healthBarView.GetComponentInParent<Canvas>();
+            }
 
             _mapData = new MinimapMapData(_cellSize);
             _scanner = new MinimapWorldScanner(_cellSize);
@@ -396,7 +411,9 @@ namespace DeadCells.HUD
                 return true;
             if (_player.Health != null && !_player.Health.IsAlive)
                 return true;
-            if (_player.IsInScriptedSequence)
+            if (_player.IsInScriptedSequence || _player.IsInForcedLock)
+                return true;
+            if (IsSequenceBlocked || !DarkFantasyHud.IsVisible)
                 return true;
             if (_player.RunStats != null && _player.RunStats.IsChoosing)
                 return true;

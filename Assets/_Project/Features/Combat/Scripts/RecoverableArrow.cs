@@ -172,6 +172,7 @@ namespace DeadCells.Combat
             int targetCount = Physics2D.BoxCast(origin, TargetBoxSize, 0f, dir, _targetFilter, _hits, dist);
             bool hasTargetHit = false;
             RaycastHit2D nearestTarget = default;
+            Hurtbox nearestHurtbox = null;
             Health nearestHealth = null;
             float nearestTargetDist = nearestGroundDist;
             for (int i = 0; i < targetCount; i++)
@@ -181,10 +182,11 @@ namespace DeadCells.Combat
                 float hitDist = _hits[i].distance;
                 if (hasTargetHit ? hitDist >= nearestTargetDist : hitDist > nearestGroundDist)
                     continue;
-                if (!_hits[i].collider.TryGetComponent<Hurtbox>(out var hurtbox) || hurtbox.Target is not Health health)
+                if (!_hits[i].collider.TryGetComponent<Hurtbox>(out var hurtbox) || hurtbox.Target is not Health health || !health.IsAlive)
                     continue;
                 hasTargetHit = true;
                 nearestTarget = _hits[i];
+                nearestHurtbox = hurtbox;
                 nearestHealth = health;
                 nearestTargetDist = hitDist;
             }
@@ -205,7 +207,7 @@ namespace DeadCells.Combat
 
                 HitDealt?.Invoke(_damage);
                 _victim = nearestHealth;
-                _victimSprite = nearestHealth.GetComponentInChildren<SpriteRenderer>();
+                _victimSprite = nearestHurtbox.CachedRenderer;
                 _victimInitialFlipX = _victimSprite != null && _victimSprite.flipX;
                 _victimOffset = (Vector2)transform.position - (Vector2)nearestHealth.transform.position;
                 _victim.Died += OnVictimDied;

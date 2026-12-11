@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 849777d5e4a0ac44b813409b626d866a, type: 3}
+  m_Name: Vfx_Death_SoulBlastExplosion
+  m_EditorClassIdentifier: VFX::DeadCells.VFX.VfxDefinition
+  _frames:
+  - {fileID: 21300000, guid: 85f4cdd32c7bf414fba899bb1e656871, type: 3}
+  - {fileID: 21300000, guid: a663f3cc383699448b448f959520faf9, type: 3}
+  - {fileID: 21300000, guid: 080fd2a1ed33e634f83916cf7fe5eea5, type: 3}
+  - {fileID: 21300000, guid: 4cfe982ae6bf34a4a89ddf41ed16ed0d, type: 3}
+  - {fileID: 21300000, guid: 8ceec4360a4cfc04db26d1760e36b925, type: 3}
+  - {fileID: 21300000, guid: 3038bfbb2ee94d3498414a010e72f802, type: 3}
+  - {fileID: 21300000, guid: 955068fcdc81cc84f8b685c753b4ed53, type: 3}
+  - {fileID: 21300000, guid: c2f46c9d74c3ab94994a898cde1772b9, type: 3}
+  - {fileID: 21300000, guid: 816452f739aa9cc4aba68c4b78bb3d9f, type: 3}
+  - {fileID: 21300000, guid: 984611a7178135045b37e6ef37006754, type: 3}
+  - {fileID: 21300000, guid: 69ead6cb59b5e7448b79f39637563736, type: 3}
+  - {fileID: 21300000, guid: 7c79c78e61b430e4397d67d8a1800ed0, type: 3}
+  - {fileID: 21300000, guid: c36f8f29301a3964f861b8681c613b58, type: 3}
+  - {fileID: 21300000, guid: 55229af0925cdbe45811c15a8344fa75, type: 3}
+  - {fileID: 21300000, guid: 4b28511ec82e8f143a7cdf8ab6865374, type: 3}
+  - {fileID: 21300000, guid: 25bf3602e33c7c640ac131436b65cae4, type: 3}
+  - {fileID: 21300000, guid: e3210a891be83464b80bc64ab0ea2c1c, type: 3}
+  - {fileID: 21300000, guid: f310d4dbe8276af43b683209195cc646, type: 3}
+  - {fileID: 21300000, guid: e7a0a231170ea104abb295e8fba14be4, type: 3}
+  - {fileID: 21300000, guid: 36b9d8bd7ae9b534cb37dd68c9a39a64, type: 3}
+  - {fileID: 21300000, guid: 3d6c6c53f0bfef047b92508fd6de9c95, type: 3}
+  - {fileID: 21300000, guid: c5de7211967ec1c48b1014142d2b79ac, type: 3}
+  - {fileID: 21300000, guid: 33dc3246572d5c6458a80d5162a4d540, type: 3}
+  - {fileID: 21300000, guid: eef01c9b493a83b4cb11c777a227b373, type: 3}
+  - {fileID: 21300000, guid: 8b16fbad7e57a624cb8c83815e7af2ec, type: 3}
+  - {fileID: 21300000, guid: f99b6cc727ea34b43b982ecf44514a56, type: 3}
+  - {fileID: 21300000, guid: f179f29e322e0244f8f4496327227bfd, type: 3}
+  - {fileID: 21300000, guid: 261f5a7cdd0937e46b2aeac7ac06e98d, type: 3}
+  - {fileID: 21300000, guid: 19ad3f718e0e38b46a1e0f2230c30049, type: 3}
+  - {fileID: 21300000, guid: b3514321a3b5328429d6ee0c9b647013, type: 3}
+  - {fileID: 21300000, guid: 3196e1e6be8aba247a12d523e11aa0af, type: 3}
+  - {fileID: 21300000, guid: ebe2dd072c685b149814e7f393961c5d, type: 3}
+  - {fileID: 21300000, guid: e3ab0163c1f9fed4a81e3be5fb4e9bfc, type: 3}
+  - {fileID: 21300000, guid: b05f5efabdee8214cbccbfdd7a25e7c3, type: 3}
+  - {fileID: 21300000, guid: 921cebf7b886d2d44af0f80a15724726, type: 3}
+  - {fileID: 21300000, guid: aacf50d6d2a87f1489b03a24fabdbf23, type: 3}
+  - {fileID: 21300000, guid: 92be440798703d74c9d52367e2776d9b, type: 3}
+  - {fileID: 21300000, guid: b7af1aa1e3854e24b9cef7f54eb201e9, type: 3}
+  - {fileID: 21300000, guid: 144c3bbe0c4a7774b93fbd325e5bab49, type: 3}
+  _fps: 24
+  _tint: {r: 1.45, g: 1.95, b: 2.3, a: 1}
+  _scale: 1.3
+  _sortingOrder: 16
+  _prewarmCount: 3
+  _unlit: 1
+  _materialOverride: {fileID: 2100000, guid: 6f1cc5885210d9e47bd611a83c5eb334, type: 2}

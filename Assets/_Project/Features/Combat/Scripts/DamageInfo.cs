@@ -20,9 +20,14 @@ namespace DeadCells.Combat
         public readonly bool IsProjectile;
         /// <summary>True for the player's air-stomp landing, which hits from above and has no push direction.</summary>
         public readonly bool IsStomp;
+        /// <summary>True to ignore Health.DamageFilter (reserved strictly for SoulUltimate).</summary>
+        public readonly bool BypassDamageFilter;
+        /// <summary>True to ignore post-hit invulnerability i-frames (reserved strictly for SoulUltimate).</summary>
+        public readonly bool BypassInvulnerability;
 
         public DamageInfo(int amount, int direction, float knockback, float stun, bool isCritical, GameObject source,
-            bool isProjectile = false, bool isStomp = false)
+            bool isProjectile = false, bool isStomp = false,
+            bool bypassDamageFilter = false, bool bypassInvulnerability = false)
         {
             Amount = amount;
             Direction = direction;
@@ -32,6 +37,8 @@ namespace DeadCells.Combat
             Source = source;
             IsProjectile = isProjectile;
             IsStomp = isStomp;
+            BypassDamageFilter = bypassDamageFilter;
+            BypassInvulnerability = bypassInvulnerability;
         }
     }
 }

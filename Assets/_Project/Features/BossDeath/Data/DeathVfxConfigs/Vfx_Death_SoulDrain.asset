@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 849777d5e4a0ac44b813409b626d866a, type: 3}
+  m_Name: Vfx_Death_SoulDrain
+  m_EditorClassIdentifier: VFX::DeadCells.VFX.VfxDefinition
+  _frames:
+  - {fileID: 21300000, guid: fff59b39a418f6a43a21c41288c6d3f3, type: 3}
+  - {fileID: 21300000, guid: b63cfcdaa4ac1cf40b2fb62e0f3806ab, type: 3}
+  - {fileID: 21300000, guid: f288653b5d7f1034e8f897969ec2efd1, type: 3}
+  - {fileID: 21300000, guid: a3807214ce137df4db6a5d7f567e6644, type: 3}
+  - {fileID: 21300000, guid: f07c6712804414349a4294fd416f029a, type: 3}
+  - {fileID: 21300000, guid: c86a292bd6ec8d843a283561a698a30b, type: 3}
+  - {fileID: 21300000, guid: 179853d7025a4ad4eb0025ff66942f7c, type: 3}
+  - {fileID: 21300000, guid: fc92a47bc687ce444881b9802b4525fb, type: 3}
+  - {fileID: 21300000, guid: 436ee4ddaae888342afd5405a81ebc66, type: 3}
+  - {fileID: 21300000, guid: 68e3421ae1d93ed4d8f9f56ea1678b7d, type: 3}
+  - {fileID: 21300000, guid: b7e3583c9af445a4e8494825a07f5e5a, type: 3}
+  - {fileID: 21300000, guid: f64c21347ba241440b518203fadb4477, type: 3}
+  - {fileID: 21300000, guid: 61935ed43ed3913439af54359cc36389, type: 3}
+  - {fileID: 21300000, guid: 447bd2a198501ef4e961b65763a3afa0, type: 3}
+  - {fileID: 21300000, guid: 1d9a21e2110691f42bd8dafdba3ea769, type: 3}
+  - {fileID: 21300000, guid: ede828ac549d8a045b00f71e9e02dd14, type: 3}
+  - {fileID: 21300000, guid: c7ee28aed63d1724e8f31ec4932ccb07, type: 3}
+  - {fileID: 21300000, guid: c46aa7542fc238b4f842a34dae078d92, type: 3}
+  - {fileID: 21300000, guid: ff56457f3cbf2e148b7d650d660d0757, type: 3}
+  - {fileID: 21300000, guid: d3daafdb46b032b4fa5832146a395462, type: 3}
+  - {fileID: 21300000, guid: a26c0f9aeb722974b93baf027c66267b, type: 3}
+  _fps: 24
+  _tint: {r: 1.4, g: 2.05, b: 2.35, a: 1}
+  _scale: 1.35
+  _sortingOrder: 15
+  _prewarmCount: 3
+  _unlit: 1
+  _materialOverride: {fileID: 2100000, guid: 6f1cc5885210d9e47bd611a83c5eb334, type: 2}

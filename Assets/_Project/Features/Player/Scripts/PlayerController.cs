@@ -44,6 +44,7 @@ namespace DeadCells.Player
         private PlayerStateMachine _machine;
         private Vector2 _spawnPoint;
         private float _respawnAt = -1f;
+        private float _briefInvulnerabilityRemaining;
         private StarterWeaponPickup _focusedPickup;
 
         public PlayerContext Context => _context;
@@ -99,8 +100,14 @@ namespace DeadCells.Player
             _health.Died += OnDied;
         }
 
+        private void OnDisable()
+        {
+            RestorePlayerControlAndPhysics();
+        }
+
         private void OnDestroy()
         {
+            RestorePlayerControlAndPhysics();
             if (_context?.Combat != null)
                 _context.Combat.TargetHit -= OnMeleeTargetHit;
             if (_health == null)
@@ -118,6 +125,8 @@ namespace DeadCells.Player
 
         private void Start()
         {
+            if (_machine.Current != null)
+                return;
             if (_config.PlaySpawnIntro && _spawnHead != null)
             {
                 _machine.ChangeState(_machine.Spawn);
@@ -129,6 +138,74 @@ namespace DeadCells.Player
 
         public bool IsInScriptedSequence => _machine != null && _machine.Current == _machine.ScriptedWalk;
         public bool HasArrivedAtScriptedTarget => _machine != null && _machine.ScriptedWalk.HasArrived;
+        public bool IsInForcedLock => _machine != null && (_machine.Current == _machine.Choke || _machine.Current == _machine.ForcedDive);
+        public bool IsForcedDiveLanded => _machine != null && _machine.ForcedDive != null && _machine.ForcedDive.HasLanded;
+        public bool IsPostCutsceneGraceActive => _briefInvulnerabilityRemaining > 0f;
+
+        public void GrantBriefInvulnerability(float duration)
+        {
+            _briefInvulnerabilityRemaining = Mathf.Max(_briefInvulnerabilityRemaining, Mathf.Max(0f, duration));
+        }
+
+        public void AdvancePostCutsceneGrace(float unscaledDt)
+        {
+            if (_briefInvulnerabilityRemaining > 0f)
+                _briefInvulnerabilityRemaining = Mathf.Max(0f, _briefInvulnerabilityRemaining - Mathf.Max(0f, unscaledDt));
+        }
+
+        public void BeginChokeLock(Vector2 anchorPosition, int facingDirection)
+        {
+            if (_machine == null || _context == null)
+                return;
+            _machine.Choke.Configure(anchorPosition, facingDirection);
+            _machine.ForceChangeState(_machine.Choke);
+            transform.position = new Vector3(anchorPosition.x, anchorPosition.y, transform.position.z);
+            Physics2D.SyncTransforms();
+        }
+
+        public void EndChokeLock()
+        {
+            if (_machine == null || _context == null)
+                return;
+            if (_machine.Current == _machine.Choke)
+                RestorePlayerControlAndPhysics();
+        }
+
+        public void BeginForcedDive(float diveSpeed, bool noclipGround)
+        {
+            if (_machine == null || _context == null)
+                return;
+            _machine.ForcedDive.Configure(diveSpeed, noclipGround);
+            _machine.ForceChangeState(_machine.ForcedDive);
+        }
+
+        public void EndForcedDive()
+        {
+            if (_machine == null || _context == null)
+                return;
+            if (_machine.Current == _machine.ForcedDive)
+                RestorePlayerControlAndPhysics();
+        }
+
+        public void RestorePlayerControlAndPhysics()
+        {
+            _briefInvulnerabilityRemaining = 0f;
+
+            if (_machine != null &&
+                (_machine.Current == _machine.Choke ||
+                 _machine.Current == _machine.ForcedDive ||
+                 _machine.Current == _machine.ScriptedWalk))
+            {
+                _context?.RestoreDefaultPhysics();
+                if (_body != null && _context != null)
+                    _context.RefreshFrame();
+                _machine.ForceChangeState(_health != null && _health.IsAlive ? _machine.ResolveDefaultState() : _machine.Dead);
+            }
+
+            _context?.RestoreDefaultPhysics();
+            if (_input != null && !_input.enabled)
+                _input.enabled = true;
+        }
 
         public void EnterTransitionLock()
         {
@@ -173,13 +250,29 @@ namespace DeadCells.Player
 
         private void Update()
         {
+            AdvancePostCutsceneGrace(Time.unscaledDeltaTime);
+
             if (_respawnAt >= 0f && Time.time >= _respawnAt)
                 Respawn();
+
+            if (_input != null && _input.isActiveAndEnabled)
+                _input.Poll();
+
+            if (IsInForcedLock)
+            {
+                _context.RefreshFrame();
+                _machine.Tick();
+                bool diveLanded = _machine.Current == _machine.ForcedDive && _machine.ForcedDive.HasLanded;
+                float diveVelY = (_machine.Current == _machine.ForcedDive && !_machine.ForcedDive.HasLanded)
+                    ? -_machine.ForcedDive.DiveSpeed
+                    : 0f;
+                _animator?.SetLocomotion(0f, diveLanded, diveVelY);
+                return;
+            }
 
             if (_input == null || !_input.isActiveAndEnabled)
                 return;
 
-            _input.Poll();
             if (RunStats.BlocksGameplayInput)
                 return;
 
@@ -251,7 +344,10 @@ namespace DeadCells.Player
         {
             if (!_health.IsAlive)
                 return;
-            if (_machine.Current is StateMachine.States.PlayerAttackState attackState && !attackState.CanWeaponSwapCancel)
+            if (_machine.Current is StateMachine.States.PlayerAttackState attackState
+                && (!attackState.CanWeaponSwapCancel || attackState.IsInRecoveryOrActiveLock))
+                return;
+            if (_machine.Current is StateMachine.States.PlayerBowAttackState bowAttackState && !bowAttackState.CanWeaponSwapCancel)
                 return;
             PlayerWeaponSlot slot;
             if (_input.EquipSwordPressed)
@@ -275,7 +371,7 @@ namespace DeadCells.Player
         /// </summary>
         private bool FilterDamage(DamageInfo info)
         {
-            if (RunStats.IsChoosing || IsInScriptedSequence)
+            if (RunStats.IsChoosing || IsInScriptedSequence || IsInForcedLock || IsPostCutsceneGraceActive)
                 return false;
 
             if (_context.IsPerfectDodgeWindowOpen && _context.TryRegisterPerfectDodge())
@@ -295,8 +391,14 @@ namespace DeadCells.Player
         /// </summary>
         public void Stagger(float duration, int direction)
         {
-            if (!_health.IsAlive || _context.IsInvulnerable)
+            if (!_health.IsAlive || _context.IsInvulnerable || IsInForcedLock || IsInScriptedSequence || IsPostCutsceneGraceActive)
                 return;
+            if (_machine.Current == _machine.Hurt && _machine.Hurt is StateMachine.States.PlayerHurtState hurtState)
+            {
+                float incomingLock = Mathf.Max(_config.HurtLockDuration, duration);
+                if (incomingLock <= hurtState.RemainingLockTime)
+                    return;
+            }
             _context.Combat.LastDamageTaken = new DamageInfo(0, direction, _config.HurtMinKnockback, duration, false, null);
             _machine.ForceChangeState(_machine.Hurt);
             Staggered?.Invoke(direction);
@@ -304,6 +406,7 @@ namespace DeadCells.Player
 
         private void OnDied(DamageInfo info)
         {
+            RestorePlayerControlAndPhysics();
             _context.Combat.LastDamageTaken = info;
             _machine.ForceChangeState(_machine.Dead);
             if (_autoRespawn)

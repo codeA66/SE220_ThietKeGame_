@@ -20,7 +20,7 @@ namespace DeadCells.Combat
 
         public void Trigger(float duration)
         {
-            if (duration <= 0f)
+            if (!isActiveAndEnabled || duration <= 0f)
                 return;
             _resumeAt = Mathf.Max(_resumeAt, Time.unscaledTime + duration);
             _isActive = true;
@@ -30,11 +30,13 @@ namespace DeadCells.Combat
         /// <summary>Runs time at scale for duration seconds (real time), after any freeze ends.</summary>
         public void Slow(float duration, float scale)
         {
-            if (duration <= 0f)
+            if (!isActiveAndEnabled || duration <= 0f)
                 return;
-            float start = Mathf.Max(Time.unscaledTime, _resumeAt);
+            float clampedScale = Mathf.Clamp01(scale);
+            float now = Time.unscaledTime;
+            float start = Mathf.Max(now, _resumeAt);
+            _slowScale = now < _slowUntil ? Mathf.Min(_slowScale, clampedScale) : clampedScale;
             _slowUntil = Mathf.Max(_slowUntil, start + duration);
-            _slowScale = Mathf.Clamp01(scale);
             _isActive = true;
             ApplyTimeScale();
         }
@@ -67,6 +69,7 @@ namespace DeadCells.Combat
             {
                 _resumeAt = -1f;
                 _slowUntil = -1f;
+                _slowScale = 1f;
                 _isActive = false;
             }
             ApplyTimeScale();
@@ -78,6 +81,7 @@ namespace DeadCells.Combat
                 Time.timeScale = 1f;
             _resumeAt = -1f;
             _slowUntil = -1f;
+            _slowScale = 1f;
             _isActive = false;
             _menuPauseCount = 0;
         }

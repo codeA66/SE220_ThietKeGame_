@@ -9,11 +9,28 @@ namespace DeadCells.Core.Tests
 {
     public sealed class Round8Phase4AudioTests
     {
+        [TearDown]
+        public void TearDown()
+        {
+            CombatAudioHub.SetUnscaledClockOverrideForTests(null);
+            CombatAudioHub.SetProceduralAmbientEnabled(true);
+            AudioSettingsService.ResetStaticState();
+            AudioSettingsService.ResetDefaults(savePrefs: false);
+        }
+
         [Test]
         public void ProceduralSfxLibrary_GeneratesValidNonSilentMonoClips_ForAll21SfxIdsAndAmbientLoop()
         {
             var ids = (SfxId[])Enum.GetValues(typeof(SfxId));
-            Assert.AreEqual(21, ids.Length, "SfxId enum must contain exactly 21 sound IDs.");
+            Assert.AreEqual(25, ids.Length, "SfxId enum must contain all 21 core combat IDs plus 4 UI/world IDs (25 total).");
+
+            // Preserve all original 21 enum values at their exact integer ordinals (0..20).
+            Assert.AreEqual(0, (int)SfxId.SwordSlash1);
+            Assert.AreEqual(20, (int)SfxId.GrenadeExplode);
+            Assert.AreEqual(21, (int)SfxId.UiHover);
+            Assert.AreEqual(22, (int)SfxId.UiConfirm);
+            Assert.AreEqual(23, (int)SfxId.UiCancel);
+            Assert.AreEqual(24, (int)SfxId.FootstepStone);
 
             foreach (var id in ids)
             {
@@ -59,6 +76,29 @@ namespace DeadCells.Core.Tests
             Assert.Greater(ambMaxAbs, 0.005f, "Ambient loop clip must not be silent.");
             Assert.Less(Mathf.Abs(ambSamples[0] - ambSamples[ambSamples.Length - 1]), 0.05f,
                 "Ambient loop clip must loop seamlessly across end/start boundary.");
+        }
+
+        [Test]
+        public void ProceduralSfxLibrary_PrewarmAllAndSubsystemRegistrationReset_RefreshesCacheCleanly()
+        {
+            MethodInfo resetMethod = typeof(ProceduralSfxLibrary)
+                .GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(resetMethod, "ProceduralSfxLibrary must define a private static ResetStaticState method.");
+
+            var attr = resetMethod.GetCustomAttribute<RuntimeInitializeOnLoadMethodAttribute>();
+            Assert.IsNotNull(attr, "ResetStaticState must carry [RuntimeInitializeOnLoadMethod(SubsystemRegistration)].");
+            Assert.AreEqual(RuntimeInitializeLoadType.SubsystemRegistration, attr.loadType);
+
+            ProceduralSfxLibrary.PrewarmAll();
+            Assert.AreEqual(Enum.GetValues(typeof(SfxId)).Length, ProceduralSfxLibrary.CachedClipCount);
+
+            resetMethod.Invoke(null, null);
+            Assert.AreEqual(0, ProceduralSfxLibrary.CachedClipCount,
+                "SubsystemRegistration reset must clear the static procedural AudioClip cache.");
+
+            AudioClip refreshed = ProceduralSfxLibrary.GetClip(SfxId.UiConfirm);
+            Assert.IsNotNull(refreshed);
+            Assert.AreEqual(1, ProceduralSfxLibrary.CachedClipCount);
         }
 
         [Test]

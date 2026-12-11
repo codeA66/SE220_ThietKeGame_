@@ -1,5 +1,6 @@
 using System;
 using DeadCells.Combat;
+using DeadCells.Core.Audio;
 using DeadCells.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -85,6 +86,7 @@ namespace DeadCells.NhaGiamGiengChuong
             if (_isPaused)
             {
                 _isPaused = false;
+                AudioSettingsService.SetPauseDucked(false);
                 if (_hitStop != null)
                     _hitStop.SetMenuPaused(false);
                 else
@@ -126,6 +128,8 @@ namespace DeadCells.NhaGiamGiengChuong
                 return false;
 
             _isPaused = true;
+            AudioSettingsService.SetPauseDucked(true);
+            CombatAudioHub.Play(SfxId.UiConfirm);
             if (_panelRoot != null)
                 _panelRoot.SetActive(true);
             if (_playerInput != null)
@@ -150,6 +154,8 @@ namespace DeadCells.NhaGiamGiengChuong
                 return false;
 
             _isPaused = false;
+            AudioSettingsService.SetPauseDucked(false);
+            CombatAudioHub.Play(SfxId.UiCancel);
             if (_panelRoot != null)
                 _panelRoot.SetActive(false);
             if (_hitStop != null)

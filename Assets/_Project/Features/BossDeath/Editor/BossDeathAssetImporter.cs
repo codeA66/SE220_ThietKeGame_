@@ -1,0 +1,1895 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using DeadCells.Core;
+using DeadCells.HUD;
+using DeadCells.VFX;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEditor.U2D.Sprites;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.UI;
+
+namespace DeadCells.BossDeath.Editor
+{
+    /// <summary>
+    /// Deterministic Unity asset importer and data builder for Boss Death (Adele) Encounter Phase 1.
+    /// Configures 32 PPU point-filtered sprites and paired normal maps, builds materials, VFX definitions,
+    /// AnimatorController clips, BossDeathData.asset from CDB + Adele_tracks.json, and global WebGL fonts.
+    /// </summary>
+    public static class BossDeathAssetImporter
+    {
+        private const float BossPixelsPerUnit = 32f;
+        private const float ArenaTilePixelsPerUnit = 24f;
+        private const float AdelePivotPx = 400f;
+        private const float AdeleHalfHeightUnits = 132f / 64f; // 2.0625u
+        private const float AnimationFps = 30f;
+        private const string NormalSecondaryName = "_NormalMap";
+
+        private const string DeathArtRoot = "Assets/_Project/Art/Characters/Bosses/Death";
+        private const string ArenaArtRoot = "Assets/_Project/Art/Environment/DeathArena";
+        private const string ArenaTilesRoot = ArenaArtRoot + "/Tiles";
+        private const string ArenaBgRoot = ArenaArtRoot + "/Background";
+        private const string SkeletonSkyPath = ArenaArtRoot + "/skeleton.png";
+        private const string FontsRoot = "Assets/_Project/Art/Fonts";
+        private const string BossFeatureRoot = "Assets/_Project/Features/BossDeath";
+        private const string BossUiArtRoot = BossFeatureRoot + "/Art/UI";
+        private const string BossAudioRoot = BossFeatureRoot + "/Audio";
+        private const string BossDataRoot = BossFeatureRoot + "/Data";
+        private const string BossVfxDataRoot = BossDataRoot + "/DeathVfxConfigs";
+        private const string BossAnimRoot = BossFeatureRoot + "/Animations";
+        private const string HudResourcesRoot = "Assets/_Project/Features/HUD/Resources";
+        private const string PlayerHudPrefabPath = "Assets/_Project/Features/HUD/Prefabs/PlayerHUD.prefab";
+
+        private const string CleanVictoryHeading = "Tử Thần gục ngã!";
+        private const string CleanVictoryDescription = "Tử Thần đã bị đánh bại. Chọn Chơi lại để bắt đầu lượt mới.";
+
+        private static readonly Regex FrameSuffixRegex = new Regex(@"^(.+?)_?(\d+)$", RegexOptions.Compiled);
+
+        private static readonly HashSet<string> ReadableSampleSprites = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            DeathArtRoot + "/Adele/idle_00.png",
+            DeathArtRoot + "/AdeleSythe/lanceFaux_00.png",
+            DeathArtRoot + "/AdeleSytheProjectile/lanceFaux_00.png"
+        };
+
+        private static readonly HashSet<string> LoopingClipNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "idle",
+            "hacheMenu",
+            "death_loop",
+            "implosion_loop",
+            "taunt_loop",
+            "walk",
+            "walkBack",
+            "fauchageDown_charge",
+            "fauchageUp_charge",
+            "lanceFaux_charge",
+            "lanceFauxDash_charge",
+            "teteChercheuse_charge",
+            "explosion_charge",
+            "drain_load"
+        };
+
+        private static readonly HashSet<string> NonLoopingFxGhostClips = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "fx_fog1",
+            "fx_fog2",
+            "fx_spectre1",
+            "fx_spectre2"
+        };
+
+        // Exact 9-slice borders (L, B, R, T) matching all 12 crafted gothic UI sprites under Features/BossDeath/Art/UI
+        private static readonly (string FileName, Vector4 Border, FilterMode Filter)[] GothicUiSpriteSpecs =
+        {
+            ("UI_BossBar_Frame.png", new Vector4(48f, 14f, 48f, 14f), FilterMode.Point),
+            ("UI_BossBar_Fill.png", new Vector4(8f, 4f, 8f, 4f), FilterMode.Point),
+            ("UI_BossBar_Trail.png", new Vector4(8f, 4f, 8f, 4f), FilterMode.Point),
+            ("UI_BossBar_Notch.png", new Vector4(2f, 4f, 2f, 4f), FilterMode.Point),
+            ("UI_BossBar_TitlePlate.png", new Vector4(48f, 8f, 48f, 8f), FilterMode.Point),
+            ("UI_BossBar_Sheen.png", new Vector4(4f, 4f, 4f, 4f), FilterMode.Bilinear),
+            ("UI_BossTitle_Ribbon.png", new Vector4(72f, 16f, 72f, 16f), FilterMode.Point),
+            ("UI_DeathModal_Frame.png", new Vector4(48f, 48f, 48f, 48f), FilterMode.Point),
+            ("UI_DeathModal_Crest.png", new Vector4(64f, 8f, 64f, 8f), FilterMode.Point),
+            ("UI_DeathButton_Idle.png", new Vector4(32f, 14f, 32f, 14f), FilterMode.Point),
+            ("UI_DeathButton_Focused.png", new Vector4(32f, 14f, 32f, 14f), FilterMode.Point),
+            ("UI_Ulti_Vignette.png", Vector4.zero, FilterMode.Bilinear)
+        };
+
+        private static readonly (string Name, Rect Rect)[] SkeletonSkyRegions =
+        {
+            ("vortex", new Rect(2f, 1128f, 770f, 735f)),
+            ("cloud0", new Rect(2f, 131f, 977f, 995f)),
+            ("cloud1", new Rect(774f, 1128f, 472f, 766f)),
+            ("cloud2", new Rect(981f, 131f, 811f, 592f)),
+            ("cloud4", new Rect(1248f, 725f, 645f, 639f)),
+            ("cloud5", new Rect(2f, 1865f, 194f, 181f))
+        };
+
+        private static readonly HashSet<string> ShortCombatSfxFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "purpleDLC_Death_scytheCharge01.wav",
+            "purpleDLC_Death_scytheSmall_break.wav",
+            "purpleDLC_Death_scytheSmall_spawn.wav",
+            "purpleDLC_Death_soulShot_charge.wav",
+            "purpleDLC_Death_soulShot_hit.wav",
+            "purpleDLC_Death_soulShot_release.wav",
+            "rtc_death_hook.wav"
+        };
+
+        private static readonly HashSet<string> StreamingLoopMusicFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "DeathArena_loop.ogg",
+            "death_arena_amb.ogg"
+        };
+
+        [MenuItem("Tools/DeadCells/BossDeath/Import Assets & Build Data")]
+        public static void ImportAll()
+        {
+            EnsureFolderHierarchy(BossDataRoot);
+            EnsureFolderHierarchy(BossVfxDataRoot);
+            EnsureFolderHierarchy(BossAnimRoot);
+            EnsureFolderHierarchy(HudResourcesRoot);
+
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
+            ConfigureTexturesAndNormals();
+            ConfigureSkeletonSkyAtlas();
+            ConfigureGothicUiSprites();
+            ConfigureBossDeathAudioImporters();
+
+            Dictionary<string, object> cdbExtract = LoadCdbExtract();
+            Color32 fleshColor = ExtractFleshColor(cdbExtract);
+
+            BuildMaterials(fleshColor);
+            BuildAnimations();
+            Dictionary<string, VfxDefinition> vfxMap = BuildVfxDefinitions();
+            BuildBossDeathDataAsset(cdbExtract, fleshColor, vfxMap);
+            WireGlobalWebGlFonts();
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            GameDebug.Log("BossDeathAssetImporter.ImportAll completed cleanly.", LogTopic.Gameplay);
+        }
+
+        /// <summary>
+        /// Low-RAM fast path for visual/UI/material polish passes: refreshes the 12 Gothic UI sprites
+        /// and BossDeath URP 2D materials without re-scanning all 3,000+ already-imported art PNGs.
+        /// </summary>
+        public static void ImportUiAndMaterials()
+        {
+            EnsureFolderHierarchy(BossDataRoot);
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
+            ConfigureGothicUiSprites();
+            Dictionary<string, object> cdbExtract = LoadCdbExtract();
+            Color32 fleshColor = ExtractFleshColor(cdbExtract);
+            BuildMaterials(fleshColor);
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            UnloadEditorMemory();
+            GameDebug.Log("BossDeathAssetImporter.ImportUiAndMaterials completed cleanly.", LogTopic.Gameplay);
+        }
+
+        private static void ConfigureTexturesAndNormals()
+        {
+            List<string> allPngs = CollectAssetPngs(DeathArtRoot);
+            allPngs.AddRange(CollectAssetPngs(ArenaArtRoot));
+
+            var normalPaths = new List<string>(1024);
+            var diffusePaths = new List<string>(2048);
+
+            for (int i = 0; i < allPngs.Count; i++)
+            {
+                string path = allPngs[i];
+                if (path.EndsWith("_n.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    normalPaths.Add(path);
+                }
+                else
+                {
+                    diffusePaths.Add(path);
+                }
+            }
+
+            const int BatchSize = 100;
+
+            for (int start = 0; start < normalPaths.Count; start += BatchSize)
+            {
+                int end = Mathf.Min(normalPaths.Count, start + BatchSize);
+                AssetDatabase.StartAssetEditing();
+                try
+                {
+                    for (int i = start; i < end; i++)
+                    {
+                        ConfigureNormalImporter(normalPaths[i]);
+                    }
+                }
+                finally
+                {
+                    AssetDatabase.StopAssetEditing();
+                }
+
+                UnloadEditorMemory();
+            }
+
+            for (int start = 0; start < diffusePaths.Count; start += BatchSize)
+            {
+                int end = Mathf.Min(diffusePaths.Count, start + BatchSize);
+                AssetDatabase.StartAssetEditing();
+                try
+                {
+                    for (int i = start; i < end; i++)
+                    {
+                        ConfigureDiffuseSpriteImporter(diffusePaths[i]);
+                    }
+                }
+                finally
+                {
+                    AssetDatabase.StopAssetEditing();
+                }
+
+                UnloadEditorMemory();
+            }
+
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
+            // Second pass: bind _NormalMap secondary textures in bounded chunks so native memory stays flat
+            var normalSet = new HashSet<string>(normalPaths, StringComparer.OrdinalIgnoreCase);
+            for (int start = 0; start < diffusePaths.Count; start += BatchSize)
+            {
+                int end = Mathf.Min(diffusePaths.Count, start + BatchSize);
+                var loadedNormals = new Texture2D[end - start];
+                for (int i = start; i < end; i++)
+                {
+                    string diffPath = diffusePaths[i];
+                    string candidateNorm = diffPath.Substring(0, diffPath.Length - 4) + "_n.png";
+                    if (normalSet.Contains(candidateNorm))
+                    {
+                        loadedNormals[i - start] = AssetDatabase.LoadAssetAtPath<Texture2D>(candidateNorm);
+                    }
+                }
+
+                AssetDatabase.StartAssetEditing();
+                try
+                {
+                    for (int i = start; i < end; i++)
+                    {
+                        Texture2D normalTex = loadedNormals[i - start];
+                        if (normalTex != null)
+                        {
+                            BindSecondaryNormalTexture(diffusePaths[i], normalTex);
+                        }
+                    }
+                }
+                finally
+                {
+                    AssetDatabase.StopAssetEditing();
+                }
+
+                Array.Clear(loadedNormals, 0, loadedNormals.Length);
+                UnloadEditorMemory();
+            }
+
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            UnloadEditorMemory();
+        }
+
+        private static void UnloadEditorMemory()
+        {
+            EditorUtility.UnloadUnusedAssetsImmediate(true);
+            GC.Collect();
+        }
+
+        private static void ConfigureNormalImporter(string assetPath)
+        {
+            var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (importer == null)
+            {
+                return;
+            }
+
+            int targetMaxSize = IsFxGhostAsset(assetPath) ? 512 : 2048;
+            TextureImporterCompression targetCompression = ShouldUseCompressedHq(assetPath)
+                ? TextureImporterCompression.CompressedHQ
+                : TextureImporterCompression.Uncompressed;
+
+            bool dirty =
+                importer.textureType != TextureImporterType.NormalMap ||
+                importer.convertToNormalmap ||
+                importer.sRGBTexture ||
+                importer.filterMode != FilterMode.Point ||
+                importer.mipmapEnabled ||
+                importer.maxTextureSize != targetMaxSize ||
+                importer.textureCompression != targetCompression ||
+                importer.npotScale != TextureImporterNPOTScale.None;
+
+            if (!dirty)
+            {
+                return;
+            }
+
+            importer.textureType = TextureImporterType.NormalMap;
+            importer.convertToNormalmap = false;
+            importer.sRGBTexture = false;
+            importer.filterMode = FilterMode.Point;
+            importer.mipmapEnabled = false;
+            importer.maxTextureSize = targetMaxSize;
+            importer.textureCompression = targetCompression;
+            importer.npotScale = TextureImporterNPOTScale.None;
+            importer.SaveAndReimport();
+        }
+
+        private static bool ShouldUseCompressedHq(string assetPath)
+        {
+            // Compress giant FxGhost (640 x 1373x366 = ~1.28GB uncompressed!) and large Background parallax layers
+            // (zero #FF00FF masks) to BC7 CompressedHQ, slashing Unity RAM/VRAM by 4x-8x without visual loss.
+            if (assetPath.StartsWith(ArenaArtRoot + "/FxGhost/", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (assetPath.StartsWith(ArenaBgRoot + "/parallax_", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private static void ConfigureDiffuseSpriteImporter(string assetPath)
+        {
+            if (string.Equals(assetPath, SkeletonSkyPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (importer == null)
+            {
+                return;
+            }
+
+            bool wantReadable = ReadableSampleSprites.Contains(assetPath);
+            float targetPpu = IsArenaEnvironment24PpuAsset(assetPath) ? ArenaTilePixelsPerUnit : BossPixelsPerUnit;
+            bool isFxGhost = IsFxGhostAsset(assetPath);
+            int targetMaxSize = isFxGhost ? 512 : 2048;
+            TextureImporterCompression targetCompression = ShouldUseCompressedHq(assetPath)
+                ? TextureImporterCompression.CompressedHQ
+                : TextureImporterCompression.Uncompressed;
+            var settings = new TextureImporterSettings();
+            importer.ReadTextureSettings(settings);
+
+            bool dirty =
+                importer.textureType != TextureImporterType.Sprite ||
+                importer.spriteImportMode != SpriteImportMode.Single ||
+                !Mathf.Approximately(importer.spritePixelsPerUnit, targetPpu) ||
+                importer.filterMode != FilterMode.Point ||
+                importer.mipmapEnabled ||
+                importer.maxTextureSize != targetMaxSize ||
+                importer.textureCompression != targetCompression ||
+                importer.npotScale != TextureImporterNPOTScale.None ||
+                !importer.alphaIsTransparency ||
+                importer.isReadable != wantReadable ||
+                settings.spriteAlignment != (int)SpriteAlignment.Center;
+
+            if (!dirty)
+            {
+                return;
+            }
+
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.spritePixelsPerUnit = targetPpu;
+            importer.filterMode = FilterMode.Point;
+            importer.mipmapEnabled = false;
+            importer.maxTextureSize = targetMaxSize;
+            importer.textureCompression = targetCompression;
+            importer.npotScale = TextureImporterNPOTScale.None;
+            importer.alphaIsTransparency = true;
+            importer.isReadable = wantReadable;
+
+            importer.ReadTextureSettings(settings);
+            settings.spriteMode = (int)SpriteImportMode.Single;
+            settings.spritePixelsPerUnit = targetPpu;
+            settings.spriteAlignment = (int)SpriteAlignment.Center;
+            settings.spritePivot = new Vector2(0.5f, 0.5f);
+            settings.spriteGenerateFallbackPhysicsShape = false;
+            importer.SetTextureSettings(settings);
+
+            importer.SaveAndReimport();
+        }
+
+        private static bool IsFxGhostAsset(string assetPath)
+        {
+            return assetPath.StartsWith(ArenaArtRoot + "/FxGhost/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static void ReimportFxGhostForLowRam()
+        {
+            string ghostRoot = ArenaArtRoot + "/FxGhost";
+            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { ghostRoot });
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                for (int i = 0; i < guids.Length; i++)
+                {
+                    string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                    if (string.IsNullOrEmpty(path))
+                    {
+                        continue;
+                    }
+
+                    if (path.EndsWith("_n.png", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ConfigureNormalImporter(path);
+                    }
+                    else
+                    {
+                        ConfigureDiffuseSpriteImporter(path);
+                    }
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+                AssetDatabase.SaveAssets();
+            }
+        }
+
+        private static bool IsArenaEnvironment24PpuAsset(string assetPath)
+        {
+            return assetPath.StartsWith(ArenaTilesRoot + "/", StringComparison.OrdinalIgnoreCase) ||
+                   assetPath.StartsWith(ArenaBgRoot + "/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void BindSecondaryNormalTexture(string spritePath, Texture2D normalTex)
+        {
+            var importer = AssetImporter.GetAtPath(spritePath) as TextureImporter;
+            if (importer == null)
+            {
+                return;
+            }
+
+            SecondarySpriteTexture[] existing = importer.secondarySpriteTextures ?? Array.Empty<SecondarySpriteTexture>();
+            var updated = new List<SecondarySpriteTexture>(existing.Length + 1);
+            bool alreadyExact = false;
+
+            for (int i = 0; i < existing.Length; i++)
+            {
+                if (existing[i].name == NormalSecondaryName)
+                {
+                    if (existing[i].texture == normalTex)
+                    {
+                        alreadyExact = true;
+                    }
+
+                    continue;
+                }
+
+                updated.Add(existing[i]);
+            }
+
+            if (alreadyExact && existing.Length == updated.Count + 1)
+            {
+                return;
+            }
+
+            updated.Add(new SecondarySpriteTexture
+            {
+                name = NormalSecondaryName,
+                texture = normalTex
+            });
+
+            importer.secondarySpriteTextures = updated.ToArray();
+            importer.SaveAndReimport();
+        }
+
+        public static void ConfigureSkeletonSkyAtlas()
+        {
+            var importer = AssetImporter.GetAtPath(SkeletonSkyPath) as TextureImporter;
+            if (importer == null)
+            {
+                throw new InvalidOperationException($"Missing required sky atlas TextureImporter at {SkeletonSkyPath}.");
+            }
+
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Multiple;
+            importer.spritePixelsPerUnit = BossPixelsPerUnit;
+            // Per Dead Cells skeleton.satlas:5 ("filter: Linear,Linear") for smooth vortex rotation; BC7 saves 8x VRAM
+            importer.filterMode = FilterMode.Bilinear;
+            importer.mipmapEnabled = false;
+            importer.textureCompression = TextureImporterCompression.CompressedHQ;
+            importer.npotScale = TextureImporterNPOTScale.None;
+            importer.alphaIsTransparency = true;
+            importer.isReadable = false;
+
+            var factories = new SpriteDataProviderFactories();
+            factories.Init();
+            ISpriteEditorDataProvider dataProvider = factories.GetSpriteEditorDataProviderFromObject(importer);
+            dataProvider.InitSpriteEditorDataProvider();
+
+            var existingIds = new Dictionary<string, GUID>(StringComparer.Ordinal);
+            SpriteRect[] existingRects = dataProvider.GetSpriteRects();
+            if (existingRects != null)
+            {
+                for (int i = 0; i < existingRects.Length; i++)
+                {
+                    if (!string.IsNullOrEmpty(existingRects[i].name))
+                    {
+                        existingIds[existingRects[i].name] = existingRects[i].spriteID;
+                    }
+                }
+            }
+
+            var newRects = new SpriteRect[SkeletonSkyRegions.Length];
+            var nameFilePairs = new List<SpriteNameFileIdPair>(SkeletonSkyRegions.Length);
+            for (int i = 0; i < SkeletonSkyRegions.Length; i++)
+            {
+                string regionName = SkeletonSkyRegions[i].Name;
+                Rect regionRect = SkeletonSkyRegions[i].Rect;
+                GUID spriteId = existingIds.TryGetValue(regionName, out GUID prevId) && !prevId.Empty()
+                    ? prevId
+                    : GUID.Generate();
+
+                newRects[i] = new SpriteRect
+                {
+                    name = regionName,
+                    rect = regionRect,
+                    alignment = SpriteAlignment.Center,
+                    pivot = new Vector2(0.5f, 0.5f),
+                    border = Vector4.zero,
+                    spriteID = spriteId
+                };
+                nameFilePairs.Add(new SpriteNameFileIdPair(regionName, spriteId));
+            }
+
+            dataProvider.SetSpriteRects(newRects);
+            ISpriteNameFileIdDataProvider nameIdProvider = dataProvider.GetDataProvider<ISpriteNameFileIdDataProvider>();
+            if (nameIdProvider != null)
+            {
+                nameIdProvider.SetNameFileIdPairs(nameFilePairs);
+            }
+
+            dataProvider.Apply();
+            importer.SaveAndReimport();
+        }
+
+        public static void ConfigureGothicUiSprites()
+        {
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                for (int i = 0; i < GothicUiSpriteSpecs.Length; i++)
+                {
+                    string assetPath = $"{BossUiArtRoot}/{GothicUiSpriteSpecs[i].FileName}";
+                    Vector4 border = GothicUiSpriteSpecs[i].Border;
+                    FilterMode filterMode = GothicUiSpriteSpecs[i].Filter;
+                    var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+                    if (importer == null)
+                    {
+                        throw new InvalidOperationException($"Missing required gothic UI sprite at {assetPath}.");
+                    }
+
+                    var settings = new TextureImporterSettings();
+                    importer.ReadTextureSettings(settings);
+
+                    bool dirty =
+                        importer.textureType != TextureImporterType.Sprite ||
+                        importer.spriteImportMode != SpriteImportMode.Single ||
+                        !Mathf.Approximately(importer.spritePixelsPerUnit, 100f) ||
+                        importer.filterMode != filterMode ||
+                        importer.mipmapEnabled ||
+                        importer.textureCompression != TextureImporterCompression.Uncompressed ||
+                        importer.npotScale != TextureImporterNPOTScale.None ||
+                        !importer.alphaIsTransparency ||
+                        importer.spriteBorder != border ||
+                        settings.spriteAlignment != (int)SpriteAlignment.Center;
+
+                    if (!dirty)
+                    {
+                        continue;
+                    }
+
+                    importer.textureType = TextureImporterType.Sprite;
+                    importer.spriteImportMode = SpriteImportMode.Single;
+                    importer.spritePixelsPerUnit = 100f;
+                    importer.filterMode = filterMode;
+                    importer.mipmapEnabled = false;
+                    importer.textureCompression = TextureImporterCompression.Uncompressed;
+                    importer.npotScale = TextureImporterNPOTScale.None;
+                    importer.alphaIsTransparency = true;
+                    importer.isReadable = false;
+                    importer.spriteBorder = border;
+
+                    importer.ReadTextureSettings(settings);
+                    settings.spriteMode = (int)SpriteImportMode.Single;
+                    settings.spritePixelsPerUnit = 100f;
+                    settings.spriteAlignment = (int)SpriteAlignment.Center;
+                    settings.spritePivot = new Vector2(0.5f, 0.5f);
+                    settings.spriteBorder = border;
+                    settings.spriteGenerateFallbackPhysicsShape = false;
+                    importer.SetTextureSettings(settings);
+
+                    importer.SaveAndReimport();
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+            }
+        }
+
+        public static void ConfigureBossDeathAudioImporters()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string fullAudioDir = Path.Combine(projectRoot, BossAudioRoot);
+            if (!Directory.Exists(fullAudioDir))
+            {
+                return;
+            }
+
+            string[] wavFiles = Directory.GetFiles(fullAudioDir, "*.wav", SearchOption.TopDirectoryOnly);
+            string[] oggFiles = Directory.GetFiles(fullAudioDir, "*.ogg", SearchOption.TopDirectoryOnly);
+            var allFiles = new List<string>(wavFiles.Length + oggFiles.Length);
+            allFiles.AddRange(wavFiles);
+            allFiles.AddRange(oggFiles);
+            allFiles.Sort(StringComparer.Ordinal);
+
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                for (int i = 0; i < allFiles.Count; i++)
+                {
+                    string assetPath = allFiles[i].Substring(projectRoot.Length + 1).Replace('\\', '/');
+                    ConfigureSingleAudioImporter(assetPath);
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+            }
+        }
+
+        private static void ConfigureSingleAudioImporter(string assetPath)
+        {
+            var importer = AssetImporter.GetAtPath(assetPath) as AudioImporter;
+            if (importer == null)
+            {
+                return;
+            }
+
+            string fileName = Path.GetFileName(assetPath);
+            bool isLongLoop = StreamingLoopMusicFiles.Contains(fileName);
+            bool isShortCombat = ShortCombatSfxFiles.Contains(fileName);
+
+            AudioImporterSampleSettings defaults = importer.defaultSampleSettings;
+            defaults.sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate;
+            defaults.preloadAudioData = true;
+
+            if (isLongLoop)
+            {
+                importer.loadInBackground = true;
+
+                // Default to CompressedInMemory so WebGL (which has no Streaming audio) receives CompressedInMemory
+                // even on editors without the WebGL module installed, while Standalone explicitly overrides to Streaming.
+                defaults.loadType = AudioClipLoadType.CompressedInMemory;
+                defaults.compressionFormat = AudioCompressionFormat.Vorbis;
+                defaults.quality = 0.7f;
+                importer.defaultSampleSettings = defaults;
+
+                AudioImporterSampleSettings standalone = defaults;
+                standalone.loadType = AudioClipLoadType.Streaming;
+                standalone.compressionFormat = AudioCompressionFormat.Vorbis;
+                standalone.quality = 0.7f;
+                standalone.preloadAudioData = true;
+                importer.SetOverrideSampleSettings("Standalone", standalone);
+
+                AudioImporterSampleSettings webgl = defaults;
+                webgl.loadType = AudioClipLoadType.CompressedInMemory;
+                webgl.compressionFormat = AudioCompressionFormat.AAC;
+                webgl.quality = 0.7f;
+                webgl.preloadAudioData = true;
+                if (!importer.SetOverrideSampleSettings("WebGL", webgl))
+                {
+                    webgl.compressionFormat = AudioCompressionFormat.Vorbis;
+                    importer.SetOverrideSampleSettings("WebGL", webgl);
+                }
+            }
+            else if (isShortCombat)
+            {
+                importer.loadInBackground = false;
+                defaults.loadType = AudioClipLoadType.DecompressOnLoad;
+                defaults.compressionFormat = AudioCompressionFormat.ADPCM;
+                defaults.quality = 1f;
+                importer.defaultSampleSettings = defaults;
+                importer.ClearSampleSettingOverride("Standalone");
+                importer.ClearSampleSettingOverride("WebGL");
+            }
+            else
+            {
+                importer.loadInBackground = false;
+                defaults.loadType = AudioClipLoadType.CompressedInMemory;
+                defaults.compressionFormat = AudioCompressionFormat.Vorbis;
+                defaults.quality = 0.7f;
+                importer.defaultSampleSettings = defaults;
+                importer.ClearSampleSettingOverride("Standalone");
+                importer.ClearSampleSettingOverride("WebGL");
+            }
+
+            importer.SaveAndReimport();
+        }
+
+        private static void BuildMaterials(Color32 fleshColor)
+        {
+            Shader litShader = Shader.Find("DeadCells/MobFleshSwapLit2D");
+            if (litShader == null)
+            {
+                throw new InvalidOperationException("Missing required shader 'DeadCells/MobFleshSwapLit2D'.");
+            }
+
+            string litMatPath = BossDataRoot + "/Mat_BossDeath_Lit2D.mat";
+            Material litMat = AssetDatabase.LoadAssetAtPath<Material>(litMatPath);
+            if (litMat == null)
+            {
+                litMat = new Material(litShader) { name = "Mat_BossDeath_Lit2D" };
+                AssetDatabase.CreateAsset(litMat, litMatPath);
+            }
+            else
+            {
+                litMat.shader = litShader;
+            }
+
+            litMat.SetColor("_FleshColor", fleshColor);
+            litMat.SetFloat("_SelfLitWeight", 0.45f);
+            litMat.SetFloat("_Flash", 0f);
+            litMat.SetColor("_FlashColor", Color.white);
+            EditorUtility.SetDirty(litMat);
+
+            Shader additiveShader = Shader.Find("DeadCells/EmissiveHdr2D");
+            if (additiveShader == null)
+            {
+                throw new InvalidOperationException("Missing required shader 'DeadCells/EmissiveHdr2D'.");
+            }
+
+            string addMatPath = BossDataRoot + "/Mat_BossDeath_Additive.mat";
+            Material addMat = AssetDatabase.LoadAssetAtPath<Material>(addMatPath);
+            if (addMat == null)
+            {
+                addMat = new Material(additiveShader) { name = "Mat_BossDeath_Additive" };
+                AssetDatabase.CreateAsset(addMat, addMatPath);
+            }
+            else
+            {
+                addMat.shader = additiveShader;
+            }
+
+            addMat.SetColor("_EmissionColor", Color.white);
+            addMat.SetFloat("_PulseSpeed", 0f);
+            addMat.SetFloat("_PulseAmount", 0f);
+            addMat.SetFloat("_DstBlend", (float)BlendMode.One);
+            EditorUtility.SetDirty(addMat);
+
+            // Exit door material remapping #FF00FF portal glow mask to warm gothic amber (#FFC660)
+            string exitDoorMatPath = BossDataRoot + "/Mat_DeathArena_ExitDoor.mat";
+            Material exitDoorMat = AssetDatabase.LoadAssetAtPath<Material>(exitDoorMatPath);
+            if (exitDoorMat == null)
+            {
+                exitDoorMat = new Material(litShader) { name = "Mat_DeathArena_ExitDoor" };
+                AssetDatabase.CreateAsset(exitDoorMat, exitDoorMatPath);
+            }
+            else
+            {
+                exitDoorMat.shader = litShader;
+            }
+
+            exitDoorMat.SetColor("_FleshColor", new Color32(255, 198, 96, 255));
+            exitDoorMat.SetFloat("_SelfLitWeight", 0.55f);
+            exitDoorMat.SetFloat("_Flash", 0f);
+            exitDoorMat.SetColor("_FlashColor", Color.white);
+            EditorUtility.SetDirty(exitDoorMat);
+
+            // Subtle nocturnal spectral ground mist matching NhaGiamGiengChuong's DeadCells/GroundMist2D
+            Shader mistShader = Shader.Find("DeadCells/GroundMist2D");
+            if (mistShader != null)
+            {
+                string mistMatPath = BossDataRoot + "/Mat_GroundMist_DeathArena.mat";
+                Material mistMat = AssetDatabase.LoadAssetAtPath<Material>(mistMatPath);
+                if (mistMat == null)
+                {
+                    mistMat = new Material(mistShader) { name = "Mat_GroundMist_DeathArena" };
+                    AssetDatabase.CreateAsset(mistMat, mistMatPath);
+                }
+                else
+                {
+                    mistMat.shader = mistShader;
+                }
+
+                mistMat.SetColor("_MistColor", new Color(0.36f, 0.72f, 0.80f, 0.54f));
+                mistMat.SetFloat("_ScrollSpeed", 0.035f);
+                mistMat.SetFloat("_NoiseScale", 3.2f);
+                EditorUtility.SetDirty(mistMat);
+            }
+
+            // GOTY Pillar A Materials — strictly reusing existing URP 2D shaders (zero new shaders!)
+            Shader godRayShader = Shader.Find("DeadCells/AdditiveGodRay2D");
+            if (godRayShader == null)
+            {
+                throw new InvalidOperationException("Missing required shader 'DeadCells/AdditiveGodRay2D'.");
+            }
+
+            Material moonRayMat = CreateOrUpdateMaterial(BossDataRoot + "/Mat_DeathArena_MoonRay.mat", "Mat_DeathArena_MoonRay", godRayShader);
+            moonRayMat.SetColor("_Color", new Color(0.471f, 0.784f, 1.0f, 0.22f)); // #78C8FF volumetric moon-cyan
+            moonRayMat.SetFloat("_ScrollSpeed", 0.12f);
+            moonRayMat.SetFloat("_ShimmerStrength", 0.22f);
+            EditorUtility.SetDirty(moonRayMat);
+
+            Material exitRayMat = CreateOrUpdateMaterial(BossDataRoot + "/Mat_DeathArena_ExitRay.mat", "Mat_DeathArena_ExitRay", godRayShader);
+            exitRayMat.SetColor("_Color", new Color(1.0f, 0.831f, 0.518f, 0.26f)); // #FFD484 warm golden exit shaft
+            exitRayMat.SetFloat("_ScrollSpeed", 0.10f);
+            exitRayMat.SetFloat("_ShimmerStrength", 0.18f);
+            EditorUtility.SetDirty(exitRayMat);
+
+            Material emissiveCyanMat = CreateOrUpdateMaterial(BossDataRoot + "/Mat_DeathArena_EmissiveCyan.mat", "Mat_DeathArena_EmissiveCyan", additiveShader);
+            emissiveCyanMat.SetColor("_EmissionColor", new Color(0.26f, 1.52f, 2.15f, 1.0f)); // Rich spectral turquoise-cyan HDR bloom (zero milky white-egg core)
+            emissiveCyanMat.SetFloat("_PulseSpeed", 2.6f);
+            emissiveCyanMat.SetFloat("_PulseAmount", 0.14f);
+            emissiveCyanMat.SetFloat("_DstBlend", (float)BlendMode.One);
+            EditorUtility.SetDirty(emissiveCyanMat);
+
+            Material emissiveAmberMat = CreateOrUpdateMaterial(BossDataRoot + "/Mat_DeathArena_EmissiveAmber.mat", "Mat_DeathArena_EmissiveAmber", additiveShader);
+            emissiveAmberMat.SetColor("_EmissionColor", new Color(2.15f, 1.48f, 0.55f, 1.0f)); // HDR warm golden portal glow
+            emissiveAmberMat.SetFloat("_PulseSpeed", 1.6f);
+            emissiveAmberMat.SetFloat("_PulseAmount", 0.12f);
+            emissiveAmberMat.SetFloat("_DstBlend", (float)BlendMode.One);
+            EditorUtility.SetDirty(emissiveAmberMat);
+
+            Shader vertexSwayShader = Shader.Find("DeadCells/VertexSway2D");
+            if (vertexSwayShader == null)
+            {
+                throw new InvalidOperationException("Missing required shader 'DeadCells/VertexSway2D'.");
+            }
+
+            Material vertexSwayMat = CreateOrUpdateMaterial(BossDataRoot + "/Mat_DeathArena_VertexSway.mat", "Mat_DeathArena_VertexSway", vertexSwayShader);
+            vertexSwayMat.SetColor("_Color", Color.white);
+            vertexSwayMat.SetFloat("_SwayAmplitude", 0.06f);
+            vertexSwayMat.SetFloat("_SwayFrequency", 1.2f);
+            vertexSwayMat.SetFloat("_SwayPhaseScale", 0.7f);
+            vertexSwayMat.SetFloat("_UseWorldYPin", 0f);
+            EditorUtility.SetDirty(vertexSwayMat);
+        }
+
+        private static Material CreateOrUpdateMaterial(string assetPath, string name, Shader shader)
+        {
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
+            if (mat == null)
+            {
+                mat = new Material(shader) { name = name };
+                AssetDatabase.CreateAsset(mat, assetPath);
+            }
+            else
+            {
+                mat.shader = shader;
+            }
+
+            return mat;
+        }
+
+        private static void BuildAnimations()
+        {
+            Dictionary<string, List<Sprite>> adeleClips = LoadGroupedSprites(DeathArtRoot + "/Adele");
+            var createdClips = new Dictionary<string, AnimationClip>(adeleClips.Count, StringComparer.Ordinal);
+
+            foreach (KeyValuePair<string, List<Sprite>> kv in adeleClips)
+            {
+                string clipName = kv.Key;
+                List<Sprite> frames = kv.Value;
+                if (frames.Count == 0)
+                {
+                    continue;
+                }
+
+                string clipPath = $"{BossAnimRoot}/BossDeath_{clipName}.anim";
+                AnimationClip clip = CreateOrUpdateSpriteClip(clipPath, $"BossDeath_{clipName}", frames, AnimationFps, LoopingClipNames.Contains(clipName));
+                createdClips[clipName] = clip;
+            }
+
+            // Sub-entity spin loops + looping single-clip controllers
+            List<Sprite> scytheFrames = LoadSortedSpritesInFolder(DeathArtRoot + "/AdeleSythe");
+            if (scytheFrames.Count > 0)
+            {
+                AnimationClip scytheClip = CreateOrUpdateSpriteClip($"{BossAnimRoot}/DeathScythe_Spin.anim", "DeathScythe_Spin", scytheFrames, AnimationFps, loop: true);
+                CreateOrUpdateSingleClipController($"{BossAnimRoot}/DeathScythe_Spin.controller", "DeathScythe_Spin", scytheClip);
+            }
+
+            List<Sprite> sickleFrames = LoadSortedSpritesInFolder(DeathArtRoot + "/AdeleSytheProjectile");
+            if (sickleFrames.Count > 0)
+            {
+                AnimationClip sickleClip = CreateOrUpdateSpriteClip($"{BossAnimRoot}/DeathSickle_Spin.anim", "DeathSickle_Spin", sickleFrames, AnimationFps, loop: true);
+                CreateOrUpdateSingleClipController($"{BossAnimRoot}/DeathSickle_Spin.controller", "DeathSickle_Spin", sickleClip);
+            }
+
+            // SoulOrb (FXAmes) and HomingSoul (FXAmesChercheuse0..7) looping controllers
+            List<Sprite> soulOrbFrames = LoadSpritesMatching(DeathArtRoot + "/FxAdele/fxAmes", "FXAmes_");
+            if (soulOrbFrames.Count > 0)
+            {
+                AnimationClip orbClip = CreateOrUpdateSpriteClip($"{BossAnimRoot}/DeathSoulOrb_Idle.anim", "DeathSoulOrb_Idle", soulOrbFrames, 24f, loop: true);
+                CreateOrUpdateSingleClipController($"{BossAnimRoot}/DeathSoulOrb_Idle.controller", "DeathSoulOrb_Idle", orbClip);
+            }
+
+            List<Sprite> homingSoulFrames = LoadSpritesMatching(DeathArtRoot + "/FxAdele", "FXAmesChercheuse");
+            if (homingSoulFrames.Count > 0)
+            {
+                AnimationClip homingClip = CreateOrUpdateSpriteClip($"{BossAnimRoot}/DeathHomingSoul_Idle.anim", "DeathHomingSoul_Idle", homingSoulFrames, 20f, loop: true);
+                CreateOrUpdateSingleClipController($"{BossAnimRoot}/DeathHomingSoul_Idle.controller", "DeathHomingSoul_Idle", homingClip);
+            }
+
+            // Arena FxGhost parallax clips: one-shot (fx_fog1/2, fx_spectre1/2) vs continuous looping
+            Dictionary<string, List<Sprite>> ghostClips = LoadGroupedSprites(ArenaArtRoot + "/FxGhost");
+            foreach (KeyValuePair<string, List<Sprite>> kv in ghostClips)
+            {
+                if (kv.Value.Count > 0)
+                {
+                    bool shouldLoop = !NonLoopingFxGhostClips.Contains(kv.Key);
+                    AnimationClip arenaClip = CreateOrUpdateSpriteClip($"{BossAnimRoot}/Arena_{kv.Key}.anim", $"Arena_{kv.Key}", kv.Value, 16f, loop: shouldLoop);
+                    CreateOrUpdateSingleClipController($"{BossAnimRoot}/Arena_{kv.Key}.controller", $"Arena_{kv.Key}", arenaClip);
+                }
+            }
+
+            // Build or update Boss_Death.controller preserving GUID
+            string controllerPath = BossAnimRoot + "/Boss_Death.controller";
+            AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
+            if (controller == null)
+            {
+                controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+            }
+
+            AnimatorStateMachine sm = controller.layers[0].stateMachine;
+            var existingStates = new Dictionary<string, AnimatorState>(StringComparer.Ordinal);
+            ChildAnimatorState[] childStates = sm.states;
+            for (int i = 0; i < childStates.Length; i++)
+            {
+                existingStates[childStates[i].state.name] = childStates[i].state;
+            }
+
+            AnimatorState idleState = null;
+            int row = 0;
+            foreach (KeyValuePair<string, AnimationClip> kv in createdClips)
+            {
+                if (!existingStates.TryGetValue(kv.Key, out AnimatorState state))
+                {
+                    state = sm.AddState(kv.Key, new Vector3(260f + (row % 4) * 220f, (row / 4) * 65f, 0f));
+                }
+
+                state.motion = kv.Value;
+                if (string.Equals(kv.Key, "idle", StringComparison.OrdinalIgnoreCase))
+                {
+                    idleState = state;
+                }
+
+                row++;
+            }
+
+            if (idleState != null)
+            {
+                sm.defaultState = idleState;
+            }
+
+            if (existingStates.TryGetValue("death_start", out AnimatorState deathStartState) &&
+                existingStates.TryGetValue("death_loop", out AnimatorState deathLoopState))
+            {
+                bool hasTransition = false;
+                AnimatorStateTransition[] transitions = deathStartState.transitions;
+                for (int i = 0; i < transitions.Length; i++)
+                {
+                    if (transitions[i].destinationState == deathLoopState)
+                    {
+                        hasTransition = true;
+                        break;
+                    }
+                }
+
+                if (!hasTransition)
+                {
+                    AnimatorStateTransition t = deathStartState.AddTransition(deathLoopState);
+                    t.hasExitTime = true;
+                    t.exitTime = 1f;
+                    t.duration = 0f;
+                    t.hasFixedDuration = true;
+                }
+            }
+
+            EditorUtility.SetDirty(controller);
+        }
+
+        private static AnimatorController CreateOrUpdateSingleClipController(
+            string controllerPath,
+            string stateName,
+            AnimationClip clip)
+        {
+            AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
+            if (controller == null)
+            {
+                controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+            }
+
+            AnimatorStateMachine sm = controller.layers[0].stateMachine;
+            AnimatorState targetState = null;
+            ChildAnimatorState[] states = sm.states;
+            for (int i = 0; i < states.Length; i++)
+            {
+                if (string.Equals(states[i].state.name, stateName, StringComparison.Ordinal))
+                {
+                    targetState = states[i].state;
+                    break;
+                }
+            }
+
+            if (targetState == null)
+            {
+                targetState = sm.AddState(stateName, new Vector3(260f, 80f, 0f));
+            }
+
+            targetState.motion = clip;
+            sm.defaultState = targetState;
+            EditorUtility.SetDirty(controller);
+            return controller;
+        }
+
+        private static AnimationClip CreateOrUpdateSpriteClip(
+            string assetPath,
+            string clipName,
+            List<Sprite> frames,
+            float fps,
+            bool loop)
+        {
+            AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(assetPath);
+            if (clip == null)
+            {
+                clip = new AnimationClip { name = clipName };
+                AssetDatabase.CreateAsset(clip, assetPath);
+            }
+
+            clip.frameRate = fps;
+            var binding = EditorCurveBinding.PPtrCurve(string.Empty, typeof(SpriteRenderer), "m_Sprite");
+            var keys = new ObjectReferenceKeyframe[frames.Count];
+            for (int i = 0; i < frames.Count; i++)
+            {
+                keys[i] = new ObjectReferenceKeyframe
+                {
+                    time = i / fps,
+                    value = frames[i]
+                };
+            }
+
+            AnimationUtility.SetObjectReferenceCurve(clip, binding, keys);
+
+            AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(clip);
+            settings.loopTime = loop;
+            AnimationUtility.SetAnimationClipSettings(clip, settings);
+            EditorUtility.SetDirty(clip);
+            return clip;
+        }
+
+        private static Dictionary<string, VfxDefinition> BuildVfxDefinitions()
+        {
+            var map = new Dictionary<string, VfxDefinition>(StringComparer.Ordinal);
+            string fxRoot = DeathArtRoot + "/FxAdele";
+
+            map["ScytheSummoning"] = CreateOrUpdateVfx("Vfx_Death_ScytheSummoning", LoadSpritesMatching(fxRoot + "/fxAtksytheSummoning", "fxSytheSummoning_"), 24f, 3);
+            map["ScytheComboSwing"] = CreateOrUpdateVfx("Vfx_Death_ScytheComboSwing", LoadSpritesMatching(fxRoot + "/fxAtkHacheMenu", "FXAtkHacheMenu_"), 24f, 4);
+            map["BigScytheDown"] = CreateOrUpdateVfx("Vfx_Death_BigScytheDown", LoadSpritesMatching(fxRoot + "/fxAtkfauchage_Down", "FXAtkfauchageDown_"), 24f, 4);
+            map["BigScytheUp"] = CreateOrUpdateVfx("Vfx_Death_BigScytheUp", LoadSpritesMatching(fxRoot + "/fxAtkfauchage_Up", "FXAtkfauchageUp_"), 24f, 4);
+            map["BigScythePreshotLoop"] = CreateOrUpdateVfx("Vfx_Death_BigScythePreshotLoop", LoadSpritesMatching(fxRoot + "/fxAtkfauchage_PreshotBubble", "FXAtkfauchagePreshot_loop_"), 24f, 2);
+            map["BigScythePreshotStrike"] = CreateOrUpdateVfx("Vfx_Death_BigScythePreshotStrike", LoadSpritesMatching(fxRoot + "/fxAtkfauchage_PreshotBubble", "FXAtkfauchagePreshot_0"), 24f, 3);
+            map["SoulBlastExplosion"] = CreateOrUpdateVfx("Vfx_Death_SoulBlastExplosion", LoadSpritesMatching(fxRoot + "/fxAtkexplosion_end", "FXAtkExplosion_"), 24f, 4);
+            map["SoulDrain"] = CreateOrUpdateVfx("Vfx_Death_SoulDrain", LoadSpritesMatching(fxRoot + "/fxAtkdrain", "FXAtkDrain_0"), 24f, 3);
+            map["SoulShard"] = CreateOrUpdateVfx("Vfx_Death_SoulShard", LoadSpritesMatching(fxRoot, "soulShard_"), 24f, 4);
+            map["ChainGrab"] = CreateOrUpdateVfx("Vfx_Death_ChainGrab", LoadSpritesMatching(fxRoot + "/fx_AdelechainGrab", "fx_AdelechainGrab_"), 24f, 5);
+            map["DeathDefeat"] = CreateOrUpdateVfx("Vfx_Death_Defeat", LoadSpritesMatching(fxRoot + "/fx_adeleDeath", "fx_adeleDeath_"), 24f, 5);
+            map["ScytheDelete"] = CreateOrUpdateVfx("Vfx_Death_ScytheDelete", LoadSpritesMatching(fxRoot + "/fxAtkhacheMenu_deleteSythe", "fxAtkhacheMenu_deleteSythe_"), 24f, 3);
+            map["InterphaseScream"] = CreateOrUpdateVfx("Vfx_Death_InterphaseScream", LoadSpritesMatching(fxRoot + "/fxAtkCharge", "FXAtkCharge_Faux_"), 24f, 4);
+            map["SoulScatter"] = CreateOrUpdateVfx("Vfx_Death_SoulScatter", LoadSpritesMatching(fxRoot + "/fxAmes", "FXAmes_"), 24f, 3);
+            map["HomingSoul"] = CreateOrUpdateVfx("Vfx_Death_HomingSoul", LoadSpritesMatching(fxRoot, "FXAmesChercheuse"), 24f, 4);
+
+            return map;
+        }
+
+        private static VfxDefinition CreateOrUpdateVfx(string assetName, List<Sprite> frames, float fps, int sortingOrder)
+        {
+            if (frames == null || frames.Count == 0)
+            {
+                throw new InvalidOperationException($"BossDeathAssetImporter: VFX '{assetName}' resolved 0 sprite frames.");
+            }
+
+            string path = $"{BossVfxDataRoot}/{assetName}.asset";
+            VfxDefinition def = AssetDatabase.LoadAssetAtPath<VfxDefinition>(path);
+            if (def == null)
+            {
+                def = ScriptableObject.CreateInstance<VfxDefinition>();
+                def.name = assetName;
+                AssetDatabase.CreateAsset(def, path);
+            }
+
+            var so = new SerializedObject(def);
+            SerializedProperty framesProp = so.FindProperty("_frames");
+            framesProp.arraySize = frames.Count;
+            for (int i = 0; i < frames.Count; i++)
+            {
+                framesProp.GetArrayElementAtIndex(i).objectReferenceValue = frames[i];
+            }
+
+            so.FindProperty("_fps").floatValue = fps;
+            so.FindProperty("_tint").colorValue = Color.white;
+            so.FindProperty("_scale").floatValue = 1f;
+            so.FindProperty("_sortingOrder").intValue = sortingOrder;
+            so.FindProperty("_prewarmCount").intValue = 3;
+            so.FindProperty("_unlit").boolValue = true;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(def);
+            return def;
+        }
+
+        private static void BuildBossDeathDataAsset(
+            Dictionary<string, object> cdbExtract,
+            Color32 fleshColor,
+            Dictionary<string, VfxDefinition> vfxMap)
+        {
+            string dataAssetPath = BossDataRoot + "/BossDeathData.asset";
+            BossDeathData data = AssetDatabase.LoadAssetAtPath<BossDeathData>(dataAssetPath);
+            if (data == null)
+            {
+                data = ScriptableObject.CreateInstance<BossDeathData>();
+                AssetDatabase.CreateAsset(data, dataAssetPath);
+            }
+
+            Dictionary<string, object> mobDeath = GetDict(cdbExtract, "mob_Death");
+            int rawLife = GetFirstIntFromListOrScalar(mobDeath, "life", 4500);
+            int scaledMaxHealth = Mathf.Clamp(Mathf.RoundToInt(rawLife * 0.30f), 1200, 1500);
+
+            Color32 glowInner = IntToColor32(GetInt(mobDeath, "glowInnerColor", 0xFFFFFF));
+            Color32 glowOuter = IntToColor32(GetInt(mobDeath, "glowOuterColor", 0x1300FF));
+            data.SetEditorCombatStats(scaledMaxHealth, 1.0f, fleshColor, glowInner, glowOuter);
+
+            // Parse Bip001 Spine2 tracks with stride-3 indexing [x, y, rot]
+            BossDeathData.ChestTrackClip[] trackClips = ParseSpine2ChestTracks(out Vector2 defaultChestOffset);
+            data.SetEditorChestTracks(defaultChestOffset, trackClips);
+
+            // Populate 7 skills from CDB skill array
+            var cdbSkillsById = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
+            if (mobDeath != null && mobDeath.TryGetValue("skill", out object skillsObj) && skillsObj is List<object> skillList)
+            {
+                for (int i = 0; i < skillList.Count; i++)
+                {
+                    if (skillList[i] is Dictionary<string, object> sdict &&
+                        sdict.TryGetValue("id", out object idObj) &&
+                        idObj is string sid)
+                    {
+                        cdbSkillsById[sid] = sdict;
+                    }
+                }
+            }
+
+            PopulateSkillFromCdb(data.ScytheCombo, cdbSkillsById, "scytheCombo", vfxMap["ScytheSummoning"], vfxMap["ScytheComboSwing"]);
+            PopulateSkillFromCdb(data.BigScytheAtkDown, cdbSkillsById, "bigScytheAtkDown", vfxMap["ScytheSummoning"], vfxMap["BigScytheDown"]);
+            PopulateSkillFromCdb(data.BigScytheAtkUp, cdbSkillsById, "bigScytheAtkUp", vfxMap["ScytheSummoning"], vfxMap["BigScytheUp"]);
+            PopulateSkillFromCdb(data.ScytheThrow, cdbSkillsById, "scytheThrow", vfxMap["ScytheSummoning"], null);
+            PopulateSkillFromCdb(data.SoulShot, cdbSkillsById, "soulShot", vfxMap["SoulShard"], vfxMap["HomingSoul"]);
+            PopulateSkillFromCdb(data.SoulBlast, cdbSkillsById, "soulBlast", vfxMap["InterphaseScream"], vfxMap["SoulBlastExplosion"]);
+            PopulateSkillFromCdb(data.SoulUltimate, cdbSkillsById, "soulUltimate", vfxMap["SoulDrain"], vfxMap["SoulBlastExplosion"]);
+
+            data.Audio.SetEditorClips(
+                interphaseScreamSfx: LoadAudio("purpleDLC_Death_interphaseScream.wav"),
+                sickleSpawnSfx: LoadAudio("purpleDLC_Death_scytheSmall_spawn.wav"),
+                sickleBreakSfx: LoadAudio("purpleDLC_Death_scytheSmall_break.wav"),
+                bossDieSfx: LoadAudio("enm_beholder_die.wav"),
+                arenaWallCloseSfx: LoadAudio("enm_mamatick_side_charge.wav"),
+                chainLoopSfx: LoadAudio("purpleDLC_DeathChain_LoopChain.wav"),
+                chainGrabSfx: LoadAudio("purpleDLC_DeathChain_Grab.wav"),
+                dieIntroSfx: LoadAudio("rtc_death_die1.wav"),
+                dieLoopSfx: LoadAudio("rtc_death_die2.wav"),
+                bossIntroSfx: LoadAudio("rtc_death_intro.wav"),
+                chainHookSfx: LoadAudio("rtc_death_hook.wav"),
+                bossWinJingleSfx: LoadAudio("jingle_boss_win.wav"),
+                arenaIntroMusic: LoadAudio("DeathArena_intro.ogg"),
+                arenaLoopMusic: LoadAudio("DeathArena_loop.ogg"),
+                arenaAmbienceMusic: LoadAudio("death_arena_amb.ogg"));
+
+            data.Vfx.SetEditorDefinitions(
+                scytheSummoningVfx: vfxMap["ScytheSummoning"],
+                scytheComboSwingVfx: vfxMap["ScytheComboSwing"],
+                bigScytheDownVfx: vfxMap["BigScytheDown"],
+                bigScytheUpVfx: vfxMap["BigScytheUp"],
+                bigScythePreshotLoopVfx: vfxMap["BigScythePreshotLoop"],
+                bigScythePreshotStrikeVfx: vfxMap["BigScythePreshotStrike"],
+                soulBlastExplosionVfx: vfxMap["SoulBlastExplosion"],
+                soulDrainVfx: vfxMap["SoulDrain"],
+                soulShardVfx: vfxMap["SoulShard"],
+                chainGrabVfx: vfxMap["ChainGrab"],
+                deathDefeatVfx: vfxMap["DeathDefeat"],
+                scytheDeleteVfx: vfxMap["ScytheDelete"],
+                interphaseScreamVfx: vfxMap["InterphaseScream"],
+                soulScatterVfx: vfxMap["SoulScatter"]);
+
+            var soData = new SerializedObject(data);
+            SerializedProperty vhProp = soData.FindProperty("_victoryHeading");
+            SerializedProperty vdProp = soData.FindProperty("_victoryDescription");
+            if (vhProp != null) vhProp.stringValue = CleanVictoryHeading;
+            if (vdProp != null) vdProp.stringValue = CleanVictoryDescription;
+            soData.ApplyModifiedPropertiesWithoutUndo();
+
+            // Apply canonical Phase 1 rebalanced combat profile (1950 HP / fair SoulUltimate) and
+            // 17 additive HDR VFX upgrades so running ImportAll() never reverts playtest polish.
+            Material addMat = AssetDatabase.LoadAssetAtPath<Material>(BossDataRoot + "/Mat_BossDeath_Additive.mat");
+            if (addMat != null)
+            {
+                BossDeathSceneBuilder.UpgradeBossVfxDefinitions(data, addMat);
+            }
+
+            BossDeathSceneBuilder.ApplyTunedPhase1CombatProfile(data);
+            EditorUtility.SetDirty(data);
+        }
+
+        private static void PopulateSkillFromCdb(
+            BossDeathData.BossSkillConfig target,
+            Dictionary<string, Dictionary<string, object>> cdbSkills,
+            string cdbId,
+            VfxDefinition chargeVfx,
+            VfxDefinition executeVfx)
+        {
+            if (target == null)
+            {
+                return;
+            }
+
+            if (!cdbSkills.TryGetValue(cdbId, out Dictionary<string, object> row) || row == null)
+            {
+                target.SetEditorAssets(null, null, null, chargeVfx, executeVfx);
+                return;
+            }
+
+            int rawPower = GetFirstIntFromListOrScalar(row, "power", 0);
+            int scaledDamage = string.Equals(cdbId, "soulUltimate", StringComparison.OrdinalIgnoreCase) || rawPower <= 0
+                ? 0
+                : Mathf.Clamp(Mathf.RoundToInt(12f + (rawPower - 8f) * (16f / 17f)), 12, 28);
+
+            float charge = GetFloat(row, "charge", target.ChargeSeconds);
+            float cooldown = GetFloat(row, "coolDown", target.CooldownSeconds);
+
+            int hitFrame = GetInt(row, "hitFrame", target.HitFrame);
+            float rawRadius = GetFloat(row, "radius", 0f);
+            Dictionary<string, object> props = GetDict(row, "props");
+
+            float radiusCells = target.RadiusCells;
+            float widthCells = target.HitboxWidthCells;
+            float heightCells = target.HitboxHeightCells;
+
+            if (string.Equals(cdbId, "soulBlast", StringComparison.OrdinalIgnoreCase) && rawRadius > 0f)
+            {
+                radiusCells = rawRadius;
+            }
+            else if (rawRadius > 0f && widthCells > 0f)
+            {
+                widthCells = rawRadius;
+            }
+
+            if (props != null && props.ContainsKey("height"))
+            {
+                heightCells = GetFloat(props, "height", heightCells);
+            }
+
+            float speed = props != null && props.ContainsKey("speed")
+                ? GetFloat(props, "speed", target.Speed)
+                : target.Speed;
+            float moveSpeed = props != null && props.ContainsKey("move")
+                ? GetFloat(props, "move", target.MoveSpeed)
+                : target.MoveSpeed;
+            float tick = props != null && props.ContainsKey("tick")
+                ? GetFloat(props, "tick", target.TickIntervalSeconds)
+                : target.TickIntervalSeconds;
+            float chargeAnimSpd = GetFloat(row, "chargeAnimSpd", target.ChargeAnimSpeed);
+            float execAnimSpd = GetFloat(row, "execAnimSpd", target.ExecAnimSpeed);
+
+            target.SetEditorCdbTimingAndPower(
+                damage: scaledDamage,
+                chargeSeconds: charge,
+                cooldownSeconds: cooldown,
+                hitFrame: hitFrame,
+                radiusCells: radiusCells,
+                hitboxWidthCells: widthCells,
+                hitboxHeightCells: heightCells,
+                speed: speed,
+                moveSpeed: moveSpeed,
+                tickIntervalSeconds: tick,
+                durationSeconds: target.DurationSeconds,
+                chargeAnimSpeed: chargeAnimSpd > 0f ? chargeAnimSpd : 1f,
+                execAnimSpeed: execAnimSpd > 0f ? execAnimSpd : 1f);
+
+            AudioClip sfxCharge = LoadAudioFromCdbRelPath(GetString(row, "sfxCharge"));
+            AudioClip sfxRelease = LoadAudioFromCdbRelPath(GetString(row, "sfxRelease"));
+            AudioClip sfxHit = LoadAudioFromCdbRelPath(GetString(row, "sfxHit"));
+            target.SetEditorAssets(sfxCharge, sfxRelease, sfxHit, chargeVfx, executeVfx);
+        }
+
+        private static BossDeathData.ChestTrackClip[] ParseSpine2ChestTracks(out Vector2 defaultOffsetFromCenter)
+        {
+            defaultOffsetFromCenter = new Vector2(0f, 0.75f);
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string tracksFile = Path.Combine(projectRoot, DeathArtRoot, "Adele_tracks.json");
+            if (!File.Exists(tracksFile))
+            {
+                return Array.Empty<BossDeathData.ChestTrackClip>();
+            }
+
+            if (!(MiniJsonParser.Parse(File.ReadAllText(tracksFile)) is Dictionary<string, object> root))
+            {
+                return Array.Empty<BossDeathData.ChestTrackClip>();
+            }
+
+            var clips = new List<BossDeathData.ChestTrackClip>(root.Count);
+            foreach (KeyValuePair<string, object> kv in root)
+            {
+                if (!(kv.Value is Dictionary<string, object> bones) ||
+                    !bones.TryGetValue("Bip001 Spine2", out object arrObj) ||
+                    !(arrObj is List<object> arr) ||
+                    arr.Count < 3)
+                {
+                    continue;
+                }
+
+                int frameCount = arr.Count / 3;
+                var offsets = new Vector2[frameCount];
+                for (int f = 0; f < frameCount; f++)
+                {
+                    float x = Convert.ToSingle(arr[f * 3], CultureInfo.InvariantCulture);
+                    float y = Convert.ToSingle(arr[f * 3 + 1], CultureInfo.InvariantCulture);
+                    float offsetXFromFoot = (x - AdelePivotPx) / BossPixelsPerUnit;
+                    float offsetYFromFoot = (AdelePivotPx - y) / BossPixelsPerUnit;
+                    offsets[f] = new Vector2(offsetXFromFoot, offsetYFromFoot - AdeleHalfHeightUnits);
+                }
+
+                if (string.Equals(kv.Key, "drain_load", StringComparison.Ordinal) && offsets.Length > 0)
+                {
+                    defaultOffsetFromCenter = offsets[0];
+                }
+
+                clips.Add(new BossDeathData.ChestTrackClip(kv.Key, offsets));
+            }
+
+            return clips.ToArray();
+        }
+
+        private static void WireGlobalWebGlFonts()
+        {
+            Font displayFont = AssetDatabase.LoadAssetAtPath<Font>(FontsRoot + "/crimson_pro_bold.ttf");
+            Font bodyFont = AssetDatabase.LoadAssetAtPath<Font>(FontsRoot + "/crimson_pro_regular.ttf");
+            Font monoFont = AssetDatabase.LoadAssetAtPath<Font>(FontsRoot + "/jetbrains_mono_regular.ttf");
+
+            if (displayFont == null)
+            {
+                throw new InvalidOperationException("Missing display font Assets/_Project/Art/Fonts/crimson_pro_bold.ttf.");
+            }
+
+            string catalogPath = HudResourcesRoot + "/HudFontCatalog.asset";
+            HudFontCatalog catalog = AssetDatabase.LoadAssetAtPath<HudFontCatalog>(catalogPath);
+            if (catalog == null)
+            {
+                catalog = ScriptableObject.CreateInstance<HudFontCatalog>();
+                AssetDatabase.CreateAsset(catalog, catalogPath);
+            }
+
+            catalog.ConfigureFonts(displayFont, bodyFont, monoFont);
+            EditorUtility.SetDirty(catalog);
+
+            if (File.Exists(Path.Combine(Path.GetFullPath(Path.Combine(Application.dataPath, "..")), PlayerHudPrefabPath)))
+            {
+                GameObject prefabRoot = PrefabUtility.LoadPrefabContents(PlayerHudPrefabPath);
+                try
+                {
+                    bool dirty = false;
+                    if (!prefabRoot.TryGetComponent(out DarkFantasyHud hud))
+                    {
+                        hud = prefabRoot.AddComponent<DarkFantasyHud>();
+                        dirty = true;
+                    }
+
+                    var so = new SerializedObject(hud);
+                    SerializedProperty fontProp = so.FindProperty("_customSerifFont");
+                    if (fontProp != null && fontProp.objectReferenceValue != displayFont)
+                    {
+                        fontProp.objectReferenceValue = displayFont;
+                        so.ApplyModifiedPropertiesWithoutUndo();
+                        dirty = true;
+                    }
+
+                    Text[] hudTexts = prefabRoot.GetComponentsInChildren<Text>(true);
+                    for (int i = 0; i < hudTexts.Length; i++)
+                    {
+                        Text t = hudTexts[i];
+                        if (t != null && (t.font == null || t.font.name == "LegacyRuntime" || t.font.name == "Arial"))
+                        {
+                            t.font = displayFont;
+                            dirty = true;
+                        }
+                    }
+
+                    if (dirty)
+                    {
+                        PrefabUtility.SaveAsPrefabAsset(prefabRoot, PlayerHudPrefabPath);
+                    }
+                }
+                finally
+                {
+                    PrefabUtility.UnloadPrefabContents(prefabRoot);
+                }
+            }
+        }
+
+        private static Dictionary<string, object> LoadCdbExtract()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string jsonPath = Path.Combine(projectRoot, ".stackpowers", "cache", "deadcells_raw", "death_cdb_extract.json");
+            if (!File.Exists(jsonPath))
+            {
+                return new Dictionary<string, object>();
+            }
+
+            return MiniJsonParser.Parse(File.ReadAllText(jsonPath)) as Dictionary<string, object>
+                   ?? new Dictionary<string, object>();
+        }
+
+        private static Color32 ExtractFleshColor(Dictionary<string, object> cdbExtract)
+        {
+            Dictionary<string, object> mob = GetDict(cdbExtract, "mob_Death");
+            int fleshInt = GetInt(mob, "flesh1", 15596543); // 0xEDFBFF
+            return IntToColor32(fleshInt);
+        }
+
+        private static Color32 IntToColor32(int rgb)
+        {
+            byte r = (byte)((rgb >> 16) & 0xFF);
+            byte g = (byte)((rgb >> 8) & 0xFF);
+            byte b = (byte)(rgb & 0xFF);
+            return new Color32(r, g, b, 255);
+        }
+
+        private static AudioClip LoadAudioFromCdbRelPath(string cdbRelPath)
+        {
+            if (string.IsNullOrEmpty(cdbRelPath))
+            {
+                return null;
+            }
+
+            string fileName = Path.GetFileName(cdbRelPath);
+            return LoadAudio(fileName);
+        }
+
+        private static AudioClip LoadAudio(string fileName)
+        {
+            if (string.IsNullOrEmpty(fileName))
+            {
+                return null;
+            }
+
+            return AssetDatabase.LoadAssetAtPath<AudioClip>($"{BossAudioRoot}/{fileName}");
+        }
+
+        private static List<string> CollectAssetPngs(string assetFolder)
+        {
+            var result = new List<string>();
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string fullDir = Path.Combine(projectRoot, assetFolder);
+            if (!Directory.Exists(fullDir))
+            {
+                return result;
+            }
+
+            string[] files = Directory.GetFiles(fullDir, "*.png", SearchOption.AllDirectories);
+            Array.Sort(files, StringComparer.Ordinal);
+            for (int i = 0; i < files.Length; i++)
+            {
+                string rel = files[i].Substring(projectRoot.Length + 1).Replace('\\', '/');
+                result.Add(rel);
+            }
+
+            return result;
+        }
+
+        private static Dictionary<string, List<Sprite>> LoadGroupedSprites(string assetFolder)
+        {
+            var grouped = new Dictionary<string, List<(int index, Sprite sprite)>>(StringComparer.Ordinal);
+            List<string> pngs = CollectAssetPngs(assetFolder);
+
+            for (int i = 0; i < pngs.Count; i++)
+            {
+                string path = pngs[i];
+                if (path.EndsWith("_n.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                Sprite sp = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+                if (sp == null)
+                {
+                    continue;
+                }
+
+                string stem = Path.GetFileNameWithoutExtension(path);
+                Match m = FrameSuffixRegex.Match(stem);
+                string groupName = m.Success ? m.Groups[1].Value : stem;
+                int frameIdx = m.Success ? int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) : 0;
+
+                if (!grouped.TryGetValue(groupName, out List<(int index, Sprite sprite)> list))
+                {
+                    list = new List<(int index, Sprite sprite)>();
+                    grouped[groupName] = list;
+                }
+
+                list.Add((frameIdx, sp));
+            }
+
+            var finalMap = new Dictionary<string, List<Sprite>>(grouped.Count, StringComparer.Ordinal);
+            foreach (KeyValuePair<string, List<(int index, Sprite sprite)>> kv in grouped)
+            {
+                kv.Value.Sort((a, b) => a.index.CompareTo(b.index));
+                var sprites = new List<Sprite>(kv.Value.Count);
+                for (int i = 0; i < kv.Value.Count; i++)
+                {
+                    sprites.Add(kv.Value[i].sprite);
+                }
+
+                finalMap[kv.Key] = sprites;
+            }
+
+            return finalMap;
+        }
+
+        private static List<Sprite> LoadSortedSpritesInFolder(string assetFolder)
+        {
+            return LoadSpritesMatching(assetFolder, string.Empty);
+        }
+
+        private static List<Sprite> LoadSpritesMatching(string assetFolder, string filePrefix)
+        {
+            List<string> pngs = CollectAssetPngs(assetFolder);
+            var pairs = new List<(int index, string name, Sprite sprite)>();
+
+            for (int i = 0; i < pngs.Count; i++)
+            {
+                string path = pngs[i];
+                if (path.EndsWith("_n.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string fileName = Path.GetFileNameWithoutExtension(path);
+                if (!string.IsNullOrEmpty(filePrefix) && !fileName.StartsWith(filePrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                // Do not recurse into deeper sub-groups when loading root fxAdele sprites
+                if (string.IsNullOrEmpty(filePrefix) == false)
+                {
+                    string parentAssetDir = Path.GetDirectoryName(path)?.Replace('\\', '/') ?? string.Empty;
+                    if (!string.Equals(parentAssetDir, assetFolder, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                }
+
+                Sprite sp = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+                if (sp == null)
+                {
+                    continue;
+                }
+
+                Match m = FrameSuffixRegex.Match(fileName);
+                int idx = m.Success ? int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) : i;
+                pairs.Add((idx, fileName, sp));
+            }
+
+            pairs.Sort((a, b) =>
+            {
+                int cmp = a.index.CompareTo(b.index);
+                return cmp != 0 ? cmp : string.CompareOrdinal(a.name, b.name);
+            });
+
+            var result = new List<Sprite>(pairs.Count);
+            for (int i = 0; i < pairs.Count; i++)
+            {
+                result.Add(pairs[i].sprite);
+            }
+
+            return result;
+        }
+
+        private static void EnsureFolderHierarchy(string assetFolderPath)
+        {
+            string[] parts = assetFolderPath.Split('/');
+            string current = parts[0];
+            for (int i = 1; i < parts.Length; i++)
+            {
+                string next = current + "/" + parts[i];
+                if (!AssetDatabase.IsValidFolder(next))
+                {
+                    AssetDatabase.CreateFolder(current, parts[i]);
+                }
+
+                current = next;
+            }
+        }
+
+        private static Dictionary<string, object> GetDict(Dictionary<string, object> dict, string key)
+        {
+            if (dict != null && dict.TryGetValue(key, out object val) && val is Dictionary<string, object> sub)
+            {
+                return sub;
+            }
+
+            return null;
+        }
+
+        private static string GetString(Dictionary<string, object> dict, string key)
+        {
+            if (dict != null && dict.TryGetValue(key, out object val) && val is string s)
+            {
+                return s;
+            }
+
+            return null;
+        }
+
+        private static int GetInt(Dictionary<string, object> dict, string key, int fallback)
+        {
+            if (dict != null && dict.TryGetValue(key, out object val) && val != null)
+            {
+                return Convert.ToInt32(val, CultureInfo.InvariantCulture);
+            }
+
+            return fallback;
+        }
+
+        private static float GetFloat(Dictionary<string, object> dict, string key, float fallback)
+        {
+            if (dict != null && dict.TryGetValue(key, out object val) && val != null)
+            {
+                return Convert.ToSingle(val, CultureInfo.InvariantCulture);
+            }
+
+            return fallback;
+        }
+
+        private static int GetFirstIntFromListOrScalar(Dictionary<string, object> dict, string key, int fallback)
+        {
+            if (dict == null || !dict.TryGetValue(key, out object val) || val == null)
+            {
+                return fallback;
+            }
+
+            if (val is List<object> list && list.Count > 0 && list[0] != null)
+            {
+                return Convert.ToInt32(list[0], CultureInfo.InvariantCulture);
+            }
+
+            return Convert.ToInt32(val, CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Zero-dependency RFC-8259 JSON parser for Editor-time CDB &amp; Adele_tracks dictionary deserialization.
+        /// </summary>
+        private static class MiniJsonParser
+        {
+            public static object Parse(string json)
+            {
+                if (string.IsNullOrEmpty(json))
+                {
+                    return null;
+                }
+
+                int index = 0;
+                return ParseValue(json, ref index);
+            }
+
+            private static object ParseValue(string s, ref int i)
+            {
+                SkipWhitespace(s, ref i);
+                if (i >= s.Length)
+                {
+                    return null;
+                }
+
+                char c = s[i];
+                switch (c)
+                {
+                    case '{':
+                        return ParseObject(s, ref i);
+                    case '[':
+                        return ParseArray(s, ref i);
+                    case '"':
+                        return ParseString(s, ref i);
+                    case 't':
+                        i += 4;
+                        return true;
+                    case 'f':
+                        i += 5;
+                        return false;
+                    case 'n':
+                        i += 4;
+                        return null;
+                    default:
+                        return ParseNumber(s, ref i);
+                }
+            }
+
+            private static Dictionary<string, object> ParseObject(string s, ref int i)
+            {
+                var dict = new Dictionary<string, object>(StringComparer.Ordinal);
+                i++; // '{'
+                while (true)
+                {
+                    SkipWhitespace(s, ref i);
+                    if (i >= s.Length)
+                    {
+                        break;
+                    }
+
+                    if (s[i] == '}')
+                    {
+                        i++;
+                        break;
+                    }
+
+                    if (s[i] == ',')
+                    {
+                        i++;
+                        continue;
+                    }
+
+                    string key = ParseString(s, ref i);
+                    SkipWhitespace(s, ref i);
+                    if (i < s.Length && s[i] == ':')
+                    {
+                        i++;
+                    }
+
+                    dict[key] = ParseValue(s, ref i);
+                }
+
+                return dict;
+            }
+
+            private static List<object> ParseArray(string s, ref int i)
+            {
+                var list = new List<object>();
+                i++; // '['
+                while (true)
+                {
+                    SkipWhitespace(s, ref i);
+                    if (i >= s.Length)
+                    {
+                        break;
+                    }
+
+                    if (s[i] == ']')
+                    {
+                        i++;
+                        break;
+                    }
+
+                    if (s[i] == ',')
+                    {
+                        i++;
+                        continue;
+                    }
+
+                    list.Add(ParseValue(s, ref i));
+                }
+
+                return list;
+            }
+
+            private static string ParseString(string s, ref int i)
+            {
+                var sb = new StringBuilder();
+                i++; // '"'
+                while (i < s.Length)
+                {
+                    char c = s[i++];
+                    if (c == '"')
+                    {
+                        break;
+                    }
+
+                    if (c == '\\' && i < s.Length)
+                    {
+                        char esc = s[i++];
+                        switch (esc)
+                        {
+                            case '"':
+                            case '\\':
+                            case '/':
+                                sb.Append(esc);
+                                break;
+                            case 'b':
+                                sb.Append('\b');
+                                break;
+                            case 'f':
+                                sb.Append('\f');
+                                break;
+                            case 'n':
+                                sb.Append('\n');
+                                break;
+                            case 'r':
+                                sb.Append('\r');
+                                break;
+                            case 't':
+                                sb.Append('\t');
+                                break;
+                            case 'u':
+                                if (i + 4 <= s.Length)
+                                {
+                                    int code = Convert.ToInt32(s.Substring(i, 4), 16);
+                                    sb.Append((char)code);
+                                    i += 4;
+                                }
+
+                                break;
+                        }
+                    }
+                    else
+                    {
+                        sb.Append(c);
+                    }
+                }
+
+                return sb.ToString();
+            }
+
+            private static object ParseNumber(string s, ref int i)
+            {
+                int start = i;
+                bool isFloat = false;
+                while (i < s.Length)
+                {
+                    char c = s[i];
+                    if ((c >= '0' && c <= '9') || c == '-' || c == '+')
+                    {
+                        i++;
+                    }
+                    else if (c == '.' || c == 'e' || c == 'E')
+                    {
+                        isFloat = true;
+                        i++;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                string token = s.Substring(start, i - start);
+                if (!isFloat && long.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out long lval))
+                {
+                    return lval;
+                }
+
+                double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out double dval);
+                return dval;
+            }
+
+            private static void SkipWhitespace(string s, ref int i)
+            {
+                while (i < s.Length && char.IsWhiteSpace(s[i]))
+                {
+                    i++;
+                }
+            }
+        }
+    }
+}

@@ -4,7 +4,7 @@ Shader "DeadCells/AdditiveGodRay2D"
     Properties
     {
         [MainTexture][NoScaleOffset] _MainTex ("Shaft Texture", 2D) = "white" {}
-        _Color ("Warm Shaft Tint", Color) = (1.0, 0.92, 0.68, 0.26)
+        [MainColor] _Color ("Warm Shaft Tint", Color) = (1.0, 0.92, 0.68, 0.26)
         _ScrollSpeed ("Scroll Speed", Float) = 0.14
         _ShimmerStrength ("Shimmer Strength", Range(0, 1)) = 0.20
     }

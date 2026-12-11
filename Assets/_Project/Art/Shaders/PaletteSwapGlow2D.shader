@@ -61,7 +61,6 @@ Shader "DeadCells/PaletteSwapGlow2D"
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_point_clamp);
             TEXTURE2D(_PaletteTex);
-            float4 _MainTex_TexelSize;
 
             CBUFFER_START(UnityPerMaterial)
                 float _PaletteRow;
@@ -93,7 +92,11 @@ Shader "DeadCells/PaletteSwapGlow2D"
                 if (index.a < 0.001h)
                 {
                     // Outline: an empty texel next to an opaque one (4-neighbourhood).
-                    float2 t = _MainTex_TexelSize.xy;
+                    // Derive texel size via GetDimensions to keep URP 2D SRP Batcher compatibility (no _TexelSize property).
+                    uint texW = 1u;
+                    uint texH = 1u;
+                    _MainTex.GetDimensions(texW, texH);
+                    float2 t = 1.0 / max(float2(texW, texH), float2(1.0, 1.0));
                     half n = SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, input.uv + float2(t.x, 0)).a
                            + SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, input.uv - float2(t.x, 0)).a
                            + SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, input.uv + float2(0, t.y)).a
@@ -105,7 +108,7 @@ Shader "DeadCells/PaletteSwapGlow2D"
                 }
 
                 float u = (round(index.r * 255.0) + 0.5) / 256.0;
-                float v = (_PaletteRow + 0.5) / _PaletteRows;
+                float v = (_PaletteRow + 0.5) / max(_PaletteRows, 1.0);
                 half4 color = SAMPLE_TEXTURE2D(_PaletteTex, sampler_point_clamp, float2(u, v));
                 color.a = index.a;
                 color *= input.color;

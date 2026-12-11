@@ -4,7 +4,7 @@ Shader "DeadCells/GroundMist2D"
     Properties
     {
         [MainTexture][NoScaleOffset] _MainTex ("Mist Mask Sprite", 2D) = "white" {}
-        _MistColor ("Mist Color", Color) = (0.52, 0.80, 0.76, 0.62)
+        [MainColor] _MistColor ("Mist Color", Color) = (0.52, 0.80, 0.76, 0.62)
         _ScrollSpeed ("Scroll Speed", Float) = 0.04
         _NoiseScale ("Noise Scale", Float) = 3.5
     }
@@ -127,7 +127,7 @@ Shader "DeadCells/GroundMist2D"
                 half hRight = (half)smoothstep(0.0, edgeSpanW, distR);
                 // Complementary pow(0.72) keeps alpha-over brightness flat across 4u interior strip overlaps and hits exact 0 at edges
                 half hEdge = hLeft * hRight;
-                half hFade = hEdge > 0.0001h ? pow(hEdge, 0.72h) : 0.0h;
+                half hFade = hEdge > 0.0001h ? pow(max(hEdge, 0.0001h), 0.72h) : 0.0h;
 
                 half4 col = _MistColor * input.color;
                 col.a = saturate(col.a * density * vFade * hFade * tex.a);

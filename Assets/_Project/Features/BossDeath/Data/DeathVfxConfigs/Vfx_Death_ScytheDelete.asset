@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 849777d5e4a0ac44b813409b626d866a, type: 3}
+  m_Name: Vfx_Death_ScytheDelete
+  m_EditorClassIdentifier: VFX::DeadCells.VFX.VfxDefinition
+  _frames:
+  - {fileID: 21300000, guid: e699a793f247f0b41b8b844107a732e1, type: 3}
+  - {fileID: 21300000, guid: bfb94744adde11b4298c1b052f1bfb0c, type: 3}
+  - {fileID: 21300000, guid: e9d4266d965e5f747977deeaa34d59e6, type: 3}
+  - {fileID: 21300000, guid: c5cc7d8885e7d744aa56d68c5ce56063, type: 3}
+  - {fileID: 21300000, guid: 60921e0db74e2964492e57423e1f7267, type: 3}
+  - {fileID: 21300000, guid: fe1487a199747d64f9608e8f9bb43686, type: 3}
+  _fps: 24
+  _tint: {r: 1.45, g: 1.75, b: 2.2, a: 1}
+  _scale: 1.15
+  _sortingOrder: 14
+  _prewarmCount: 3
+  _unlit: 1
+  _materialOverride: {fileID: 2100000, guid: 6f1cc5885210d9e47bd611a83c5eb334, type: 2}

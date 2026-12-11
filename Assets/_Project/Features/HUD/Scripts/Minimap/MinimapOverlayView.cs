@@ -23,7 +23,9 @@ namespace DeadCells.HUD
         private static readonly Color TextPrimary = new Color32(226, 236, 244, 255);
         private static readonly Color TextMuted = new Color32(142, 184, 208, 230);
 
-        private static Font s_font;
+        private static Font s_displayFont;
+        private static Font s_bodyFont;
+        private static Font s_monoFont;
 
         private readonly Canvas _canvas;
         private readonly GameObject _cornerRoot;
@@ -161,7 +163,7 @@ namespace DeadCells.HUD
             out UnityEngine.UI.Text statusText)
         {
             const float pad = 6f;
-            const float footerHeight = 20f;
+            const float footerHeight = 32f;
             Vector2 totalSize = new Vector2(cornerMapSize.x + pad * 2f, cornerMapSize.y + pad * 2f + footerHeight);
 
             // Place bottom-right just like Dead Cells, neatly above the Run stats strip when present.
@@ -203,22 +205,22 @@ namespace DeadCells.HUD
             divider.sizeDelta = new Vector2(0f, 1f);
             AddImage(divider.gameObject, new Color(0.24f, 0.58f, 0.76f, 0.45f));
 
-            // Compact footer: [TAB / M] MAP on left, explored counter on right.
+            // Compact footer: [TAB/M] MAP on left, explored counter on right (>= 19px on 1920x1080 scaler).
             RectTransform hintRect = CreateRect("HintLabel", inner);
             hintRect.anchorMin = new Vector2(0f, 0f);
-            hintRect.anchorMax = new Vector2(0.55f, 0f);
+            hintRect.anchorMax = new Vector2(0.56f, 0f);
             hintRect.pivot = new Vector2(0f, 0f);
-            hintRect.anchoredPosition = new Vector2(6f, 1f);
+            hintRect.anchoredPosition = new Vector2(8f, 1f);
             hintRect.sizeDelta = new Vector2(0f, footerHeight - 2f);
-            AddText(hintRect.gameObject, "[TAB / M] MAP", 11, TextMuted, TextAnchor.MiddleLeft);
+            AddText(hintRect.gameObject, "[TAB/M] MAP", 19, TextMuted, TextAnchor.MiddleLeft, ResolveMonoFont());
 
             RectTransform statusRect = CreateRect("StatusLabel", inner);
             statusRect.anchorMin = new Vector2(0.5f, 0f);
             statusRect.anchorMax = new Vector2(1f, 0f);
             statusRect.pivot = new Vector2(1f, 0f);
-            statusRect.anchoredPosition = new Vector2(-6f, 1f);
+            statusRect.anchoredPosition = new Vector2(-8f, 1f);
             statusRect.sizeDelta = new Vector2(0f, footerHeight - 2f);
-            statusText = AddText(statusRect.gameObject, string.Empty, 11, AccentGold, TextAnchor.MiddleRight);
+            statusText = AddText(statusRect.gameObject, string.Empty, 19, AccentGold, TextAnchor.MiddleRight, ResolveMonoFont());
 
             // Four subtle gold diamond corner ornaments matching DarkFantasyHud.
             AddCornerDiamond(outer, new Vector2(0f, 1f), 9f);
@@ -262,27 +264,27 @@ namespace DeadCells.HUD
             header.anchorMax = new Vector2(1f, 1f);
             header.pivot = new Vector2(0.5f, 1f);
             header.anchoredPosition = Vector2.zero;
-            header.sizeDelta = new Vector2(0f, 48f);
+            header.sizeDelta = new Vector2(0f, 58f);
             AddImage(header.gameObject, new Color32(14, 22, 36, 240));
 
             RectTransform titleRect = CreateRect("Title", header);
             titleRect.anchorMin = new Vector2(0f, 0f);
-            titleRect.anchorMax = new Vector2(0.55f, 1f);
+            titleRect.anchorMax = new Vector2(0.48f, 1f);
             titleRect.offsetMin = new Vector2(18f, 0f);
             titleRect.offsetMax = Vector2.zero;
-            headerMeta = AddText(titleRect.gameObject, FormatBiomeTitle(), 18, TextPrimary, TextAnchor.MiddleLeft);
+            headerMeta = AddText(titleRect.gameObject, FormatBiomeTitle(), 26, TextPrimary, TextAnchor.MiddleLeft, ResolveDisplayFont());
 
             RectTransform controlsRect = CreateRect("Controls", header);
-            controlsRect.anchorMin = new Vector2(0.45f, 0f);
+            controlsRect.anchorMin = new Vector2(0.44f, 0f);
             controlsRect.anchorMax = new Vector2(1f, 1f);
             controlsRect.offsetMin = Vector2.zero;
             controlsRect.offsetMax = new Vector2(-18f, 0f);
-            AddText(controlsRect.gameObject, "[TAB / M / ESC] Close    [Scroll / +-] Zoom    [Drag / WASD] Pan    [R] Center",
-                13, TextMuted, TextAnchor.MiddleRight);
+            AddText(controlsRect.gameObject, "[TAB/M/ESC] Close   [Scroll/+-] Zoom   [Drag/WASD] Pan   [R] Center",
+                20, TextMuted, TextAnchor.MiddleRight, ResolveBodyFont());
 
             // Clipped map viewport between header and legend footer.
             viewportRect = CreateRect("Viewport", body);
-            Stretch(viewportRect, 12f, 52f, 12f, 56f);
+            Stretch(viewportRect, 12f, 60f, 12f, 64f);
             viewportRect.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
             AddImage(viewportRect.gameObject, new Color32(6, 10, 18, 220));
 
@@ -301,11 +303,11 @@ namespace DeadCells.HUD
             legend.anchorMax = new Vector2(1f, 0f);
             legend.pivot = new Vector2(0.5f, 0f);
             legend.anchoredPosition = Vector2.zero;
-            legend.sizeDelta = new Vector2(0f, 44f);
+            legend.sizeDelta = new Vector2(0f, 52f);
             AddImage(legend.gameObject, new Color32(12, 18, 30, 240));
 
             var layout = legend.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-            layout.padding = new RectOffset(22, 22, 8, 8);
+            layout.padding = new RectOffset(16, 16, 8, 8);
             layout.spacing = 10f;
             layout.childAlignment = TextAnchor.MiddleCenter;
             layout.childControlWidth = false;
@@ -350,10 +352,10 @@ namespace DeadCells.HUD
             AddImage(swatch.gameObject, swatchColor);
 
             RectTransform textRect = CreateRect("Label", item);
-            var text = AddText(textRect.gameObject, label, 14, TextPrimary, TextAnchor.MiddleLeft);
+            var text = AddText(textRect.gameObject, label, 20, TextPrimary, TextAnchor.MiddleLeft, ResolveBodyFont());
             float textWidth = Mathf.Ceil(text.preferredWidth) + 2f;
-            textRect.sizeDelta = new Vector2(textWidth, 22f);
-            item.sizeDelta = new Vector2(swatchWidth + labelGap + textWidth, 24f);
+            textRect.sizeDelta = new Vector2(textWidth, 28f);
+            item.sizeDelta = new Vector2(swatchWidth + labelGap + textWidth, 30f);
         }
 
         private static bool HasBottomRightStatsStrip()
@@ -415,10 +417,16 @@ namespace DeadCells.HUD
             return image;
         }
 
-        private static UnityEngine.UI.Text AddText(GameObject go, string content, int size, Color color, TextAnchor alignment)
+        private static UnityEngine.UI.Text AddText(
+            GameObject go,
+            string content,
+            int size,
+            Color color,
+            TextAnchor alignment,
+            Font font = null)
         {
             var text = go.AddComponent<UnityEngine.UI.Text>();
-            text.font = ResolveFont();
+            text.font = font != null ? font : ResolveBodyFont();
             text.fontSize = size;
             text.fontStyle = FontStyle.Bold;
             text.color = color;
@@ -434,24 +442,52 @@ namespace DeadCells.HUD
             return text;
         }
 
-        private static Font ResolveFont()
+        private static Font ResolveDisplayFont()
         {
-            if (s_font != null)
-                return s_font;
+            if (s_displayFont == null)
+            {
+                s_displayFont = HudFontCatalog.LoadDisplayFont() ?? LoadCuratedFallback("Assets/_Project/Art/Fonts/crimson_pro_bold.ttf", 24);
+            }
+            return s_displayFont;
+        }
+
+        private static Font ResolveBodyFont()
+        {
+            if (s_bodyFont == null)
+            {
+                s_bodyFont = HudFontCatalog.LoadBodyFont() ?? LoadCuratedFallback("Assets/_Project/Art/Fonts/crimson_pro_regular.ttf", 20);
+            }
+            return s_bodyFont;
+        }
+
+        private static Font ResolveMonoFont()
+        {
+            if (s_monoFont == null)
+            {
+                s_monoFont = HudFontCatalog.LoadMonoFont() ?? LoadCuratedFallback("Assets/_Project/Art/Fonts/jetbrains_mono_regular.ttf", 19);
+            }
+            return s_monoFont;
+        }
+
+        private static Font LoadCuratedFallback(string editorAssetPath, int size)
+        {
+#if UNITY_EDITOR
+            Font editorFont = UnityEditor.AssetDatabase.LoadAssetAtPath<Font>(editorAssetPath);
+            if (editorFont != null)
+                return editorFont;
+#endif
+            Font catalogFallback = HudFontCatalog.LoadBodyFont() ?? HudFontCatalog.LoadDisplayFont() ?? HudFontCatalog.LoadMonoFont();
+            if (catalogFallback != null)
+                return catalogFallback;
 
             try
             {
-                s_font = Font.CreateDynamicFontFromOSFont(
-                    new[] { "Segoe UI", "Georgia", "Arial", "Liberation Sans" }, 16);
+                return Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Palatino Linotype", "Cambria" }, size);
             }
             catch
             {
-                s_font = null;
+                return null;
             }
-
-            if (s_font == null)
-                s_font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            return s_font;
         }
     }
 }

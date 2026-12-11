@@ -73,7 +73,8 @@ Shader "DeadCells/SpawnSpark2D"
             half4 Frag(Varyings input) : SV_Target
             {
                 // Snap to a pixel grid, then measure the square (Chebyshev) distance from the centre.
-                float2 p = (floor(input.uv * _Pixels) + 0.5) / _Pixels - 0.5;
+                float pixels = max(_Pixels, 1.0);
+                float2 p = (floor(input.uv * pixels) + 0.5) / pixels - 0.5;
                 half d = max(abs(p.x), abs(p.y)) * 2.0h;
 
                 half core = step(d, _CoreSize);

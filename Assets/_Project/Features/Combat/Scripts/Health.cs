@@ -19,6 +19,11 @@ namespace DeadCells.Combat
 
         /// <summary>Return false to ignore a hit before it is applied.</summary>
         public Func<DamageInfo, bool> DamageFilter { get; set; }
+        /// <summary>
+        /// Optional hook invoked when a hit would reduce Current to 0 or below.
+        /// Return true to clamp Current to 1 and suppress Died (e.g. boss phase transition).
+        /// </summary>
+        public Func<DamageInfo, bool> LethalInterceptor { get; set; }
 
         public event Action<DamageInfo> Damaged;
         public event Action<DamageInfo> Died;
@@ -44,15 +49,27 @@ namespace DeadCells.Combat
 
         public bool TakeDamage(in DamageInfo info)
         {
-            if (!IsAlive || IsInvulnerable || info.Amount <= 0)
+            if (!IsAlive || info.Amount <= 0)
                 return false;
-            if (DamageFilter != null && !DamageFilter(info))
+            if (IsInvulnerable && !info.BypassInvulnerability)
+                return false;
+            if (!info.BypassDamageFilter && DamageFilter != null && !DamageFilter(info))
             {
                 Blocked?.Invoke(info);
                 return false;
             }
 
-            Current = Mathf.Max(0, Current - info.Amount);
+            int nextHp = Current - info.Amount;
+            if (nextHp <= 0 && LethalInterceptor != null && LethalInterceptor(info))
+            {
+                Current = 1;
+                _invulnerableUntil = Time.time + _invulnerabilityAfterHit;
+                Changed?.Invoke(Current, _maxHealth);
+                Damaged?.Invoke(info);
+                return true;
+            }
+
+            Current = Mathf.Max(0, nextHp);
             _invulnerableUntil = Time.time + _invulnerabilityAfterHit;
             Changed?.Invoke(Current, _maxHealth);
 
