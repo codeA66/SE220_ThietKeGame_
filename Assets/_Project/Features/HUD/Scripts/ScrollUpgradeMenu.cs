@@ -22,10 +22,15 @@ namespace DeadCells.HUD
         private Coroutine _reveal;
         private bool _hasPause;
         private bool _disabledPlayerInput;
+        private bool _windowStyled;
         private int _pendingPrice;
         private string _defaultChoiceHint;
 
-        private void Start() => Bind();
+        private void Start()
+        {
+            StyleChoiceWindow();
+            Bind();
+        }
 
         private void OnEnable()
         {
@@ -84,7 +89,7 @@ namespace DeadCells.HUD
             }
 
             foreach (var option in _options)
-                option.RenderPreview(_stats, _player.Health.Max);
+                option.RenderPreview(_stats, _player.Health.Current, _player.Health.Max);
             if (_playerInput == null && _player != null)
                 _playerInput = _player.GetComponent<PlayerInputReader>();
             if (_playerInput != null && _playerInput.enabled)
@@ -174,6 +179,82 @@ namespace DeadCells.HUD
         {
             foreach (var option in _options)
                 option.RenderLevel(_stats);
+        }
+
+        private void StyleChoiceWindow()
+        {
+            if (_windowStyled || _panel == null)
+                return;
+
+            Transform panelTransform = _panel.transform.Find("Upgrade panel");
+            if (panelTransform == null)
+                return;
+            _windowStyled = true;
+
+            var backdrop = _panel.GetComponent<Image>();
+            if (backdrop != null)
+                backdrop.color = new Color(0.015f, 0.02f, 0.03f, 0.84f);
+
+            var panelImage = panelTransform.GetComponent<Image>();
+            if (panelImage != null)
+            {
+                panelImage.color = new Color32(16, 19, 28, 248);
+                panelImage.raycastTarget = false;
+            }
+
+            var frame = panelTransform.GetComponent<Outline>() ?? panelTransform.gameObject.AddComponent<Outline>();
+            frame.effectColor = new Color32(176, 138, 64, 205);
+            frame.effectDistance = new Vector2(2f, -2f);
+
+            StyleHeaderText(panelTransform.Find("Title")?.GetComponent<Text>(), 30, new Color32(236, 190, 86, 255));
+            StyleHeaderText(panelTransform.Find("Instruction")?.GetComponent<Text>(), 20, new Color32(226, 212, 184, 255));
+
+            if (panelTransform.Find("HeaderDivider") == null)
+            {
+                var lineGo = new GameObject("HeaderDivider", typeof(RectTransform), typeof(Image));
+                lineGo.transform.SetParent(panelTransform, false);
+                var lineRect = (RectTransform)lineGo.transform;
+                lineRect.anchorMin = lineRect.anchorMax = new Vector2(0.5f, 0.5f);
+                lineRect.anchoredPosition = new Vector2(0f, 140f);
+                lineRect.sizeDelta = new Vector2(480f, 2f);
+                var line = lineGo.GetComponent<Image>();
+                line.color = new Color32(176, 138, 64, 180);
+                line.raycastTarget = false;
+
+                var gemGo = new GameObject("HeaderGem", typeof(RectTransform), typeof(Image));
+                gemGo.transform.SetParent(panelTransform, false);
+                var gemRect = (RectTransform)gemGo.transform;
+                gemRect.anchorMin = gemRect.anchorMax = new Vector2(0.5f, 0.5f);
+                gemRect.anchoredPosition = new Vector2(0f, 140f);
+                gemRect.sizeDelta = new Vector2(9f, 9f);
+                gemRect.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                var gem = gemGo.GetComponent<Image>();
+                gem.color = new Color32(236, 190, 86, 255);
+                gem.raycastTarget = false;
+            }
+        }
+
+        private static void StyleHeaderText(Text text, int size, Color color)
+        {
+            if (text == null)
+                return;
+
+            text.font = Font.CreateDynamicFontFromOSFont(
+                new[] { "Georgia", "Palatino Linotype", "Cambria", "Times New Roman" }, size) ??
+                Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.fontSize = size;
+            text.fontStyle = FontStyle.Bold;
+            text.color = color;
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = Mathf.Max(14, size - 6);
+            text.resizeTextMaxSize = size;
+            text.alignment = TextAnchor.MiddleCenter;
+            if (!text.TryGetComponent(out Shadow _))
+            {
+                var shadow = text.gameObject.AddComponent<Shadow>();
+                shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
+                shadow.effectDistance = new Vector2(1f, -2f);
+            }
         }
     }
 }
