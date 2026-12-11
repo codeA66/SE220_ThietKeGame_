@@ -4,7 +4,7 @@
 - **Layer**: `Feature`
 - **Type**: `Visual/Feel`
 - **Status**: `In Progress`
-- **Story Approval**: `2026-12-09` *(Swarm worktree `feat/vaulta-pixel-ui-polish` authorized by user)*
+- **Story Approval**: `2026-12-09` *(Authorized by user; originally developed on `feat/vaulta-pixel-ui-polish` and integrated onto `plan/new-boss-death`)*
 - **Handoff Class**: `Player-facing`
 - **Estimate**: `M` *(13 pixel-art sprites @ 24 PPU + VaultA UI/builder polish + EditMode guard tests)*
 - **Manifest Version**: `2026-12-10`
@@ -19,7 +19,7 @@
 - **Look-Dev & Shader Spec (Round 2)**: `design/art/vaulta-lookdev-shader-spec.md`
 - **AGS Sound Bible (Audio Overhaul)**: `design/audio/sound-bible.md`
 - **Art / Style Bible**: `design/art/style-bible.yaml` (`style_bible_version: 1`, `max_delta_e: 28`, curated Vietnamese OFL fonts, `44100 Hz` audio standard)
-- **Workspace Isolation**: Strictly scoped to `D:\thietkegame\.fortress-workspaces\vaulta-pixel-polish` (`feat/vaulta-pixel-ui-polish`). Never modify files or run git/Unity commands against `d:\thietkegame`.
+- **Integration Branch**: `plan/new-boss-death` *(integrated from `feat/vaulta-pixel-ui-polish`, with VaultA audio mix gains calibrated during Playtest Polish pass)*.
 - **Engine | Risk**: `Unity 6000.6.9f1 (URP 2D)` | `MEDIUM`
 - **Engine Notes**: Never manually create/edit/delete `.meta` files; overwrite the 13 existing `VaultA_*.png` files in place so all Unity GUIDs remain intact; never touch `WallTapestry_04.png`.
 
@@ -35,26 +35,26 @@
 
 - **Phase 1 (`@auditor-2`)**: Completed BEFORE visual contact sheet (`vaulta_before_contact_sheet.png`), measured all 13 `VaultA_*.png` + `WallTapestry_04.png` + 8 native 24-PPU Prison references, ran `ags media check sprite` & `font`, and authored `design/assets/specs/vaulta-pixel-polish-assets.md`.
 - **Phase 2 (`@artist`)**: Rebuilds all 13 `VaultA_*.png` in place (raw staging in `design/assets/raw/vaulta/`), passes `ags media check sprite` on all 13, and delivers AFTER contact sheet + Room_VaultA composite preview.
-- **Phase 3 (`@ui-engineer`)**: Updates `NhaGiamGiengChuongBuilder.VaultA.cs`, `Scripts/VaultA/*.cs`, and `Tests/EditMode/VaultAChamberTests.cs` (and rebuilds `VaultA.prefab`/`NhaGiamGiengChuong.unity` only if Unity batchmode runs safely inside the isolated worktree).
+- **Phase 3 (`@ui-engineer`)**: Updated `NhaGiamGiengChuongBuilder.VaultA.cs`, `Scripts/VaultA/*.cs`, and `Tests/EditMode/VaultAChamberTests.cs`, and rebuilt `VaultA.prefab` & `NhaGiamGiengChuong.unity` (with VaultA sanctuary music/ambience/SFX/UI gains calibrated on `plan/new-boss-death` in the Playtest Polish pass).
 - **Phase 4 (`@critic`)**: Strictly read-only `VC-VISUAL-QA`, `AD-VISUAL`, `UX-FLOW`, `LP-CODE-REVIEW`, `ags media check`, and `dotnet build` gate sign-off.
 
 ## Out of Scope
 
 - Modifying `WallTapestry_04.png` or its `135 PPU` centerpiece placement.
 - Refactoring non-VaultA rooms or pre-existing non-VaultA `LegacyRuntime.ttf` calls in `NhaGiamGiengChuongBuilder.cs` (`lines 1697, 1801, 1861, 5350, 5400` used by other rooms).
-- Any changes in root workspace `d:\thietkegame` or Boss Death files.
+- Altering Boss Death encounter files (tracked separately in `production/stories/story-boss-death-phase1.md`).
 
 ## QA Test Cases
 
 - **[TC-1]** (`Media / Visual`): `python .ags/cli.py media check sprite <path> --no-receipt` across all 13 `VaultA_*.png` (`0 FAIL`) + visual inspection of BEFORE vs AFTER contact sheets & Room_VaultA composite.
 - **[TC-2]** (`Font / UX`): `python .ags/cli.py media check font` on modified VaultA C# files (`PASS`, zero `LegacyRuntime.ttf`) + geometry check confirming `InscriptionBanner` top `< 32.215u`.
-- **[TC-3]** (`Build / Unit`): `dotnet build D:\thietkegame\.fortress-workspaces\vaulta-pixel-polish\thietkegame.slnx` (`0 errors`) + `VaultA*Tests` / `A23_RoomVaultAWiring` contract checks.
+- **[TC-3]** (`Build / Unit`): `dotnet build d:/thietkegame/thietkegame.slnx` (`0 errors`) + `VaultA*Tests` / `A23_RoomVaultAWiring` contract checks.
 
 ## Test Evidence
 
 - **Verification Method**: Live RTX 2050 D3D11 URP 2D GPU captures (5 BEFORE vs 7 AFTER `1280x720`, incl. dais `[E] Quan sát` and West return fissure `[E] Quay lại` shots) + real Unity `ShaderData.Pass.CompileVariant` `GLES3x/WebGL` shader verification (`4/4` shaders, all passes & `INSTANCING_ON`, `0 errors, 0 warnings`) + `ags media check sprite/shader/font/value/all` + `dotnet build` (`0 errors`, `0 warnings` in modified VaultA files) + FULL unfiltered Unity EditMode suite (`269/269`, incl. `A12` volumetric cap, zero intra-flame phase seam, mirrored garland unified wind direction, live GPU motion assertions, GLES3/WebGL compile guard, and elevated world-canvas prompt guards) + Unity PlayMode (`1/1` `VaultAPlayTests`) + `ags verify` (`FULL`).
 - **Story Type**: `Visual/Feel`
-- **Status**: `In Progress (Continuation Round complete — awaiting user Playtest Checkpoint #2 Accept)`
+- **Status**: `In Progress (Integrated on plan/new-boss-death + Playtest Polish audio calibration complete — awaiting user Playtest Checkpoint #2 Accept before PR merge)`
 - **BEFORE/AFTER Live GPU Comparison**: `production/qa/evidence/vaulta-polish/vaulta_before_vs_after_contact.png`
 - **6-Shot Live GPU Review Sheet**: `production/qa/evidence/vaulta-polish/r3_review_6up_contact.png`
 - **7-Shot Live GPU Grid**: `production/qa/evidence/vaulta-polish/after_gpu_grid_contact.png`
