@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
+using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.RunFlow;
@@ -25,6 +26,7 @@ namespace DeadCells.BossDeath.Tests
             MinimapHud.SetSequenceBlocked(false);
             DarkFantasyHud.SetVisible(true);
             BossDamagePopup.ClearPoolForTests();
+            AudioSettingsService.SetVoDuckNormalized(0f);
             Time.timeScale = 1f;
         }
 
@@ -35,6 +37,7 @@ namespace DeadCells.BossDeath.Tests
             MinimapHud.SetSequenceBlocked(false);
             DarkFantasyHud.SetVisible(true);
             BossDamagePopup.ClearPoolForTests();
+            AudioSettingsService.SetVoDuckNormalized(0f);
             Time.timeScale = 1f;
 
             for (int i = _created.Count - 1; i >= 0; i--)
@@ -760,6 +763,367 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsFalse(rig.HitStop.IsMenuPaused);
         }
 
+        [Test]
+        public void FakeVictoryExitAmbush_UnlocksDoorWithoutExit_AppliesRemnantOnTriggerOrAutoSweep_AndRunsPhase2ToTrueVictory()
+        {
+            EncounterRig rig = CreateEncounterRig(includeDeathBoss: false, maxBossHealth: 1000);
+            GameObject ambushGo = CreateObject("Phase2AmbushTrigger");
+            ambushGo.transform.position = new Vector3(11.25f, 7.50f, 0f);
+            BoxCollider2D ambushTrigger = ambushGo.AddComponent<BoxCollider2D>();
+            ambushTrigger.isTrigger = true;
+            ambushTrigger.size = new Vector2(2.50f, 15.00f);
+
+            BossDeathPhase2Data phase2Data = ScriptableObject.CreateInstance<BossDeathPhase2Data>();
+            _created.Add(phase2Data);
+            DeathArenaSkyRig skyRig = CreateObject("SkyRig").AddComponent<DeathArenaSkyRig>();
+            AudioSource overdriveSrc = CreateObject("OverdriveMusic").AddComponent<AudioSource>();
+            AudioSource voSrc = CreateObject("BossVo").AddComponent<AudioSource>();
+
+            rig.Encounter.Configure(
+                runSession: rig.RunSession,
+                player: rig.Player.Controller,
+                bounds: rig.Bounds,
+                bossHealthBarHud: rig.BossHud,
+                fadeOverlay: rig.FadeOverlay,
+                flashOverlay: rig.FlashOverlay,
+                cameraFollow: rig.CameraFollow,
+                hitStop: rig.HitStop,
+                leftArenaWall: rig.LeftWall,
+                rightArenaWall: rig.RightWall,
+                bossDoorWall: rig.BossDoorWall,
+                bossDoorCollider: rig.BossDoorWall.WallCollider,
+                exitTrigger: rig.ExitTrigger,
+                ultiDarknessOverlay: rig.UltiDarknessOverlay,
+                ultiDarknessObject: rig.UltiDarknessObject,
+                bossTitleCanvasGroup: rig.TitleCanvasGroup,
+                shadowBackground: rig.ShadowBackground,
+                shadowForeground: rig.ShadowForeground,
+                data: rig.Data,
+                playerInput: rig.Player.Input,
+                phaseHandoffMode: EncounterPhaseHandoffMode.FakeVictoryExitAmbush,
+                phase2AmbushTrigger: ambushTrigger,
+                musicOverdriveSource: overdriveSrc,
+                voSource: voSrc,
+                skyRig: skyRig,
+                phase2Data: phase2Data);
+
+            FakeDefeatInfoBossPhase phase1 = CreateFakeDefeatInfoPhase("death-phase-1", "Death", 1000);
+            FakeDefeatInfoBossPhase phase2 = CreateFakeDefeatInfoPhase("death-phase-2", "DEATH, STORM-CROWNED", 1750);
+            phase2.PlayedWinJingle = true;
+
+            var pendingSequenceE = new AwaitableCompletionSource();
+            int handoffCalls = 0;
+            rig.Encounter.PhaseTransitionSequence = (_, _, ct) =>
+            {
+                handoffCalls++;
+                ct.Register(() => pendingSequenceE.TrySetCanceled());
+                return pendingSequenceE.Awaitable;
+            };
+
+            int lureEvents = 0;
+            int remnantEvents = 0;
+            rig.Encounter.FakeVictoryLureEntered += () => lureEvents++;
+            rig.Encounter.VitalityRemnantGranted += () => remnantEvents++;
+
+            Assert.IsFalse(ambushTrigger.enabled, "Ambush trigger must stay disarmed before Phase 1 defeat.");
+            rig.Encounter.SetPhases(new IBossPhase[] { phase1, phase2 });
+            rig.Encounter.StartEncounter();
+            rig.LeftWall.Close(animate: false);
+            rig.RightWall.Close(animate: false);
+            Assert.AreEqual(BossEncounterState.Fighting, rig.Encounter.State);
+
+            // Spend player resources before Phase 1 ends: 0/3 flasks, 40/100 HP, 1 arrow fired.
+            rig.Player.Controller.Flasks.UpgradeCapacityTo(PlayerFlaskInventory.UpgradedMaxFlasks);
+            for (int i = 0; i < 3; i++)
+            {
+                rig.Player.Health.TakeDamage(new DamageInfo(20, -1, 0f, 0f, false, _root));
+                Assert.IsTrue(rig.Player.Controller.Flasks.TryStartDrink(false));
+                Assert.IsTrue(rig.Player.Controller.Flasks.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
+            }
+            Assert.AreEqual(0, rig.Player.Controller.Flasks.CurrentFlasks);
+            Assert.IsTrue(rig.Player.Health.TakeDamage(new DamageInfo(60, -1, 0f, 0f, false, _root)));
+            Assert.AreEqual(40, rig.Player.Health.Current);
+            PlayerBow bow = rig.Player.Controller.Context.Bow;
+            Assert.IsTrue(bow.TryFire(Vector2.zero, 1, false, bow.Data.GetShot(0)));
+            Assert.AreEqual(bow.Data.AmmoCapacity - 1, bow.Ammo);
+
+            // Complete Phase 1 -> FakeVictoryLure (doors/walls open, DAExit disabled, remnant armed).
+            phase1.RaisePhaseCompleted();
+
+            Assert.AreEqual(1, phase1.DefeatSequenceCount);
+            Assert.AreEqual(1, lureEvents);
+            Assert.AreEqual(BossEncounterState.FakeVictoryLure, rig.Encounter.State);
+            Assert.IsTrue(rig.Encounter.IsFakeVictoryDoorUnlocked);
+            Assert.IsTrue(rig.Encounter.IsVitalityRemnantAvailable);
+            Assert.IsFalse(rig.Encounter.VitalityRemnantCollected);
+            Assert.IsFalse(rig.Encounter.IsExitUnlocked);
+            Assert.IsFalse(rig.ExitCollider.enabled, "DAExit collider MUST stay disabled during FakeVictoryLure.");
+            Assert.IsTrue(ambushTrigger.enabled, "Phase2AmbushTrigger must arm on FakeVictoryLure.");
+            Assert.IsFalse(rig.LeftWall.IsClosed);
+            Assert.IsFalse(rig.RightWall.IsClosed);
+            Assert.IsFalse(rig.BossDoorWall.IsClosed);
+            Assert.IsFalse(rig.BossHud.IsVisible);
+            Assert.IsFalse(rig.Player.Controller.IsInScriptedSequence);
+            Assert.IsFalse(rig.Player.Controller.IsInForcedLock);
+
+            // Negative control: moving player to exit coordinate x=21.2u without Update() ambush keeps DAExit locked.
+            rig.Player.Controller.TeleportTo(new Vector2(21.2f, 0f), 1);
+            Assert.IsFalse(rig.ExitCollider.enabled, "DAExit must remain hard-disabled at x=21.2u during FakeVictoryLure.");
+            Assert.IsFalse(rig.RunSession.IsCompleted, "Touching exit zone during FakeVictoryLure must NEVER complete the run.");
+
+            // X-sweep anti-tunneling in Update() catches player at x=21.2u, clamps <= +11.60u, auto-collects remnant, slams walls/door.
+            BossDeathPlayerTestHarness.InvokePrivateMethod(rig.Encounter, "Update");
+
+            Assert.AreEqual(1, handoffCalls);
+            Assert.AreEqual(BossEncounterState.Phase2Awakening, rig.Encounter.State);
+            Assert.LessOrEqual(rig.Player.PlayerGo.transform.position.x, BossEncounterController.AmbushHeroClampMaxX + 1e-4f,
+                "Ambush trigger must clamp Hero X <= +11.60u before RightArenaWall slams shut.");
+            Assert.IsFalse(ambushTrigger.enabled, "Ambush trigger must disarm immediately once triggered.");
+            Assert.IsFalse(rig.Encounter.IsFakeVictoryDoorUnlocked);
+            Assert.IsTrue(rig.LeftWall.IsClosed);
+            Assert.IsTrue(rig.RightWall.IsClosed);
+            Assert.IsTrue(rig.BossDoorWall.IsClosed);
+            Assert.IsFalse(rig.ExitCollider.enabled);
+
+            // Verify auto-applied Vitality Remnant (+2 flasks -> 2/3, +30% MaxHP -> 70/100, Bow arrows recalled) & idempotency.
+            Assert.AreEqual(1, remnantEvents);
+            Assert.IsTrue(rig.Encounter.VitalityRemnantCollected);
+            Assert.IsFalse(rig.Encounter.IsVitalityRemnantAvailable);
+            Assert.AreEqual(2, rig.Player.Controller.Flasks.CurrentFlasks);
+            Assert.AreEqual(70, rig.Player.Health.Current);
+            Assert.AreEqual(bow.Data.AmmoCapacity, bow.Ammo);
+            Assert.IsFalse(rig.Encounter.TryCollectVitalityRemnant(), "Vitality Remnant must be single-grant idempotent.");
+            Assert.AreEqual(2, rig.Player.Controller.Flasks.CurrentFlasks);
+            Assert.AreEqual(70, rig.Player.Health.Current);
+
+            // Finish Sequence E -> enters Phase 2 Fighting and rebinds BossHud.
+            pendingSequenceE.TrySetResult();
+
+            Assert.AreEqual(BossEncounterState.Fighting, rig.Encounter.State);
+            Assert.AreEqual(1, rig.Encounter.CurrentPhaseIndex);
+            Assert.AreSame(phase2, rig.Encounter.ActivePhase);
+            Assert.AreEqual(1, phase2.BeginCombatCount);
+            Assert.AreSame(phase2.Health, rig.BossHud.BoundHealth);
+            Assert.AreEqual("DEATH, STORM-CROWNED", rig.BossHud.DisplayName);
+            Assert.IsTrue(rig.BossHud.IsVisible);
+
+            // Complete Phase 2 -> respects IBossDefeatSequenceInfo.PlayedWinJingle, unlocks real DAExit, completes run on exit.
+            phase2.RaisePhaseCompleted();
+
+            Assert.AreEqual(1, phase2.DefeatSequenceCount);
+            Assert.IsFalse(rig.Encounter.LastVictoryJinglePlayedByController,
+                "Controller must inspect IBossDefeatSequenceInfo.PlayedWinJingle to skip duplicate jingle.");
+            Assert.AreEqual(BossEncounterState.Completed, rig.Encounter.State);
+            Assert.IsTrue(rig.Encounter.IsExitUnlocked);
+            Assert.IsTrue(rig.ExitCollider.enabled);
+            Assert.IsFalse(rig.RunSession.IsCompleted);
+
+            BossDeathPlayerTestHarness.InvokePrivateMethod(rig.ExitTrigger, "OnTriggerEnter2D", rig.Player.Collider);
+            Assert.IsTrue(rig.RunSession.IsCompleted, "Entering unlocked DAExit after Phase 2 must complete run.");
+        }
+
+        [Test]
+        public void FakeVictoryExitAmbush_StandaloneSinglePhaseNegativeControl_NeverEntersLureAndUnlocksExit()
+        {
+            EncounterRig rig = CreateEncounterRig(includeDeathBoss: false, maxBossHealth: 1000);
+            GameObject ambushGo = CreateObject("StandaloneAmbush");
+            BoxCollider2D ambushTrigger = ambushGo.AddComponent<BoxCollider2D>();
+            rig.Encounter.Configure(
+                runSession: rig.RunSession,
+                player: rig.Player.Controller,
+                bounds: rig.Bounds,
+                bossHealthBarHud: rig.BossHud,
+                fadeOverlay: rig.FadeOverlay,
+                flashOverlay: rig.FlashOverlay,
+                cameraFollow: rig.CameraFollow,
+                hitStop: rig.HitStop,
+                leftArenaWall: rig.LeftWall,
+                rightArenaWall: rig.RightWall,
+                bossDoorWall: rig.BossDoorWall,
+                bossDoorCollider: rig.BossDoorWall.WallCollider,
+                exitTrigger: rig.ExitTrigger,
+                phaseHandoffMode: EncounterPhaseHandoffMode.FakeVictoryExitAmbush,
+                phase2AmbushTrigger: ambushTrigger);
+
+            FakeDefeatInfoBossPhase soloPhase = CreateFakeDefeatInfoPhase("death-phase-1", "Death", 1000);
+            soloPhase.WasSkipped = true;
+            rig.Encounter.SetPhases(new IBossPhase[] { soloPhase });
+            rig.Encounter.StartEncounter();
+            rig.CameraFollow.BeginFocusOverride(new Vector2(2f, 2f), 0.5f);
+            rig.HitStop.Slow(0.5f, 0.35f);
+
+            soloPhase.RaisePhaseCompleted();
+
+            Assert.AreEqual(BossEncounterState.Completed, rig.Encounter.State);
+            Assert.IsFalse(rig.Encounter.IsFakeVictoryDoorUnlocked);
+            Assert.IsFalse(ambushTrigger.enabled);
+            Assert.IsTrue(rig.Encounter.IsExitUnlocked);
+            Assert.IsTrue(rig.ExitCollider.enabled);
+            Assert.IsFalse(rig.CameraFollow.IsFocusOverrideActive, "IBossDefeatSequenceInfo.WasSkipped must snap camera immediately.");
+            Assert.AreEqual(1f, Time.timeScale, 1e-4f, "IBossDefeatSequenceInfo.WasSkipped must restore non-menu Time.timeScale.");
+        }
+
+        [Test]
+        public void AbortAndCleanup_DuringFakeVictoryLure_ClearsTriggerAudioSkyCameraHudAndPreservesMenuPause()
+        {
+            EncounterRig rig = CreateEncounterRig(includeDeathBoss: false, maxBossHealth: 1000);
+            GameObject ambushGo = CreateObject("AbortAmbushTrigger");
+            BoxCollider2D ambushTrigger = ambushGo.AddComponent<BoxCollider2D>();
+            DeathArenaSkyRig skyRig = CreateObject("AbortSkyRig").AddComponent<DeathArenaSkyRig>();
+            Transform cloudLayer = CreateObject("cloud0").transform;
+            cloudLayer.SetParent(skyRig.transform, false);
+            SpriteRenderer cloudSr = cloudLayer.gameObject.AddComponent<SpriteRenderer>();
+            skyRig.Configure(skyRig.transform);
+            skyRig.SetEclipseState(2.3f, new Color(0.8f, 0.25f, 0.25f, 1f));
+
+            AudioSource overdriveSrc = CreateObject("AbortOverdrive").AddComponent<AudioSource>();
+            AudioSource voSrc = CreateObject("AbortVo").AddComponent<AudioSource>();
+
+            rig.Encounter.Configure(
+                runSession: rig.RunSession,
+                player: rig.Player.Controller,
+                bounds: rig.Bounds,
+                bossHealthBarHud: rig.BossHud,
+                fadeOverlay: rig.FadeOverlay,
+                flashOverlay: rig.FlashOverlay,
+                cameraFollow: rig.CameraFollow,
+                hitStop: rig.HitStop,
+                leftArenaWall: rig.LeftWall,
+                rightArenaWall: rig.RightWall,
+                bossDoorWall: rig.BossDoorWall,
+                bossDoorCollider: rig.BossDoorWall.WallCollider,
+                exitTrigger: rig.ExitTrigger,
+                phaseHandoffMode: EncounterPhaseHandoffMode.FakeVictoryExitAmbush,
+                phase2AmbushTrigger: ambushTrigger,
+                musicOverdriveSource: overdriveSrc,
+                voSource: voSrc,
+                skyRig: skyRig);
+
+            FakeDefeatInfoBossPhase phase1 = CreateFakeDefeatInfoPhase("p1", "Death", 1000);
+            FakeDefeatInfoBossPhase phase2 = CreateFakeDefeatInfoPhase("p2", "DEATH, STORM-CROWNED", 1750);
+            rig.Encounter.SetPhases(new IBossPhase[] { phase1, phase2 });
+            rig.Encounter.StartEncounter();
+            phase1.RaisePhaseCompleted();
+
+            Assert.AreEqual(BossEncounterState.FakeVictoryLure, rig.Encounter.State);
+            Assert.IsTrue(ambushTrigger.enabled);
+            AudioSettingsService.SetVoDuckNormalized(1f);
+            rig.CameraFollow.SetCombatOrthoMultiplier(1.12f, 0f);
+            rig.BossHud.SetPhaseTheme(Color.red, Color.yellow);
+            rig.HitStop.SetMenuPaused(true);
+            Assert.AreEqual(0f, Time.timeScale, 1e-5f);
+
+            rig.Encounter.AbortAndCleanup();
+
+            Assert.AreEqual(BossEncounterState.Aborted, rig.Encounter.State);
+            Assert.IsFalse(ambushTrigger.enabled);
+            Assert.IsFalse(rig.Encounter.IsFakeVictoryDoorUnlocked);
+            Assert.IsFalse(rig.Encounter.IsVitalityRemnantAvailable);
+            Assert.IsFalse(rig.Encounter.IsExitUnlocked);
+            Assert.IsFalse(rig.ExitCollider.enabled);
+            Assert.AreEqual(0f, AudioSettingsService.VoDuckNormalized, 1e-5f);
+            Assert.AreEqual(1f, skyRig.EclipseSpeedMultiplier, 1e-5f);
+            Assert.IsFalse(skyRig.HasEclipseTint);
+            Assert.AreEqual(Color.white, cloudSr.color);
+            Assert.AreEqual(1f, rig.CameraFollow.CombatOrthoMultiplier, 1e-5f);
+            Assert.AreEqual(0f, Time.timeScale, 1e-5f, "AbortAndCleanup must preserve active menu pause.");
+            rig.HitStop.SetMenuPaused(false);
+        }
+
+        [Test]
+        public void DeathArenaSkyRig_SetEclipseStateAndReset_ScalesSpeedNonCompoundingAndRestoresTintZeroAlloc()
+        {
+            GameObject rigGo = CreateObject("SkyRigTest");
+            DeathArenaSkyRig skyRig = rigGo.AddComponent<DeathArenaSkyRig>();
+            Transform vortex = CreateObject("vortex").transform;
+            vortex.SetParent(rigGo.transform, false);
+            SpriteRenderer sr = vortex.gameObject.AddComponent<SpriteRenderer>();
+            Color baseColor = new Color(0.5f, 0.7f, 0.9f, 0.8f);
+            sr.color = baseColor;
+
+            skyRig.Configure(rigGo.transform, new[]
+            {
+                new DeathArenaSkyRig.RotatingLayer { Target = vortex, DegreesPerSecond = 10f }
+            });
+
+            skyRig.SetEclipseState(1.8f, new Color(0.8f, 0.4f, 0.5f, 1f));
+            skyRig.SetEclipseState(2.3f, new Color(1f, 0.5f, 0.5f, 1f));
+            skyRig.Tick(1f);
+
+            Assert.AreEqual(2.3f, skyRig.EclipseSpeedMultiplier, 1e-4f);
+            Assert.AreEqual(23f, vortex.localEulerAngles.z, 0.05f, "Speed multiplier must scale base speed, not compound.");
+            Assert.AreEqual(baseColor.r * 1f, sr.color.r, 1e-4f);
+            Assert.AreEqual(baseColor.g * 0.5f, sr.color.g, 1e-4f);
+            Assert.AreEqual(baseColor.a, sr.color.a, 1e-4f);
+
+            skyRig.ResetEclipseImmediate();
+            Assert.AreEqual(1f, skyRig.EclipseSpeedMultiplier, 1e-4f);
+            Assert.IsFalse(skyRig.HasEclipseTint);
+            Assert.AreEqual(baseColor, sr.color);
+            skyRig.Tick(1f);
+            Assert.AreEqual(33f, vortex.localEulerAngles.z, 0.05f);
+        }
+
+        [Test]
+        public void BossHealthBarHud_PhaseThemeAndRefillFraction_HandleZeroNaNAndResetCleanly()
+        {
+            GameObject hudGo = CreateUiObject("Phase2BossHud");
+            CanvasGroup group = hudGo.AddComponent<CanvasGroup>();
+            GameObject fillGo = CreateUiObject("Fill");
+            fillGo.transform.SetParent(hudGo.transform, false);
+            RectTransform fillRect = fillGo.GetComponent<RectTransform>();
+            Image fillImage = fillGo.AddComponent<Image>();
+            Color defaultFillColor = new Color(0.75f, 0.12f, 0.18f, 1f);
+            fillImage.color = defaultFillColor;
+
+            GameObject trailGo = CreateUiObject("Trail");
+            trailGo.transform.SetParent(hudGo.transform, false);
+            RectTransform trailRect = trailGo.GetComponent<RectTransform>();
+            Image trailImage = trailGo.AddComponent<Image>();
+            Color defaultTrailColor = new Color(0.95f, 0.5f, 0.2f, 1f);
+            trailImage.color = defaultTrailColor;
+
+            Text nameText = CreateUiObject("Name").AddComponent<Text>();
+            Text valueText = CreateUiObject("Value").AddComponent<Text>();
+            BossHealthBarHud hud = hudGo.AddComponent<BossHealthBarHud>();
+            hud.Configure(group, fillRect, trailRect, nameText, valueText);
+
+            Health bossHp = CreateObject("Phase2Health").AddComponent<Health>();
+            bossHp.Initialize(1750, 0f);
+
+            Color p2Fill = new Color(0.95f, 0.65f, 0.1f, 1f);
+            Color p2Trail = new Color(0.85f, 0.15f, 0.25f, 1f);
+            hud.SetPhaseTheme(p2Fill, p2Trail);
+            hud.Bind(bossHp, "DEATH, STORM-CROWNED");
+            Assert.AreEqual(p2Fill, fillImage.color);
+            Assert.AreEqual(p2Trail, trailImage.color);
+
+            hud.SetRefillFraction(0f);
+            Assert.AreEqual(0f, hud.CurrentFillFraction, 1e-5f);
+            Assert.AreEqual(0f, fillRect.anchorMax.x, 1e-5f);
+            Assert.IsFalse(fillImage.enabled, "Zero fraction must disable fill Image to prevent 9-slice border pinch.");
+            Assert.AreEqual("0 / 1750", valueText.text);
+
+            hud.SetRefillFraction(0.5f);
+            Assert.AreEqual(0.5f, hud.CurrentFillFraction, 1e-5f);
+            Assert.AreEqual(0.5f, fillRect.anchorMax.x, 1e-5f);
+            Assert.IsTrue(fillImage.enabled);
+            Assert.AreEqual("875 / 1750", valueText.text);
+
+            hud.SetRefillFraction(float.NaN);
+            Assert.AreEqual(0f, hud.CurrentFillFraction, 1e-5f);
+            Assert.IsFalse(fillImage.enabled);
+
+            hud.SetRefillFraction(1.4f);
+            Assert.AreEqual(1f, hud.CurrentFillFraction, 1e-5f);
+            Assert.IsTrue(fillImage.enabled);
+            Assert.AreEqual("1750 / 1750", valueText.text);
+
+            hud.ResetPhaseTheme();
+            Assert.AreEqual(defaultFillColor, fillImage.color);
+            Assert.AreEqual(defaultTrailColor, trailImage.color);
+        }
+
         private sealed class EncounterRig
         {
             public BossDeathPlayerTestHarness Player;
@@ -974,6 +1338,49 @@ namespace DeadCells.BossDeath.Tests
             Health health = go.AddComponent<Health>();
             health.Initialize(maxHealth, invulnerabilityAfterHit: 0f);
             return new FakeBossPhase(phaseId, displayName, health);
+        }
+
+        private FakeDefeatInfoBossPhase CreateFakeDefeatInfoPhase(string phaseId, string displayName, int maxHealth)
+        {
+            GameObject go = CreateObject($"FakeDefeatInfoPhase_{phaseId}");
+            Health health = go.AddComponent<Health>();
+            health.Initialize(maxHealth, invulnerabilityAfterHit: 0f);
+            return new FakeDefeatInfoBossPhase(phaseId, displayName, health);
+        }
+
+        private sealed class FakeDefeatInfoBossPhase : IBossPhase, IBossDefeatSequenceInfo
+        {
+            public string PhaseId { get; }
+            public string DisplayName { get; }
+            public Health Health { get; }
+            public int PrepareForIntroCount { get; private set; }
+            public int BeginCombatCount { get; private set; }
+            public int DefeatSequenceCount { get; private set; }
+            public int AbortCount { get; private set; }
+            public bool PlayedWinJingle { get; set; }
+            public bool WasSkipped { get; set; }
+
+            public event Action<IBossPhase> PhaseCompleted;
+
+            public FakeDefeatInfoBossPhase(string phaseId, string displayName, Health health)
+            {
+                PhaseId = phaseId;
+                DisplayName = displayName;
+                Health = health;
+            }
+
+            public void PrepareForIntro() => PrepareForIntroCount++;
+            public void BeginCombat() => BeginCombatCount++;
+
+            public Awaitable RunDefeatSequenceAsync(CancellationToken ct)
+            {
+                ct.ThrowIfCancellationRequested();
+                DefeatSequenceCount++;
+                return BossUnscaledWait.Completed();
+            }
+
+            public void AbortAndCleanup() => AbortCount++;
+            public void RaisePhaseCompleted() => PhaseCompleted?.Invoke(this);
         }
 
         private sealed class FakeBossPhase : IBossPhase
