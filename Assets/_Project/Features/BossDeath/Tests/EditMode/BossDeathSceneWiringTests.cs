@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
+using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.RunFlow;
@@ -435,6 +436,28 @@ namespace DeadCells.BossDeath.Tests
             Assert.That(safeArea.anchorMin.y, Is.InRange(0.035f, 0.05f));
             Assert.That(1f - safeArea.anchorMax.x, Is.InRange(0.035f, 0.05f));
             Assert.That(1f - safeArea.anchorMax.y, Is.InRange(0.035f, 0.05f));
+
+            // 9. MasterAudioMixer routing guard on all BossDeath prefabs carrying AudioSources
+            string[] sfxAudioPrefabs =
+            {
+                "Boss_Death.prefab",
+                "Death_ArenaWall.prefab",
+                "Death_Chain.prefab",
+                "Death_HomingSoul.prefab",
+                "Death_Sickle.prefab"
+            };
+            foreach (string prefabName in sfxAudioPrefabs)
+            {
+                AudioSource[] sources = prefabs[prefabName].GetComponentsInChildren<AudioSource>(true);
+                Assert.Greater(sources.Length, 0, $"{prefabName} must carry at least one AudioSource.");
+                foreach (AudioSource src in sources)
+                {
+                    Assert.IsNotNull(src.outputAudioMixerGroup,
+                        $"{prefabName}/{src.name} AudioSource must route through MasterAudioMixer (never null).");
+                    Assert.AreEqual(AudioSettingsService.GroupSfxGameplay, src.outputAudioMixerGroup.name,
+                        $"{prefabName}/{src.name} AudioSource must route to '{AudioSettingsService.GroupSfxGameplay}'.");
+                }
+            }
         }
 
         [Test]
@@ -539,16 +562,32 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(soEnc.FindProperty("_flashOverlay").objectReferenceValue);
             Assert.IsNotNull(soEnc.FindProperty("_shadowBackground").objectReferenceValue);
             Assert.IsNotNull(soEnc.FindProperty("_shadowForeground").objectReferenceValue);
-            Assert.IsNotNull(soEnc.FindProperty("_musicIntroSource").objectReferenceValue);
-            Assert.IsNotNull(soEnc.FindProperty("_musicLoopSource").objectReferenceValue);
-            Assert.IsNotNull(soEnc.FindProperty("_sfxSource").objectReferenceValue);
-            Assert.IsNotNull(soEnc.FindProperty("_arenaAmbienceSource").objectReferenceValue,
+            var musicIntroSrc = soEnc.FindProperty("_musicIntroSource").objectReferenceValue as AudioSource;
+            var musicLoopSrc = soEnc.FindProperty("_musicLoopSource").objectReferenceValue as AudioSource;
+            var encounterSfxSrc = soEnc.FindProperty("_sfxSource").objectReferenceValue as AudioSource;
+            var arenaAmbienceSrc = soEnc.FindProperty("_arenaAmbienceSource").objectReferenceValue as AudioSource;
+            Assert.IsNotNull(musicIntroSrc);
+            Assert.IsNotNull(musicLoopSrc);
+            Assert.IsNotNull(encounterSfxSrc);
+            Assert.IsNotNull(arenaAmbienceSrc,
                 "BossEncounterController must wire _arenaAmbienceSource to ArenaAmbienceSource.");
+            Assert.AreEqual(AudioSettingsService.GroupMusic, musicIntroSrc.outputAudioMixerGroup?.name,
+                "MusicIntroSource must route to MasterAudioMixer/Music.");
+            Assert.AreEqual(AudioSettingsService.GroupMusic, musicLoopSrc.outputAudioMixerGroup?.name,
+                "MusicLoopSource must route to MasterAudioMixer/Music.");
+            Assert.AreEqual(AudioSettingsService.GroupSfxGameplay, encounterSfxSrc.outputAudioMixerGroup?.name,
+                "EncounterSfxSource must route to MasterAudioMixer/SFX_Gameplay.");
+            Assert.AreEqual(AudioSettingsService.GroupAmbience, arenaAmbienceSrc.outputAudioMixerGroup?.name,
+                "ArenaAmbienceSource must route to MasterAudioMixer/Ambience.");
 
             var bossDoorWall = soEnc.FindProperty("_bossDoorWall").objectReferenceValue as DeathArenaWall;
             var rightArenaWall = soEnc.FindProperty("_rightArenaWall").objectReferenceValue as DeathArenaWall;
             Assert.IsNotNull(bossDoorWall);
             Assert.IsNotNull(rightArenaWall);
+            AudioSource bossDoorAudio = bossDoorWall.GetComponent<AudioSource>();
+            Assert.IsNotNull(bossDoorAudio, "BossDoor must carry an AudioSource.");
+            Assert.AreEqual(AudioSettingsService.GroupSfxGameplay, bossDoorAudio.outputAudioMixerGroup?.name,
+                "BossDoor AudioSource must route to MasterAudioMixer/SFX_Gameplay.");
             Assert.AreEqual(DeathArenaWall.GroundLayer, bossDoorWall.gameObject.layer,
                 "BossDoor must be on layer Ground (6).");
             var soBossDoor = new SerializedObject(bossDoorWall);
