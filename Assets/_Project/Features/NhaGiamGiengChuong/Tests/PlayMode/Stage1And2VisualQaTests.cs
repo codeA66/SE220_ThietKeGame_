@@ -7,6 +7,7 @@ using DeadCells.HUD;
 using DeadCells.Player;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -19,17 +20,17 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
     /// Post-Processing + live HUD/Minimap screenshots under production/qa/evidence/stage1-stage2/
     /// and asserts zero banned fonts (LegacyRuntime / Arial / Segoe UI) at runtime.
     /// </summary>
-    public sealed class Stage1And2VisualQaTests
+    public sealed class Stage1And2VisualQaTests : InputTestFixture
     {
         private const int CaptureWidth = 1280;
         private const int CaptureHeight = 720;
         private const string EvidenceRelativeDir = "production/qa/evidence/stage1-stage2";
 
-        [TearDown]
-        public void TearDown()
+        public override void TearDown()
         {
             Time.timeScale = 1f;
             MinimapHud.SetSequenceBlocked(false);
+            base.TearDown();
         }
 
         [UnityTest]
