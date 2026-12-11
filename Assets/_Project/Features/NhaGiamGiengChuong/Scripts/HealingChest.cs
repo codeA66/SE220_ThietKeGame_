@@ -11,12 +11,15 @@ using UnityEngine.UI;
 namespace DeadCells.NhaGiamGiengChuong
 {
     /// <summary>
-    /// Full-heal chest with one free use, or two with the supply reserve. A configured gold cost enables
-    /// one extra heal after the free stock is exhausted. Revalidates the interacting player at grant time.
+    /// Flask-refill chest with one free use, or two with the supply reserve. A configured gold cost enables
+    /// one extra flask refill after the free stock is exhausted. Revalidates the interacting player at grant time.
     /// </summary>
     public sealed class HealingChest : MonoBehaviour
     {
         public const string FullHealthMessage = "Đầy máu";
+        public const string FullFlasksMessage = "Bình máu đã đầy";
+        private const string LegacyPromptText = "[E] Hồi đầy máu";
+        private const string DefaultFlaskPromptText = "[E] Hồi bình máu";
 
         [SerializeField] private LevelRunController _run;
         [SerializeField] private PlayerController _player;
@@ -38,6 +41,7 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField, Min(0)] private int _paidHealGoldCost;
 
         private InputAction _interactAction;
+        private PlayerFlaskInventory _playerFlasks;
         private int _usesSpent;
         private bool _paidHealUsed;
         private bool _isGranting;
@@ -74,7 +78,8 @@ namespace DeadCells.NhaGiamGiengChuong
             GameObject glowHighlight = null,
             Health playerHealth = null,
             BoxCollider2D playerCollider = null,
-            GameObject fullHealthFeedback = null)
+            GameObject fullHealthFeedback = null,
+            PlayerFlaskInventory playerFlasks = null)
         {
             UnsubscribeInput();
             _run = run;
@@ -90,6 +95,7 @@ namespace DeadCells.NhaGiamGiengChuong
             _playerHealth = playerHealth;
             _playerCollider = playerCollider;
             _fullHealthFeedback = fullHealthFeedback;
+            _playerFlasks = playerFlasks;
             _usesSpent = 0;
             _paidHealUsed = false;
             _isGranting = false;
@@ -138,13 +144,15 @@ namespace DeadCells.NhaGiamGiengChuong
             _glowVisible = hasReward;
 
             var health = ResolvePlayerHealth();
+            var flasks = ResolvePlayerFlasks();
             var col = ResolvePlayerCollider();
             bool canInteract = (hasReward || HasPaidHeal)
                 && _run != null && _run.IsPlaying
                 && !IsInputBlocked()
                 && health != null && health.IsAlive
+                && flasks != null
                 && IsColliderInTrigger(col);
-            _promptVisible = canInteract && health.Current < health.Max;
+            _promptVisible = canInteract && !flasks.IsFull;
 
             if (_fullHealthFeedback != null && (!canInteract || _promptVisible))
             {
@@ -153,12 +161,14 @@ namespace DeadCells.NhaGiamGiengChuong
 
             if (_promptLabel != null && hasReward)
                 _promptLabel.text = HasSupplyReserve
-                    ? (remainingUses == 2 ? "[E] Hồi máu (còn 2)" : "[E] Hồi máu (còn 1)")
-                    : _basePromptLabel;
+                    ? (remainingUses == 2 ? "[E] Hồi bình máu (còn 2)" : "[E] Hồi bình máu (còn 1)")
+                    : (string.IsNullOrEmpty(_basePromptLabel) || _basePromptLabel == LegacyPromptText
+                        ? DefaultFlaskPromptText
+                        : _basePromptLabel);
             else if (_promptLabel != null && _promptVisible)
             {
                 int price = PaidHealGoldCost;
-                _promptLabel.text = Wallet.Gold >= price ? $"[E] Hồi máu · {price} vàng" : $"Cần {price} vàng";
+                _promptLabel.text = Wallet.Gold >= price ? $"[E] Hồi bình máu · {price} vàng" : $"Cần {price} vàng";
             }
             if (_promptIndicator != null)
                 _promptIndicator.SetActive(_promptVisible);
@@ -190,8 +200,8 @@ namespace DeadCells.NhaGiamGiengChuong
             () => TryInteract(actor, actorHealth, actorCollider);
 
         /// <summary>
-        /// Validates all conditions at grant time, reports "Đầy máu" if full HP, or uses one full heal.
-        /// Guards against re-entrancy from the wallet, health and feedback callbacks.
+        /// Validates all conditions at grant time, reports "Bình máu đã đầy" if flasks are full, or refills flasks to MaxFlasks.
+        /// Guards against re-entrancy from the wallet, flask and feedback callbacks.
         /// </summary>
         public bool TryInteract(GameObject actor, Health actorHealth, Collider2D actorCollider)
         {
@@ -208,19 +218,26 @@ namespace DeadCells.NhaGiamGiengChuong
                 ? expectedPlayer.gameObject
                 : (expectedCollider != null ? expectedCollider.gameObject : null);
             var expectedHealth = ResolvePlayerHealth();
+            var expectedFlasks = ResolvePlayerFlasks();
             if (expectedActor == null || actor != expectedActor || expectedCollider == null || actorCollider != expectedCollider ||
-                expectedHealth == null || actorHealth != expectedHealth || !actorHealth.IsAlive || !IsColliderInTrigger(actorCollider))
+                expectedHealth == null || actorHealth != expectedHealth || !actorHealth.IsAlive ||
+                expectedFlasks == null || !IsColliderInTrigger(actorCollider))
                 return false;
 
             _isGranting = true;
             try
             {
-                if (actorHealth.Current >= actorHealth.Max)
+                if (expectedFlasks.IsFull)
                 {
-                    _lastFeedbackMessage = FullHealthMessage;
+                    _lastFeedbackMessage = FullFlasksMessage;
                     if (_fullHealthFeedback != null)
+                    {
+                        var feedbackLabel = _fullHealthFeedback.GetComponentInChildren<Text>(true);
+                        if (feedbackLabel != null)
+                            feedbackLabel.text = FullFlasksMessage;
                         _fullHealthFeedback.SetActive(true);
-                    FeedbackShown?.Invoke(FullHealthMessage);
+                    }
+                    FeedbackShown?.Invoke(FullFlasksMessage);
                     RefreshVisualState();
                     return false;
                 }
@@ -238,7 +255,7 @@ namespace DeadCells.NhaGiamGiengChuong
                     }
                 }
 
-                actorHealth.RestoreFull();
+                expectedFlasks.RefillToFull();
                 _lastFeedbackMessage = string.Empty;
                 if (_fullHealthFeedback != null)
                     _fullHealthFeedback.SetActive(false);
@@ -330,6 +347,14 @@ namespace DeadCells.NhaGiamGiengChuong
             if (p != null)
                 return p.Health != null ? p.Health : p.GetComponent<Health>();
             return _run != null ? _run.PlayerHealth : null;
+        }
+
+        private PlayerFlaskInventory ResolvePlayerFlasks()
+        {
+            if (_playerFlasks != null)
+                return _playerFlasks;
+            var p = ResolvePlayer();
+            return p != null ? p.Flasks : null;
         }
     }
 }
