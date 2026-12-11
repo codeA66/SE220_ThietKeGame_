@@ -64,10 +64,10 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Assert.IsTrue(chest.HasReward, $"[P03/{label}/Outside] Reward untouched.");
             Assert.AreEqual(string.Empty, chest.LastFeedbackMessage);
 
-            // 2. Inside trigger at full HP: press Interact -> "Đầy máu", reward preserved
+            // 2. Inside trigger at full flasks: press Interact -> "Bình máu đã đầy", reward preserved
             PlayModeTestHelper.PositionPlayerAtFeet(player, new Vector2(72f, 0f));
             yield return new WaitForFixedUpdate();
-            Assert.AreEqual(player.Health.Max, player.Health.Current);
+            Assert.AreEqual(player.Flasks.MaxFlasks, player.Flasks.CurrentFlasks);
 
             string feedback = null;
             int heals = 0;
@@ -75,18 +75,21 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             chest.Healed += () => heals++;
 
             yield return TapInteract(useGamepad);
-            Assert.AreEqual(HealingChest.FullHealthMessage, feedback, $"[P03/{label}/FullHP] Expected 'Đầy máu'.");
-            Assert.IsTrue(chest.HasReward, $"[P03/{label}/FullHP] Reward must remain.");
+            Assert.AreEqual(HealingChest.FullFlasksMessage, feedback, $"[P03/{label}/FullFlasks] Expected 'Bình máu đã đầy'.");
+            Assert.IsTrue(chest.HasReward, $"[P03/{label}/FullFlasks] Reward must remain.");
             Assert.AreEqual(0, heals);
 
-            // 3. Take damage inside trigger -> prompt appears; press Interact -> restores full HP once, prompt & glow off
+            // 3. Drink 1 flask inside trigger -> prompt appears; press Interact -> refills flasks to Max, prompt & glow off
             Assert.IsTrue(player.Health.TakeDamage(new DamageInfo(35, 1, 0f, 0f, false, null)));
+            Assert.IsTrue(player.Flasks.TryStartDrink(false));
+            Assert.IsTrue(player.Flasks.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
+            Assert.AreEqual(1, player.Flasks.CurrentFlasks);
             yield return null;
-            Assert.IsTrue(chest.PromptVisible, $"[P03/{label}/Damaged] Prompt must be visible.");
+            Assert.IsTrue(chest.PromptVisible, $"[P03/{label}/MissingFlask] Prompt must be visible.");
 
             yield return TapInteract(useGamepad);
-            Assert.AreEqual(player.Health.Max, player.Health.Current, $"[P03/{label}/Healed] Must restore to Max HP.");
-            Assert.AreEqual(1, heals, $"[P03/{label}/Healed] Heal count expected=1.");
+            Assert.AreEqual(player.Flasks.MaxFlasks, player.Flasks.CurrentFlasks, $"[P03/{label}/Refilled] Must restore to Max flasks.");
+            Assert.AreEqual(1, heals, $"[P03/{label}/Refilled] Refill count expected=1.");
             Assert.IsTrue(chest.IsConsumed);
             Assert.IsFalse(chest.PromptVisible);
             Assert.IsFalse(chest.GlowVisible);
@@ -96,11 +99,13 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Wallet.Reset();
             yield return new WaitForSeconds(0.6f);
             Assert.IsTrue(player.Health.TakeDamage(new DamageInfo(25, 1, 0f, 0f, false, null)));
-            int expectedDamagedHp = player.Health.Current;
-            Assert.Less(expectedDamagedHp, player.Health.Max);
+            Assert.IsTrue(player.Flasks.TryStartDrink(false));
+            Assert.IsTrue(player.Flasks.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
+            int expectedRemainingFlasks = player.Flasks.CurrentFlasks;
+            Assert.Less(expectedRemainingFlasks, player.Flasks.MaxFlasks);
 
             yield return TapInteract(useGamepad);
-            Assert.AreEqual(expectedDamagedHp, player.Health.Current, $"[P03/{label}/SecondDamage] Must stay damaged.");
+            Assert.AreEqual(expectedRemainingFlasks, player.Flasks.CurrentFlasks, $"[P03/{label}/SecondSpend] Must stay spent.");
             Assert.AreEqual(1, heals);
             var prompt = chest.PromptIndicator.GetComponentInChildren<Text>(true);
             Assert.IsTrue(chest.PromptVisible);
@@ -108,9 +113,9 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
 
             Wallet.AddGold(chest.PaidHealGoldCost);
             yield return null;
-            Assert.AreEqual("[E] Hồi máu · 25 vàng", prompt.text);
+            Assert.AreEqual("[E] Hồi bình máu · 25 vàng", prompt.text);
             yield return TapInteract(useGamepad);
-            Assert.AreEqual(player.Health.Max, player.Health.Current);
+            Assert.AreEqual(player.Flasks.MaxFlasks, player.Flasks.CurrentFlasks);
             Assert.AreEqual(2, heals);
             Assert.AreEqual(0, Wallet.Gold);
             Assert.IsFalse(chest.HasPaidHeal);

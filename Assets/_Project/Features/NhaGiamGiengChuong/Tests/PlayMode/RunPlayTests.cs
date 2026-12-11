@@ -532,6 +532,8 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             PlayModeTestHelper.PositionPlayerAtFeet(player1, new Vector2(72f, 0f));
             yield return new WaitForFixedUpdate();
             player1.Health.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null));
+            Assert.IsTrue(player1.Flasks.TryStartDrink(false));
+            Assert.IsTrue(player1.Flasks.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
             Assert.IsTrue(chest1.TryInteract());
             Assert.IsTrue(chest1.IsConsumed);
 
