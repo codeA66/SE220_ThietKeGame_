@@ -66,9 +66,9 @@
 - **Verification Method**: `dotnet build thietkegame.slnx -m:1` + unfiltered `unity test --mode EditMode` & `--mode PlayMode` + `python .ags/cli.py simulate combat-ttk` + `python .ags/cli.py verify` + `python .ags/cli.py media check all` + Stackpowers independent verifier (`sp evidence create/validate` & `sp gate evaluate`) + Checkpoint #2 Playtest Card.
 - **Story Type**: `Visual/Feel`
 - **Required evidence**: `EditMode & PlayMode NUnit XMLs + Stackpowers independent SHA receipt + .ags/state/receipt.json (FULL) + 5 viewport PNGs (>=320x180) + .ags/state/media-receipt.json (0 FAIL) + 8 AGS Studio Panel gates + PO Gate APPROVE + media_hash[:8]`
-- **Status**: `In Progress — Wave 1 Active (Checkpoint #1 Approved)`
-- **Automated Tests**: `Pre-execution planning baseline: ags check gdd (8/8 sections PASS) + ags simulate combat-ttk --seed 42 (PASS, 0 warnings, input_hash 2683d45a); Wave 1 T01/T02 executing`
-- **Run & Visual Observation**: `Executing Wave 1 (T01 -> T02)`
+- **Status**: `In Progress — Wave 1 (T01 + T02) Merged & Verified; Wave 2 (T03 || T04) Ready`
+- **Automated Tests**: `Wave 1 T01 (17/17 PASS @ a086a927, .stackpowers/evidence/t01-data-flask.xml) + T02 (54/54 filtered PASS, t02-encounter-chest-hud.xml) + FULL unfiltered EditMode (362/362 PASS, 0 failed/errors/skipped, .stackpowers/evidence/wave1-editmode-full.xml); Stackpowers independent receipts t01-receipt.json & t02-receipt.json (sp gate evaluate PASS, 0 violations); Studio Panel PASS (LP-CODE-REVIEW, QL-TEST-COVERAGE, UX-FLOW, AU-SOUND-BIBLE); Codex PO Gate (gpt-6-astra max) APPROVE; ags check coherence MATCH & check creativity PASS (249 files)`
+- **Run & Visual Observation**: `Wave 1 C# core + flask economy + FakeVictoryExitAmbush foundation merged into feat/boss-death-phase2 @ 150aa8de; Wave 2 (T03 || T04) unblocked. Runtime visual captures 08..12 & PlayMode scheduled in Wave 4 T08.`
 
 ## Completion Notes
 
