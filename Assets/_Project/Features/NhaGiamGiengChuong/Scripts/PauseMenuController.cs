@@ -55,6 +55,7 @@ namespace DeadCells.NhaGiamGiengChuong
             _restartButton = restartButton;
             _quitButton = quitButton;
             _isPaused = false;
+            ApplyMenuStyle();
 
             if (_panelRoot != null)
                 _panelRoot.SetActive(false);
@@ -65,8 +66,50 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private void Awake()
         {
+            ApplyMenuStyle();
             if (!_isPaused && _panelRoot != null)
                 _panelRoot.SetActive(false);
+        }
+
+        private void ApplyMenuStyle()
+        {
+            if (_panelRoot == null)
+                return;
+
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var texts = _panelRoot.GetComponentsInChildren<Text>(true);
+            foreach (var text in texts)
+            {
+                if (text == null)
+                    continue;
+                text.resizeTextForBestFit = true;
+                text.resizeTextMinSize = Mathf.Max(14, text.fontSize * 3 / 4);
+                text.resizeTextMaxSize = text.fontSize;
+                text.horizontalOverflow = HorizontalWrapMode.Wrap;
+                text.verticalOverflow = VerticalWrapMode.Overflow;
+                if (font != null)
+                    text.font = font;
+            }
+
+            StyleButton(_resumeButton, new Color32(176, 138, 64, 255));
+            StyleButton(_restartButton, new Color32(176, 138, 64, 255));
+            StyleButton(_quitButton, new Color32(150, 42, 48, 255));
+        }
+
+        private static void StyleButton(Button button, Color accent)
+        {
+            if (button == null)
+                return;
+
+            var colors = button.colors;
+            colors.normalColor = new Color32(48, 40, 36, 255);
+            colors.highlightedColor = accent;
+            colors.selectedColor = accent;
+            colors.pressedColor = new Color32(110, 28, 34, 255);
+            colors.disabledColor = new Color32(65, 58, 52, 180);
+            colors.fadeDuration = 0.12f;
+            button.colors = colors;
+            button.navigation = new Navigation { mode = Navigation.Mode.Automatic };
         }
 
         private void OnEnable()

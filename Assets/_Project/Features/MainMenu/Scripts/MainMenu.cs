@@ -29,6 +29,8 @@ namespace DeadCells.MainMenu
         {
             Time.timeScale = 1f;
             _font = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Palatino Linotype", "Cambria", "Times New Roman" }, 16);
+            if (_font == null)
+                _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             BuildUi();
         }
 
@@ -81,21 +83,27 @@ namespace DeadCells.MainMenu
                 AddDiamond(canvasObject.transform, corner, new Vector2(corner.x == 0f ? 38f : -38f, corner.y == 0f ? 38f : -38f), 44f);
 
             Text title = NewText("Title", canvasObject.transform, _title, 130, Gold);
-            Place(title.rectTransform, new Vector2(0f, 230f), new Vector2(1400f, 180f));
+            Place(title.rectTransform, new Vector2(0f, 238f), new Vector2(1500f, 174f));
             var outline = title.gameObject.AddComponent<Outline>();
             outline.effectColor = Crimson;
             outline.effectDistance = new Vector2(3f, -3f);
-            title.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0f, -10f);
+            var titleShadow = title.gameObject.AddComponent<Shadow>();
+            titleShadow.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            titleShadow.effectDistance = new Vector2(0f, -10f);
+
+            Text subtitle = NewText("Subtitle", canvasObject.transform, "NGỤC GIẾNG CHUÔNG", 32, Bone);
+            subtitle.fontStyle = FontStyle.Normal;
+            Place(subtitle.rectTransform, new Vector2(0f, 128f), new Vector2(1200f, 42f));
 
             // Divider under the title.
             Image line = NewImage("Divider", canvasObject.transform, DimGold);
-            Place(line.rectTransform, new Vector2(0f, 130f), new Vector2(760f, 3f));
+            Place(line.rectTransform, new Vector2(0f, 88f), new Vector2(760f, 3f));
             AddDiamond(line.transform, new Vector2(0.5f, 0.5f), Vector2.zero, 26f);
             AddDiamond(line.transform, new Vector2(0f, 0.5f), Vector2.zero, 12f);
             AddDiamond(line.transform, new Vector2(1f, 0.5f), Vector2.zero, 12f);
 
-            GameObject play = NewButton("Play", canvasObject.transform, "PLAY", new Vector2(0f, -10f), Play);
-            NewButton("Quit", canvasObject.transform, "QUIT", new Vector2(0f, -140f), Quit);
+            GameObject play = NewButton("Play", canvasObject.transform, "BẮT ĐẦU", new Vector2(0f, -8f), Play);
+            NewButton("Quit", canvasObject.transform, "THOÁT GAME", new Vector2(0f, -124f), Quit);
             // Keyboard and gamepad need something selected to start from.
             if (EventSystem.current != null)
                 EventSystem.current.SetSelectedGameObject(play);
@@ -113,8 +121,10 @@ namespace DeadCells.MainMenu
             colors.highlightedColor = Gold;
             colors.selectedColor = Gold;
             colors.pressedColor = Crimson;
+            colors.disabledColor = DimGold;
             colors.fadeDuration = 0.15f;
             button.colors = colors;
+            button.navigation = new Navigation { mode = Navigation.Mode.Automatic };
             button.onClick.AddListener(onClick);
 
             Image plate = NewImage("Plate", border.transform, Plate);
@@ -207,6 +217,11 @@ namespace DeadCells.MainMenu
             text.fontStyle = FontStyle.Bold;
             text.alignment = TextAnchor.MiddleCenter;
             text.color = color;
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = Mathf.Max(18, size * 2 / 3);
+            text.resizeTextMaxSize = size;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
             text.raycastTarget = false;
             return text;
         }
