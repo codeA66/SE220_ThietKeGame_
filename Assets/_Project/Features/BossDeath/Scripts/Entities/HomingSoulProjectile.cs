@@ -52,6 +52,7 @@ namespace DeadCells.BossDeath
         private Action<HomingSoulProjectile> _poolRelease;
         private Action<AudioClip> _externalSfxPlayer;
         private VfxSpawner _vfxSpawner;
+        private TrailRenderer _trailRenderer;
         private bool _initialized;
 
         public bool AutoTickInUnityLifecycle { get; set; } = true;
@@ -89,6 +90,11 @@ namespace DeadCells.BossDeath
             _poolRelease = poolRelease;
         }
 
+        private void OnDisable()
+        {
+            ResolveTrailRenderer()?.Clear();
+        }
+
         public void ReturnToPool()
         {
             _initialized = false;
@@ -98,6 +104,7 @@ namespace DeadCells.BossDeath
             _onHitTarget = null;
             IsExpired = true;
             HasHitTarget = false;
+            ResolveTrailRenderer()?.Clear();
 
             if (this != null && gameObject != null)
             {
@@ -123,11 +130,6 @@ namespace DeadCells.BossDeath
             Action<AudioClip> playSfx = null,
             Action<Health, DamageInfo> onHitTarget = null)
         {
-            if (gameObject != null && !gameObject.activeSelf)
-            {
-                gameObject.SetActive(true);
-            }
-
             _position = originPos;
             _initialAngleRad = NormalizeAngleRad(initialAngleRad);
             _initialSpeedUnitsPerSec = Mathf.Max(0.01f, initialSpeedUnitsPerSec);
@@ -160,7 +162,18 @@ namespace DeadCells.BossDeath
             HasHitTarget = false;
             _initialized = true;
 
+            // Sync transform to originPos and flush any pooled trail points BEFORE enabling the GameObject
+            // so pooled TrailRenderers never draw a full-arena streak from the previous death position.
             SyncTransform();
+            TrailRenderer trail = ResolveTrailRenderer();
+            trail?.Clear();
+
+            if (gameObject != null && !gameObject.activeSelf)
+            {
+                gameObject.SetActive(true);
+            }
+
+            trail?.Clear();
         }
 
         private void Update()
@@ -343,6 +356,7 @@ namespace DeadCells.BossDeath
             {
                 _target = null;
                 _targetHealth = null;
+                ResolveTrailRenderer()?.Clear();
                 if (this != null && gameObject != null)
                 {
                     gameObject.SetActive(false);
@@ -373,6 +387,20 @@ namespace DeadCells.BossDeath
             }
 
             return col.GetComponentInParent<Health>();
+        }
+
+        private TrailRenderer ResolveTrailRenderer()
+        {
+            if (_trailRenderer == null && this != null)
+            {
+                _trailRenderer = GetComponent<TrailRenderer>();
+                if (_trailRenderer == null)
+                {
+                    _trailRenderer = GetComponentInChildren<TrailRenderer>(true);
+                }
+            }
+
+            return _trailRenderer;
         }
 
         private void SyncTransform()
