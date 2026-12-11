@@ -26,7 +26,7 @@ namespace DeadCells.BossDeath
 
         private readonly Vector3[] _boltPoints = new Vector3[BoltSegmentCount];
         private readonly Collider2D[] _hitScratch = new Collider2D[8];
-        private readonly HashSet<Health> _hitDedup = new HashSet<Health>();
+        private readonly HashSet<Health> _hitDedup = new HashSet<Health>(8);
 
         private Action<SkyLightningPillarEntity> _poolRelease;
         private Action<Health, DamageInfo> _onHitTarget;

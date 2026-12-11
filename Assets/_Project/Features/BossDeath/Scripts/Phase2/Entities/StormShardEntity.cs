@@ -36,8 +36,9 @@ namespace DeadCells.BossDeath
         [SerializeField] private Light2D _shardLight;
 
         private readonly Collider2D[] _hitScratch = new Collider2D[8];
-        private readonly HashSet<Health> _arcHitDedup = new HashSet<Health>();
+        private readonly HashSet<Health> _arcHitDedup = new HashSet<Health>(8);
 
+        private Action<DamageInfo> _cachedOnShardDied;
         private Action<StormShardEntity> _poolRelease;
         private Action<StormShardEntity, bool> _onDeactivated;
         private Action<Health, DamageInfo> _onArcHitPlayer;
@@ -389,22 +390,24 @@ namespace DeadCells.BossDeath
         {
             if (_health != null && !_healthHooked)
             {
-                _health.Died += OnShardDied;
+                _cachedOnShardDied ??= OnShardDied;
+                _health.Died += _cachedOnShardDied;
                 _healthHooked = true;
             }
         }
 
         private void UnhookHealth()
         {
-            if (_health != null && _healthHooked)
+            if (_health != null && _healthHooked && _cachedOnShardDied != null)
             {
-                _health.Died -= OnShardDied;
+                _health.Died -= _cachedOnShardDied;
                 _healthHooked = false;
             }
         }
 
         private void EnsureComponents()
         {
+            _cachedOnShardDied ??= OnShardDied;
             if (_health == null)
             {
                 _health = GetComponent<Health>();

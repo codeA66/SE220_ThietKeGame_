@@ -93,6 +93,8 @@ namespace DeadCells.BossDeath
 
                         if (item == null)
                         {
+                            // Caller rented oldest without calling Activate(); maintain FIFO ordering cleanly.
+                            _active.Remove(oldest);
                             item = oldest;
                         }
                     }

@@ -131,6 +131,7 @@ namespace DeadCells.BossDeath.Tests
             int pairStartCount = 0;
             int pairFollowUpCount = 0;
             bool previousActionWasPairEnd = false;
+            DeathPhase2SkillId? prevSkill = null;
             float simTime = 0f;
 
             for (int tick = 0; tick < 10000; tick++)
@@ -153,6 +154,14 @@ namespace DeadCells.BossDeath.Tests
 
                 AiDecision decision = director.ChooseNextDecision(in snap);
                 Assert.AreNotEqual(DeathPhase2Action.None, decision.Action, $"Stall at tick {tick}");
+
+                if (prevSkill.HasValue)
+                {
+                    Assert.AreNotEqual(prevSkill.Value, decision.SkillId,
+                        $"Back-to-back skill repeat in Stage 2B at tick {tick}: {decision.SkillId}");
+                }
+
+                prevSkill = decision.SkillId;
 
                 if (decision.IsRhythmPairFirst)
                 {
@@ -440,6 +449,79 @@ namespace DeadCells.BossDeath.Tests
             long allocated = GC.GetAllocatedBytesForCurrentThread() - beforeBytes;
 
             Assert.AreEqual(0L, allocated, $"Expected 0 B steady-state GC allocation across 1,000 ticks, saw {allocated} B.");
+        }
+
+        [Test]
+        public void AntiRepeat_WhenOnlyOneReadySkillIsInRangeBand_FallsBackInsteadOfRepeating()
+        {
+            BossDeathPhase2Data data = CreateData();
+            var director = new DeathPhase2AiDirector(data, new SeededGameRandom(2026u));
+            var ready = new float[6];
+
+            // Distance 24.0u: only P2_02_SpireLattice ([0, 25.5]) is strictly in-band even though all 5 skills are ready.
+            DeathPhase2SkillId? prevSkill = null;
+            for (int tick = 0; tick < 200; tick++)
+            {
+                var snap = new AiPerceptionSnapshot(
+                    currentTime: tick * 2f,
+                    bossPosition: new Vector2(-12.0f, 3.0f),
+                    heroPosition: new Vector2(12.0f, 0f),
+                    arenaLeftX: -12.75f,
+                    arenaRightX: 12.75f,
+                    bossHpRatio: 0.80f,
+                    stormCharge: 0,
+                    stage: DeathPhase2Stage.Stage2A,
+                    skillReadyAt: ready);
+
+                AiDecision decision = director.ChooseNextDecision(in snap);
+                if (prevSkill.HasValue)
+                {
+                    Assert.AreNotEqual(prevSkill.Value, decision.SkillId,
+                        $"Must broaden candidates when only 1 ready skill is in-band (tick {tick}, skill {decision.SkillId}).");
+                }
+
+                prevSkill = decision.SkillId;
+            }
+        }
+
+        [Test]
+        public void SampleSoloAiLockSeconds_AndReset_RespectConfiguredRangesAndClearState()
+        {
+            BossDeathPhase2Data data = CreateData();
+            var director = new DeathPhase2AiDirector(data, new SeededGameRandom(123u));
+
+            for (int i = 0; i < 40; i++)
+            {
+                float lock2A = director.SampleSoloAiLockSeconds(DeathPhase2Stage.Stage2A);
+                Assert.GreaterOrEqual(lock2A, data.Stage2AAiLockRange.x - 1e-5f);
+                Assert.LessOrEqual(lock2A, data.Stage2AAiLockRange.y + 1e-5f);
+
+                float lock2B = director.SampleSoloAiLockSeconds(DeathPhase2Stage.Stage2B);
+                Assert.GreaterOrEqual(lock2B, data.Stage2BAiLockRange.x - 1e-5f);
+                Assert.LessOrEqual(lock2B, data.Stage2BAiLockRange.y + 1e-5f);
+            }
+
+            director.SetStage2BEntered(true);
+            director.EvaluateStunDuration(1.0f, 5.0f, hasSuperArmor: false, isCinematicActive: false);
+            var snap = new AiPerceptionSnapshot(
+                currentTime: 6.0f,
+                bossPosition: new Vector2(0f, 3.0f),
+                heroPosition: new Vector2(5.5f, 0f),
+                arenaLeftX: -12.75f,
+                arenaRightX: 12.75f,
+                bossHpRatio: 0.30f,
+                stormCharge: 0,
+                stage: DeathPhase2Stage.Stage2B);
+            director.ChooseNextDecision(in snap);
+            Assert.Greater(director.RecentHistoryCount, 0);
+            Assert.Greater(director.StunHitCount, 0);
+
+            director.Reset();
+            Assert.IsFalse(director.Stage2BEntered);
+            Assert.IsFalse(director.HasPendingFollowUp);
+            Assert.IsFalse(director.LastTurnWasRhythmPair);
+            Assert.AreEqual(0, director.RecentHistoryCount);
+            Assert.AreEqual(0, director.StunHitCount);
         }
     }
 }

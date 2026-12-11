@@ -18,7 +18,7 @@ namespace DeadCells.BossDeath
         [SerializeField] private TrailRenderer _trailRenderer;
 
         private readonly Collider2D[] _hitScratch = new Collider2D[8];
-        private readonly HashSet<Health> _hitDedup = new HashSet<Health>();
+        private readonly HashSet<Health> _hitDedup = new HashSet<Health>(8);
 
         private Action<EclipseBladeProjectile> _poolRelease;
         private Action<Health, DamageInfo> _onHitTarget;
@@ -122,8 +122,10 @@ namespace DeadCells.BossDeath
                 _spriteRenderer.enabled = true;
             }
 
-            // Snap transform BEFORE clearing trail and enabling GameObject to eliminate pooled smears.
-            transform.position = new Vector3(_position.x, _position.y, transform.position.z);
+            // Snap transform & reset rotation BEFORE clearing trail and enabling GameObject to eliminate pooled smears.
+            transform.SetPositionAndRotation(
+                new Vector3(_position.x, _position.y, transform.position.z),
+                Quaternion.identity);
             ClearTrail();
 
             _isActiveInPool = true;

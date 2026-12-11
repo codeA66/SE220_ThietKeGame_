@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
@@ -11,7 +12,8 @@ namespace DeadCells.BossDeath.Tests
 {
     public sealed class DeathPhase2PoolsAndShardsTests
     {
-        private readonly List<Object> _created = new List<Object>();
+        private static readonly Action<StormShardEntity, bool> NoOpShardDeactivated = (_, __) => { };
+        private readonly List<UnityEngine.Object> _created = new List<UnityEngine.Object>();
         private BossSubEntityPools _pools;
         private GameObject _root;
 
@@ -33,7 +35,7 @@ namespace DeadCells.BossDeath.Tests
             {
                 if (_created[i] != null)
                 {
-                    Object.DestroyImmediate(_created[i]);
+                    UnityEngine.Object.DestroyImmediate(_created[i]);
                 }
             }
 
@@ -67,7 +69,16 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(4, _pools.TotalStormShardsCreated, "Expected zero extra instantiations on reuse cycles.");
             Assert.AreEqual(0, _pools.ActiveStormShardCount);
 
-            // Overflow beyond hard cap recycles oldest active safely without exceeding cap 4 / 8 / 2
+            // Overflow beyond hard cap recycles oldest active safely without exceeding caps 4 / 8 / 2
+            for (int i = 0; i < 8; i++)
+            {
+                StormShardEntity shard = _pools.RentStormShard();
+                shard.Activate(new Vector2(i, 2f), radiusUnits: 0.55f, lifetimeSeconds: 8.0f);
+            }
+
+            Assert.AreEqual(BossSubEntityPools.StormShardHardCap, _pools.TotalStormShardsCreated);
+            Assert.AreEqual(BossSubEntityPools.StormShardHardCap, _pools.ActiveStormShardCount);
+
             var activeBlades = new List<EclipseBladeProjectile>();
             for (int i = 0; i < 12; i++)
             {
@@ -78,6 +89,15 @@ namespace DeadCells.BossDeath.Tests
 
             Assert.AreEqual(BossSubEntityPools.EclipseBladeHardCap, _pools.TotalEclipseBladesCreated);
             Assert.AreEqual(BossSubEntityPools.EclipseBladeHardCap, _pools.ActiveEclipseBladeCount);
+
+            for (int i = 0; i < 5; i++)
+            {
+                EclipseSafeRingOverlay ring = _pools.RentSafeRing();
+                ring.Activate(Vector2.zero, radiusUnits: 2.6f, durationSeconds: 0.5f, Color.red);
+            }
+
+            Assert.AreEqual(BossSubEntityPools.SafeRingHardCap, _pools.TotalSafeRingsCreated);
+            Assert.AreEqual(BossSubEntityPools.SafeRingHardCap, _pools.ActiveSafeRingCount);
         }
 
         [Test]
@@ -91,8 +111,9 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(bow);
             int initialAmmo = bow.Ammo;
 
-            // Fire a real arrow so bow ammo drops by 1 and an active RecoverableArrow exists
-            Vector2 shardPos = new Vector2(4.0f, 1.5f);
+            // Align shard squarely in horizontal arrow corridor from player muzzle so real RecoverableArrow physics hit it
+            Vector2 muzzleOffset = bow.Data.GetMuzzleOffset(crouching: false);
+            Vector2 shardPos = new Vector2(muzzleOffset.x + 2.0f, muzzleOffset.y);
             StormShardEntity shard = _pools.RentStormShard();
             int stormCharge = 3;
             bool shatterObserved = false;
@@ -110,42 +131,52 @@ namespace DeadCells.BossDeath.Tests
                         stormCharge = Mathf.Max(0, stormCharge - 1);
                     }
                 });
-
-            // Position shard right in front of player arrow line and start a conductive arc
             Physics2D.SyncTransforms();
+
             shard.IgniteConductiveArc(
                 targetPoint: new Vector2(0f, 1.0f),
                 telegraphSeconds: 0.42f,
                 damage: 12,
                 playerMask: 1 << BossDeathPlayerTestHarness.PlayerLayer);
             Assert.IsTrue(shard.IsArcTelegraphing);
+            Assert.AreEqual(1, shard.Health.Max);
 
-            // Contact check: standing directly on shard deals ZERO contact damage to player
+            // Contact check: ticking active shard deals ZERO contact damage to player
             int hpBefore = player.Health.Current;
             _pools.TickAll(0.10f);
             Assert.AreEqual(hpBefore, player.Health.Current, "Storm Shards must deal zero contact damage.");
 
-            // Fire bow shot straight toward shard, then simulate arrow step until shard dies or arrow recalls
+            // Fire real bow shot straight into shard collider & step RecoverableArrow FixedUpdate WITHOUT ResetShots()
             Assert.IsTrue(bow.TryFire(player.Controller.transform.position, facing: 1, crouching: false, bow.GetNextShot()));
             Assert.AreEqual(initialAmmo - 1, bow.Ammo);
 
-            // Direct 1-HP hurtbox strike mirrors melee or arrow contact killing shard cleanly
-            Assert.IsNotNull(shard.Hurtbox);
-            Assert.IsNotNull(shard.Hurtbox.Target);
-            Assert.AreEqual(1, shard.Health.Max);
-            bool killed = shard.Hurtbox.Target.TakeDamage(
-                new DamageInfo(25, 1, 0f, 0f, false, player.PlayerGo));
-            Assert.IsTrue(killed);
+            RecoverableArrow[] arrows = UnityEngine.Object.FindObjectsByType<RecoverableArrow>(FindObjectsSortMode.None);
+            RecoverableArrow liveArrow = null;
+            for (int i = 0; i < arrows.Length; i++)
+            {
+                if (arrows[i] != null && arrows[i].gameObject.activeInHierarchy)
+                {
+                    liveArrow = arrows[i];
+                    break;
+                }
+            }
 
-            // Shatter drains -1 Storm Charge, cancels arc telegraph immediately, and returns shard to pool
-            Assert.IsTrue(shatterObserved);
+            Assert.IsNotNull(liveArrow, "Expected an active launched RecoverableArrow in scene.");
+
+            for (int step = 0; step < 30 && shard.IsActiveInPool; step++)
+            {
+                Physics2D.SyncTransforms();
+                BossDeathPlayerTestHarness.InvokePrivateMethod(liveArrow, "FixedUpdate");
+            }
+
+            // Real arrow collision shattered the 1 HP shard, drained -1 Storm Charge, cancelled arc,
+            // AND automatically recalled/refunded ammo without calling bow.ResetShots().
+            Assert.IsTrue(shatterObserved, "Live RecoverableArrow hit should shatter 1 HP StormShard.");
             Assert.AreEqual(2, stormCharge);
             Assert.IsFalse(shard.IsArcTelegraphing);
             Assert.IsFalse(shard.IsActiveInPool);
-
-            // Recall any remaining flying arrow -> ammo returns cleanly to initialAmmo
-            bow.ResetShots();
-            Assert.AreEqual(initialAmmo, bow.Ammo);
+            Assert.IsFalse(liveArrow.gameObject.activeSelf, "Recalled arrow must return cleanly to bow pool.");
+            Assert.AreEqual(initialAmmo, bow.Ammo, "Shattering StormShard with Bow must automatically refund ammo without ResetShots().");
         }
 
         [Test]
@@ -337,6 +368,96 @@ namespace DeadCells.BossDeath.Tests
                 Assert.IsFalse(src.Contains("Awaitable.WaitForSecondsAsync"), $"Forbidden WaitForSecondsAsync in {files[i]}");
                 Assert.IsFalse(materialCloneRegex.IsMatch(src), $"Forbidden .material access in {files[i]}");
             }
+        }
+
+        [Test]
+        public void StormShardEntity_ConductiveArcHonorsDamageFilter_DealsDamage_AndExpiresWithoutChargeDrain()
+        {
+            _pools.Prewarm(_root.transform);
+
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(0f, 0f));
+            BossDeathPlayerTestHarness.InvokePrivateMethod(player.Controller, "Start");
+            Physics2D.SyncTransforms();
+
+            // 1. Arc strike respects Player DamageFilter (i-frames parity)
+            StormShardEntity blockedShard = _pools.RentStormShard();
+            blockedShard.Activate(new Vector2(-2.0f, 0.8f), radiusUnits: 0.55f, lifetimeSeconds: 8.0f);
+            blockedShard.IgniteConductiveArc(
+                targetPoint: new Vector2(2.0f, 0.8f),
+                telegraphSeconds: 0.42f,
+                damage: 12,
+                playerMask: 1 << BossDeathPlayerTestHarness.PlayerLayer);
+
+            int hpBefore = player.Health.Current;
+            player.Health.DamageFilter = _ => false;
+            _pools.TickAll(0.45f);
+            Assert.AreEqual(hpBefore, player.Health.Current, "Conductive arc must honor Player DamageFilter.");
+
+            // 2. Unblocked conductive arc deals configured 12 dmg cleanly & shard expires naturally at 8.0s without shatter charge drain
+            player.Health.DamageFilter = null;
+            int expiredCallbacks = 0;
+            bool wasShattered = false;
+            StormShardEntity activeShard = _pools.RentStormShard();
+            activeShard.Activate(
+                spawnPos: new Vector2(-2.0f, 0.8f),
+                radiusUnits: 0.55f,
+                lifetimeSeconds: 1.0f,
+                onDeactivated: (_, shattered) =>
+                {
+                    expiredCallbacks++;
+                    wasShattered = shattered;
+                });
+            activeShard.IgniteConductiveArc(
+                targetPoint: new Vector2(2.0f, 0.8f),
+                telegraphSeconds: 0.42f,
+                damage: 12,
+                playerMask: 1 << BossDeathPlayerTestHarness.PlayerLayer);
+
+            _pools.TickAll(0.45f);
+            Assert.AreEqual(hpBefore - 12, player.Health.Current);
+
+            _pools.TickAll(0.65f);
+            Assert.IsFalse(activeShard.IsActiveInPool);
+            Assert.AreEqual(1, expiredCallbacks);
+            Assert.IsFalse(wasShattered, "Natural lifetime expiry must report shatteredByPlayer=false (no Storm Charge drain).");
+        }
+
+        [Test]
+        public void PoolSteadyState_RentActivateTickReturn_AllocatesZeroManagedBytes()
+        {
+            _pools.Prewarm(_root.transform);
+
+            // Warmup all 5 lanes + MPB + cached delegate + HashSet capacity
+            for (int w = 0; w < 6; w++)
+            {
+                StepAllPoolLanesOnce(expireShardNaturally: w % 2 == 1);
+            }
+
+            long beforeBytes = GC.GetAllocatedBytesForCurrentThread();
+            for (int cycle = 0; cycle < 50; cycle++)
+            {
+                StepAllPoolLanesOnce(expireShardNaturally: cycle % 2 == 1);
+            }
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - beforeBytes;
+
+            Assert.AreEqual(0L, allocated, $"Expected 0 B steady-state GC allocation across 50 pool cycles, saw {allocated} B.");
+        }
+
+        private void StepAllPoolLanesOnce(bool expireShardNaturally)
+        {
+            StormShardEntity shard = _pools.RentStormShard();
+            shard.Activate(new Vector2(-2f, 2f), 0.55f, expireShardNaturally ? 0.10f : 8.0f, null, NoOpShardDeactivated);
+            SkyLightningPillarEntity pillar = _pools.RentLightningPillar();
+            pillar.Activate(new Vector2(2f, 0f), 2.2f, 15f, 0.50f, 0.22f, 26, 1 << 7);
+            EclipseBladeProjectile blade = _pools.RentEclipseBlade();
+            blade.Activate(new Vector2(0f, 2.4f), Vector2.right * 10f, new Vector2(1.8f, 0.9f), 1.5f, 22, 1 << 7);
+            EclipseAfterimageEntity afterimage = _pools.RentAfterimage();
+            afterimage.Activate(Vector2.zero, null, false, Color.white, 0.50f);
+            EclipseSafeRingOverlay ring = _pools.RentSafeRing();
+            ring.Activate(Vector2.zero, 2.6f, 0.50f, Color.red);
+
+            _pools.TickAll(0.12f);
+            _pools.ReturnAllToPool();
         }
     }
 }

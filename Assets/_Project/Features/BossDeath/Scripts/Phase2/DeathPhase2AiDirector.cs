@@ -366,7 +366,7 @@ namespace DeadCells.BossDeath
                     continue;
                 }
 
-                if (!IsSkillReady(in snap, entry.FirstSkill))
+                if (!IsSkillReady(in snap, entry.FirstSkill) || !IsSkillReady(in snap, entry.FollowUpSkill))
                 {
                     continue;
                 }
@@ -417,7 +417,7 @@ namespace DeadCells.BossDeath
             bool cornerPinned = IsCornerPinned(in snap);
             int candidateCount = BuildCandidates(in snap, distanceToHero, readyActiveCount, inBandOnly: true, cornerPinned);
 
-            if (candidateCount == 0)
+            if (candidateCount == 0 || (readyActiveCount >= 2 && AllCandidatesMatchRecentZero(candidateCount)))
             {
                 candidateCount = BuildCandidates(in snap, distanceToHero, readyActiveCount, inBandOnly: false, cornerPinned);
             }
@@ -433,24 +433,26 @@ namespace DeadCells.BossDeath
                     postActionExhaustionLockSeconds: earliestCfg != null ? earliestCfg.GetPunishLockSeconds(snap.Stage) : 0.55f);
             }
 
-            ApplyAntiRepeatAndWindowFilter(candidateCount, enforceWindowCap: true);
+            ApplyAntiRepeatAndWindowFilter(candidateCount, readyActiveCount, enforceWindowCap: true);
             float totalWeight = SumCandidateWeights(candidateCount);
 
             if (totalWeight <= 0f)
             {
-                RebuildRawCandidateWeights(in snap, distanceToHero, inBandOnly: true, cornerPinned, ref candidateCount);
-                if (candidateCount == 0)
-                {
-                    RebuildRawCandidateWeights(in snap, distanceToHero, inBandOnly: false, cornerPinned, ref candidateCount);
-                }
-
-                ApplyAntiRepeatAndWindowFilter(candidateCount, enforceWindowCap: false);
+                RebuildRawCandidateWeights(in snap, distanceToHero, inBandOnly: false, cornerPinned, ref candidateCount);
+                ApplyAntiRepeatAndWindowFilter(candidateCount, readyActiveCount, enforceWindowCap: true);
                 totalWeight = SumCandidateWeights(candidateCount);
             }
 
             if (totalWeight <= 0f)
             {
-                // Only valid case: <= 1 candidate and it happened to be last cast; restore base weights
+                RebuildRawCandidateWeights(in snap, distanceToHero, inBandOnly: false, cornerPinned, ref candidateCount);
+                ApplyAntiRepeatAndWindowFilter(candidateCount, readyActiveCount, enforceWindowCap: false);
+                totalWeight = SumCandidateWeights(candidateCount);
+            }
+
+            if (totalWeight <= 0f)
+            {
+                // Only valid case: readyActiveCount <= 1 and it happened to be last cast; restore base weights
                 for (int i = 0; i < candidateCount; i++)
                 {
                     BossDeathPhase2Data.Phase2SkillConfig cfg = _data.GetSkill(_candidates[i].SkillId);
@@ -559,9 +561,28 @@ namespace DeadCells.BossDeath
             }
         }
 
-        private void ApplyAntiRepeatAndWindowFilter(int candidateCount, bool enforceWindowCap)
+        private bool AllCandidatesMatchRecentZero(int candidateCount)
         {
-            if (candidateCount <= 1 || _recentCount <= 0)
+            if (candidateCount <= 0 || _recentCount <= 0)
+            {
+                return false;
+            }
+
+            DeathPhase2SkillId recent0 = _recentHistory[0];
+            for (int i = 0; i < candidateCount; i++)
+            {
+                if (_candidates[i].SkillId != recent0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private void ApplyAntiRepeatAndWindowFilter(int candidateCount, int readyActiveCount, bool enforceWindowCap)
+        {
+            if (readyActiveCount < 2 || candidateCount <= 0 || _recentCount <= 0)
             {
                 return;
             }
