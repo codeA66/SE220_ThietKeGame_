@@ -37,7 +37,7 @@
 | Shot # | Timecode | Framing | Camera Move | Subject / Action | Lighting / VFX Cue | Audio Cue |
 |---|---|---|---|---|---|---|
 | `A1` | `0.00–0.55s` | Medium-Close | Smooth dip-in (`0.55s`, `0.92x` ortho) + tremor shake `0.32` | Hero freezes at Exit Door as abyss cracks widen beneath floor | `ExitWhiteGradient` cyan floor beam ramps `alpha 0.0 -> 0.90` + expands vertically | Ambient duck |
-| `A2` | `0.55–1.65s` | Medium-Tight Grab Hold | Chain ascends (`13.5 u/s`, `~0.48s`) -> `0.08s` HitStop + tight push-in (`0.84x` ortho) + `0.62s` visible struggle hold | `DeathChainEntity` erupts from `y - 6.5u`, latches visibly around Hero torso so player reads the rotting hand & chain before yank | `ChainGrabVfx` + `GrabAuraHalo` + `ChainGrabSparks` | `ChainGrabSfx` (single shot) |
+| `A2` | `0.55–1.65s` | Medium-Tight Grab Hold | Chain ascends (`13.5 u/s`, `~0.48s`) -> `0.08s` HitStop + tight push-in (`0.84x` ortho) + `0.62s` visible struggle hold | `DeathChainEntity` erupts from `y - 7.5u`, latches visibly around Hero torso so player reads the rotting hand & chain before yank | `ChainGrabVfx` + `GrabAuraHalo` + `ChainGrabSparks` | `ChainGrabSfx` (single shot) |
 | `A3` | `1.65–2.80s` | Tracking Dive | Heavy downward `Punch(down, 0.45, 0.28s)` + shake `0.45` -> smooth downward chase (`0.72s`) -> fade (`0.42s`) | Hero dragged into readable kinematic noclip dive (`14.5 u/s`) through intact East Wing masonry with `DeathChainEntity` anchored `24u` deep underground during the dive so zero chain stub remains on screen | `BossScreenFadeOverlay` `0 -> 1`; stage continuation `EnterDeathArena` -> `LoadSceneAsync(2)` | Chain loop tail |
 
 ### Sequence B: `EnterDeathArenaSequence` (`DeathArena.unity` Arrival Drop-In)

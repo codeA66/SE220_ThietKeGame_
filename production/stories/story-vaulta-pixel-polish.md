@@ -3,12 +3,12 @@
 - **Epic**: `vaulta-pixel-ui-polish`
 - **Layer**: `Feature`
 - **Type**: `Visual/Feel`
-- **Status**: `In Progress`
-- **Story Approval**: `2026-12-09` *(Authorized by user; originally developed on `feat/vaulta-pixel-ui-polish` and integrated onto `plan/new-boss-death`)*
+- **Status**: `Complete`
+- **Story Approval**: `2026-12-09` *(Authorized by user; originally developed on `feat/vaulta-pixel-ui-polish` and integrated onto `plan/new-boss-death`; Checkpoint #2 accepted `2026-12-11`)*
 - **Handoff Class**: `Player-facing`
 - **Estimate**: `M` *(13 pixel-art sprites @ 24 PPU + VaultA UI/builder polish + EditMode guard tests)*
-- **Manifest Version**: `2026-12-10`
-- **Last Updated**: `2026-12-10`
+- **Manifest Version**: `2026-12-11`
+- **Last Updated**: `2026-12-11`
 
 ---
 
@@ -54,7 +54,7 @@
 
 - **Verification Method**: Live RTX 2050 D3D11 URP 2D GPU captures (5 BEFORE vs 7 AFTER `1280x720`, incl. dais `[E] Quan sát` and West return fissure `[E] Quay lại` shots) + real Unity `ShaderData.Pass.CompileVariant` `GLES3x/WebGL` shader verification (`4/4` shaders, all passes & `INSTANCING_ON`, `0 errors, 0 warnings`) + `ags media check sprite/shader/font/value/all` + `dotnet build` (`0 errors`, `0 warnings` in modified VaultA files) + FULL unfiltered Unity EditMode suite (`269/269`, incl. `A12` volumetric cap, zero intra-flame phase seam, mirrored garland unified wind direction, live GPU motion assertions, GLES3/WebGL compile guard, and elevated world-canvas prompt guards) + Unity PlayMode (`1/1` `VaultAPlayTests`) + `ags verify` (`FULL`).
 - **Story Type**: `Visual/Feel`
-- **Status**: `In Progress (Integrated on plan/new-boss-death + Playtest Polish audio calibration complete — awaiting user Playtest Checkpoint #2 Accept before PR merge)`
+- **Status**: `Complete (Integrated on plan/new-boss-death at 9fccb778 + Playtest Polish audio calibration complete + Stage1And2VisualQaTests InputTestFixture isolation verified at 342/342 EditMode & 21/21 unfiltered PlayMode PASS; Checkpoint #2 accepted 2026-12-11)`
 - **BEFORE/AFTER Live GPU Comparison**: `production/qa/evidence/vaulta-polish/vaulta_before_vs_after_contact.png`
 - **6-Shot Live GPU Review Sheet**: `production/qa/evidence/vaulta-polish/r3_review_6up_contact.png`
 - **7-Shot Live GPU Grid**: `production/qa/evidence/vaulta-polish/after_gpu_grid_contact.png`

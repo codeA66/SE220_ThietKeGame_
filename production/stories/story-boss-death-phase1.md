@@ -3,12 +3,12 @@
 - **Epic**: `boss-death-phase1` *(orchestrated via `.stackpowers/task-graph.json` `T01`–`T12`)*
 - **Layer**: `Feature`
 - **Type**: `Visual/Feel`
-- **Status**: `In Progress`
-- **Story Approval**: `2026-12-08` *(Checkpoint #1 approved by user to unlock Wave 1 `T01`–`T04`)*
+- **Status**: `Complete`
+- **Story Approval**: `2026-12-08` *(Checkpoint #1 approved by user to unlock Wave 1 `T01`–`T04`; Checkpoint #2 Playtest accepted & PR closure authorized `2026-12-11`)*
 - **Handoff Class**: `Player-facing`
 - **Estimate**: `L` *(12 DAG nodes across 7 waves in `.stackpowers/task-graph.json`)*
-- **Manifest Version**: `2026-12-10`
-- **Last Updated**: `2026-12-10`
+- **Manifest Version**: `2026-12-11`
+- **Last Updated**: `2026-12-11`
 
 ---
 
@@ -16,7 +16,7 @@
 
 - **Goal**: Replicate Dead Cells 0BC Boss Death (Adele) end-to-end as Encounter Phase 1 (boss AI, damage mechanics, 3-room `DeathArena`, `Main_Level` chain-pull exit, extracted `res.pak` assets/SFX, Boss HUD, 3-stage `RunFlow`) with a clean `IBossPhase` handoff so custom Encounter Phase 2 can plug in later without rewriting Phase 1.
 - **GDD / Spec**: `docs/superpowers/specs/2026-12-06-boss-death-phase1-design.md` *(reference spec)* + `docs/superpowers/plans/2026-12-06-boss-death-phase1.md` *(12-task execution plan)*
-- **Contract & DAG**: `.stackpowers/contract.json` (`id: boss-death-phase1`, rev `4`, `authority.allow_merge: true`) | `.stackpowers/task-graph.json` (`graph_id: boss-death-phase1-dag`, nodes `T01`–`T12`, integration branch `plan/new-boss-death`) | `.stackpowers/feature-map.json`
+- **Contract & DAG**: `.stackpowers/contract.json` (`id: boss-death-phase1`, rev `5`, `authority.allow_merge: true`) | `.stackpowers/task-graph.json` (`graph_id: boss-death-phase1-dag`, nodes `T01`–`T12`, integration branch `plan/new-boss-death`) | `.stackpowers/feature-map.json`
 - **Art / Style Bible**: `design/art/style-bible.yaml` (2D dark fantasy gothic, `hd_hand_painted`, ACES tonemapper, 44.1 kHz PCM WAV audio, `crimson_pro_bold.ttf` Vietnamese OFL serif display typography)
 - **Engine | Risk**: `Unity 6000.6.9f1 (URP 2D)` | `HIGH`
 - **Engine Notes**: Follow `docs/engine-reference/unity/VERSION.md` — Unity 6 URP 2D; zero `Awaitable.WaitForSecondsAsync` (use `BossUnscaledWait.WaitForUnscaledSecondsAsync` so HitStop `Time.timeScale == 0` and EditMode tests never deadlock); zero manual `.meta` edits outside Unity; all Unity CLI operations (`unity test`, asset import, scene/prefab building) run sequentially on root workspace `d:/thietkegame`.
@@ -65,15 +65,15 @@
 - **Verification Method**: `dotnet build d:/thietkegame/thietkegame.slnx` + `unity test d:/thietkegame --mode EditMode` + `python d:/thietkegame/.ags/cli.py verify` + `python d:/thietkegame/.ags/cli.py media check` + Stackpowers independent verifier (`sp evidence create/validate` & `sp gate evaluate`) + Playtest & Game Feel Tuning Card at Checkpoint #2.
 - **Story Type**: `Visual/Feel`
 - **Required evidence**: `EditMode & PlayMode test logs + Stackpowers SHA receipt + .ags/state/receipt.json (FULL) + viewport PNG (>=320x180) + .ags/state/media-receipt.json + VC-VISUAL-QA/LF-LOOKDEV-JUICE + AU-SOUND-BIBLE + media_hash[:8]`
-- **Status**: `In Progress (Waves 1–7 T01–T12 ALL MERGED + Overhaul + GOTY Polish + Cutscene Cinema + Playtest Polish + Pre-PR Fix pass on plan/new-boss-death; awaiting pr-integrator final verification & user Checkpoint #2 Accept before PR merge)`
-- **Automated Tests**: `Pre-PR Fix pass re-verifying full EditMode & unfiltered PlayMode suites after final combat/chain/cinema/shader/audio fixes (prior Playtest Polish baseline: 336/336 EditMode + 14/14 PlayMode = 350/350 PASS, 0 failed, 0 skipped; dotnet build 0 errors; ags simulate combat-ttk 1950 HP PASS)`
-- **Run & Visual Observation**: `6/6 real PlayMode 1280x720 screenshots PASS (0.00% clipped, 0 FAIL) in production/qa/evidence/story-boss-death-phase1/ (01_da_entrance .. 06_cutscene_defeat_lightning); 17 Boss Death VFX migrated onto Mat_BossDeath_Additive.mat HDR emissive; 42/42 project audio files PASS (0 FAIL, 0 WARN) with HitImpactSfxSource routed to SFX_Gameplay; Phase 2 docs stashed off branch for future feat/boss-death-phase2; awaiting rebuilt DeadCells.exe & user Checkpoint #2 Accept.`
+- **Status**: `Complete (Checkpoint #2 Playtest accepted & PR authorized 2026-12-11; all Waves 1–7 T01–T12, Overhaul, GOTY Polish, Cutscene Cinema, Playtest Polish & Pre-PR Fix verified on plan/new-boss-death)`
+- **Automated Tests**: `dotnet build thietkegame.slnx -m:1 (0 errors) + EditMode 342/342 PASS (0 failed, 0 skipped, prepr-editmode.xml) + UNFILTERED PlayMode 21/21 PASS across all 9 fixtures (0 failed, 0 skipped, prepr-playmode.xml, 0 PaletteSwapGlow2D/SRP Batcher warnings) + verify_guardrails.py PASSED (15,924 files, 7,924 unique GUIDs) + ags simulate combat-ttk 1950 HP PASS (1b44063ab9b5) + ags verify FULL PASS (88ee3dac938f)`
+- **Run & Visual Observation**: `7/7 real PlayMode 1280x720 screenshots PASS (0.00% clipped, 0 FAIL) in production/qa/evidence/story-boss-death-phase1/ (01_da_entrance .. 07_boss_corpse_ground); 17 Boss Death VFX on Mat_BossDeath_Additive.mat HDR emissive; 42/42 project audio files PASS (0 FAIL, 0 WARN) with 10/10 DeathArena & BossDeath AudioSources bound to MasterAudioMixer (Music/Ambience/SFX_Gameplay); Build/Windows/DeadCells.exe rebuilt Clean (ExitCode=0); Phase 2 docs stashed cleanly onto feat/boss-death-phase2.`
 
 ## Completion Notes
 
-- `Pending Checkpoint #2: Playtest Polish & Pre-PR Fix pass (1950 HP rebalance, fair SoulUltimate 0.55 ratio / 3.5s dodge / 1 soul-on-escalation / 18s CD, chain/cinema/shader/audio hardening, Phase 2 docs stashed for Phase 2 branch) completing final pr-integrator build/test/receipt verification prior to user Playtest Accept & PR merge.`
+- `Phase 1 closed & shipped for PR into main (2026-12-11): 1950 HP Boss Death Phase 1 + fair SoulUltimate (0.55 ratio, 3.5s dodge window, 1 soul on escalation, 18s CD), 11 pre-PR visual/chain/cinema/shader/audio fixes, 10/10 MasterAudioMixer routing + EditMode guards, 342/342 EditMode + 21/21 unfiltered PlayMode PASS, Windows x64 build green. Stackpowers independent receipt (.stackpowers/runs/prepr-final/evidence.json) PASS; AGS verify FULL (88ee3dac938f) & media check (0 FAIL, c9542a80) locked.`
 
 ## Dependencies
 
 - `T00` Workspace Hygiene & Studio Max-Quality Baseline (completed & verified on `plan/new-boss-death`).
-- `.stackpowers/contract.json` (`boss-death-phase1`, rev `4`) & `.stackpowers/task-graph.json` (`T01`–`T12`) — Checkpoint #1 approved (`Status: In Progress`); Waves 1–7 (`T01`–`T12`), Visual Overhaul, GOTY Polish, Cutscene Cinema, Playtest Polish, and Pre-PR Fix pass integrated on `plan/new-boss-death`.
+- `.stackpowers/contract.json` (`boss-death-phase1`, rev `5`) & `.stackpowers/task-graph.json` (`T01`–`T12`) — Checkpoint #1 approved & Checkpoint #2 Playtest accepted (`Status: Complete`); ready for PR merge into `main`.
