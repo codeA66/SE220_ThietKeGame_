@@ -2,11 +2,11 @@
 
 | Field | Value |
 |-------|-------|
-| **Engine Version** | Unity 6.3 LTS |
-| **Installed at pin time** | NOT DETERMINED — `ags-settings` §3 probes the installed editor and records the result here. |
-| **Release Date** | December 4, 2025 |
-| **Project Pinned** | 2026-02-13 |
-| **Last Docs Verified** | 2026-11-27 |
+| **Engine Version** | 6000.6.9f1 |
+| **Installed at pin time** | 6000.6.9f1 (8c45277fb9c5) |
+| **Release Date** | Unity 6 (`6000.6` stream) |
+| **Project Pinned** | 2026-12-10 |
+| **Last Docs Verified** | 2026-12-10 |
 | **LLM Knowledge Cutoff** | May 2025 |
 
 ## Knowledge Gap Warning

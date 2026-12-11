@@ -71,7 +71,7 @@ Master  [MasterVol | Ceiling: -1.0 dBTP]
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `Master` | `MasterVol` | `Audio.MasterVolume` | `-1.0 dBTP` ceiling | `0 dB` (global mute overrides all) | Sum of all 5 child buses |
 | `Music` | `MusicVol` | `Audio.MusicVolume` | `-16.0 LUFS` integrated | `-12.0 dB` (`0.25x` linear) | `MusicIntroSource`, `MusicLoopSource`, future stage BGM |
-| `SFX_Gameplay` | `SfxVol` | `Audio.SfxVolume` | `-3.0 dBFS` short peak | Paused / `-80 dB` (`0.0x`) | `CombatAudioHub` gameplay pool, Boss/Enemy/Trap/Door/Pickup `AudioSource`s |
+| `SFX_Gameplay` | `SfxVol` | `Audio.SfxVolume` | `-3.0 dBFS` short peak | Paused / `-80 dB` (`0.0x`) | `CombatAudioHub` gameplay pool, Boss/Enemy/Trap/Door/Pickup `AudioSource`s, and `DeathBossController.HitImpactSfxSource` |
 | `SFX_UI` | `UiVol` | `Audio.UiVolume` | `-6.0 dBFS` hover / `-3.0 dBFS` confirm | `0 dB` (`1.0x`, always responsive) | `UiHover`, `UiConfirm`, `UiCancel`, `Scroll cinematic` UI reveals |
 | `VO` | `VoVol` | `Audio.VoVolume` | `-16.0 LUFS` integrated | `-12.0 dB` (`0.25x` linear) | Boss dialogue/screams/narration barks (reserved bus) |
 | `Ambience` | `AmbienceVol` | `Audio.AmbienceVolume` | `-22.0 LUFS` integrated | `-14.0 dB` (`0.20x` linear) | `CombatAudioHub` AmbientLoop, `ArenaAmbienceSource`, `VaultA_ChamberAudio` |
@@ -118,7 +118,7 @@ When all `8` pooled voices are simultaneously active, `CombatAudioHub.AcquireVoi
 | Item / Gold / Weapon Pickup | `ItemPickupFeedback` -> `CombatAudioHub.PlayClip` (`gold_1.wav` / `pick_weapon.wav`) | Wired (guarded) |
 | World Interactables (`ChestHeal`, `SwitchDoorOpen`, `TeleportWarp`, `Scroll`) | `CombatAudioHub.Play` + `ScrollPickupPresentation` (`SFX_UI`) | Wired |
 | Pause / Menu UI (`UiConfirm`, `UiCancel`, `UiHover`) | `PauseMenuController` -> `CombatAudioHub.Play(SfxId.UiConfirm / UiCancel)`; `UiHover` ready | Wired |
-| Boss Death Telegraphs, Cuts & Cinematics | `BossDeath` `AudioSource`s wired to `SFX_Gameplay` / `Music` / `Ambience` via `AudioMixerAndMasteringBuilder` | Wired |
+| Boss Death Telegraphs, Cuts, Hit Impacts & Cinematics | `BossDeath` `AudioSource`s (including `DeathBossController.HitImpactSfxSource` -> `MasterAudioMixer` `SFX_Gameplay`) wired to `SFX_Gameplay` / `Music` / `Ambience` via `AudioMixerAndMasteringBuilder` & runtime mixer binding | Wired |
 
 ---
 
@@ -138,16 +138,16 @@ Configured idempotently by `Assets/_Project/Tools/Editor/AudioMixerAndMasteringB
 
 | Asset Group | Standalone (Windows) | WebGL | `loadInBackground` | Rationale |
 | :--- | :--- | :--- | :---: | :--- |
-| **Short Latency-Critical SFX (`< 2s`, `ReferenceFeedback/*.wav`, short Boss SFX)** | `DecompressOnLoad` (PCM / Vorbis `0.7`), `preloadAudioData = true` | `DecompressOnLoad` / `CompressedInMemory`, `preloadAudioData = true` | `false` | Zero first-hit decode latency in combat |
-| **Medium Cues (`2s–10s`, Boss ability tails)** | `CompressedInMemory` (Vorbis `0.7`), `preloadAudioData = true` | `CompressedInMemory` (Vorbis `0.7`), `preloadAudioData = true` | `false` | Keeps RAM low without disk-seek stall |
-| **Long Streams (`> 10s`: `RoomAmbient_VaultA.wav`, `DeathArena_loop.ogg`, `death_arena_amb.ogg`, `LoopChain.wav`, `soulUltimate_release.wav`, `rtc_death_intro.wav`, `rtc_death_die2.wav`)** | **`Streaming`** (Vorbis `0.7`), `preloadAudioData = false` | **`CompressedInMemory`** (Vorbis `0.7`), `preloadAudioData = true` | `true` | Eliminates `5.29 MB` `VaultA` sync hitch on Windows while preventing WebAudio streaming issues on WebGL |
+| **Short Latency-Critical SFX (`< 2s`, `ReferenceFeedback/*.wav`, short Boss SFX, `sfx_vaulta_*.wav`)** | `DecompressOnLoad` (ADPCM / PCM), `preloadAudioData = true` | `DecompressOnLoad` / `CompressedInMemory`, `preloadAudioData = true` | `false` | Zero first-hit decode latency in combat (never `Streaming`) |
+| **Medium Cues & Non-Streaming Boss SFX (`2s–12s`: Boss ability/cinematic WAVs incl. `LoopChain.wav`, `soulUltimate_release.wav`, `rtc_death_intro.wav`, `rtc_death_die2.wav`, `DeathArena_intro.ogg`, and mono 3D `amb_vaulta_candle_crackle_loop.ogg`)** | `CompressedInMemory` (Vorbis `0.75`), `preloadAudioData = true` | `CompressedInMemory` (Vorbis `0.75`), `preloadAudioData = true` | `false` | Keeps RAM low without disk-seek stalls on combat/cutscene SFX |
+| **Long Music & Ambience Streams (strictly 6 files: `DeathArena_loop.ogg`, `death_arena_amb.ogg`, `RoomAmbient_VaultA.wav`, `amb_vaulta_cathedral_loop.ogg`, `music_vaulta_sanctuary_intro.ogg`, `music_vaulta_sanctuary_loop.ogg`)** | **`Streaming`** (Vorbis `0.7`), `preloadAudioData = true` | **`CompressedInMemory`** (Vorbis `0.7`), `preloadAudioData = true` | `true` | Standalone `Streaming` applies strictly to these 6 long music/ambience streams (not short/medium Boss SFX), preventing sync hitches on Windows while avoiding WebAudio streaming issues on WebGL |
 
 ### WebGL Autoplay Policy Unlock
 Browsers suspend WebAudio `AudioContext` until the first user gesture. `CombatAudioHub.Update()` monitors the first key, mouse click, or touch via zero-dependency `Unity.InputSystem` reflection (with `#if ENABLE_LEGACY_INPUT_MANAGER` fallback) and invokes `AudioSettingsService.NotifyUserGesture()`, which reapplies mixer parameters and cleanly resumes any suspended looping ambient `AudioSource`.
 
 ### Memory Budget
 - **Total Audio RAM Budget:** `<= 48 MB` (Windows Standalone), `<= 32 MB` (WebGL).
-- **Preloaded Short SFX Pool:** `<= 8 MB` (29 project WAVs + 25 procedural clips `< 4.5 MB` combined in memory once `> 10s` clips stream).
+- **Preloaded Short/Medium SFX Pool:** `<= 8 MB` (35 project WAVs + 1 non-streaming OGG intro + 1 spatial crackle loop + 25 procedural clips combined in memory once the 6 long music/ambience streams use `Streaming` on Standalone).
 - **Music & Ambience Streaming Buffers:** `<= 4 MB` streaming ring buffers on Windows (`<= 16 MB` compressed-in-memory on WebGL).
 
 ---
@@ -164,14 +164,14 @@ All newly authored audio assets MUST follow 4-segment snake_case naming:
 - **Legacy Filename Preservation Rule:** Existing pre-v4 assets in `Assets/_Project/Audio/ReferenceFeedback/`, `Assets/_Project/Features/BossDeath/Audio/`, and `Assets/_Project/Features/NhaGiamGiengChuong/Audio/` retain their exact filenames so Unity `.meta` GUIDs remain untouched across serialized scenes and ScriptableObjects.
 
 ### Verified Post-Mastering Asset Telemetry (`ags media check audio Assets/_Project --no-receipt`)
-> **Sweep Verdict:** `PASS` — **33/33 files checked, 0 FAIL, 0 WARN** · **Sample Rate:** `33/33` at `44100 Hz` · **WAV Peak Range:** `-12.77 dBFS` to `-3.16 dBFS` (`0` files above `-3.0 dBFS`) · **Max Leading Silence:** `22.06 ms` (`<= 25.0 ms`) · **Max Loop Seam Delta:** `0.0109`
+> **Sweep Verdict:** `PASS` — **42/42 files checked (35 WAV + 7 OGG), 0 FAIL, 0 WARN** · **Sample Rate:** `42/42` at `44100 Hz` · **WAV Peak Range:** `-12.77 dBFS` to `-3.16 dBFS` (`0` files above `-3.0 dBFS`) · **Max Leading Silence:** `22.06 ms` (`<= 25.0 ms`) · **Max Loop Seam Delta:** `0.0172`
 
 | Asset Path | Bus | Rate | Measured Loudness / Peak | Provenance |
 | :--- | :--- | :---: | :--- | :--- |
 | `Assets/_Project/Features/BossDeath/Audio/DeathArena_intro.ogg` | `Music` | `44100 Hz` | `-22.7 LUFS` (`LRA 0.5 LU`, `-13.1 dBTP`) | `prototype-reference` (study/academic; mastered via `MasterAudioAssets.ps1`) |
 | `Assets/_Project/Features/BossDeath/Audio/DeathArena_loop.ogg` | `Music` | `44100 Hz` | `-16.1 LUFS` (`LRA 4.8 LU`, `-2.6 dBTP`) | `prototype-reference` (study/academic; mastered via `MasterAudioAssets.ps1`) |
 | `Assets/_Project/Features/BossDeath/Audio/death_arena_amb.ogg` | `Ambience` | `44100 Hz` | `-30.0 LUFS` (`LRA 6.1 LU`, `-20.5 dBTP`) | `prototype-reference` (study/academic) |
-| `Assets/_Project/Features/NhaGiamGiengChuong/Audio/RoomAmbient_VaultA.wav` | `Ambience` | `44100 Hz` | `-5.52 dBFS` peak, `-19.14 dBFS` RMS, `-17.7 LUFS`, `seam 0.0023` | `project-authored` (30s stereo loop; `Streaming` on Standalone, `CompressedInMemory` on WebGL) |
+| `Assets/_Project/Features/NhaGiamGiengChuong/Audio/RoomAmbient_VaultA.wav` | `Ambience` | `44100 Hz` | `-7.76 dBFS` peak, `-22.82 dBFS` RMS, `seam 0.0172` | `project-authored` (20s stereo loop; `Streaming` on Standalone, `CompressedInMemory` on WebGL) |
 | `Assets/_Project/Features/NhaGiamGiengChuong/Audio/music_vaulta_sanctuary_intro.ogg` | `Music` | `44100 Hz` | 4-bar (`10.0s`, `72 BPM 3/4` D Minor) DSP-chained intro; scene playback gain calibrated to `0.34` (`-5.2 dB` vs old `0.62`) | `project-authored` (original composition, Salamander Piano CC-BY-3.0 / MuseScore General MIT/CC0, DMCA-safe) |
 | `Assets/_Project/Features/NhaGiamGiengChuong/Audio/music_vaulta_sanctuary_loop.ogg` | `Music` | `44100 Hz` | 28-bar (`70.0s`) `-16.0 LUFS` / `-1.2 dBTP`, `13.7 dB` dynamic range; scene playback gain calibrated to `0.34` | `project-authored` (original composition, DMCA-safe) |
 | `Assets/_Project/Features/NhaGiamGiengChuong/Audio/amb_vaulta_cathedral_loop.ogg` | `Ambience` | `44100 Hz` | `-22.5 LUFS` cathedral stone air; prefab source gain calibrated to `0.20` | `project-authored` (DMCA-safe) |

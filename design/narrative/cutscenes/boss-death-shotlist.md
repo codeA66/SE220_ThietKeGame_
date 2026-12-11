@@ -17,7 +17,7 @@
 
 - [x] **Enter**:
   - `ExitToAdeleSequence` / `EnterRoomDeathBossSequence`: Player locked via `PlayerController.EnterTransitionLock()` (invulnerable, zero velocity, gameplay inputs disabled while preserving Pause & `IsSkipHeld`); stray Player arrows cleared (`ClearStrayProjectiles`); `DarkFantasyHud.SetVisible(false)` and `MinimapHud.SetSequenceBlocked(true)` enforced.
-  - `EnterDeathArenaSequence`: `BossScreenFadeOverlay` set to `alpha = 1.0` on frame 0 (zero 1-frame pop), `MinimapHud.SetSequenceBlocked(true)`, Player enters `BeginForcedDive(24f, noclipGround: false)`.
+  - `EnterDeathArenaSequence`: `BossScreenFadeOverlay` set to `alpha = 1.0` on frame 0 (zero 1-frame pop), `MinimapHud.SetSequenceBlocked(true)`, Player enters `BeginForcedDive(16f, noclipGround: false)` while tethered in visible `ChainGrabHold`.
   - `DeathDefeatState`: `DeathContext` disables incoming combat damage (`IsCinematicActive = true`, `IsInvulnerable = true`, `HasSuperArmor = true`), locks Player via `PlayerController.EnterTransitionLock()` (so holding `[Space]` to skip never triggers jump and Player stays immune), destroys all sub-entities/orbs, releases any active Choke lock, hides `DarkFantasyHud` and `BossHealthBarHud`, and slides widescreen letterbox bars in smoothly (`0.35s` unscaled).
 - [x] **Playback**:
   - **Pause-Safe Unscaled Clock**: Every timer uses `BossUnscaledWait` (`Time.unscaledDeltaTime`, frozen whenever `HitStop.IsMenuPaused == true`; strictly zero `Awaitable.WaitForSecondsAsync`).
@@ -25,7 +25,7 @@
   - **Hold-to-Skip (`0.6s` Live Progress Pill)**: Bottom-right inside the bottom letterbox safe-area (`crimson_pro_regular.ttf` >= 18px, `"Giữ [E] / [Space] để bỏ qua"` + gold fill bar driven `0 -> 1` over `0.6s` unscaled via `PlayerInputReader.IsSkipHeld`).
   - **Photosensitivity Cap (WCAG 2.3.1)**: Every full-screen flash routes through `BossScreenFlashOverlay.TryPulse` (`>= 0.34s` minimum interval, strictly `<= 2.94 Hz`).
 - [x] **Exit / Skip (`finally` Cleanup Guard)**:
-  - Atomic snap of Boss transform (`BossSpot` or hidden post-defeat), `LeftArenaWall`/`RightArenaWall`/`BossDoor`, `BossHealthBarHud`, `BossCinematicLetterboxOverlay` (`0f`), `DeathDefeatLightningFx.ClearImmediate()`, `UltiDarknessBackdrop` (`0f`), and music state.
+  - Atomic snap of Boss transform (`BossSpot` on intro, or scorched fallen corpse resting on `FloorY` post-defeat with Stage 3 floor rim cleared), `LeftArenaWall`/`RightArenaWall`/`BossDoor`, `BossHealthBarHud`, `BossCinematicLetterboxOverlay` (`0f`), `DeathDefeatLightningFx.ClearImmediate()`, `UltiDarknessBackdrop` (`0f`), and music state.
   - Grants **`0.5s` unscaled post-cutscene grace invulnerability** (`GrantBriefInvulnerability(0.5f)`).
   - Restores non-menu `HitStop` (`Time.timeScale = 1f` while preserving active menu pause), `CameraFollow2D`, `DarkFantasyHud`, `MinimapHud`, and `PlayerController.RestorePlayerControlAndPhysics()` inside `finally`.
 
@@ -38,13 +38,13 @@
 |---|---|---|---|---|---|---|
 | `A1` | `0.00–0.55s` | Medium-Close | Smooth dip-in (`0.55s`, `0.92x` ortho) + tremor shake `0.32` | Hero freezes at Exit Door as abyss cracks widen beneath floor | `ExitWhiteGradient` cyan floor beam ramps `alpha 0.0 -> 0.90` + expands vertically | Ambient duck |
 | `A2` | `0.55–1.65s` | Medium-Tight Grab Hold | Chain ascends (`13.5 u/s`, `~0.48s`) -> `0.08s` HitStop + tight push-in (`0.84x` ortho) + `0.62s` visible struggle hold | `DeathChainEntity` erupts from `y - 6.5u`, latches visibly around Hero torso so player reads the rotting hand & chain before yank | `ChainGrabVfx` + `GrabAuraHalo` + `ChainGrabSparks` | `ChainGrabSfx` (single shot) |
-| `A3` | `1.65–2.80s` | Tracking Dive | Heavy downward `Punch(down, 0.45, 0.28s)` + shake `0.45` -> smooth downward chase (`0.72s`) -> fade (`0.42s`) | Hero dragged into readable kinematic noclip dive (`14.5 u/s`) through intact East Wing masonry | `BossScreenFadeOverlay` `0 -> 1`; stage continuation `EnterDeathArena` -> `LoadSceneAsync(2)` | Chain loop tail |
+| `A3` | `1.65–2.80s` | Tracking Dive | Heavy downward `Punch(down, 0.45, 0.28s)` + shake `0.45` -> smooth downward chase (`0.72s`) -> fade (`0.42s`) | Hero dragged into readable kinematic noclip dive (`14.5 u/s`) through intact East Wing masonry with `DeathChainEntity` anchored `24u` deep underground during the dive so zero chain stub remains on screen | `BossScreenFadeOverlay` `0 -> 1`; stage continuation `EnterDeathArena` -> `LoadSceneAsync(2)` | Chain loop tail |
 
 ### Sequence B: `EnterDeathArenaSequence` (`DeathArena.unity` Arrival Drop-In)
 | Shot # | Timecode | Framing | Camera Move | Subject / Action | Lighting / VFX Cue | Audio Cue |
 |---|---|---|---|---|---|---|
-| `B1` | `0.00–0.25s` | Vertical Drop | Locked on falling Hero at `EntranceDropTop`; fade `1 -> 0` (`0.25s`) | Hero plummets tethered by floor-anchored `DeathChainEntity` (`24 u/s`, solid ground) | Abyssal chain links visible against rotating cathedral sky vortex | Wind / chain tension |
-| `B2` | `0.25–0.95s` | Landing Impact | Heavy `Punch(down, 0.40, 0.25s)` + shake `0.32` (`0.28s`) + `0.18s` settle | Hero slams `FloorY = 0.0u`; chain dissolves cleanly; control returned with `0.5s` grace | `ChainGrabVfx` / landing burst at Hero feet + grounded contact shadow snap | `ChainHookSfx` landing thud |
+| `B1` | `0.00–0.35s` | Vertical Drop | Locked on falling Hero at `EntranceDropTop`; fade `1 -> 0` (`0.35s`) | Hero plummets (`16 u/s`, solid ground) held in visible `ChainGrabHold` by floor-anchored `DeathChainEntity` | Abyssal chain links & visible `ChainGrabHold` clasp readable against rotating cathedral sky vortex | Wind / chain tension |
+| `B2` | `0.35–1.35s` | Landing Impact | Heavy `Punch(down, 0.40, 0.25s)` + shake `0.32` (`0.28s`) + `0.24s` post-landing settle | Hero slams `FloorY = 0.0u`; chain releases cleanly with soul-scatter burst; control returned with `0.5s` grace | `ChainGrabVfx` landing burst + soul-scatter release burst at Hero feet + grounded contact shadow snap | `ChainHookSfx` landing thud |
 
 ### Sequence C: `EnterRoomDeathBossSequence` (`DeathArena.unity` Boss Intro Stinger)
 | Shot # | Timecode | Framing | Camera Move | Subject / Action | Lighting / VFX Cue | Audio Cue |
@@ -64,7 +64,7 @@
 | `D2` | `0.50–~1.8s` | Ascension Track | Track Boss rising linearly (`3.825 u/s`) to `BossSpot + (0, 2.25u)` + `0.5s` hover | Boss drifts toward cathedral altar center; both `DeathArenaWalls` retract open; Boss faces `+1` | `BossRimLight` pulses destabilized violet (`1.4x`) | Tension drone |
 | `D3` | `~1.8–5.8s` | Epic Wide Zoom-Out | `4.0s` smooth zoom-out to `baseOrtho / 0.85f` revealing sky vortex + rising tremble (`0.08 -> 0.18`) | Boss plays `"death_start"` (`0.5s`) -> `"death_loop"` (`3.5s`) writhing in midair | `BossRimLight` crescendos (`1.4x -> 2.4x` spectral surge) | `DieLoopSfx` |
 | `D4` | `~5.8–6.8s` | Climax Hold | Hold grand cathedral wide | Boss erupts in spectral collapse (`1.0s`) | `DeathDefeatVfx` (`fx_adeleDeath`) + `BurstCloakWisps(30)` | Energy buildup |
-| `D5` | `~6.8–8.2s` | **Sky-Lightning & Fallen Corpse Climax** | Heavy impact shake (`0.45`, `0.45s`) + `HitStop.Slow(1.5s, 0.35x)` -> ground-slam punch (`0.30`) -> `EndFocusOverride(1.0s)` | **Jagged cyan-white sky lightning bolt + 2 branches + volumetric beam strikes Boss** (`0.18s` plasma hold) -> **Boss corpse plummets onto `FloorY` (`0.42s` gravity fall)** and stays visibly sprawled on the flagstones (scorched tint, hurtbox disabled, dim residual rim `0.35` & `3/s` embers teasing Phase 2); `BossDoor` unlocks | `DeathDefeatLightningFx` (`0.95s` TEaseIn decay) + 1 photosafe flash (`0.30s`, `alpha 0.72`) + `BurstCloakWisps(28)` ground ash cloud; letterbox slides out (`0.45s`) | `BossDieSfx` + ground thud (`ChainHookSfx`) -> `BossWinJingleSfx` |
+| `D5` | `~6.8–8.2s` | **Sky-Lightning & Fallen Corpse Climax** | Heavy impact shake (`0.45`, `0.45s`) + `HitStop.Slow(1.5s, 0.35x)` -> ground-slam punch (`0.30`) -> `EndFocusOverride(1.0s)` | **Jagged cyan-white sky lightning bolt + 2 branches + volumetric beam strikes Boss** (`0.18s` plasma hold) -> **Boss corpse plummets onto `FloorY` (`0.42s` gravity fall)** and stays visibly sprawled on the flagstones (scorched tint, hurtbox disabled, **no Stage 3 floor rim under corpse**, dim residual `3/s` wisps teasing Phase 2); `BossDoor` unlocks | `DeathDefeatLightningFx` (`0.95s` TEaseIn decay) + 1 photosafe flash (`0.30s`, `alpha 0.72`) + `BurstCloakWisps(28)` ground ash cloud; Stage 3 floor rim disabled on grounded corpse; letterbox slides out (`0.45s`) | `BossDieSfx` + ground thud (`ChainHookSfx`) -> **`0.35s` clean post-slam audio lead** -> `BossWinJingleSfx` |
 
 ---
 
@@ -76,5 +76,5 @@
   - **World & UI**: `AdeleShadow_background/foreground` inactive, `BossTitleCard` alpha `0`, `BossCinematicLetterboxOverlay` `0` & `SkipPrompt` hidden, `LeftArenaWall` & `RightArenaWall` closed (`SlideProgress == 1`), `BossDoor` locked, `DAExit` collider disabled, `BossHealthBarHud` bound & visible (`alpha 1`), Boss music playing.
 - **`DeathDefeatState` End State**:
   - **Player**: Dynamic 2D physics, `0.5s` grace invulnerability, `DarkFantasyHud` visible, `MinimapHud` unblocked.
-  - **Boss Death**: Scorched corpse resting visibly on cathedral floor (`IsBossCorpseOnGround == true`, `IsBossVisualHidden == false`, hurtbox disabled, dim `0.35` residual rim ember & `3/s` wisps, zero sub-entities/orbs — ready for Phase 2 resurrection hook).
+  - **Boss Death**: Scorched corpse resting visibly on cathedral `FloorY` (`IsBossCorpseOnGround == true`, `IsBossVisualHidden == false`, hurtbox disabled, **no Stage 3 floor rim under corpse**, dim `3/s` residual wisps, zero sub-entities/orbs — ready for Phase 2 resurrection hook).
   - **World & UI**: `DeathDefeatLightningFx` cleared, `BossCinematicLetterboxOverlay` `0` & `SkipPrompt` hidden, `LeftArenaWall`, `RightArenaWall`, `BossDoor` ALL open, `DAExit` collider enabled, `BossHealthBarHud` hidden & unbound, non-menu `HitStop` canceled (`Time.timeScale == 1f`).
