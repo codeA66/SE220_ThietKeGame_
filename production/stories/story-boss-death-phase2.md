@@ -3,8 +3,8 @@
 - **Epic**: `boss-death-phase2` *(orchestrated via `.stackpowers/task-graph.json` `T01`–`T08`)*
 - **Layer**: `Feature`
 - **Type**: `Visual/Feel`
-- **Status**: `Draft`
-- **Story Approval**: `Pending Checkpoint #1` *(Held at zero-writes per user instruction `"tam thoi chua chay"`; awaiting explicit go-ahead to transition to `In Progress` and release `task-graph.json` hold)*
+- **Status**: `In Progress`
+- **Story Approval**: `Approved (Checkpoint #1 — Wave 1 active)`
 - **Handoff Class**: `Player-facing`
 - **Estimate**: `L` *(8 DAG nodes across 4 waves in `.stackpowers/task-graph.json`)*
 - **Manifest Version**: `2026-12-11`
@@ -22,7 +22,7 @@
   - `design/audio/boss-death-phase2-audio-music.md` *(150 BPM DSP score, 30 audio assets, VO `-4/-3 dB` ducking, `21.68/32 MB` WebGL RAM)*
   - `docs/architecture/boss-death-phase2-architecture.md` *(Unity 6 architecture, `DeathPhase2AiDirector`, `BossSubEntityPools`, 8-node DAG)*
   - `design/balance/sim-combat-ttk-boss-death-phase2.json` *(`ags simulate combat-ttk --seed 42` PASS, `0 warnings`, `2683d45a`)*
-- **Contract & DAG**: `.stackpowers/contract.json` (`id: boss-death-phase2`, rev `1`, `endpoint: plan`, `authority.allow_write: false`) | `.stackpowers/task-graph.json` (`graph_id: boss-death-phase2-dag`, nodes `T01`–`T08`, `hold.active: true`, integration branch `feat/boss-death-phase2`) | `.stackpowers/feature-map.json` | `.stackpowers/deferred-work.md`
+- **Contract & DAG**: `.stackpowers/contract.json` (`id: boss-death-phase2`, rev `2`, `endpoint: implement-and-verify`, `authority.allow_write: true`) | `.stackpowers/task-graph.json` (`graph_id: boss-death-phase2-dag`, nodes `T01`–`T08`, `hold.active: false`, integration branch `feat/boss-death-phase2`) | `.stackpowers/feature-map.json` | `.stackpowers/deferred-work.md`
 - **Art / Style Bible**: `design/art/style-bible.yaml` *(synced with 4 canonical Phase 2 anchors `#261420`, `#36101C`, `#D9A74A`, `#D12F3F`; `32 PPU Point`, `max_delta_e: 28`, `bloom_threshold: 1.05`, `ACES`, `crimson_pro_bold.ttf` / `crimson_pro_regular.ttf` / `jetbrains_mono_regular.ttf`, zero `LegacyRuntime.ttf`)*
 - **Engine | Risk**: `Unity 6000.6.9f1 (URP 2D 17.6.0)` | `HIGH`
 - **Engine Notes**: Follow `docs/engine-reference/unity/VERSION.md` — Unity 6 URP 2D (`Rigidbody2D.linearVelocity`, `Physics2D.Overlap*` with `ContactFilter2D` + scratch array, `Core2D.hlsl` + `GetDimensions()` + identical `UnityPerMaterial` CBUFFER); zero `Awaitable.WaitForSecondsAsync` (use pause-safe `BossUnscaledWait`); zero manual `.meta` edits outside Unity; all Unity CLI runs (`unity test`, asset import, scene building) execute sequentially on one workspace.
@@ -66,9 +66,9 @@
 - **Verification Method**: `dotnet build thietkegame.slnx -m:1` + unfiltered `unity test --mode EditMode` & `--mode PlayMode` + `python .ags/cli.py simulate combat-ttk` + `python .ags/cli.py verify` + `python .ags/cli.py media check all` + Stackpowers independent verifier (`sp evidence create/validate` & `sp gate evaluate`) + Checkpoint #2 Playtest Card.
 - **Story Type**: `Visual/Feel`
 - **Required evidence**: `EditMode & PlayMode NUnit XMLs + Stackpowers independent SHA receipt + .ags/state/receipt.json (FULL) + 5 viewport PNGs (>=320x180) + .ags/state/media-receipt.json (0 FAIL) + 8 AGS Studio Panel gates + PO Gate APPROVE + media_hash[:8]`
-- **Status**: `Draft — Pre-Checkpoint #1 (Not Started; awaiting user go-ahead)`
-- **Automated Tests**: `Pre-execution planning baseline only: ags check gdd (8/8 sections PASS) + ags simulate combat-ttk --seed 42 (PASS, 0 warnings, input_hash 2683d45a)`
-- **Run & Visual Observation**: `Pending Checkpoint #1 approval & Waves 1-4 execution`
+- **Status**: `In Progress — Wave 1 Active (Checkpoint #1 Approved)`
+- **Automated Tests**: `Pre-execution planning baseline: ags check gdd (8/8 sections PASS) + ags simulate combat-ttk --seed 42 (PASS, 0 warnings, input_hash 2683d45a); Wave 1 T01/T02 executing`
+- **Run & Visual Observation**: `Executing Wave 1 (T01 -> T02)`
 
 ## Completion Notes
 
