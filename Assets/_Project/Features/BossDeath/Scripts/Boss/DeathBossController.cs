@@ -22,7 +22,7 @@ namespace DeadCells.BossDeath
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Health))]
-    public sealed class DeathBossController : MonoBehaviour, IBossPhase
+    public sealed class DeathBossController : MonoBehaviour, IBossPhase, IBossDefeatSequenceInfo
     {
         private struct WeightedAction
         {
@@ -123,6 +123,8 @@ namespace DeadCells.BossDeath
         public string PhaseId => _data != null ? _data.PhaseId : "death-phase-1";
         public string DisplayName => _data != null ? _data.DisplayName : "Death";
         public Health Health => _health;
+        public bool PlayedWinJingle => DefeatState?.PlayedWinJingle ?? false;
+        public bool WasSkipped => DefeatState?.WasSkipped ?? false;
         public float Now => Clock != null ? Clock() : Time.time;
 
         public event Action<IBossPhase> PhaseCompleted;
