@@ -14,6 +14,7 @@ using UnityEditor;
 using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Audio;
 using UnityEngine.EventSystems;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -43,6 +44,7 @@ namespace DeadCells.BossDeath.Editor
 
         private const string BossFeatureRoot = "Assets/_Project/Features/BossDeath";
         private const string PrefabsRoot = BossFeatureRoot + "/Prefabs";
+        private const string MasterAudioMixerPath = "Assets/_Project/Audio/Resources/MasterAudioMixer.mixer";
         private const string BossUiArtRoot = BossFeatureRoot + "/Art/UI";
         private const string BossDataPath = BossFeatureRoot + "/Data/BossDeathData.asset";
         private const string BossLitMatPath = BossFeatureRoot + "/Data/Mat_BossDeath_Lit2D.mat";
@@ -1677,10 +1679,10 @@ namespace DeadCells.BossDeath.Editor
             RunSceneRestart runRestart = systemsGo.AddComponent<RunSceneRestart>();
             BossEncounterController encounter = systemsGo.AddComponent<BossEncounterController>();
 
-            AudioSource musicIntroSrc = CreateChildAudioSource(systemsGo.transform, "MusicIntroSource", loop: false, volume: 0.75f);
-            AudioSource musicLoopSrc = CreateChildAudioSource(systemsGo.transform, "MusicLoopSource", loop: true, volume: 0.75f);
-            AudioSource encounterSfxSrc = CreateChildAudioSource(systemsGo.transform, "EncounterSfxSource", loop: false, volume: 1.0f);
-            AudioSource ambienceSrc = CreateChildAudioSource(systemsGo.transform, "ArenaAmbienceSource", loop: true, volume: 0.45f);
+            AudioSource musicIntroSrc = CreateChildAudioSource(systemsGo.transform, "MusicIntroSource", loop: false, volume: 0.75f, AudioSettingsService.GroupMusic);
+            AudioSource musicLoopSrc = CreateChildAudioSource(systemsGo.transform, "MusicLoopSource", loop: true, volume: 0.75f, AudioSettingsService.GroupMusic);
+            AudioSource encounterSfxSrc = CreateChildAudioSource(systemsGo.transform, "EncounterSfxSource", loop: false, volume: 1.0f, AudioSettingsService.GroupSfxGameplay);
+            AudioSource ambienceSrc = CreateChildAudioSource(systemsGo.transform, "ArenaAmbienceSource", loop: true, volume: 0.45f, AudioSettingsService.GroupAmbience);
             ambienceSrc.clip = data.Audio.ArenaAmbienceMusic;
             ambienceSrc.playOnAwake = true;
 
@@ -3843,22 +3845,62 @@ namespace DeadCells.BossDeath.Editor
             return go.transform;
         }
 
-        private static AudioSource CreateChildAudioSource(Transform parent, string name, bool loop, float volume)
+        private static AudioSource CreateChildAudioSource(
+            Transform parent,
+            string name,
+            bool loop,
+            float volume,
+            string mixerGroupName = AudioSettingsService.GroupSfxGameplay)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             AudioSource src = go.AddComponent<AudioSource>();
-            Configure2DAudioSource(src);
+            Configure2DAudioSource(src, mixerGroupName);
             src.loop = loop;
             src.volume = volume;
             return src;
         }
 
-        private static void Configure2DAudioSource(AudioSource src)
+        private static void Configure2DAudioSource(AudioSource src, string mixerGroupName = AudioSettingsService.GroupSfxGameplay)
         {
             src.playOnAwake = false;
             src.spatialBlend = 0f;
             src.rolloffMode = AudioRolloffMode.Linear;
+            AudioMixerGroup group = ResolveMasterMixerGroup(mixerGroupName);
+            if (group != null)
+            {
+                src.outputAudioMixerGroup = group;
+            }
+        }
+
+        private static AudioMixerGroup ResolveMasterMixerGroup(string groupName)
+        {
+            if (string.IsNullOrEmpty(groupName))
+            {
+                return null;
+            }
+
+            AudioMixer mixer = AssetDatabase.LoadAssetAtPath<AudioMixer>(MasterAudioMixerPath);
+            if (mixer == null)
+            {
+                return null;
+            }
+
+            AudioMixerGroup[] matches = mixer.FindMatchingGroups(groupName);
+            if (matches == null || matches.Length == 0)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < matches.Length; i++)
+            {
+                if (matches[i] != null && string.Equals(matches[i].name, groupName, StringComparison.Ordinal))
+                {
+                    return matches[i];
+                }
+            }
+
+            return matches[0];
         }
 
         private static GameObject CreateUiChild(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax)

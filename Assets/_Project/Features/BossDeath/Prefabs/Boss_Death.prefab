@@ -2587,7 +2587,7 @@ MonoBehaviour:
   m_Light2DProvider:
     rid: -2
   m_SelectionSources:
-    rid: 236975784229339136
+    rid: 236975793600724992
   m_FalloffIntensity: 0.62
   m_Color: {r: 0.49411765, g: 0.9372549, b: 1, a: 1}
   m_Intensity: 1.15
@@ -2633,7 +2633,7 @@ MonoBehaviour:
     RefIds:
     - rid: -2
       type: {class: , ns: , asm: }
-    - rid: 236975784229339136
+    - rid: 236975793600724992
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
         m_SelectedHashCode: 3
@@ -2764,7 +2764,7 @@ AudioSource:
   m_GameObject: {fileID: 7113421546340105048}
   m_Enabled: 1
   serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
+  OutputAudioMixerGroup: {fileID: 5799178489184342404, guid: 781e1cb58a58a9c4dad7059c3808e78f, type: 2}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
