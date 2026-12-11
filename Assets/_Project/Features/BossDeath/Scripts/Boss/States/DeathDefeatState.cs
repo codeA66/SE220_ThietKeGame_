@@ -20,6 +20,7 @@ namespace DeadCells.BossDeath
         public const float BossSpotHoverOffsetY = 2.25f;
         public const float DefeatZoomFactor = 0.85f;
         public const float PostDefeatGraceSeconds = 0.5f;
+        public const float PostCorpseSlamToWinJingleDelaySeconds = 0.35f;
 
         private const float DefaultBaseOrthoSize = 7.0f;
         private const float WaitAfterFlightSeconds = 0.5f;
@@ -28,7 +29,6 @@ namespace DeadCells.BossDeath
         private const float DeathVfxWaitSeconds = 1.0f;
         private const float LightningImpactVisibleHoldSeconds = 0.18f;
         private const float CorpseFallDurationSeconds = 0.42f;
-        private const float LightningToWinJingleDelaySeconds = 0.50f;
         private const float FinalTailWaitSeconds = 0.5f;
         private const float TremorPulseIntervalSeconds = 0.65f;
 
@@ -53,6 +53,7 @@ namespace DeadCells.BossDeath
         public bool OpenedBossDoor { get; private set; }
         public bool PlayedLightningImpactSfx { get; private set; }
         public bool PlayedWinJingle { get; private set; }
+        public float LastPostCorpseSlamJingleLeadSeconds { get; private set; }
 
         public DeathDefeatState(DeathContext context)
         {
@@ -95,6 +96,7 @@ namespace DeadCells.BossDeath
             OpenedBossDoor = false;
             PlayedLightningImpactSfx = false;
             PlayedWinJingle = false;
+            LastPostCorpseSlamJingleLeadSeconds = 0f;
             bool canceled = false;
 
             try
@@ -299,11 +301,12 @@ namespace DeadCells.BossDeath
                 _ctx.OpenBossDoor();
                 OpenedBossDoor = true;
 
-                // Clean audio beat after corpse slam before ringing jingle_boss_win
-                float jingleLeadRemaining = Mathf.Max(0f, LightningToWinJingleDelaySeconds - LightningImpactVisibleHoldSeconds - CorpseFallDurationSeconds);
-                if (WaitUnscaled == null && jingleLeadRemaining > 0f)
+                // Clean audible pause after corpse floor slam before ringing jingle_boss_win
+                float jingleLeadSeconds = PostCorpseSlamToWinJingleDelaySeconds;
+                LastPostCorpseSlamJingleLeadSeconds = jingleLeadSeconds;
+                if (jingleLeadSeconds > 0f)
                 {
-                    await WaitWithSkipAsync(jingleLeadRemaining, ct);
+                    await WaitWithSkipAsync(jingleLeadSeconds, ct);
                     if (_skipped)
                     {
                         ApplySnapFinalState();
@@ -331,7 +334,7 @@ namespace DeadCells.BossDeath
                 }
 
                 float tailWait = WaitUnscaled == null
-                    ? Mathf.Max(0.15f, FinalTailWaitSeconds - jingleLeadRemaining)
+                    ? Mathf.Max(0.15f, FinalTailWaitSeconds - jingleLeadSeconds)
                     : FinalTailWaitSeconds;
                 await WaitWithSkipAsync(tailWait, ct);
                 if (_skipped)
@@ -549,6 +552,9 @@ namespace DeadCells.BossDeath
             Vector2 bossSpot = _ctx.Bounds != null ? _ctx.Bounds.BossSpotPosition : _ctx.CenterPosition;
             _ctx.Motor.SnapTo(new Vector2(bossSpot.x, _ctx.FloorY + 0.55f));
             _ctx.Controller.SyncTransformToMotor();
+            _ctx.Motor.SetFacing(1);
+            _ctx.Animator?.SetFacing(1);
+            _ctx.Animator?.PlayState("death_loop");
             _ctx.SetBossCorpseOnGround(true, _ctx.FloorY);
             _ctx.DefeatLightningFx?.ClearImmediate();
             _ctx.CinematicLetterbox?.ResetImmediate();

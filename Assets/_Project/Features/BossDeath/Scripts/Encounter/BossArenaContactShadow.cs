@@ -169,6 +169,14 @@ namespace DeadCells.BossDeath
                 return;
             }
 
+            if (_bossStageSource != null &&
+                _bossStageSource.Context != null &&
+                _bossStageSource.Context.IsBossCorpseOnGround)
+            {
+                _stageRimRenderer.enabled = false;
+                return;
+            }
+
             int stage = _bossStageSource != null ? _bossStageSource.CurrentStage : 0;
             Color rimColor = stage >= 3
                 ? Stage3RimColor
