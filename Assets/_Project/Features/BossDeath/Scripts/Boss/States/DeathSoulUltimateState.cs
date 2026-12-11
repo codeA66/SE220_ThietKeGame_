@@ -49,8 +49,11 @@ namespace DeadCells.BossDeath
 
         private static readonly Color UltimateFlashColor = new Color(0.85f, 0.1f, 0.15f, 1f);
         private static readonly Color ChainSummonTelegraphFlashColor = new Color(0.45f, 0.82f, 1.0f, 1f);
-        private const float LiveChainTelegraphDelaySeconds = 0.32f;
-        private const float LiveChainMaxReadableSpeedUnitsPerSec = 21.5f;
+        public const float SummonDarknessAlpha = 0.22f;
+        private const float LiveChainTelegraphDelaySeconds = 0.40f;
+        private const float LiveChainMaxReadableSpeedUnitsPerSec = 16.5f;
+        private const float LiveChainSummonMaxTurnRateDegPerSec = 70f;
+        private const float PostGrabConvergenceMinSpeedUnitsPerSec = 38f;
 
         private readonly DeathContext _ctx;
         private readonly List<DeathChainEntity> _chains = new List<DeathChainEntity>(ChainCount);
@@ -127,7 +130,7 @@ namespace DeadCells.BossDeath
             }
 
             _ctx.CameraFollow?.Shake(0.24f, 0.28f);
-            CurrentDarknessAlpha = 0.22f;
+            CurrentDarknessAlpha = SummonDarknessAlpha;
             _ctx.SetUltiDarknessAlpha(CurrentDarknessAlpha);
 
             float grabRadius = _ctx.Data != null
@@ -154,8 +157,13 @@ namespace DeadCells.BossDeath
                 chain.HonorTargetInvulnerability = true;
                 if (Application.isPlaying)
                 {
+                    chain.MaxTurnRateDegPerSec = LiveChainSummonMaxTurnRateDegPerSec;
                     chain.SetSpeedOverride(Mathf.Min(chain.SpeedUnitsPerSec, LiveChainMaxReadableSpeedUnitsPerSec));
                     chain.SetLaunchDelay(LiveChainTelegraphDelaySeconds + i * 0.06f);
+                }
+                else
+                {
+                    chain.MaxTurnRateDegPerSec = DeathChainEntity.DefaultMaxTurnRateDegPerSec;
                 }
 
                 _chains.Add(chain);
@@ -231,10 +239,24 @@ namespace DeadCells.BossDeath
             _chargeTimer = 0f;
             _drainEndPlayed = false;
 
-            // Stop the single looping chain rattle audio immediately upon first grab.
+            // Stop chain rattle audio and snap all remaining ungrabbed chains straight onto heroCenter
+            // so all 4/4 chains lock taut without orbiting around the bound Hero.
             for (int i = 0; i < _chains.Count; i++)
             {
-                _chains[i]?.StopLoopSfx();
+                DeathChainEntity chain = _chains[i];
+                if (chain == null)
+                {
+                    continue;
+                }
+
+                chain.StopLoopSfx();
+                if (!ReferenceEquals(chain, grabbingChain) && !chain.HasGrabbed)
+                {
+                    chain.MaxTurnRateDegPerSec = 0f;
+                    chain.HonorTargetInvulnerability = false;
+                    chain.SetLaunchDelay(0f);
+                    chain.SetSpeedOverride(Mathf.Max(chain.SpeedUnitsPerSec, PostGrabConvergenceMinSpeedUnitsPerSec));
+                }
             }
 
             Vector2 heroFoot = _ctx.HeroFootPosition;
@@ -298,7 +320,7 @@ namespace DeadCells.BossDeath
             float spiralDuration = _ctx.Data != null ? _ctx.Data.SpiralDurationSeconds : DefaultSpiralDurationSeconds;
             _ctx.Souls.BeginUltimateSpiral(spiralDuration);
 
-            CurrentDarknessAlpha = 0.05f;
+            CurrentDarknessAlpha = Mathf.Max(CurrentDarknessAlpha, SummonDarknessAlpha);
             _ctx.SetUltiDarknessAlpha(CurrentDarknessAlpha);
 
             if (_ctx.CameraFollow != null)
@@ -345,7 +367,7 @@ namespace DeadCells.BossDeath
             float drainEndAt = _ctx.Data != null ? _ctx.Data.DrainEndTriggerSeconds : DefaultDrainEndTriggerSeconds;
 
             float ratio = chargeDuration > 0f ? Mathf.Clamp01(_chargeTimer / chargeDuration) : 1f;
-            CurrentDarknessAlpha = Mathf.Clamp(ratio * 3f, 0.05f, 1f);
+            CurrentDarknessAlpha = Mathf.Clamp(ratio * 3f, SummonDarknessAlpha, 1f);
             _ctx.SetUltiDarknessAlpha(CurrentDarknessAlpha);
             _ctx.TickChestVortex(dt, CurrentDarknessAlpha);
 
