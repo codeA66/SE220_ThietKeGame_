@@ -119,6 +119,7 @@ namespace DeadCells.BossDeath.Editor
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
 
+            // Rebuilds all 8 prefabs (including Death_ArenaWall.prefab without SpectralRimGlow) and re-saves DeathArena.unity cleanly.
             BuildPrefabsAndDeathArenaScene();
             WireMainLevelExitTrigger();
             EnsureBuildSettings();
@@ -128,7 +129,7 @@ namespace DeadCells.BossDeath.Editor
             GameDebug.Log("BossDeathSceneBuilder.ApplyPhase1PlaytestPolishFromCli completed cleanly.", LogTopic.Gameplay);
         }
 
-        private static void UpgradeBossVfxDefinitions(BossDeathData data, Material addMat)
+        internal static void UpgradeBossVfxDefinitions(BossDeathData data, Material addMat)
         {
             string fxRoot = DeathArtRoot + "/FxAdele";
             VfxDefinition preshotBeam = EnsureVfxDefinitionFromFolder(
@@ -272,11 +273,11 @@ namespace DeadCells.BossDeath.Editor
             return def;
         }
 
-        private static void ApplyTunedPhase1CombatProfile(BossDeathData data)
+        internal static void ApplyTunedPhase1CombatProfile(BossDeathData data)
         {
             var so = new SerializedObject(data);
             // Validated via AGS combat-ttk simulation (design/balance/sim-combat-ttk-boss-death-phase1.json -> PASS)
-            so.FindProperty("_maxHealth").intValue = 2250;
+            so.FindProperty("_maxHealth").intValue = 1950;
             so.FindProperty("_phase0RoamSpeed").floatValue = 2.8f;
             so.FindProperty("_phase0PauseRange").vector2Value = new Vector2(0.35f, 0.85f);
             so.FindProperty("_sickleWaveIntervalRange").vector2Value = new Vector2(3.0f, 4.5f);
@@ -297,7 +298,7 @@ namespace DeadCells.BossDeath.Editor
             TuneSkillProp(so.FindProperty("_scytheThrow"), damage: 24, charge: 1.40f, cooldown: 5.5f, aiLock: new Vector2(0.70f, 1.20f));
             TuneSkillProp(so.FindProperty("_soulShot"), damage: 16, charge: 0.85f, cooldown: 3.2f, aiLock: new Vector2(0.45f, 0.85f));
             TuneSkillProp(so.FindProperty("_soulBlast"), damage: 25, charge: 0.58f, cooldown: 1.8f, aiLock: new Vector2(0.50f, 0.90f));
-            TuneSkillProp(so.FindProperty("_soulUltimate"), damage: 0, charge: 7.0f, cooldown: 8.0f, aiLock: new Vector2(1.50f, 1.50f));
+            TuneSkillProp(so.FindProperty("_soulUltimate"), damage: 0, charge: 7.0f, cooldown: 18.0f, aiLock: new Vector2(1.50f, 1.50f));
 
             SerializedProperty ultiProp = so.FindProperty("_ultimate");
             if (ultiProp != null)
@@ -305,7 +306,19 @@ namespace DeadCells.BossDeath.Editor
                 SerializedProperty harvestProp = ultiProp.FindPropertyRelative("_soulsHarvestedOnStageEscalation");
                 if (harvestProp != null)
                 {
-                    harvestProp.intValue = 2;
+                    harvestProp.intValue = 1;
+                }
+
+                SerializedProperty nukeProp = ultiProp.FindPropertyRelative("_nukeMaxHpRatio");
+                if (nukeProp != null)
+                {
+                    nukeProp.floatValue = 0.55f;
+                }
+
+                SerializedProperty missTimeoutProp = ultiProp.FindPropertyRelative("_chainMissTimeoutSeconds");
+                if (missTimeoutProp != null)
+                {
+                    missTimeoutProp.floatValue = 3.5f;
                 }
 
                 ultiProp.FindPropertyRelative("_postUltimateAiLock").floatValue = 1.5f;
@@ -331,6 +344,14 @@ namespace DeadCells.BossDeath.Editor
         public static void BuildAllFromCli()
         {
             BossDeathAssetImporter.ImportAll();
+
+            BossDeathData data = LoadRequired<BossDeathData>(BossDataPath);
+            Material addMat = LoadRequired<Material>(BossAddMatPath);
+            UpgradeBossVfxDefinitions(data, addMat);
+            ApplyTunedPhase1CombatProfile(data);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
             BuildPrefabsAndDeathArenaScene();
             WireMainLevelExitTrigger();
             EnsureBuildSettings();
@@ -780,7 +801,7 @@ namespace DeadCells.BossDeath.Editor
             result.DeathChain = BuildDeathChainPrefab(data, spriteLit, addMat, particlesUnlit);
             result.DeathHomingSoul = BuildDeathHomingSoulPrefab(data, addMat);
             result.DeathSoulOrb = BuildDeathSoulOrbPrefab(addMat);
-            result.DeathArenaWall = BuildDeathArenaWallPrefab(data, spriteLit, addMat, particlesUnlit);
+            result.DeathArenaWall = BuildDeathArenaWallPrefab(data, spriteLit, particlesUnlit);
             result.UiBossHealthBar = BuildUiBossHealthBarPrefab(displayFont, monoFont);
             result.BossDeath = BuildBossDeathPrefab(data, litMat, addMat, particlesUnlit, result);
 
@@ -1143,7 +1164,7 @@ namespace DeadCells.BossDeath.Editor
             }
         }
 
-        private static GameObject BuildDeathArenaWallPrefab(BossDeathData data, Material spriteLit, Material addMat, Material particlesUnlit)
+        private static GameObject BuildDeathArenaWallPrefab(BossDeathData data, Material spriteLit, Material particlesUnlit)
         {
             var wallCorps = new Sprite[5];
             for (int i = 0; i < wallCorps.Length; i++)
@@ -1152,7 +1173,6 @@ namespace DeadCells.BossDeath.Editor
             }
 
             Sprite wallHands = LoadRequired<Sprite>(DeathArtRoot + "/ChainAndWall/WallHands.png");
-            Sprite whiteGradient = LoadRequired<Sprite>(DeathArtRoot + "/ChainAndWall/whiteGradient.png");
 
             var root = new GameObject("Death_ArenaWall") { layer = GroundLayer };
             try
@@ -1201,19 +1221,6 @@ namespace DeadCells.BossDeath.Editor
                 handSr.sortingOrder = 0;
                 handSr.color = spectralTint;
 
-                // Necrotic cyan-green vertical rim sheen so closed arena walls read crisply at dark screen edges
-                var rimGo = new GameObject("SpectralRimGlow");
-                rimGo.transform.SetParent(visualRoot.transform, false);
-                rimGo.transform.localPosition = new Vector3(7.2f, 0.0f, 0f);
-                rimGo.transform.localScale = new Vector3(1.82f, 5.2f, 1f);
-                SpriteRenderer rimSr = rimGo.AddComponent<SpriteRenderer>();
-                rimSr.sprite = whiteGradient;
-                rimSr.sharedMaterial = addMat;
-                rimSr.sortingLayerName = "Ground";
-                rimSr.sortingOrder = 1;
-                rimSr.color = new Color(0.243f, 0.839f, 0.604f, 0.34f); // #3ED69A
-                rimSr.enabled = false;
-
                 // One-shot floor-slam dust burst triggered when Close(animate: true) lands
                 var dustGo = new GameObject("WallSlamDust");
                 dustGo.transform.SetParent(root.transform, false);
@@ -1255,7 +1262,7 @@ namespace DeadCells.BossDeath.Editor
                 so.FindProperty("_visualRoot").objectReferenceValue = visualRoot.transform;
                 so.FindProperty("_audioSource").objectReferenceValue = audio;
                 so.FindProperty("_closeSfx").objectReferenceValue = data.Audio.ArenaWallCloseSfx;
-                so.FindProperty("_spectralRimGlow").objectReferenceValue = rimSr;
+                so.FindProperty("_spectralRimGlow").objectReferenceValue = null;
                 so.FindProperty("_wallSlamDust").objectReferenceValue = dustPs;
                 so.FindProperty("_inwardSign").intValue = 1;
                 so.FindProperty("_visualSortingLayerName").stringValue = "Ground";

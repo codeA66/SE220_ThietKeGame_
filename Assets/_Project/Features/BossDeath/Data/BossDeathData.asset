@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: BossDeath::DeadCells.BossDeath.BossDeathData
   _phaseId: death-phase-1
   _displayName: Death
-  _maxHealth: 2250
+  _maxHealth: 1950
   _damageScale: 1
   _invulnerabilityAfterHit: 0
   _hitboxRadiusPx: 36
@@ -231,7 +231,7 @@ MonoBehaviour:
     _skillId: 6
     _damage: 0
     _chargeSeconds: 7
-    _cooldownSeconds: 8
+    _cooldownSeconds: 18
     _hitFrame: 138
     _radiusCells: 0
     _hitboxWidthCells: 0
@@ -253,7 +253,7 @@ MonoBehaviour:
     _executeVfx: {fileID: 11400000, guid: 4d7cee9d4cdd3b94aa3704731cdf0161, type: 2}
   _ultimate:
     _soulsRequired: 6
-    _soulsHarvestedOnStageEscalation: 2
+    _soulsHarvestedOnStageEscalation: 1
     _orbOrbitCells: 3
     _orbNormalAngularSpeedRadPerSec: 3
     _orbSpiralAngularSpeedRadPerSec: 12
@@ -263,8 +263,8 @@ MonoBehaviour:
     _chargeSeconds: 7
     _drainEndTriggerSeconds: 2.4
     _spiralDurationSeconds: 4
-    _chainMissTimeoutSeconds: 6
-    _nukeMaxHpRatio: 0.9
+    _chainMissTimeoutSeconds: 3.5
+    _nukeMaxHpRatio: 0.55
     _postUltimateAiLock: 1.5
     _bossHorizontalOffsetCells: 4.9
     _bossVerticalOffsetPx: 139.2

@@ -1223,6 +1223,15 @@ namespace DeadCells.BossDeath.Editor
             if (vdProp != null) vdProp.stringValue = CleanVictoryDescription;
             soData.ApplyModifiedPropertiesWithoutUndo();
 
+            // Apply canonical Phase 1 rebalanced combat profile (1950 HP / fair SoulUltimate) and
+            // 17 additive HDR VFX upgrades so running ImportAll() never reverts playtest polish.
+            Material addMat = AssetDatabase.LoadAssetAtPath<Material>(BossDataRoot + "/Mat_BossDeath_Additive.mat");
+            if (addMat != null)
+            {
+                BossDeathSceneBuilder.UpgradeBossVfxDefinitions(data, addMat);
+            }
+
+            BossDeathSceneBuilder.ApplyTunedPhase1CombatProfile(data);
             EditorUtility.SetDirty(data);
         }
 
