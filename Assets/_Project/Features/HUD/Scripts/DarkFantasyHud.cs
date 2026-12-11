@@ -242,14 +242,34 @@ namespace DeadCells.HUD
                 var card = counter.GetComponent<Image>();
                 if (card != null)
                 {
-                    card.color = Iron;
+                    card.color = Gold;
                     card.raycastTarget = false;
                 }
 
                 var outline = counter.GetComponent<Outline>() ?? counter.gameObject.AddComponent<Outline>();
-                Color statColor = entry.Item3;
-                outline.effectColor = new Color(statColor.r, statColor.g, statColor.b, 0.72f);
+                outline.effectColor = new Color(Gold.r, Gold.g, Gold.b, 0.72f);
                 outline.effectDistance = new Vector2(1f, -1f);
+
+                if (counter.Find("StatInner") == null)
+                {
+                    var innerGo = new GameObject("StatInner", typeof(RectTransform), typeof(Image));
+                    innerGo.transform.SetParent(counter, false);
+                    innerGo.transform.SetAsFirstSibling();
+                    var innerRect = (RectTransform)innerGo.transform;
+                    innerRect.anchorMin = Vector2.zero;
+                    innerRect.anchorMax = Vector2.one;
+                    innerRect.offsetMin = new Vector2(3f, 3f);
+                    innerRect.offsetMax = new Vector2(-3f, -3f);
+                    var innerImage = innerGo.GetComponent<Image>();
+                    innerImage.color = Obsidian;
+                    innerImage.raycastTarget = false;
+                }
+
+                if (counterRect.Find("StatInner") != null)
+                {
+                    AddDiamond(counterRect, new Vector2(0f, 1f), 7f);
+                    AddDiamond(counterRect, new Vector2(1f, 0f), 7f);
+                }
 
                 Text level = counter.GetComponentInChildren<Text>(true);
                 if (level != null)
@@ -260,8 +280,8 @@ namespace DeadCells.HUD
                     level.alignment = TextAnchor.MiddleCenter;
                     if (level.transform is RectTransform levelRect)
                     {
-                        levelRect.anchorMin = levelRect.anchorMax = new Vector2(0.5f, 0f);
-                        levelRect.anchoredPosition = new Vector2(0f, 0f);
+                        levelRect.anchorMin = levelRect.anchorMax = levelRect.pivot = new Vector2(0.5f, 0.5f);
+                        levelRect.anchoredPosition = new Vector2(0f, -8f);
                         levelRect.sizeDelta = new Vector2(68f, 22f);
                     }
                 }
