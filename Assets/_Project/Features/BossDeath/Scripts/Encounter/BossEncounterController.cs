@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
+using DeadCells.Core;
 using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
@@ -67,6 +68,18 @@ namespace DeadCells.BossDeath
         [SerializeField] private AudioSource _arenaAmbienceSource;
         [SerializeField, Min(1f)] private float _arrivalDiveSpeed = EnterDeathArenaSequence.DefaultDiveSpeed;
 
+        [Header("Phase 2 Handoff, Audio & Sky")]
+        [SerializeField] private EncounterPhaseHandoffMode _phaseHandoffMode = EncounterPhaseHandoffMode.Immediate;
+        [SerializeField] private Collider2D _phase2AmbushTrigger;
+        [SerializeField] private AudioSource _musicOverdriveSource;
+        [SerializeField] private AudioSource _voSource;
+        [SerializeField] private DeathArenaSkyRig _skyRig;
+        [SerializeField] private BossDeathPhase2Data _phase2Data;
+
+        public const float DefaultAmbushFallbackMinX = 10.50f;
+        public const float AmbushHeroClampMaxX = 11.60f;
+        private const int DefaultBetweenPhaseFlaskRefill = 2;
+        private const float DefaultBetweenPhaseHealRatio = 0.30f;
         private const float DefaultMusicVolume = 0.75f;
         private const float DefaultArenaAmbienceVolume = 0.45f;
         private const float DefeatMusicFadeOutSeconds = 0.80f;
@@ -78,6 +91,7 @@ namespace DeadCells.BossDeath
         private CancellationTokenSource _sequenceCts;
         private Awaitable _activeSequenceTask;
         private int _currentPhaseIndex = -1;
+        private IBossPhase _pendingCompletedPhase;
         private bool _arrivalPlayed;
         private bool _encounterStarted;
         private bool _defeatStarted;
@@ -91,10 +105,12 @@ namespace DeadCells.BossDeath
 
         private float _musicIntroBaseVolume = DefaultMusicVolume;
         private float _musicLoopBaseVolume = DefaultMusicVolume;
+        private float _musicOverdriveBaseVolume = DefaultMusicVolume;
         private float _arenaAmbienceBaseVolume = DefaultArenaAmbienceVolume;
         private bool _isFadingMusic;
         private float _musicFadeStartIntroVol;
         private float _musicFadeStartLoopVol;
+        private float _musicFadeStartOverdriveVol;
         private float _musicFadeDuration;
         private float _musicFadeElapsed;
         private bool _restoreAmbientAfterMusicFade;
@@ -112,11 +128,16 @@ namespace DeadCells.BossDeath
         public IReadOnlyList<IBossPhase> Phases => _phases;
         public int CurrentPhaseIndex => _currentPhaseIndex;
         public IBossPhase ActivePhase => (_currentPhaseIndex >= 0 && _currentPhaseIndex < _phases.Count) ? _phases[_currentPhaseIndex] : null;
+        public BossEncounterState State { get; private set; }
+        public EncounterPhaseHandoffMode PhaseHandoffMode => _phaseHandoffMode;
         public bool ArrivalPlayed => _arrivalPlayed;
         public bool EncounterStarted => _encounterStarted;
         public bool DefeatStarted => _defeatStarted;
         public bool IsEncounterCompleted { get; private set; }
         public bool IsExitUnlocked { get; private set; }
+        public bool IsFakeVictoryDoorUnlocked { get; private set; }
+        public bool IsVitalityRemnantAvailable { get; private set; }
+        public bool VitalityRemnantCollected { get; private set; }
         public bool IsSequenceRunning { get; private set; }
         public bool LastIntroWasSkipped { get; private set; }
         public bool LastVictoryJinglePlayedByController { get; private set; }
@@ -124,12 +145,18 @@ namespace DeadCells.BossDeath
         public bool IsBossMusicFadingOut => _isFadingMusic;
         public float CurrentArenaAmbienceVolume => _arenaAmbienceSource != null ? _arenaAmbienceSource.volume : 0f;
         public AudioSource ArenaAmbienceSource => _arenaAmbienceSource;
+        public AudioSource VoSource => _voSource;
+        public AudioSource MusicOverdriveSource => _musicOverdriveSource;
+        public DeathArenaSkyRig SkyRig => _skyRig;
+        public BossDeathPhase2Data Phase2Data => _phase2Data;
         public CancellationToken ActiveSequenceToken => _sequenceCts != null ? _sequenceCts.Token : CancellationToken.None;
         internal Awaitable ActiveSequenceTask => _activeSequenceTask;
 
         public event Action EncounterStartedEvent;
         public event Action<IBossPhase, IBossPhase> PhaseHandedOff;
         public event Action EncounterCompletedEvent;
+        public event Action FakeVictoryLureEntered;
+        public event Action VitalityRemnantGranted;
 
         public static void ResetNonMenuHitStop(HitStop hitStop)
         {
@@ -200,6 +227,12 @@ namespace DeadCells.BossDeath
             if (!_encounterStarted && !IsSequenceRunning && !_isAborted && IsPlayerInsideRoomDeathTrigger())
             {
                 TriggerRoomIntro();
+                return;
+            }
+
+            if (State == BossEncounterState.FakeVictoryLure && !IsSequenceRunning && !_isAborted && IsPlayerInPhase2AmbushZone())
+            {
+                TriggerFakeVictoryAmbush();
             }
         }
 
@@ -246,7 +279,13 @@ namespace DeadCells.BossDeath
             DefeatScreen defeatScreen = null,
             BossCinematicLetterboxOverlay cinematicLetterbox = null,
             DeathDefeatLightningFx defeatLightningFx = null,
-            AudioSource arenaAmbienceSource = null)
+            AudioSource arenaAmbienceSource = null,
+            EncounterPhaseHandoffMode phaseHandoffMode = EncounterPhaseHandoffMode.Immediate,
+            Collider2D phase2AmbushTrigger = null,
+            AudioSource musicOverdriveSource = null,
+            AudioSource voSource = null,
+            DeathArenaSkyRig skyRig = null,
+            BossDeathPhase2Data phase2Data = null)
         {
             UnbindTerminationEvents();
 
@@ -281,6 +320,12 @@ namespace DeadCells.BossDeath
             _arenaAmbienceSource = arenaAmbienceSource;
             _vfxSpawner = vfxSpawner;
             _chainPrefab = chainPrefab;
+            _phaseHandoffMode = phaseHandoffMode;
+            _phase2AmbushTrigger = phase2AmbushTrigger;
+            _musicOverdriveSource = musicOverdriveSource;
+            _voSource = voSource;
+            _skyRig = skyRig;
+            _phase2Data = phase2Data;
 
             ResolvePlayerInput();
             ResolveAndCacheAudioSources();
@@ -383,6 +428,7 @@ namespace DeadCells.BossDeath
             }
 
             _encounterStarted = true;
+            State = BossEncounterState.Fighting;
             IBossPhase phase = _phases[_currentPhaseIndex];
             SubscribeActivePhase(phase);
 
@@ -399,9 +445,14 @@ namespace DeadCells.BossDeath
             EncounterStartedEvent?.Invoke();
         }
 
+        public void UnlockTrueVictoryExit() => UnlockExit();
+
         public void UnlockExit()
         {
             IsExitUnlocked = true;
+            IsFakeVictoryDoorUnlocked = false;
+            IsVitalityRemnantAvailable = false;
+            DisarmPhase2AmbushTrigger();
 
             _leftArenaWall?.Open();
             _rightArenaWall?.Open();
@@ -417,14 +468,77 @@ namespace DeadCells.BossDeath
                 _bossDoorVisual.SetActive(false);
             }
 
-            if (_exitTrigger != null)
+            SetExitTriggerEnabled(true);
+        }
+
+        public void UnlockFakeVictoryDoor()
+        {
+            IsFakeVictoryDoorUnlocked = true;
+            IsExitUnlocked = false;
+
+            _leftArenaWall?.Open();
+            _rightArenaWall?.Open();
+            _bossDoorWall?.Open();
+
+            if (_bossDoorCollider != null)
             {
-                Collider2D exitCol = _exitTrigger.GetComponent<Collider2D>();
-                if (exitCol != null)
+                _bossDoorCollider.enabled = false;
+            }
+
+            if (_bossDoorVisual != null)
+            {
+                _bossDoorVisual.SetActive(false);
+            }
+
+            SetExitTriggerEnabled(false);
+
+            Collider2D ambush = ResolveAmbushTrigger();
+            if (ambush != null)
+            {
+                ambush.isTrigger = true;
+                ambush.enabled = true;
+            }
+
+            IsVitalityRemnantAvailable = true;
+            VitalityRemnantCollected = false;
+            FakeVictoryLureEntered?.Invoke();
+        }
+
+        public bool TryCollectVitalityRemnant()
+        {
+            if (_isAborted || !IsVitalityRemnantAvailable || VitalityRemnantCollected)
+            {
+                return false;
+            }
+
+            if (_player == null || (_player.Health != null && !_player.Health.IsAlive))
+            {
+                return false;
+            }
+
+            VitalityRemnantCollected = true;
+            IsVitalityRemnantAvailable = false;
+
+            int flaskRefill = _phase2Data != null
+                ? _phase2Data.BetweenPhaseFlaskRefill
+                : DefaultBetweenPhaseFlaskRefill;
+            _player.Flasks?.RefillCharges(flaskRefill);
+
+            if (_player.Health != null && _player.Health.IsAlive)
+            {
+                float healRatio = _phase2Data != null
+                    ? _phase2Data.BetweenPhaseHealRatio
+                    : DefaultBetweenPhaseHealRatio;
+                int healAmount = Mathf.RoundToInt(_player.Health.Max * Mathf.Max(0f, healRatio));
+                if (healAmount > 0)
                 {
-                    exitCol.enabled = true;
+                    _player.Health.Heal(healAmount);
                 }
             }
+
+            _player.Context?.Bow?.ResetShots();
+            VitalityRemnantGranted?.Invoke();
+            return true;
         }
 
         public void LockBossDoor()
@@ -470,11 +584,19 @@ namespace DeadCells.BossDeath
         public void AbortAndCleanup()
         {
             _isAborted = true;
+            State = BossEncounterState.Aborted;
             IsSequenceRunning = false;
             _phaseTransitionInProgress = false;
+            _pendingCompletedPhase = null;
+            IsFakeVictoryDoorUnlocked = false;
+            IsVitalityRemnantAvailable = false;
+            VitalityRemnantCollected = false;
+            IsExitUnlocked = false;
 
             CancelAndDisposeSequenceCts();
             UnsubscribeActivePhase();
+            DisarmPhase2AmbushTrigger();
+            SetExitTriggerEnabled(false);
 
             for (int i = 0; i < _phases.Count; i++)
             {
@@ -482,10 +604,14 @@ namespace DeadCells.BossDeath
             }
 
             StopBossMusic(restoreAmbientImmediately: true);
+            StopVoiceOverAudio();
+            AudioSettingsService.SetVoDuckNormalized(0f);
+            _skyRig?.ResetEclipseImmediate();
 
             if (_bossHealthBarHud != null)
             {
                 _bossHealthBarHud.SetVisible(false, immediate: true);
+                _bossHealthBarHud.ResetPhaseTheme();
                 _bossHealthBarHud.Unbind();
             }
 
@@ -516,6 +642,7 @@ namespace DeadCells.BossDeath
 
             if (_cameraFollow != null)
             {
+                _cameraFollow.SetCombatOrthoMultiplier(1f, 0f);
                 _cameraFollow.EndFocusOverride(0f);
                 _cameraFollow.SnapToTarget();
             }
@@ -528,6 +655,7 @@ namespace DeadCells.BossDeath
         private async Awaitable RunArrivalSequenceAsync(CancellationToken ct)
         {
             IsSequenceRunning = true;
+            State = BossEncounterState.ArrivalCinematic;
             try
             {
                 var sequence = new EnterDeathArenaSequence();
@@ -557,12 +685,17 @@ namespace DeadCells.BossDeath
             finally
             {
                 IsSequenceRunning = false;
+                if (State == BossEncounterState.ArrivalCinematic)
+                {
+                    State = BossEncounterState.Idle;
+                }
             }
         }
 
         private async Awaitable RunRoomIntroSequenceAsync(CancellationToken ct)
         {
             IsSequenceRunning = true;
+            State = BossEncounterState.IntroCinematic;
             bool shouldStartCombat = false;
 
             try
@@ -607,6 +740,10 @@ namespace DeadCells.BossDeath
             finally
             {
                 IsSequenceRunning = false;
+                if (!shouldStartCombat && State == BossEncounterState.IntroCinematic)
+                {
+                    State = BossEncounterState.Idle;
+                }
             }
 
             if (shouldStartCombat && !_isAborted && !ct.IsCancellationRequested)
@@ -634,7 +771,18 @@ namespace DeadCells.BossDeath
             if (nextPhaseIndex < _phases.Count)
             {
                 _phaseTransitionInProgress = true;
+
+                if (_phaseHandoffMode == EncounterPhaseHandoffMode.FakeVictoryExitAmbush)
+                {
+                    _pendingCompletedPhase = completedPhase;
+                    State = BossEncounterState.DefeatCinematic;
+                    CancellationToken lureCt = ResetSequenceCancellationToken();
+                    _activeSequenceTask = RunFakeVictoryLureTransitionAsync(completedPhase, lureCt);
+                    return;
+                }
+
                 _currentPhaseIndex = nextPhaseIndex;
+                State = BossEncounterState.PhaseTransition;
                 IBossPhase nextPhase = _phases[_currentPhaseIndex];
                 CancellationToken ct = ResetSequenceCancellationToken();
                 _activeSequenceTask = RunPhaseHandoffAsync(completedPhase, nextPhase, ct);
@@ -642,8 +790,147 @@ namespace DeadCells.BossDeath
             }
 
             _defeatStarted = true;
+            State = BossEncounterState.DefeatCinematic;
             CancellationToken defeatCt = ResetSequenceCancellationToken();
             _activeSequenceTask = RunFinalDefeatAsync(completedPhase, defeatCt);
+        }
+
+        private async Awaitable RunFakeVictoryLureTransitionAsync(IBossPhase completedPhase, CancellationToken ct)
+        {
+            IsSequenceRunning = true;
+            bool canceled = false;
+
+            try
+            {
+                MinimapHud.SetSequenceBlocked(true);
+                FadeOutBossMusic(DefeatMusicFadeOutSeconds, restoreAmbientAfterFade: false);
+
+                if (completedPhase != null)
+                {
+                    await completedPhase.RunDefeatSequenceAsync(ct);
+                }
+
+                ct.ThrowIfCancellationRequested();
+
+                StopBossMusic(restoreAmbientImmediately: false);
+                RestorePostFightAmbience(immediate: false);
+
+                if (_bossHealthBarHud != null)
+                {
+                    _bossHealthBarHud.SetVisible(false, immediate: false);
+                    _bossHealthBarHud.Unbind();
+                }
+
+                bool phaseWasSkipped = IsPhaseDefeatSkipped(completedPhase);
+                ClearUltiDarkness();
+                _flashOverlay?.ClearImmediate();
+                if (phaseWasSkipped)
+                {
+                    _cinematicLetterbox?.ResetImmediate();
+                    _defeatLightningFx?.ClearImmediate();
+                    ResetNonMenuHitStop(_hitStop);
+                    if (_cameraFollow != null)
+                    {
+                        _cameraFollow.EndFocusOverride(0f);
+                        _cameraFollow.SnapToTarget();
+                    }
+                }
+                else
+                {
+                    _cinematicLetterbox?.SetSkipProgress(0f, visible: false);
+                }
+
+                DarkFantasyHud.SetVisible(true);
+                MinimapHud.SetSequenceBlocked(false);
+                _player?.RestorePlayerControlAndPhysics();
+
+                if (_player != null && (_player.Health == null || _player.Health.IsAlive))
+                {
+                    _player.GrantBriefInvulnerability(EnterRoomDeathBossSequence.PostCutsceneGraceSeconds);
+                }
+
+                IsSequenceRunning = false;
+                _phaseTransitionInProgress = false;
+                State = BossEncounterState.FakeVictoryLure;
+                UnlockFakeVictoryDoor();
+            }
+            catch (OperationCanceledException)
+            {
+                canceled = true;
+            }
+            finally
+            {
+                IsSequenceRunning = false;
+                _phaseTransitionInProgress = false;
+
+                if (canceled || ct.IsCancellationRequested || _isAborted)
+                {
+                    ClearUltiDarkness();
+                    _flashOverlay?.ClearImmediate();
+                    _cinematicLetterbox?.ResetImmediate();
+                    _defeatLightningFx?.ClearImmediate();
+                    ResetNonMenuHitStop(_hitStop);
+                    if (_cameraFollow != null)
+                    {
+                        _cameraFollow.EndFocusOverride(0f);
+                        _cameraFollow.SnapToTarget();
+                    }
+
+                    DarkFantasyHud.SetVisible(true);
+                    MinimapHud.SetSequenceBlocked(false);
+                    _player?.RestorePlayerControlAndPhysics();
+                }
+            }
+        }
+
+        private void TriggerFakeVictoryAmbush()
+        {
+            if (_isAborted || _defeatStarted || _phaseTransitionInProgress || State != BossEncounterState.FakeVictoryLure)
+            {
+                return;
+            }
+
+            int nextPhaseIndex = _currentPhaseIndex + 1;
+            if (nextPhaseIndex >= _phases.Count)
+            {
+                return;
+            }
+
+            if (_player != null)
+            {
+                float maxSafeX = _bounds != null
+                    ? Mathf.Min(AmbushHeroClampMaxX, _bounds.ArenaRightX - 1.15f)
+                    : AmbushHeroClampMaxX;
+                Vector3 pos = _player.transform.position;
+                if (pos.x > maxSafeX)
+                {
+                    _player.TeleportTo(new Vector2(maxSafeX, pos.y), 0);
+                }
+                else
+                {
+                    Physics2D.SyncTransforms();
+                }
+            }
+
+            TryCollectVitalityRemnant();
+            DisarmPhase2AmbushTrigger();
+            IsFakeVictoryDoorUnlocked = false;
+            IsExitUnlocked = false;
+            SetExitTriggerEnabled(false);
+
+            _leftArenaWall?.Close(animate: true, playSfx: true);
+            _rightArenaWall?.Close(animate: true, playSfx: true);
+            LockBossDoor();
+
+            State = BossEncounterState.Phase2Awakening;
+            _phaseTransitionInProgress = true;
+            _currentPhaseIndex = nextPhaseIndex;
+            IBossPhase completedPhase = _pendingCompletedPhase;
+            _pendingCompletedPhase = null;
+            IBossPhase nextPhase = _phases[_currentPhaseIndex];
+
+            CancellationToken ct = ResetSequenceCancellationToken();
+            _activeSequenceTask = RunPhaseHandoffAsync(completedPhase, nextPhase, ct);
         }
 
         private async Awaitable RunPhaseHandoffAsync(IBossPhase completedPhase, IBossPhase nextPhase, CancellationToken ct)
@@ -665,11 +952,20 @@ namespace DeadCells.BossDeath
 
                 if (_bossHealthBarHud != null)
                 {
-                    _bossHealthBarHud.Bind(nextPhase.Health, nextPhase.DisplayName);
-                    _bossHealthBarHud.SetVisible(true, immediate: false);
+                    if (!ReferenceEquals(_bossHealthBarHud.BoundHealth, nextPhase.Health) ||
+                        !string.Equals(_bossHealthBarHud.DisplayName, nextPhase.DisplayName, StringComparison.Ordinal))
+                    {
+                        _bossHealthBarHud.Bind(nextPhase.Health, nextPhase.DisplayName);
+                    }
+
+                    if (!_bossHealthBarHud.IsVisible)
+                    {
+                        _bossHealthBarHud.SetVisible(true, immediate: false);
+                    }
                 }
 
                 nextPhase.BeginCombat();
+                State = BossEncounterState.Fighting;
                 PhaseHandedOff?.Invoke(completedPhase, nextPhase);
             }
             catch (OperationCanceledException)
@@ -704,10 +1000,7 @@ namespace DeadCells.BossDeath
 
                 StopBossMusic(restoreAmbientImmediately: false);
                 RestorePostFightAmbience(immediate: false);
-                bool phasePlayedWinJingle =
-                    finalPhase is DeathBossController deathBoss &&
-                    deathBoss.DefeatState != null &&
-                    deathBoss.DefeatState.PlayedWinJingle;
+                bool phasePlayedWinJingle = IsPhaseWinJinglePlayed(finalPhase);
                 if (!phasePlayedWinJingle)
                 {
                     PlayVictoryJingle();
@@ -721,12 +1014,14 @@ namespace DeadCells.BossDeath
                 if (_bossHealthBarHud != null)
                 {
                     _bossHealthBarHud.SetVisible(false, immediate: false);
+                    _bossHealthBarHud.ResetPhaseTheme();
                     _bossHealthBarHud.Unbind();
                 }
 
                 // NEVER call RunSession.CompleteRun() here; unlock BossDoor & DAExit so Player exits cleanly.
                 UnlockExit();
                 IsEncounterCompleted = true;
+                State = BossEncounterState.Completed;
                 EncounterCompletedEvent?.Invoke();
             }
             catch (OperationCanceledException)
@@ -735,9 +1030,7 @@ namespace DeadCells.BossDeath
             }
             finally
             {
-                bool phaseWasSkipped = finalPhase is DeathBossController finishedBoss &&
-                                       finishedBoss.DefeatState != null &&
-                                       finishedBoss.DefeatState.WasSkipped;
+                bool phaseWasSkipped = IsPhaseDefeatSkipped(finalPhase);
                 bool snapImmediately = canceled || ct.IsCancellationRequested || phaseWasSkipped;
 
                 IsSequenceRunning = false;
@@ -752,6 +1045,7 @@ namespace DeadCells.BossDeath
 
                     if (_cameraFollow != null)
                     {
+                        _cameraFollow.SetCombatOrthoMultiplier(1f, 0f);
                         _cameraFollow.EndFocusOverride(0f);
                         _cameraFollow.SnapToTarget();
                     }
@@ -829,16 +1123,100 @@ namespace DeadCells.BossDeath
         private void LockExitAndBossDoor()
         {
             IsExitUnlocked = false;
+            IsFakeVictoryDoorUnlocked = false;
+            IsVitalityRemnantAvailable = false;
+            VitalityRemnantCollected = false;
+            DisarmPhase2AmbushTrigger();
             LockBossDoor();
+            SetExitTriggerEnabled(false);
+        }
 
+        private void SetExitTriggerEnabled(bool enabled)
+        {
             if (_exitTrigger != null)
             {
                 Collider2D exitCol = _exitTrigger.GetComponent<Collider2D>();
                 if (exitCol != null)
                 {
-                    exitCol.enabled = false;
+                    exitCol.enabled = enabled;
                 }
             }
+        }
+
+        private Collider2D ResolveAmbushTrigger() =>
+            _phase2AmbushTrigger != null
+                ? _phase2AmbushTrigger
+                : (_bounds != null ? _bounds.Phase2AmbushTrigger : null);
+
+        private void DisarmPhase2AmbushTrigger()
+        {
+            Collider2D ambush = ResolveAmbushTrigger();
+            if (ambush != null)
+            {
+                ambush.enabled = false;
+            }
+        }
+
+        private float ResolveFallbackAmbushMinX() =>
+            _bounds != null ? _bounds.ArenaRightX - 2.25f : DefaultAmbushFallbackMinX;
+
+        private bool IsPlayerInPhase2AmbushZone()
+        {
+            if (_player == null || (_player.Health != null && !_player.Health.IsAlive))
+            {
+                return false;
+            }
+
+            float playerX = _player.transform.position.x;
+            Collider2D playerCol = _player.GetComponent<Collider2D>();
+            Collider2D ambush = ResolveAmbushTrigger();
+
+            if (ambush != null && ambush.enabled && ambush.gameObject.activeInHierarchy)
+            {
+                Bounds ambushBounds = ColliderBoundsUtility.GetWorldBounds(ambush);
+                if (playerCol != null)
+                {
+                    Bounds playerBounds = ColliderBoundsUtility.GetWorldBounds(playerCol);
+                    if (playerBounds.max.x >= ambushBounds.min.x && playerBounds.min.x <= ambushBounds.max.x &&
+                        playerBounds.max.y >= ambushBounds.min.y && playerBounds.min.y <= ambushBounds.max.y)
+                    {
+                        return true;
+                    }
+                }
+                else if (ambushBounds.Contains(_player.transform.position))
+                {
+                    return true;
+                }
+
+                float ambushMinX = ambushBounds.size.x > 0.01f ? ambushBounds.min.x : ResolveFallbackAmbushMinX();
+                return playerX >= ambushMinX;
+            }
+
+            return playerX >= ResolveFallbackAmbushMinX();
+        }
+
+        private static bool IsPhaseWinJinglePlayed(IBossPhase phase)
+        {
+            if (phase is IBossDefeatSequenceInfo info && info.PlayedWinJingle)
+            {
+                return true;
+            }
+
+            return phase is DeathBossController deathBoss &&
+                   deathBoss.DefeatState != null &&
+                   deathBoss.DefeatState.PlayedWinJingle;
+        }
+
+        private static bool IsPhaseDefeatSkipped(IBossPhase phase)
+        {
+            if (phase is IBossDefeatSequenceInfo info && info.WasSkipped)
+            {
+                return true;
+            }
+
+            return phase is DeathBossController finishedBoss &&
+                   finishedBoss.DefeatState != null &&
+                   finishedBoss.DefeatState.WasSkipped;
         }
 
         private void StartBossMusic(bool skipIntro)
@@ -960,11 +1338,29 @@ namespace DeadCells.BossDeath
                     _musicLoopSource.volume = _musicLoopBaseVolume;
                 }
 
+                if (_musicOverdriveSource != null)
+                {
+                    if (_musicOverdriveSource.isPlaying)
+                    {
+                        _musicOverdriveSource.Stop();
+                    }
+
+                    _musicOverdriveSource.volume = _musicOverdriveBaseVolume;
+                }
+
                 RestorePostFightAmbience(immediate: true);
                 return;
             }
 
             FadeOutBossMusic(StopMusicFadeOutSeconds, restoreAmbientAfterFade: true);
+        }
+
+        private void StopVoiceOverAudio()
+        {
+            if (_voSource != null && _voSource.isPlaying)
+            {
+                _voSource.Stop();
+            }
         }
 
         public void TickAudioFades(float unscaledDt)
@@ -990,6 +1386,11 @@ namespace DeadCells.BossDeath
                     _musicLoopSource.volume = _musicFadeStartLoopVol * scale;
                 }
 
+                if (_musicOverdriveSource != null)
+                {
+                    _musicOverdriveSource.volume = _musicFadeStartOverdriveVol * scale;
+                }
+
                 if (t >= 1f)
                 {
                     _isFadingMusic = false;
@@ -1011,6 +1412,16 @@ namespace DeadCells.BossDeath
                         }
 
                         _musicLoopSource.volume = _musicLoopBaseVolume;
+                    }
+
+                    if (_musicOverdriveSource != null)
+                    {
+                        if (_musicOverdriveSource.isPlaying)
+                        {
+                            _musicOverdriveSource.Stop();
+                        }
+
+                        _musicOverdriveSource.volume = _musicOverdriveBaseVolume;
                     }
 
                     if (_restoreAmbientAfterMusicFade)
@@ -1037,7 +1448,8 @@ namespace DeadCells.BossDeath
         {
             bool anyActive = _bossMusicPlaying ||
                 (_musicIntroSource != null && (_musicIntroSource.isPlaying || _musicIntroSource.volume > 0.001f)) ||
-                (_musicLoopSource != null && (_musicLoopSource.isPlaying || _musicLoopSource.volume > 0.001f));
+                (_musicLoopSource != null && (_musicLoopSource.isPlaying || _musicLoopSource.volume > 0.001f)) ||
+                (_musicOverdriveSource != null && (_musicOverdriveSource.isPlaying || _musicOverdriveSource.volume > 0.001f));
 
             _bossMusicPlaying = false;
             _waitingForLoopTransition = false;
@@ -1053,6 +1465,11 @@ namespace DeadCells.BossDeath
                 if (_musicLoopSource != null && _musicLoopSource.isPlaying)
                 {
                     _musicLoopSource.Stop();
+                }
+
+                if (_musicOverdriveSource != null && _musicOverdriveSource.isPlaying)
+                {
+                    _musicOverdriveSource.Stop();
                 }
 
                 if (restoreAmbientAfterFade)
@@ -1071,6 +1488,7 @@ namespace DeadCells.BossDeath
 
             _musicFadeStartIntroVol = _musicIntroSource != null ? _musicIntroSource.volume : 0f;
             _musicFadeStartLoopVol = _musicLoopSource != null ? _musicLoopSource.volume : 0f;
+            _musicFadeStartOverdriveVol = _musicOverdriveSource != null ? _musicOverdriveSource.volume : 0f;
             _musicFadeDuration = Mathf.Max(0.05f, durationSeconds);
             _musicFadeElapsed = 0f;
             _restoreAmbientAfterMusicFade = restoreAmbientAfterFade;
@@ -1138,6 +1556,11 @@ namespace DeadCells.BossDeath
             if (_musicLoopSource != null && _musicLoopSource.volume > 0.001f)
             {
                 _musicLoopBaseVolume = _musicLoopSource.volume;
+            }
+
+            if (_musicOverdriveSource != null && _musicOverdriveSource.volume > 0.001f)
+            {
+                _musicOverdriveBaseVolume = _musicOverdriveSource.volume;
             }
 
             if (_arenaAmbienceSource != null && _arenaAmbienceSource.volume > 0.001f)
