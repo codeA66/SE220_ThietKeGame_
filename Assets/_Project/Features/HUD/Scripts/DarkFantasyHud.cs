@@ -166,6 +166,15 @@ namespace DeadCells.HUD
             slotRect.sizeDelta = new Vector2(122f, slotRect.sizeDelta.y);
             slotRect.anchoredPosition = new Vector2(isBow ? 128f : 0f, slotRect.anchoredPosition.y);
 
+            Transform background = slot.transform.Find("Background");
+            if (background is RectTransform backgroundRect)
+            {
+                backgroundRect.anchorMin = Vector2.zero;
+                backgroundRect.anchorMax = Vector2.one;
+                backgroundRect.offsetMin = new Vector2(3f, 3f);
+                backgroundRect.offsetMax = new Vector2(-3f, -3f);
+            }
+
             Transform icon = slot.transform.Find("Icon");
             if (icon is RectTransform iconRect)
                 iconRect.anchoredPosition = new Vector2(44f, iconRect.anchoredPosition.y);
