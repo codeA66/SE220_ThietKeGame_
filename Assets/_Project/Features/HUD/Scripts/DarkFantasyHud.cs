@@ -210,14 +210,14 @@ namespace DeadCells.HUD
             if (root == null || !root.TryGetComponent(out RectTransform rootRect))
                 return;
 
-            rootRect.sizeDelta = new Vector2(300f, 48f);
+            rootRect.sizeDelta = new Vector2(228f, 48f);
             rootRect.anchoredPosition = new Vector2(-28f, 20f);
 
             var entries = new[]
             {
-                ("Brutality counter", "BRUTALITY", new Color32(210, 70, 76, 255), -100f),
-                ("Tactics counter", "TACTICS", new Color32(164, 112, 218, 255), 0f),
-                ("Survival counter", "SURVIVAL", new Color32(76, 164, 112, 255), 100f),
+                ("Brutality counter", "BRUTALITY", new Color32(210, 70, 76, 255)),
+                ("Tactics counter", "TACTICS", new Color32(164, 112, 218, 255)),
+                ("Survival counter", "SURVIVAL", new Color32(76, 164, 112, 255)),
             };
 
             for (int i = 0; i < entries.Length; i++)
@@ -227,8 +227,8 @@ namespace DeadCells.HUD
                 if (counter == null || !counter.TryGetComponent(out RectTransform counterRect))
                     continue;
 
-                counterRect.sizeDelta = new Vector2(94f, 42f);
-                counterRect.anchoredPosition = new Vector2(entry.Item4, 0f);
+                counterRect.sizeDelta = new Vector2(72f, 42f);
+                counterRect.anchoredPosition = new Vector2((i - 1) * 78f, 0f);
 
                 var card = counter.GetComponent<Image>();
                 if (card != null)
@@ -247,13 +247,13 @@ namespace DeadCells.HUD
                 {
                     _runStatLevels[i] = level;
                     StyleText(level, Bone);
-                    level.fontSize = 18;
+                    level.fontSize = 16;
                     level.alignment = TextAnchor.MiddleCenter;
                     if (level.transform is RectTransform levelRect)
                     {
                         levelRect.anchorMin = levelRect.anchorMax = new Vector2(0.5f, 0f);
                         levelRect.anchoredPosition = new Vector2(0f, 0f);
-                        levelRect.sizeDelta = new Vector2(90f, 23f);
+                        levelRect.sizeDelta = new Vector2(68f, 22f);
                     }
                 }
 
@@ -269,6 +269,9 @@ namespace DeadCells.HUD
                 label.font = Serif;
                 label.fontSize = 10;
                 label.fontStyle = FontStyle.Bold;
+                label.resizeTextForBestFit = true;
+                label.resizeTextMinSize = 8;
+                label.resizeTextMaxSize = 10;
                 label.alignment = TextAnchor.MiddleCenter;
                 label.color = entry.Item3;
                 label.text = entry.Item2;

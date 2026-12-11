@@ -165,7 +165,7 @@ namespace DeadCells.HUD
             Vector2 totalSize = new Vector2(cornerMapSize.x + pad * 2f, cornerMapSize.y + pad * 2f + footerHeight);
 
             // Place bottom-right just like Dead Cells, neatly above the Run stats strip when present.
-            float bottomOffset = HasBottomRightStatsStrip() ? 96f : 28f;
+            float bottomOffset = HasBottomRightStatsStrip() ? 132f : 28f;
 
             RectTransform outer = CreateRect("CornerMinimap", parent);
             outer.anchorMin = new Vector2(1f, 0f);
