@@ -373,7 +373,7 @@ namespace DeadCells.BossDeath.Tests
             GameObject wallPrefab = prefabs["Death_ArenaWall.prefab"];
             Assert.AreEqual(DeathArenaWall.GroundLayer, wallPrefab.layer, "Death_ArenaWall.prefab must be on layer Ground (6).");
             Assert.IsNotNull(wallPrefab.GetComponent<DeathArenaWall>());
-            Assert.IsNotNull(wallPrefab.transform.Find("Visual/SpectralRimGlow"), "Death_ArenaWall.prefab must include SpectralRimGlow.");
+            Assert.IsNull(wallPrefab.transform.Find("Visual/SpectralRimGlow"), "Death_ArenaWall.prefab must omit SpectralRimGlow.");
             Assert.IsNotNull(wallPrefab.transform.Find("WallSlamDust")?.GetComponent<ParticleSystem>(), "Death_ArenaWall.prefab must include WallSlamDust.");
             BoxCollider2D wallCol = wallPrefab.GetComponent<BoxCollider2D>();
             Assert.IsNotNull(wallCol);

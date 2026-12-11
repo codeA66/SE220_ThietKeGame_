@@ -386,7 +386,56 @@ namespace DeadCells.BossDeath.Tests.Play
                 lightningFx.ClearImmediate();
                 letterbox.ResetImmediate();
 
-                // Verify all 6 PNGs exist and are non-trivial
+                // =========================================================================
+                // SHOT 7: Beat 7 Fallen Boss Corpse on FloorY (Phase 2 hook) —
+                // Boss corpse rests visibly on FloorY with hurtbox disabled, scorched tint,
+                // dim ember rim, and BossArenaContactShadow Stage 3 floor rim suppressed!
+                // =========================================================================
+                DarkFantasyHud.SetVisible(true);
+                bossHud.SetVisible(false, immediate: true);
+                boss.Context.SetBossRimIntensityMultiplier(1f);
+                boss.Context.Motor.SetFacing(1);
+                boss.Context.Animator.SetFacing(1);
+                boss.Context.Animator.PlayState("death_loop");
+                boss.Context.SetBossCorpseOnGround(true, bounds.FloorY);
+                bossDoor?.Open();
+                PlacePlayerGrounded(player, new Vector3(-2.8f, bounds.FloorY, 0f));
+
+                FrameCameraAndParallax(cam, parallaxLayers, new Vector3(1.5f, 3.6f, -10f), 6.2f);
+                SyncContactShadows(contactShadows, 6.0f);
+                yield return null;
+
+                Assert.IsTrue(boss.Context.IsBossCorpseOnGround,
+                    "Beat 7 fallen corpse must set IsBossCorpseOnGround == true.");
+                Assert.IsFalse(boss.Context.IsBossVisualHidden,
+                    "Beat 7 fallen corpse visual must stay visible on FloorY.");
+                Assert.IsTrue(boss.gameObject.activeInHierarchy && boss.Context.Animator.SpriteRenderer.enabled,
+                    "Beat 7 fallen Boss SpriteRenderer must remain active on FloorY.");
+                Assert.AreEqual(bounds.FloorY + 0.55f, boss.transform.position.y, 0.05f,
+                    "Beat 7 fallen Boss corpse root must rest cleanly at FloorY + 0.55u.");
+
+                bool verifiedBossContactShadow = false;
+                for (int i = 0; i < contactShadows.Length; i++)
+                {
+                    BossArenaContactShadow shadow = contactShadows[i];
+                    if (shadow != null && shadow.Target == boss.transform)
+                    {
+                        verifiedBossContactShadow = true;
+                        Assert.IsNotNull(shadow.ShadowRenderer, "Boss contact shadow must retain ShadowRenderer.");
+                        Assert.IsTrue(shadow.ShadowRenderer.enabled,
+                            "Grounded contact shadow must remain active beneath fallen Boss corpse.");
+                        Assert.IsNotNull(shadow.StageRimRenderer, "Boss contact shadow must wire StageRimRenderer.");
+                        Assert.IsFalse(shadow.StageRimRenderer.enabled,
+                            "BossArenaContactShadow stage rim must be disabled when Boss corpse rests on FloorY.");
+                    }
+                }
+
+                Assert.IsTrue(verifiedBossContactShadow,
+                    "DeathArena must include a BossArenaContactShadow targeting Boss_Death.");
+
+                RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "07_boss_corpse_ground.png"));
+
+                // Verify all 7 PNGs exist and are non-trivial
                 string[] expectedFiles =
                 {
                     "01_da_entrance.png",
@@ -394,7 +443,8 @@ namespace DeadCells.BossDeath.Tests.Play
                     "03_soul_ultimate_chains.png",
                     "04_da_exit_defeat.png",
                     "05_cutscene_boss_intro.png",
-                    "06_cutscene_defeat_lightning.png"
+                    "06_cutscene_defeat_lightning.png",
+                    "07_boss_corpse_ground.png"
                 };
                 for (int i = 0; i < expectedFiles.Length; i++)
                 {
@@ -639,6 +689,17 @@ namespace DeadCells.BossDeath.Tests.Play
             for (int i = 0; i < 6; i++)
             {
                 yield return null;
+            }
+
+            BossArenaContactShadow[] postDefeatShadows = UnityEngine.Object.FindObjectsByType<BossArenaContactShadow>(FindObjectsInactive.Include);
+            for (int i = 0; i < postDefeatShadows.Length; i++)
+            {
+                BossArenaContactShadow shadow = postDefeatShadows[i];
+                if (shadow != null && shadow.Target == boss.transform && shadow.StageRimRenderer != null)
+                {
+                    Assert.IsFalse(shadow.StageRimRenderer.enabled,
+                        "BossArenaContactShadow stage rim must stay disabled after live Beat 7 corpse settle.");
+                }
             }
 
             Assert.IsFalse(boss.IsCombatActive);

@@ -6,8 +6,10 @@ using DeadCells.Combat;
 using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.RunFlow;
+using DeadCells.VFX;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 namespace DeadCells.BossDeath.Tests
@@ -779,6 +781,383 @@ namespace DeadCells.BossDeath.Tests
             boss.Tick(1.2f);
             Assert.AreEqual(DeathAction.ScytheCombo, boss.ChooseNextAction(5f)); // consume stage 3 forced action
             Assert.AreEqual(DeathAction.SoulUltimate, boss.ChooseNextAction(5f), "Once Stage 3 forced action finishes, Boss must immediately unleash SoulUltimate 4-chain bind.");
+        }
+
+        [Test]
+        public void HomingSoulProjectile_PooledReuse_ClearsTrailAndSyncsPositionBeforeActivate()
+        {
+            GameObject projGo = CreateObject("PooledHomingSoul");
+            projGo.transform.position = new Vector3(-11f, 6f, 0f);
+            TrailRenderer trail = projGo.AddComponent<TrailRenderer>();
+            HomingSoulProjectile proj = projGo.AddComponent<HomingSoulProjectile>();
+            proj.AutoTickInUnityLifecycle = false;
+            proj.DestroyGameObjectOnFinish = false;
+
+            bool releasedToPool = false;
+            proj.SetPoolRelease(_ => releasedToPool = true);
+
+            // Seed trail vertices at previous death position, then return to pool
+            trail.AddPosition(new Vector3(-11f, 6f, 0f));
+            trail.AddPosition(new Vector3(-6f, 4f, 0f));
+            Assert.Greater(trail.positionCount, 0);
+
+            proj.ReturnToPool();
+            Assert.IsTrue(releasedToPool);
+            Assert.IsFalse(projGo.activeSelf);
+            Assert.AreEqual(0, trail.positionCount, "ReturnToPool must clear TrailRenderer vertices.");
+
+            // Leave inactive projectile at old position, then Initialize at a new origin across the arena
+            projGo.transform.position = new Vector3(-11f, 6f, 0f);
+            proj.Initialize(
+                originPos: new Vector2(8f, 3f),
+                initialAngleRad: 0f,
+                initialSpeedUnitsPerSec: HomingSoulProjectile.DefaultInitialSpeedUnitsPerSec,
+                lifetime: 1.5f,
+                damage: 12,
+                target: null,
+                targetMask: 0);
+
+            Assert.IsTrue(projGo.activeSelf);
+            Assert.AreEqual(8f, projGo.transform.position.x, 1e-4f);
+            Assert.AreEqual(3f, projGo.transform.position.y, 1e-4f);
+            Assert.AreEqual(0, trail.positionCount, "Pooled Initialize must sync position and clear trail with zero streak.");
+
+            // Re-initializing an already-active projectile must also flush stale trail points
+            trail.AddPosition(new Vector3(8f, 3f, 0f));
+            trail.AddPosition(new Vector3(10f, 3f, 0f));
+            Assert.Greater(trail.positionCount, 0);
+
+            proj.Initialize(
+                originPos: new Vector2(-4f, 5f),
+                initialAngleRad: Mathf.PI,
+                initialSpeedUnitsPerSec: HomingSoulProjectile.DefaultInitialSpeedUnitsPerSec,
+                lifetime: 1.5f,
+                damage: 12,
+                target: null,
+                targetMask: 0);
+
+            Assert.AreEqual(-4f, projGo.transform.position.x, 1e-4f);
+            Assert.AreEqual(5f, projGo.transform.position.y, 1e-4f);
+            Assert.AreEqual(0, trail.positionCount, "Active re-Initialize must flush stale TrailRenderer vertices.");
+        }
+
+        [Test]
+        public void SoulUltimate_OnChainGrab_KeepsDarknessAtLeast0Point22_AndConvergesAllFourChainsWithoutOrbiting()
+        {
+            // Place Player near the right arena side so the closest chain grabs first while far chains are still flying
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(10f, 0f));
+            BossDeathPlayerTestHarness.InvokePrivateMethod(player.Controller, "Start");
+            DeathBossController boss = CreateBoss(
+                player: player.Controller,
+                bossPos: new Vector2(0f, 3.5f),
+                out _,
+                out _,
+                out _);
+
+            GameObject darknessGo = CreateObject("UltiDarknessRegression");
+            CanvasGroup ultiDarkness = darknessGo.AddComponent<CanvasGroup>();
+            boss.Context.UltiDarkness = ultiDarkness;
+
+            boss.BeginCombat();
+            boss.SetStageForTests(3, clearForcedAction: true);
+            boss.Context.Souls.StealSoul(6, boss.Context.HeroHeadPosition, boss.Context.CenterPosition);
+
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.SoulUltimate));
+            Assert.AreEqual(DeathSoulUltimateState.SummonDarknessAlpha, boss.SoulUltimateState.CurrentDarknessAlpha, 1e-4f);
+
+            StepUntil(() => boss.SoulUltimateState.HasGrabbedPlayer, boss, maxSteps: 200, dt: 0.02f);
+            Assert.IsTrue(boss.SoulUltimateState.HasGrabbedPlayer);
+
+            // Darkness must NEVER flash brighter (0.22 -> 0.05) on grab or early ChargingDrain ticks
+            Assert.GreaterOrEqual(boss.SoulUltimateState.CurrentDarknessAlpha, 0.22f - 1e-4f,
+                "CurrentDarknessAlpha must stay >= 0.22 on chain grab.");
+            Assert.GreaterOrEqual(ultiDarkness.alpha, 0.22f - 1e-4f);
+
+            int ungrabbedCount = 0;
+            for (int i = 0; i < boss.SoulUltimateState.ActiveChains.Count; i++)
+            {
+                DeathChainEntity chain = boss.SoulUltimateState.ActiveChains[i];
+                Assert.IsNotNull(chain);
+                if (!chain.HasGrabbed)
+                {
+                    ungrabbedCount++;
+                    Assert.AreEqual(0f, chain.MaxTurnRateDegPerSec, 1e-5f,
+                        "Remaining ungrabbed chains must drop turn-rate cap to 0 for direct convergence.");
+                    Assert.IsFalse(chain.HonorTargetInvulnerability,
+                        "Remaining ungrabbed chains must ignore target invulnerability after initial bind.");
+                    Assert.GreaterOrEqual(chain.SpeedUnitsPerSec, 38f - 1e-4f,
+                        "Remaining ungrabbed chains must accelerate to >= 38 u/s to lock taut promptly.");
+                }
+            }
+
+            Assert.GreaterOrEqual(ungrabbedCount, 2, "Expected at least 2 far chains still ungrabbed when nearest chain binds.");
+
+            // Early ChargingDrain tick must also stay >= 0.22f
+            boss.Tick(0.05f);
+            boss.FixedTick(0.05f);
+            Assert.GreaterOrEqual(boss.SoulUltimateState.CurrentDarknessAlpha, 0.22f - 1e-4f,
+                "Early ChargingDrain tick must keep CurrentDarknessAlpha >= 0.22.");
+
+            // Within 1.0s of direct convergence, all 4/4 chains must lock straight onto HeroCenterPosition
+            for (int i = 0; i < 20; i++)
+            {
+                boss.Tick(0.05f);
+                boss.FixedTick(0.05f);
+            }
+
+            Assert.AreEqual(4, boss.SoulUltimateState.ActiveChains.Count);
+            for (int i = 0; i < boss.SoulUltimateState.ActiveChains.Count; i++)
+            {
+                DeathChainEntity chain = boss.SoulUltimateState.ActiveChains[i];
+                Assert.IsTrue(chain.HasGrabbed, $"Chain #{i} must lock onto Hero without orbiting.");
+                Assert.LessOrEqual(Vector2.Distance(chain.TipPosition, boss.Context.HeroCenterPosition), 0.1f);
+            }
+        }
+
+        [Test]
+        public void DefeatSequence_EarlySkipSnapsFacingRightAndDeathLoop_AndNormalDefeatWaitsPositivePostSlamJingleLead()
+        {
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(-6f, 0f));
+            BossDeathPlayerTestHarness.InvokePrivateMethod(player.Controller, "Start");
+
+            BossDeathData data = ScriptableObject.CreateInstance<BossDeathData>();
+            _created.Add(data);
+            AudioClip winJingleClip = AudioClip.Create("TestWinJingle", 64, 1, 22050, false);
+            _created.Add(winJingleClip);
+            var soData = new UnityEditor.SerializedObject(data);
+            soData.FindProperty("_audio").FindPropertyRelative("_bossWinJingleSfx").objectReferenceValue = winJingleClip;
+            soData.ApplyModifiedPropertiesWithoutUndo();
+
+            GameObject boundsGo = CreateObject("DefeatBoundsReg");
+            DeathArenaBounds bounds = boundsGo.AddComponent<DeathArenaBounds>();
+            bounds.ConfigureFallbackBounds(-12.75f, 12.75f, 0f, 15f);
+
+            GameObject bossGo = CreateObject("BossDeathDefeatReg");
+            bossGo.transform.position = new Vector3(3f, 4f, 0f);
+            bossGo.AddComponent<Health>();
+            AudioSource sfxSource = bossGo.AddComponent<AudioSource>();
+
+            GameObject visualGo = new GameObject("Visual");
+            visualGo.transform.SetParent(bossGo.transform, false);
+            SpriteRenderer visualSr = visualGo.AddComponent<SpriteRenderer>();
+
+            DeathBossController boss = bossGo.AddComponent<DeathBossController>();
+            boss.AutoStepInUnityLifecycle = false;
+            BossDeathPlayerTestHarness.SetPrivateField(boss, "_visualRenderer", visualSr);
+            BossDeathPlayerTestHarness.SetPrivateField(boss, "_sfxSource", sfxSource);
+            boss.InitializeForTests(data, bounds, player.Controller);
+
+            // Part 1: Early Hold-to-Skip while Boss is facing LEFT (-1) and idle must snap facing +1 and death_loop before corpse freeze
+            boss.BeginCombat();
+            boss.Context.Motor.SetFacing(-1);
+            boss.Context.Animator.SetFacing(-1);
+            boss.Context.Animator.PlayState("idle");
+            Assert.AreEqual(-1, boss.Context.Motor.FacingDirection);
+            Assert.IsTrue(visualSr.flipX);
+
+            boss.DefeatState.WaitUnscaled = (_, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                return BossUnscaledWait.Completed();
+            };
+
+            player.Input.SetSkipHeldForTests(true);
+            Awaitable skipped = boss.RunDefeatSequenceAsync(CancellationToken.None);
+            Assert.IsTrue(skipped.IsCompleted);
+            Assert.IsTrue(boss.DefeatState.WasSkipped);
+            Assert.IsTrue(boss.Context.IsBossCorpseOnGround);
+            Assert.AreEqual(1, boss.Context.Motor.FacingDirection, "Early-skip must snap Boss corpse facing to +1.");
+            Assert.IsFalse(visualSr.flipX, "Early-skip must align SpriteRenderer.flipX with facing +1.");
+            Assert.AreEqual("death_loop", boss.Context.Animator.CurrentClipName,
+                "Early-skip must play death_loop before freezing corpse pose on FloorY.");
+            player.Input.SetSkipHeldForTests(false);
+
+            // Part 2: Unskipped defeat must observe a real positive ~0.35s wait AFTER corpse hits FloorY and BEFORE BossWinJingleSfx plays
+            boss.BeginCombat();
+            float postCorpsePreJingleWait = 0f;
+            boss.DefeatState.WaitUnscaled = (seconds, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                if (boss.Context.IsBossCorpseOnGround && !boss.DefeatState.PlayedWinJingle)
+                {
+                    postCorpsePreJingleWait += seconds;
+                }
+
+                return BossUnscaledWait.Completed();
+            };
+
+            Awaitable normalRun = boss.RunDefeatSequenceAsync(CancellationToken.None);
+            Assert.IsTrue(normalRun.IsCompleted);
+            Assert.IsTrue(boss.DefeatState.IsSequenceCompleted);
+            Assert.IsTrue(boss.DefeatState.PlayedWinJingle);
+            Assert.AreEqual(DeathDefeatState.PostCorpseSlamToWinJingleDelaySeconds,
+                boss.DefeatState.LastPostCorpseSlamJingleLeadSeconds, 1e-4f);
+            Assert.GreaterOrEqual(postCorpsePreJingleWait, 0.34f,
+                "Beat 7 must wait a real audible ~0.35s post-corpse-slam lead before ringing BossWinJingleSfx.");
+        }
+
+        [Test]
+        public void BossArenaContactShadow_SuppressesStageRimWhenCorpseOnGround_WhileKeepingShadowActive()
+        {
+            DeathBossController boss = CreateBoss(
+                player: null,
+                bossPos: new Vector2(0f, 3.5f),
+                out _,
+                out DeathArenaBounds bounds,
+                out GameObject bossGo);
+
+            boss.BeginCombat();
+            boss.SetStageForTests(3, clearForcedAction: true);
+
+            GameObject shadowGo = CreateObject("BossContactShadowReg");
+            SpriteRenderer shadowSr = shadowGo.AddComponent<SpriteRenderer>();
+            GameObject rimGo = new GameObject("StageRim");
+            rimGo.transform.SetParent(shadowGo.transform, false);
+            SpriteRenderer rimSr = rimGo.AddComponent<SpriteRenderer>();
+
+            BossArenaContactShadow contactShadow = shadowGo.AddComponent<BossArenaContactShadow>();
+            contactShadow.Configure(
+                target: bossGo.transform,
+                shadowRenderer: shadowSr,
+                floorY: bounds.FloorY,
+                platformTopY: 3.75f,
+                usePlatformAnchoring: false,
+                targetFootOffsetY: 2.0625f,
+                groundedScale: new Vector2(0.8f, 0.2f),
+                groundedAlpha: 0.65f,
+                minAlpha: 0.15f,
+                maxHeightUnits: 6f,
+                baseColor: Color.black,
+                bossStageSource: boss,
+                stageRimRenderer: rimSr);
+
+            contactShadow.SyncNow(1.0f);
+            Assert.IsTrue(shadowSr.enabled, "Contact shadow must be enabled while Boss is alive.");
+            Assert.IsTrue(rimSr.enabled, "Stage 3 floor rim must be enabled while Boss is alive.");
+
+            boss.Context.SetBossCorpseOnGround(true, bounds.FloorY);
+            contactShadow.SyncNow(1.5f);
+            Assert.IsTrue(shadowSr.enabled, "Grounded contact shadow must remain enabled beneath fallen Boss corpse.");
+            Assert.IsFalse(rimSr.enabled, "Stage 3 pulsing floor rim must disable when IsBossCorpseOnGround is true.");
+
+            boss.Context.SetBossCorpseOnGround(false, bounds.FloorY);
+            contactShadow.SyncNow(2.0f);
+            Assert.IsTrue(rimSr.enabled, "Stage floor rim must re-enable once Boss leaves corpse pose.");
+        }
+
+        [Test]
+        public void BigScytheSweep_TracksAndSuppressesBeamAndPillarVfx_OnRepulseAndExit()
+        {
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(6f, 0f));
+            BossDeathPlayerTestHarness.InvokePrivateMethod(player.Controller, "Start");
+            DeathBossController boss = CreateBoss(
+                player: player.Controller,
+                bossPos: new Vector2(0f, 3.5f),
+                out BossDeathData data,
+                out _,
+                out _);
+
+            GameObject vfxGo = CreateObject("BigScytheVfxSpawner");
+            VfxSpawner vfxSpawner = vfxGo.AddComponent<VfxSpawner>();
+            Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            _created.Add(tex);
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f), 32f);
+            _created.Add(sp);
+
+            VfxDefinition loopDef = VfxDefinition.Create("TestSweepLoop", new[] { sp }, fps: 1f, scale: 1f, sortingOrder: 5, prewarmCount: 3);
+            VfxDefinition beamDef = VfxDefinition.Create("TestSweepBeam", new[] { sp }, fps: 1f, scale: 1f, sortingOrder: 6, prewarmCount: 3);
+            _created.Add(loopDef);
+            _created.Add(beamDef);
+
+            var soData = new UnityEditor.SerializedObject(data);
+            soData.FindProperty("_vfx").FindPropertyRelative("_bigScythePreshotLoopVfx").objectReferenceValue = loopDef;
+            soData.FindProperty("_vfx").FindPropertyRelative("_bigScythePreshotBeamVfx").objectReferenceValue = beamDef;
+            soData.ApplyModifiedPropertiesWithoutUndo();
+            boss.Context.Vfx = vfxSpawner;
+
+            boss.BeginCombat();
+            boss.SetStageForTests(2, clearForcedAction: true);
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.BigScytheAttack));
+            StepUntil(() => boss.BigScytheSweepState.CurrentSubPhase == DeathBigScytheSweepState.SubPhase.ChargeDown, boss, maxSteps: 120, dt: 0.05f);
+
+            PooledVfx initialPillar0 = boss.BigScytheSweepState.ActiveWarningPillarVfx[0];
+            PooledVfx initialBeam0 = boss.BigScytheSweepState.ActiveWarningBeamVfx[0];
+            Assert.IsNotNull(initialPillar0);
+            Assert.IsNotNull(initialBeam0);
+            Assert.Greater(initialPillar0.transform.localScale.sqrMagnitude, 0.1f);
+            Assert.Greater(initialBeam0.transform.localScale.sqrMagnitude, 0.1f);
+
+            // Step past 0.55s repulse interval -> prior pillar & beam must be suppressed before respawning
+            for (int i = 0; i < 12; i++)
+            {
+                boss.Tick(0.05f);
+            }
+
+            PooledVfx repulsedPillar0 = boss.BigScytheSweepState.ActiveWarningPillarVfx[0];
+            PooledVfx repulsedBeam0 = boss.BigScytheSweepState.ActiveWarningBeamVfx[0];
+            Assert.AreEqual(Vector3.zero, initialPillar0.transform.localScale, "Prior warning pillar must be suppressed on repulse.");
+            Assert.AreEqual(Vector3.zero, initialBeam0.transform.localScale, "Prior warning beam must be suppressed on repulse.");
+            Assert.IsNotNull(repulsedPillar0);
+            Assert.IsNotNull(repulsedBeam0);
+            Assert.AreNotSame(initialPillar0, repulsedPillar0);
+            Assert.AreNotSame(initialBeam0, repulsedBeam0);
+            Assert.Greater(repulsedPillar0.transform.localScale.sqrMagnitude, 0.1f);
+            Assert.Greater(repulsedBeam0.transform.localScale.sqrMagnitude, 0.1f);
+
+            // Exiting the state cleanly suppresses all active warning pillars and beams
+            boss.AbortAndCleanup();
+            Assert.AreEqual(Vector3.zero, repulsedPillar0.transform.localScale, "State exit must suppress active warning pillars.");
+            Assert.AreEqual(Vector3.zero, repulsedBeam0.transform.localScale, "State exit must suppress active warning beams.");
+            Assert.IsNull(boss.BigScytheSweepState.ActiveWarningPillarVfx[0]);
+            Assert.IsNull(boss.BigScytheSweepState.ActiveWarningBeamVfx[0]);
+        }
+
+        [Test]
+        public void CorpsePoseAndAbortCleanup_RestoreBossRimLightAndCloakWispsBaseline()
+        {
+            DeathBossController boss = CreateBoss(
+                player: null,
+                bossPos: new Vector2(0f, 3.5f),
+                out _,
+                out DeathArenaBounds bounds,
+                out GameObject bossGo);
+
+            GameObject rimGo = new GameObject("BossRimLight");
+            rimGo.transform.SetParent(bossGo.transform, false);
+            Light2D rimLight = rimGo.AddComponent<Light2D>();
+            rimLight.lightType = Light2D.LightType.Point;
+            Color baselineColor = new Color32(126, 239, 255, 255);
+            rimLight.color = baselineColor;
+            rimLight.pointLightOuterRadius = 4.2f;
+            rimLight.intensity = 1.15f;
+
+            GameObject wispsGo = new GameObject("CloakWisps");
+            wispsGo.transform.SetParent(bossGo.transform, false);
+            ParticleSystem cloakWisps = wispsGo.AddComponent<ParticleSystem>();
+            var emission = cloakWisps.emission;
+            emission.rateOverTime = 8f;
+
+            boss.Context.BossRimLight = rimLight;
+            boss.Context.CloakWisps = cloakWisps;
+            BossDeathPlayerTestHarness.SetPrivateField(boss, "_bossRimLight", rimLight);
+            BossDeathPlayerTestHarness.SetPrivateField(boss, "_cloakWisps", cloakWisps);
+
+            boss.Context.SetBossCorpseOnGround(true, bounds.FloorY);
+            Assert.AreEqual(2.8f, rimLight.pointLightOuterRadius, 1e-4f);
+            Assert.AreEqual(3f, cloakWisps.emission.rateOverTime.constant, 1e-4f);
+
+            boss.Context.SetBossCorpseOnGround(false, bounds.FloorY);
+            Assert.AreEqual(baselineColor, rimLight.color);
+            Assert.AreEqual(4.2f, rimLight.pointLightOuterRadius, 1e-4f);
+            Assert.AreEqual(8f, cloakWisps.emission.rateOverTime.constant, 1e-4f);
+
+            // Entering corpse pose at Stage 3 then AbortAndCleanup must restore Stage 3 aura cleanly
+            boss.BeginCombat();
+            boss.SetStageForTests(3, clearForcedAction: true);
+            boss.Context.SetBossCorpseOnGround(true, bounds.FloorY);
+            boss.AbortAndCleanup();
+            Assert.AreEqual(4.6f, rimLight.pointLightOuterRadius, 1e-4f);
+            Assert.AreEqual(16f, cloakWisps.emission.rateOverTime.constant, 1e-4f);
         }
 
         private DeathBossController CreateBoss(
