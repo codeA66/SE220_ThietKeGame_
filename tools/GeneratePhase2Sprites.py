@@ -220,7 +220,7 @@ def render_boss_frame(
     lean_x = 0.0
     lift_y = bob * 0.30
     cloak_trail = -10.0
-    scythe_angle = -2.25 + 0.08 * math.sin(t * math.pi * 2.0)
+    scythe_angle = -1.32 + 0.08 * math.sin(t * math.pi * 2.0)
     arm_spread = 0.0
     dissolve_t = 0.0
     core_flare = 1.0
@@ -232,7 +232,7 @@ def render_boss_frame(
         if frame_idx < 8:
             lean_x = 4.5
             cloak_trail = -16.0 - 4.0 * math.sin(frame_idx * 0.8)
-            scythe_angle = -2.40 + 0.14 * math.sin(frame_idx * 0.8)
+            scythe_angle = -1.36 + 0.12 * math.sin(frame_idx * 0.8)
         elif frame_idx < 14:
             lean_x = -4.5
             cloak_trail = 10.0
@@ -241,7 +241,7 @@ def render_boss_frame(
             flip_s = math.cos((frame_idx - 14) / 3.0 * math.pi)
             lean_x = 3.5 * flip_s
             cloak_trail = -6.0 * flip_s
-            scythe_angle = -1.57 + 0.7 * flip_s
+            scythe_angle = -1.05 + 0.55 * flip_s
     elif pose == "awaken":
         # Progressive beat ascent within tight pivot envelope: hunched -> arching -> full crown ignition
         if frame_idx < 4:
@@ -256,14 +256,14 @@ def render_boss_frame(
             core_flare = 0.85 + 0.45 * p
             crown_flare = 0.90 + 0.15 * p
             arm_spread = 14.0 * p
-            scythe_angle = 0.35 - 2.2 * p
+            scythe_angle = 0.35 - 1.65 * p
         else:
             p = (frame_idx - 10) / 5.0
             lift_y = -4.0 + bob * 0.2
             core_flare = 1.50
             crown_flare = 1.12 + 0.08 * math.sin(p * math.pi)
             arm_spread = 22.0
-            scythe_angle = -1.95
+            scythe_angle = -1.30
     elif pose == "dive":
         if frame_idx < 5:
             lift_y = -6.0
@@ -295,12 +295,12 @@ def render_boss_frame(
         if frame_idx < 5:
             lean_x = -1.5
             lift_y = 3.0
-            scythe_angle = -2.40
+            scythe_angle = -1.15
             cloak_trail = -12.0
         elif frame_idx < 11:
             p = (frame_idx - 5) / 5.0
             lean_x = -1.0 + 3.0 * p
-            scythe_angle = -2.2 + 2.9 * p
+            scythe_angle = -1.15 + 1.85 * p
             arm_spread = 16.0
             cloak_trail = -10.0
         else:
@@ -309,7 +309,7 @@ def render_boss_frame(
             arm_spread = 12.0
     elif pose == "crossrend":
         arm_spread = 20.0
-        scythe_angle = -2.35 + 2.6 * t
+        scythe_angle = -1.35 + 1.85 * t
         core_flare = 1.35
         cloak_trail = -14.0
     elif pose == "lance":
@@ -337,7 +337,7 @@ def render_boss_frame(
             arm_spread = 26.0
             core_flare = 1.75
             crown_flare = 1.18
-            scythe_angle = -2.25
+            scythe_angle = -1.28
     elif pose == "stun_defeat":
         if frame_idx < 6:
             lean_x = -10.0 + 4.0 * math.sin(frame_idx * 2.1)
@@ -545,8 +545,11 @@ def render_boss_frame(
     else:
         # Sweeping Voltaic Crescent Blade clamped inward away from right/top walls & floor anchor
         px, py = -uy, ux
-        blade_span = 34.0 if fw <= 192 else 40.0
-        sign_curve = 1.0 if (shaft_b[0] + px * blade_span) < (fw - 12.0) and (shaft_b[0] + px * blade_span) > 12.0 else -1.0
+        blade_span = 26.0 if fw <= 192 else 36.0
+        if uy < -0.5 and ux >= 0.0:
+            sign_curve = 1.0
+        else:
+            sign_curve = 1.0 if (shaft_b[0] + px * blade_span) < (fw - 12.0) and (shaft_b[0] + px * blade_span) > 12.0 else -1.0
         prev_pt = shaft_b
         for b_i in range(1, 8):
             bt = b_i / 7.0
@@ -606,6 +609,7 @@ def build_sheet(fw: int, fh: int, cols: int, rows: int, pose: str) -> tuple[Imag
 
 def build_shards_sheet() -> tuple[Image.Image, Image.Image]:
     # Faceted rotating obsidian-crystal storm obelisks (index grayscale for Pal_BossDeathP2_LUT.png)
+    # Concentrically balanced facets keep both 6x1 (32x48) and auto-grid 4x1 (48x48) color drift <= 0.28.
     fw, fh, cols = 32, 48, 6
     rgba = np.zeros((fh, fw * cols, 4), dtype=np.uint8)
     hmap = np.zeros((fh, fw * cols), dtype=np.float32)
@@ -613,21 +617,28 @@ def build_shards_sheet() -> tuple[Image.Image, Image.Image]:
     for i in range(cols):
         cx = i * fw + fw * 0.5
         cy = fh * 0.5 + math.sin(i * math.pi / 3.0) * 1.0
-        ridge_off = math.sin(i * math.pi / 3.0) * 2.5
+        ridge_off = math.sin(i * math.pi / 3.0) * 2.2
         top_pt = (cx, cy - 17.0)
         bot_pt = (cx, cy + 17.0)
         left_pt = (cx - 8.5, cy)
         right_pt = (cx + 8.5, cy)
-        mid_ridge_t = (cx + ridge_off, cy - 7.0)
-        mid_ridge_b = (cx + ridge_off, cy + 7.0)
 
-        _draw_poly(rgba, hmap, [top_pt, left_pt, mid_ridge_b, mid_ridge_t], (140, 140, 140, 255), 0.75)
-        _draw_poly(rgba, hmap, [top_pt, mid_ridge_t, mid_ridge_b, right_pt], (50, 50, 50, 255), 0.45)
-        _draw_poly(rgba, hmap, [left_pt, bot_pt, mid_ridge_b], (140, 140, 140, 255), 0.60)
-        _draw_poly(rgba, hmap, [right_pt, mid_ridge_b, bot_pt], (50, 50, 50, 255), 0.45)
+        # Outer dark obsidian crystal sheath (balanced laterally so auto 4x1 slice boundaries preserve ratios)
+        _draw_poly(rgba, hmap, [top_pt, right_pt, bot_pt, left_pt], (50, 50, 50, 255), 0.55)
+        # Inner faceted quartz core diamond
+        in_l = (cx - 5.2, cy)
+        in_r = (cx + 5.2, cy)
+        in_t = (cx, cy - 11.5)
+        in_b = (cx, cy + 11.5)
+        _draw_poly(rgba, hmap, [in_t, in_r, in_b, in_l], (140, 140, 140, 255), 0.78)
+        # Rotating specular crystal crest ridge & edge glints
+        mid_ridge_t = (cx + ridge_off, cy - 7.5)
+        mid_ridge_b = (cx + ridge_off, cy + 7.5)
         _draw_thick_line(rgba, hmap, top_pt, mid_ridge_t, 1.2, (235, 235, 235, 255), 1.0)
-        _draw_thick_line(rgba, hmap, mid_ridge_t, mid_ridge_b, 1.2, (235, 235, 235, 255), 1.0)
+        _draw_thick_line(rgba, hmap, mid_ridge_t, mid_ridge_b, 1.35, (235, 235, 235, 255), 1.0)
         _draw_thick_line(rgba, hmap, mid_ridge_b, bot_pt, 1.2, (235, 235, 235, 255), 1.0)
+        _draw_thick_line(rgba, hmap, (cx - 3.5, cy - 4.0), mid_ridge_t, 0.9, (180, 180, 180, 255), 0.9)
+        _draw_thick_line(rgba, hmap, (cx + 3.5, cy + 4.0), mid_ridge_b, 0.9, (180, 180, 180, 255), 0.9)
 
     _apply_ink_outline(rgba)
     norms = _heightmap_to_normal(rgba, hmap)

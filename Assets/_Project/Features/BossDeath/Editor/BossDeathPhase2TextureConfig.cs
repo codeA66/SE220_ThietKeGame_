@@ -27,6 +27,7 @@ namespace DeadCells.BossDeath.Editor
             public readonly int Cols;
             public readonly int Rows;
             public readonly bool HasNormal;
+            public readonly bool SRgbTexture;
             public readonly SpriteAlignment Alignment;
             public readonly Vector2 Pivot;
 
@@ -38,7 +39,8 @@ namespace DeadCells.BossDeath.Editor
                 int rows,
                 bool hasNormal,
                 SpriteAlignment alignment,
-                Vector2 pivot)
+                Vector2 pivot,
+                bool sRgbTexture = true)
             {
                 FileName = fileName;
                 CellWidth = cellWidth;
@@ -46,6 +48,7 @@ namespace DeadCells.BossDeath.Editor
                 Cols = cols;
                 Rows = rows;
                 HasNormal = hasNormal;
+                SRgbTexture = sRgbTexture;
                 Alignment = alignment;
                 Pivot = pivot;
             }
@@ -63,7 +66,7 @@ namespace DeadCells.BossDeath.Editor
             new SheetSpec("spr_bossdeath_p2_lance_01.png", 240, 312, 6, 2, true, SpriteAlignment.BottomCenter, new Vector2(0.5f, 0f)),
             new SheetSpec("spr_bossdeath_p2_ult_overdrive_01.png", 208, 312, 8, 2, true, SpriteAlignment.BottomCenter, new Vector2(0.5f, 0f)),
             new SheetSpec("spr_bossdeath_p2_stun_defeat_01.png", 176, 312, 9, 2, true, SpriteAlignment.BottomCenter, new Vector2(0.5f, 0f)),
-            new SheetSpec("spr_bossdeath_p2_shards_01.png", 32, 48, 6, 1, true, SpriteAlignment.Center, new Vector2(0.5f, 0.5f)),
+            new SheetSpec("spr_bossdeath_p2_shards_01.png", 32, 48, 6, 1, true, SpriteAlignment.Center, new Vector2(0.5f, 0.5f), sRgbTexture: false),
             new SheetSpec("vfx_bossdeath_p2_slashes_01.png", 256, 160, 6, 2, false, SpriteAlignment.Center, new Vector2(0.5f, 0.5f)),
             new SheetSpec("vfx_bossdeath_p2_telegraphs_01.png", 128, 128, 4, 2, false, SpriteAlignment.Center, new Vector2(0.5f, 0.5f)),
             new SheetSpec("vfx_bossdeath_p2_judgement_01.png", 256, 256, 6, 2, false, SpriteAlignment.Center, new Vector2(0.5f, 0.5f)),
@@ -159,7 +162,7 @@ namespace DeadCells.BossDeath.Editor
             }
 
             importer.textureType = TextureImporterType.Default;
-            importer.sRGBTexture = false;
+            importer.sRGBTexture = true;
             importer.filterMode = FilterMode.Point;
             importer.mipmapEnabled = false;
             importer.wrapMode = TextureWrapMode.Clamp;
@@ -190,6 +193,7 @@ namespace DeadCells.BossDeath.Editor
 
             importer.textureType = TextureImporterType.Sprite;
             importer.spriteImportMode = SpriteImportMode.Multiple;
+            importer.sRGBTexture = spec.SRgbTexture;
             importer.spritePixelsPerUnit = BossPixelsPerUnit;
             importer.filterMode = FilterMode.Point;
             importer.mipmapEnabled = false;
