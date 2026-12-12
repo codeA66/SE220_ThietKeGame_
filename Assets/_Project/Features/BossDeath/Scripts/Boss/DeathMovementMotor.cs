@@ -19,10 +19,15 @@ namespace DeadCells.BossDeath
         private const float RoamDiagonalSwayDistanceUnits = 7.5f;
 
         private readonly BossDeathData _data;
+        private readonly float _defaultFrictionFallback;
+        private readonly float _hoverFrictionFallback;
         private float _hoverTime;
         private float _moveSpeed;
         private float _speedMultiplier = 1f;
         private int _roamSwaySign = 1;
+        private bool _hasHoverVerticalOverrides;
+        private float _hoverMinOverride;
+        private float _hoverMaxOverride;
 
         public Vector2 Position { get; private set; }
         public Vector2 Velocity { get; private set; }
@@ -35,9 +40,33 @@ namespace DeadCells.BossDeath
         public DeathMovementMotor(BossDeathData data, Vector2 initialPosition)
         {
             _data = data;
+            _defaultFrictionFallback = 0.7f;
+            _hoverFrictionFallback = 0.97f;
             Position = initialPosition;
-            ActiveFriction = data != null ? data.DefaultFlyFriction : 0.7f;
+            ActiveFriction = data != null ? data.DefaultFlyFriction : _defaultFrictionFallback;
             Mode = DeathMoveMode.None;
+        }
+
+        public DeathMovementMotor(Vector2 initialPosition, float defaultFriction = 0.7f, float hoverFriction = 0.97f)
+        {
+            _data = null;
+            _defaultFrictionFallback = Mathf.Clamp(defaultFriction, 0.01f, 1f);
+            _hoverFrictionFallback = Mathf.Clamp(hoverFriction, 0.01f, 0.999f);
+            Position = initialPosition;
+            ActiveFriction = _defaultFrictionFallback;
+            Mode = DeathMoveMode.None;
+        }
+
+        public void SetHoverVerticalBounds(float minCenterYOffset, float maxCenterYOffset)
+        {
+            _hasHoverVerticalOverrides = true;
+            _hoverMinOverride = Mathf.Min(minCenterYOffset, maxCenterYOffset);
+            _hoverMaxOverride = Mathf.Max(minCenterYOffset, maxCenterYOffset);
+        }
+
+        public void ClearHoverVerticalBounds()
+        {
+            _hasHoverVerticalOverrides = false;
         }
 
         public void SnapTo(Vector2 worldCenterPosition)
@@ -292,8 +321,8 @@ namespace DeadCells.BossDeath
             float freq = _data != null ? _data.HoverFrequency : 2f;
             float amp = _data != null ? _data.HoverHorizontalAmplitudeUnits : 3.75f;
             float headOffset = _data != null ? _data.HoverNominalHeadOffsetUnits : 1.5f;
-            float minY = floorY + (_data != null ? _data.HoverMinCenterYOffset : 2.5f);
-            float maxY = floorY + (_data != null ? _data.HoverMaxCenterYOffset : 4.8f);
+            float minY = floorY + (_hasHoverVerticalOverrides ? _hoverMinOverride : (_data != null ? _data.HoverMinCenterYOffset : 2.5f));
+            float maxY = floorY + (_hasHoverVerticalOverrides ? _hoverMaxOverride : (_data != null ? _data.HoverMaxCenterYOffset : 4.8f));
 
             float targetX = Mathf.Clamp(heroHeadPos.x + Mathf.Cos(freq * _hoverTime) * amp, arenaLeft, arenaRight);
             float targetY = Mathf.Clamp(heroHeadPos.y + headOffset, minY, maxY);
@@ -357,8 +386,8 @@ namespace DeadCells.BossDeath
             Mode = DeathMoveMode.None;
         }
 
-        private float DefaultFriction => _data != null ? _data.DefaultFlyFriction : 0.7f;
-        private float HoverFriction => _data != null ? _data.HoverFriction : 0.97f;
+        private float DefaultFriction => _data != null ? _data.DefaultFlyFriction : _defaultFrictionFallback;
+        private float HoverFriction => _data != null ? _data.HoverFriction : _hoverFrictionFallback;
         private float ArrivalRadius => _data != null ? _data.MvFlyArrivalRadiusUnits : BossDeathData.DefaultMvFlyArrivalRadiusUnits;
     }
 }

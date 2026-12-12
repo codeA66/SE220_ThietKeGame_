@@ -24,6 +24,9 @@ namespace DeadCells.BossDeath
         [SerializeField] private SpriteRenderer _shadowRenderer;
         [SerializeField] private SpriteRenderer _stageRimRenderer;
         [SerializeField] private DeathBossController _bossStageSource;
+        [SerializeField] private DeathPhase2Controller _phase2StageSource;
+
+        private bool _forceHiddenOverride;
 
         [Header("Surface Anchoring")]
         [SerializeField] private float _floorY = DefaultFloorY;
@@ -98,6 +101,17 @@ namespace DeadCells.BossDeath
             SyncNow(0f);
         }
 
+        public void SetPhase2Source(DeathPhase2Controller phase2Source)
+        {
+            _phase2StageSource = phase2Source;
+        }
+
+        public void SetHiddenOverride(bool hidden)
+        {
+            _forceHiddenOverride = hidden;
+            SyncNow(0f);
+        }
+
         public void SyncNow(float unscaledTime = 0f)
         {
             if (_shadowRenderer == null)
@@ -105,8 +119,13 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            bool targetVisible = _target != null && _target.gameObject.activeInHierarchy;
+            bool targetVisible = !_forceHiddenOverride && _target != null && _target.gameObject.activeInHierarchy;
             if (targetVisible && _bossStageSource != null && _bossStageSource.Context != null && _bossStageSource.Context.IsBossVisualHidden)
+            {
+                targetVisible = false;
+            }
+
+            if (targetVisible && _phase2StageSource != null && _phase2StageSource.Context != null && _phase2StageSource.Context.IsBossVisualHidden)
             {
                 targetVisible = false;
             }

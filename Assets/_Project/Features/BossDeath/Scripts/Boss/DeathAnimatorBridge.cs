@@ -9,6 +9,8 @@ namespace DeadCells.BossDeath
     public sealed class DeathAnimatorBridge
     {
         private static readonly int FlashPropertyId = Shader.PropertyToID("_Flash");
+        private static readonly int DissolveAmountPropertyId = Shader.PropertyToID("_DissolveAmount");
+        private static readonly int VerticalBiasPropertyId = Shader.PropertyToID("_VerticalBias");
 
         private readonly Animator _animator;
         private readonly SpriteRenderer _spriteRenderer;
@@ -22,6 +24,8 @@ namespace DeadCells.BossDeath
         public int CurrentFrameIndex { get; private set; }
         public float AnimSpeed { get; private set; } = 1f;
         public float CurrentFlashIntensity { get; private set; }
+        public float CurrentDissolveAmount { get; private set; }
+        public float CurrentVerticalBias { get; private set; } = 0.35f;
         public SpriteRenderer SpriteRenderer => _spriteRenderer;
         public Animator Animator => _animator;
 
@@ -73,6 +77,21 @@ namespace DeadCells.BossDeath
         {
             _flashRemaining = 0f;
             ApplyFlash(0f);
+        }
+
+        public void SetDissolve(float amount, float verticalBias = 0.35f)
+        {
+            CurrentDissolveAmount = Mathf.Clamp01(amount);
+            CurrentVerticalBias = Mathf.Clamp01(verticalBias);
+            if (_spriteRenderer == null)
+            {
+                return;
+            }
+
+            _spriteRenderer.GetPropertyBlock(_propertyBlock);
+            _propertyBlock.SetFloat(DissolveAmountPropertyId, CurrentDissolveAmount);
+            _propertyBlock.SetFloat(VerticalBiasPropertyId, CurrentVerticalBias);
+            _spriteRenderer.SetPropertyBlock(_propertyBlock);
         }
 
         public void Tick(float dt)

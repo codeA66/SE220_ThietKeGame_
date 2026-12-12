@@ -1,0 +1,183 @@
+using DeadCells.Core.Audio;
+using UnityEngine;
+
+namespace DeadCells.BossDeath
+{
+    /// <summary>
+    /// P2_02 Fulminant Spire Lattice: summons 4 vertical lightning pillars across the arena
+    /// with >= 3.6u safe lanes (2-wave alternating weave in Stage 2B) and ignites nearby Storm Shards.
+    /// </summary>
+    public sealed class P2SpireLatticeState : IDeathPhase2State
+    {
+        private enum Phase { Telegraph, Active, Recover }
+
+        private static readonly float[] Stage2ALanes = { -9.6f, -3.2f, 3.2f, 9.6f };
+        private static readonly float[] Stage2BWaveALanes = { -8.4f, 0.0f, 8.4f };
+        private static readonly float[] Stage2BWaveBLanes = { -5.2f, 3.2f, 11.4f };
+
+        private readonly DeathPhase2Context _ctx;
+        private readonly SkyLightningPillarEntity[] _spawnedPillars = new SkyLightningPillarEntity[8];
+
+        private Phase _phase;
+        private float _timer;
+        private int _spawnedCount;
+        private bool _waveBSpawned;
+
+        public DeathPhase2Action ActionId => DeathPhase2Action.SpireLattice;
+        public bool GrantsSuperArmor => _ctx.ActiveDecision.GrantsFollowUpSuperArmor;
+
+        public P2SpireLatticeState(DeathPhase2Context ctx)
+        {
+            _ctx = ctx;
+        }
+
+        public void Enter()
+        {
+            BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data?.SpireLattice;
+            float telegraph = cfg != null ? cfg.TelegraphSeconds : 0.78f;
+            float active = cfg != null ? cfg.ActiveSeconds : 0.22f;
+            int damage = _ctx.Data != null ? _ctx.Data.GetScaledDamage(cfg, useSecondaryDamage: false) : 26;
+            float width = cfg != null ? cfg.HitboxWidthUnits : 2.2f;
+            float height = cfg != null ? cfg.HitboxHeightUnits : 15.0f;
+
+            _phase = Phase.Telegraph;
+            _timer = Mathf.Max(0.1f, telegraph);
+            _spawnedCount = 0;
+            _waveBSpawned = false;
+
+            _ctx.IsChargingSkill = true;
+            _ctx.HasSuperArmor = GrantsSuperArmor;
+            _ctx.Motor?.ResetForSkillCharge();
+            _ctx.Motor?.MoveConstantTo(new Vector2(_ctx.CenterPosition.x, _ctx.FloorY + 3.8f), 4.0f, _ctx.SpeedMultiplier);
+            _ctx.Animator?.PlayState("p2_spire", _ctx.SpeedMultiplier);
+
+            float[] lanes = _ctx.CurrentStage == DeathPhase2Stage.Stage2B ? Stage2BWaveALanes : Stage2ALanes;
+            SpawnPillarWave(lanes, width, height, telegraph, active, damage);
+
+            if (_ctx.CurrentStage == DeathPhase2Stage.Stage2B)
+            {
+                // Pre-telegraph Wave B shifted +3.2u with 0.65s stagger for clear readability
+                SpawnPillarWave(Stage2BWaveBLanes, width, height, telegraph + 0.65f, active, damage);
+                _waveBSpawned = true;
+            }
+
+            if (_ctx.Data != null)
+            {
+                _ctx.IgniteNearbyStormShards(_ctx.CenterPosition, _ctx.Data.StormShardArcDamage);
+                _ctx.PlayCombatSfx(
+                    _ctx.Data.Audio.LightningWarnSfx,
+                    _ctx.CenterPosition,
+                    AudioPriority.Critical,
+                    "sfx_boss2_lightning_warn",
+                    "[Lưới Cột Sét tụ điện!]");
+            }
+        }
+
+        public void Exit()
+        {
+            _ctx.IsChargingSkill = false;
+            _ctx.HasSuperArmor = false;
+            ClearTrackedRefs();
+        }
+
+        public void Tick()
+        {
+            _timer -= _ctx.Controller.CurrentTickDt;
+            if (_phase == Phase.Telegraph)
+            {
+                if (_timer <= 0f)
+                {
+                    _phase = Phase.Active;
+                    _ctx.IsChargingSkill = false;
+                    BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data?.SpireLattice;
+                    _timer = (_waveBSpawned ? 0.65f : 0f) + (cfg != null ? cfg.ActiveSeconds : 0.22f);
+
+                    if (_ctx.Data != null)
+                    {
+                        _ctx.PlayCombatSfx(_ctx.Data.Audio.LightningStrikeSfxA, _ctx.CenterPosition, AudioPriority.Critical);
+                    }
+
+                    _ctx.CameraFollow?.Shake(0.22f, 0.20f);
+                }
+
+                return;
+            }
+
+            if (_phase == Phase.Active)
+            {
+                if (_timer <= 0f)
+                {
+                    BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data?.SpireLattice;
+                    _phase = Phase.Recover;
+                    _timer = cfg != null ? cfg.GetPunishLockSeconds(_ctx.CurrentStage) : 0.48f;
+                }
+
+                return;
+            }
+
+            if (_timer <= 0f)
+            {
+                _ctx.Controller.CompleteCurrentSkill(DeathPhase2SkillId.P2_02_SpireLattice, awardStormChargeAndShard: true);
+            }
+        }
+
+        public void FixedTick() { }
+
+        public void OnInterrupted()
+        {
+            _ctx.IsChargingSkill = false;
+            _ctx.HasSuperArmor = false;
+            for (int i = 0; i < _spawnedCount; i++)
+            {
+                if (_spawnedPillars[i] != null && _spawnedPillars[i].IsActiveInPool)
+                {
+                    _spawnedPillars[i].ReturnToPool();
+                }
+
+                _spawnedPillars[i] = null;
+            }
+
+            _spawnedCount = 0;
+        }
+
+        private void SpawnPillarWave(float[] laneOffsets, float width, float height, float telegraph, float active, int damage)
+        {
+            if (_ctx.Pools == null || laneOffsets == null)
+            {
+                return;
+            }
+
+            float centerX = _ctx.ArenaCenterX;
+            for (int i = 0; i < laneOffsets.Length && _spawnedCount < _spawnedPillars.Length; i++)
+            {
+                float x = Mathf.Clamp(centerX + laneOffsets[i], _ctx.ArenaLeftX + 1.1f, _ctx.ArenaRightX - 1.1f);
+                SkyLightningPillarEntity pillar = _ctx.Pools.RentLightningPillar();
+                if (pillar == null)
+                {
+                    continue;
+                }
+
+                pillar.Activate(
+                    groundBasePosition: new Vector2(x, _ctx.FloorY),
+                    widthUnits: width,
+                    heightUnits: height,
+                    telegraphSeconds: telegraph,
+                    activeSeconds: active,
+                    damage: damage,
+                    targetMask: _ctx.PlayerTargetMask,
+                    rng: _ctx.Rng);
+                _spawnedPillars[_spawnedCount++] = pillar;
+            }
+        }
+
+        private void ClearTrackedRefs()
+        {
+            for (int i = 0; i < _spawnedPillars.Length; i++)
+            {
+                _spawnedPillars[i] = null;
+            }
+
+            _spawnedCount = 0;
+        }
+    }
+}
