@@ -28,6 +28,8 @@ ShaderVariantCollection:
       variants:
       - keywords: 
         passType: 13
+      - keywords: USE_SHAPE_LIGHT_TYPE_0
+        passType: 13
   - first: {fileID: 4800000, guid: aeb1d7c0b30a2154ab724af33ed90f62, type: 3}
     second:
       variants:
@@ -38,10 +40,14 @@ ShaderVariantCollection:
       variants:
       - keywords: 
         passType: 13
+      - keywords: USE_SHAPE_LIGHT_TYPE_0
+        passType: 13
   - first: {fileID: 4800000, guid: b025a9832ee2f024da79b9931a38c1a4, type: 3}
     second:
       variants:
       - keywords: 
+        passType: 13
+      - keywords: USE_SHAPE_LIGHT_TYPE_0
         passType: 13
   - first: {fileID: 4800000, guid: 27b548d2b6b77a3488f87061837257a6, type: 3}
     second:
@@ -52,6 +58,8 @@ ShaderVariantCollection:
     second:
       variants:
       - keywords: 
+        passType: 13
+      - keywords: USE_SHAPE_LIGHT_TYPE_0
         passType: 13
   - first: {fileID: 4800000, guid: 06109163985621e409d82530c9e028c2, type: 3}
     second:
@@ -78,10 +86,14 @@ ShaderVariantCollection:
       variants:
       - keywords: 
         passType: 13
+      - keywords: USE_SHAPE_LIGHT_TYPE_0
+        passType: 13
   - first: {fileID: 4800000, guid: 9846fab4e006ce1478cf62c4c230cc92, type: 3}
     second:
       variants:
       - keywords: 
+        passType: 13
+      - keywords: USE_SHAPE_LIGHT_TYPE_0
         passType: 13
   - first: {fileID: 4800000, guid: 25f7e9f26801d66439b3a122be8f5584, type: 3}
     second:

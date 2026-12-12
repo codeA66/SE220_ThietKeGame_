@@ -19,13 +19,14 @@ namespace DeadCells.HUD
 
         [SerializeField] private PlayerController _player;
         [SerializeField] private Image[] _flaskSlotImages = Array.Empty<Image>();
+        [SerializeField] private Image[] _flaskLiquidImages = Array.Empty<Image>();
         [SerializeField] private Text _countText;
         [SerializeField] private Text _keycapText;
         [SerializeField] private Text _feedbackText;
         [SerializeField] private Sprite _filledLiquidSprite;
         [SerializeField] private Sprite _emptyFlaskSprite;
         [SerializeField] private Color _filledColor = new Color32(118, 224, 152, 255);
-        [SerializeField] private Color _emptyColor = new Color32(62, 54, 66, 170);
+        [SerializeField] private Color _emptyColor = new Color32(182, 198, 212, 225);
         [SerializeField] private Color _keycapColor = new Color32(236, 190, 86, 255);
         [SerializeField] private Color _feedbackColor = new Color32(238, 176, 98, 255);
         [SerializeField, Min(0.1f)] private float _feedbackDurationSeconds = 1.4f;
@@ -247,7 +248,11 @@ namespace DeadCells.HUD
                         continue;
 
                     bool unlocked = i < safeMax;
-                    slot.gameObject.SetActive(unlocked);
+                    Transform slotParent = slot.transform.parent;
+                    GameObject containerGo = (slotParent != null && slotParent.name.StartsWith("FlaskSlot_", StringComparison.Ordinal))
+                        ? slotParent.gameObject
+                        : slot.gameObject;
+                    containerGo.SetActive(unlocked);
                     if (!unlocked)
                         continue;
 
@@ -255,9 +260,23 @@ namespace DeadCells.HUD
                     if (filled)
                         activeCount++;
 
-                    if (_filledLiquidSprite != null && _emptyFlaskSprite != null)
-                        slot.sprite = filled ? _filledLiquidSprite : _emptyFlaskSprite;
-                    slot.color = filled ? _filledColor : _emptyColor;
+                    Image liquid = ResolveLiquidImage(i, slot);
+                    if (liquid != null)
+                    {
+                        if (_emptyFlaskSprite != null)
+                            slot.sprite = _emptyFlaskSprite;
+                        slot.color = filled ? Color.white : _emptyColor;
+                        if (_filledLiquidSprite != null)
+                            liquid.sprite = _filledLiquidSprite;
+                        liquid.color = _filledColor;
+                        liquid.enabled = filled;
+                    }
+                    else
+                    {
+                        if (_filledLiquidSprite != null && _emptyFlaskSprite != null)
+                            slot.sprite = filled ? _filledLiquidSprite : _emptyFlaskSprite;
+                        slot.color = filled ? _filledColor : _emptyColor;
+                    }
                 }
             }
 
@@ -273,24 +292,47 @@ namespace DeadCells.HUD
             }
         }
 
+        private Image ResolveLiquidImage(int index, Image slot)
+        {
+            if (_flaskLiquidImages != null && index < _flaskLiquidImages.Length && _flaskLiquidImages[index] != null)
+                return _flaskLiquidImages[index];
+
+            if (slot == null)
+                return null;
+
+            Transform child = slot.transform.Find("LiquidFill") ?? slot.transform.parent?.Find("LiquidFill");
+            return child != null ? child.GetComponent<Image>() : null;
+        }
+
         private void ApplyTypography()
         {
             Font monoFont = ResolveMonoFont();
             Font displayFont = ResolveDisplayFont();
 
-            if (_keycapText != null && monoFont != null)
+            if (_keycapText != null)
             {
-                _keycapText.font = monoFont;
+                if (monoFont != null)
+                    _keycapText.font = monoFont;
                 _keycapText.color = _keycapColor;
+                _keycapText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                _keycapText.verticalOverflow = VerticalWrapMode.Overflow;
             }
 
-            if (_countText != null && monoFont != null)
-                _countText.font = monoFont;
-
-            if (_feedbackText != null && displayFont != null)
+            if (_countText != null)
             {
-                _feedbackText.font = displayFont;
+                if (monoFont != null)
+                    _countText.font = monoFont;
+                _countText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                _countText.verticalOverflow = VerticalWrapMode.Overflow;
+            }
+
+            if (_feedbackText != null)
+            {
+                if (displayFont != null)
+                    _feedbackText.font = displayFont;
                 _feedbackText.color = _feedbackColor;
+                _feedbackText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                _feedbackText.verticalOverflow = VerticalWrapMode.Overflow;
             }
         }
 

@@ -21,10 +21,24 @@ namespace DeadCells.BossDeath
         public const int DefaultPlayerLayer = 7;
         private const float DefaultHeroCenterHeightOffset = 0.8f;
         private const float DefaultHeroHeadHeightOffset = 1.4f;
-        private const float MaxUltiDarknessVeilAlpha = 0.38f;
+        private const float MaxUltiDarknessVeilAlpha = 0.28f;
 
-        private static readonly Color Stage2ASkyTint = new Color32(180, 96, 108, 255);
-        private static readonly Color Stage2BSkyTint = new Color32(214, 72, 82, 255);
+        private static readonly Color Stage2ASkyTint = new Color32(240, 92, 118, 255);
+        private static readonly Color Stage2ASkyWash = new Color32(66, 28, 52, 144);
+        private static readonly Color Stage2AFog = new Color32(172, 74, 96, 210);
+        private static readonly Color Stage2AGlobal = new Color32(196, 126, 142, 255);
+        private static readonly Color Stage2ABrazier = new Color32(246, 159, 0, 255);
+        private static readonly Color Stage2AMoonRayTint = new Color32(234, 138, 144, 255);
+        private static readonly Color Stage2AParallaxMidTint = new Color32(170, 94, 122, 255);
+        private static readonly Color Stage2AGroundMistTint = new Color32(166, 82, 108, 210);
+        private static readonly Color Stage2BSkyTint = new Color32(255, 84, 88, 255);
+        private static readonly Color Stage2BSkyWash = new Color32(96, 30, 46, 124);
+        private static readonly Color Stage2BFog = new Color32(206, 74, 68, 220);
+        private static readonly Color Stage2BGlobal = new Color32(218, 128, 126, 255);
+        private static readonly Color Stage2BBrazier = new Color32(255, 136, 42, 255);
+        private static readonly Color Stage2BMoonRayTint = new Color32(255, 144, 104, 255);
+        private static readonly Color Stage2BParallaxMidTint = new Color32(198, 82, 88, 255);
+        private static readonly Color Stage2BGroundMistTint = new Color32(204, 86, 78, 215);
 
         private readonly float[] _skillReadyAt;
         private readonly Collider2D[] _overlapScratch = new Collider2D[16];
@@ -269,7 +283,38 @@ namespace DeadCells.BossDeath
 
             if (SkyRig != null)
             {
-                SkyRig.SetEclipseState(is2B ? 2.30f : 1.80f, is2B ? Stage2BSkyTint : Stage2ASkyTint);
+                if (is2B)
+                {
+                    SkyRig.SetAtmosphere(
+                        2.30f,
+                        Stage2BSkyTint,
+                        Stage2BSkyWash,
+                        Stage2BFog,
+                        Stage2BGlobal,
+                        0.64f,
+                        Stage2BBrazier,
+                        0.34f,
+                        Stage2BMoonRayTint,
+                        Stage2BParallaxMidTint,
+                        Stage2BGroundMistTint,
+                        suppressPhase1BurstFx: true);
+                }
+                else
+                {
+                    SkyRig.SetAtmosphere(
+                        1.80f,
+                        Stage2ASkyTint,
+                        Stage2ASkyWash,
+                        Stage2AFog,
+                        Stage2AGlobal,
+                        0.56f,
+                        Stage2ABrazier,
+                        0.30f,
+                        Stage2AMoonRayTint,
+                        Stage2AParallaxMidTint,
+                        Stage2AGroundMistTint,
+                        suppressPhase1BurstFx: true);
+                }
             }
 
             if (CloakEmbers != null)
@@ -286,25 +331,55 @@ namespace DeadCells.BossDeath
                 return null;
             }
 
+            int activeCount = Pools.ActiveStormShardCount;
             int maxShards = Data.GetMaxActiveStormShards(CurrentStage);
-            if (Pools.ActiveStormShardCount >= maxShards)
+            if (activeCount >= maxShards)
             {
                 return null;
             }
 
-            float minX = ArenaLeftX + 1.5f;
-            float maxX = ArenaRightX - 1.5f;
+            float minX = ArenaLeftX + 2.5f;
+            float maxX = ArenaRightX - 2.5f;
             float heroX = HeroCenterPosition.x;
             float offsetSign = Rng.NextFloat01() < 0.5f ? -1f : 1f;
             float distanceOffset = 3.2f + Rng.NextFloat01() * 3.8f;
             float candidateX = Mathf.Clamp(heroX + offsetSign * distanceOffset, minX, maxX);
 
-            if (Mathf.Abs(candidateX - heroX) < 3.0f)
+            if (activeCount > 0)
+            {
+                var existing = Pools.ActiveStormShards;
+                float bestX = candidateX;
+                float bestScore = -1f;
+                for (int slot = 0; slot < 5; slot++)
+                {
+                    float laneX = Mathf.Lerp(minX + 1.0f, maxX - 1.0f, slot / 4f);
+                    float nearest = Mathf.Abs(laneX - heroX);
+                    for (int s = 0; s < existing.Count; s++)
+                    {
+                        StormShardEntity other = existing[s];
+                        if (other != null && other.IsActiveInPool)
+                        {
+                            nearest = Mathf.Min(nearest, Mathf.Abs(laneX - other.Position.x));
+                        }
+                    }
+
+                    if (nearest > bestScore)
+                    {
+                        bestScore = nearest;
+                        bestX = laneX;
+                    }
+                }
+
+                candidateX = bestX;
+            }
+            else if (Mathf.Abs(candidateX - heroX) < 3.0f)
             {
                 candidateX = Mathf.Clamp(heroX - offsetSign * 3.5f, minX, maxX);
             }
 
-            float yOffset = Rng.NextFloat01() < 0.5f ? 1.6f : 5.0f;
+            float yOffset = activeCount == 0
+                ? (Rng.NextFloat01() < 0.5f ? 1.9f : 4.4f)
+                : (activeCount == 1 ? 4.4f : 2.8f);
             Vector2 spawnPos = new Vector2(candidateX, FloorY + yOffset);
 
             StormShardEntity shard = Pools.RentStormShard();

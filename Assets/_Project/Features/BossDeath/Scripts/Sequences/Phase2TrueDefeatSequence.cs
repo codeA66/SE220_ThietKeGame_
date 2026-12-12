@@ -22,7 +22,14 @@ namespace DeadCells.BossDeath
         private const float SyncStepFallbackSeconds = 0.05f;
         private const float DefaultBaseOrthoSize = 7.0f;
         private static readonly Color DawnFlashColor = new Color(1.0f, 0.80f, 0.48f, 1f);
-        private static readonly Color DawnSkyTint = new Color32(29, 46, 66, 255); // #1D2E42
+        private static readonly Color DawnSkyTint = new Color32(136, 184, 216, 255); // #88B8D8
+        private static readonly Color DawnSkyWash = new Color32(29, 46, 66, 98);     // #1D2E42
+        private static readonly Color DawnFog = new Color32(141, 180, 204, 210);     // #8DB4CC
+        private static readonly Color DawnGlobal = new Color32(166, 200, 220, 255);  // #A6C8DC
+        private static readonly Color DawnBrazier = new Color32(232, 184, 114, 255); // #E8B872
+        private static readonly Color DawnMoonRay = new Color32(200, 228, 248, 255); // #C8E4F8
+        private static readonly Color DawnParallaxMidTint = new Color32(172, 196, 226, 255);
+        private static readonly Color DawnGroundMistTint = new Color32(176, 202, 226, 185);
 
         public sealed class Settings
         {
@@ -165,7 +172,19 @@ namespace DeadCells.BossDeath
                 // F5 (4.50-5.90s): Dawn sky break (0.05x) + unlock true exit + True Victory Fanfare
                 if (!WasSkipped)
                 {
-                    settings.SkyRig?.SetEclipseState(0.05f, DawnSkyTint);
+                    settings.SkyRig?.SetAtmosphere(
+                        0.05f,
+                        DawnSkyTint,
+                        DawnSkyWash,
+                        DawnFog,
+                        DawnGlobal,
+                        0.58f,
+                        DawnBrazier,
+                        0.65f,
+                        DawnMoonRay,
+                        DawnParallaxMidTint,
+                        DawnGroundMistTint,
+                        suppressPhase1BurstFx: true);
                     settings.CameraFollow?.BeginFocusOverride(new Vector2(9.50f, floorY + 3.80f), 0.90f, baseOrtho * 1.10f);
                     settings.UnlockTrueVictoryExit?.Invoke();
                     PlayTrueVictoryJingleOnce(settings);
@@ -238,7 +257,19 @@ namespace DeadCells.BossDeath
 
             settings.LeftArenaWall?.Open();
             settings.RightArenaWall?.Open();
-            settings.SkyRig?.SetEclipseState(0.05f, DawnSkyTint);
+            settings.SkyRig?.SetAtmosphere(
+                0.05f,
+                DawnSkyTint,
+                DawnSkyWash,
+                DawnFog,
+                DawnGlobal,
+                0.58f,
+                DawnBrazier,
+                0.65f,
+                DawnMoonRay,
+                DawnParallaxMidTint,
+                DawnGroundMistTint,
+                suppressPhase1BurstFx: true);
             settings.UnlockTrueVictoryExit?.Invoke();
             PlayTrueVictoryJingleOnce(settings);
 

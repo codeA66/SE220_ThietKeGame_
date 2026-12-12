@@ -43,7 +43,7 @@ namespace DeadCells.BossDeath
             _ctx.IsUltActive = true;
             _ctx.IsOverheatVulnerable = false;
             _ctx.HasSuperArmor = true;
-            _ctx.SetUltiDarknessAlpha(0.38f);
+            _ctx.SetUltiDarknessAlpha(0.22f);
 
             float wideZoom = _ctx.Data != null ? _ctx.Data.UltCombatOrthoMultiplier : 1.12f;
             if (_ctx.CameraFollow != null)

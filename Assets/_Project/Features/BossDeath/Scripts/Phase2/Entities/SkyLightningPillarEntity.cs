@@ -131,8 +131,12 @@ namespace DeadCells.BossDeath
             {
                 _telegraphRenderer.useWorldSpace = true;
                 _telegraphRenderer.positionCount = 2;
-                _telegraphRenderer.SetPosition(0, new Vector3(groundBasePosition.x, groundBasePosition.y, center.z));
-                _telegraphRenderer.SetPosition(1, new Vector3(groundBasePosition.x, groundBasePosition.y + _heightUnits, center.z));
+                _telegraphRenderer.startWidth = 0.14f;
+                _telegraphRenderer.endWidth = 0.08f;
+                _telegraphRenderer.startColor = new Color(1.0f, 0.72f, 0.25f, 0.78f);
+                _telegraphRenderer.endColor = new Color(0.92f, 0.20f, 0.22f, 0.45f);
+                _telegraphRenderer.SetPosition(0, new Vector3(groundBasePosition.x, groundBasePosition.y + _heightUnits, center.z));
+                _telegraphRenderer.SetPosition(1, new Vector3(groundBasePosition.x, groundBasePosition.y, center.z));
                 _telegraphRenderer.enabled = true;
             }
 
@@ -182,6 +186,13 @@ namespace DeadCells.BossDeath
             if (_isTelegraphing)
             {
                 _telegraphRemaining -= dt;
+                if (_telegraphRenderer != null)
+                {
+                    float pulse = 0.55f + 0.45f * Mathf.Sin(Mathf.Max(0f, _telegraphRemaining) * 24f);
+                    _telegraphRenderer.startColor = new Color(1.0f, 0.78f, 0.28f, 0.55f + 0.35f * pulse);
+                    _telegraphRenderer.endColor = new Color(0.92f, 0.20f, 0.22f, 0.35f + 0.35f * pulse);
+                }
+
                 if (_telegraphRemaining <= 0f)
                 {
                     BeginStrike();

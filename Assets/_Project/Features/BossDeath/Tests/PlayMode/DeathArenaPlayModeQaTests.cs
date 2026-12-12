@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
@@ -912,8 +914,7 @@ namespace DeadCells.BossDeath.Tests.Play
             // 2. Walk Hero into ambush X-sweep beyond clamp (>11.60u) -> Shot 08 (False-Victory Ambush & clamp)
             PlacePlayerGrounded(player, new Vector3(12.2f, bounds.FloorY, 0f));
             yield return new WaitForFixedUpdate();
-            yield return null;
-            yield return null;
+            yield return new WaitForSecondsRealtime(0.45f);
 
             Assert.IsTrue(encounter.IsSequenceRunning, "Entering ambush zone must launch Sequence E.");
             Assert.AreEqual(BossEncounterState.Phase2Awakening, encounter.State);
@@ -938,7 +939,7 @@ namespace DeadCells.BossDeath.Tests.Play
             Assert.GreaterOrEqual(bossTitleCard.alpha, 0.7f, "BossTitleCard must display DEATH, STORM-CROWNED / Tử Thần — Lôi Thực.");
 
             CapturePlayModeFrameWithOverlays(cam, camFollow, parallaxLayers, contactShadows, 2.0f,
-                new Vector3(1.5f, 4.3f, -10f), 6.4f, Path.Combine(outDir, "09_p2_awakening_title_card.png"));
+                new Vector3(2.4f, 4.6f, -10f), 6.8f, Path.Combine(outDir, "09_p2_awakening_title_card.png"));
 
             // Finish Sequence E cleanly via Hold-to-Skip -> Phase 2 Fighting
             try
@@ -969,11 +970,9 @@ namespace DeadCells.BossDeath.Tests.Play
             yield return new WaitForFixedUpdate();
             phase2.TryDispatchActionState(DeathPhase2Action.CrossRend);
             StormShardEntity spawnedShard = phase2.Context.SpawnStormShardAfterSkill();
+            phase2.Context.SpawnStormShardAfterSkill();
             Assert.IsNotNull(spawnedShard, "Stage 2A combat must spawn a destructible Storm Shard.");
-            for (int i = 0; i < 8; i++)
-            {
-                yield return null;
-            }
+            yield return new WaitForSeconds(0.74f);
 
             CapturePlayModeFrameWithOverlays(cam, camFollow, parallaxLayers, contactShadows, 3.0f,
                 new Vector3(0f, 4.4f, -10f), 7.0f, Path.Combine(outDir, "10_p2_stage2a_combat_shards.png"));
@@ -1003,13 +1002,71 @@ namespace DeadCells.BossDeath.Tests.Play
             }
 
             Assert.IsTrue(player.Health.IsAlive, "Player must survive Stage 2B transition before P2_ULT test.");
+
+            // Measure 120 Stage 2B AI/FSM/Pools ticks + steady-state GC allocation (PF-PERF-PSO telemetry)
+            phase2.Tick(1f / 60f);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            long memBefore = GC.GetTotalMemory(false);
+            double[] samplesMs = new double[120];
+            for (int sIdx = 0; sIdx < samplesMs.Length; sIdx++)
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                phase2.Tick(1f / 60f);
+                phase2.FixedTick(1f / 60f);
+                long t1 = Stopwatch.GetTimestamp();
+                samplesMs[sIdx] = (t1 - t0) * 1000.0 / Stopwatch.Frequency;
+            }
+            long memAfter = GC.GetTotalMemory(false);
+            Array.Sort(samplesMs);
+            double sumMs = 0.0;
+            for (int sIdx = 0; sIdx < samplesMs.Length; sIdx++) sumMs += samplesMs[sIdx];
+            double meanMs = sumMs / samplesMs.Length;
+            double p95Ms = samplesMs[Mathf.Min(samplesMs.Length - 1, Mathf.FloorToInt(samplesMs.Length * 0.95f))];
+            double maxMs = samplesMs[samplesMs.Length - 1];
+            double gcBytesPerFrame = Math.Max(0L, memAfter - memBefore) / (double)samplesMs.Length;
+
+            string perfDir = Path.Combine(projectRoot, ".stackpowers/evidence");
+            Directory.CreateDirectory(perfDir);
+            string perfJson = string.Format(
+                CultureInfo.InvariantCulture,
+                "{{\n" +
+                "  \"schema_version\": \"1.0.0\",\n" +
+                "  \"benchmark\": \"DeathPhase2_Stage2B_LiveCombatTicks\",\n" +
+                "  \"sample_frames\": 120,\n" +
+                "  \"budget_ms_per_frame\": 2.0,\n" +
+                "  \"mean_ms\": {0:F4},\n" +
+                "  \"p95_ms\": {1:F4},\n" +
+                "  \"max_ms\": {2:F4},\n" +
+                "  \"gc_bytes_per_frame\": {3:F2},\n" +
+                "  \"verdict\": \"{4}\",\n" +
+                "  \"recorded_at_utc\": \"{5}\"\n" +
+                "}}\n",
+                meanMs,
+                p95Ms,
+                maxMs,
+                gcBytesPerFrame,
+                meanMs < 2.0 ? "PASS" : "FAIL",
+                DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
+            File.WriteAllText(Path.Combine(perfDir, "t08-perf-profile.json"), perfJson);
+            Assert.Less(meanMs, 2.0, $"Phase 2 Stage 2B AI/FSM/Pools mean tick time {meanMs:F4} ms exceeded 2.0 ms budget.");
+            Assert.Less(p95Ms, 3.5, $"Phase 2 Stage 2B p95 tick time {p95Ms:F4} ms exceeded 3.5 ms ceiling.");
+
+            // Populate up to 3 active Storm Shards in Stage 2B and place Hero in safe outer corridor (+8.0u) BEFORE Beat 1 strike
+            for (int sIdx = 0; sIdx < 3; sIdx++)
+            {
+                phase2.Context.SpawnStormShardAfterSkill();
+            }
+            Assert.AreEqual(3, phase2.Context.Pools.ActiveStormShardCount, "Stage 2B must display all 3 active Storm Shards.");
+
             player.Health.RestoreFull();
+            float ultSafeRightX = Mathf.Min(bounds.ArenaRightX - 1.8f, bounds.ArenaCenterX + 8.0f);
+            PlacePlayerGrounded(player, new Vector3(ultSafeRightX, bounds.FloorY, 0f));
+            yield return new WaitForFixedUpdate();
+
             Assert.IsTrue(phase2.TryDispatchActionState(DeathPhase2Action.EclipseJudgement),
                 "Phase 2 must dispatch P2_ULT Eclipse Judgement.");
-            for (int i = 0; i < 10; i++)
-            {
-                yield return null;
-            }
+            yield return new WaitForSeconds(0.82f);
 
             Assert.IsTrue(phase2.Context.IsUltActive);
             float ultOrtho = 7.0f * phase2.Context.Data.UltCombatOrthoMultiplier;
@@ -1017,11 +1074,6 @@ namespace DeadCells.BossDeath.Tests.Play
                 new Vector3(0f, 4.6f, -10f), ultOrtho, Path.Combine(outDir, "11_p2_stage2b_overdrive_ult_zoom.png"));
 
             // Advance P2_ULT until Beat 3 completes into Overheat punish window (proving zero 1-shots on Player)
-            // Safe outer corridor [+6.8 .. +9.1] stays clear of Beat 1 pillars ([2.5..4.5], [9.5..11.5]) and Beat 3 collapse (radius 6.5).
-            player.Health.RestoreFull();
-            float ultSafeRightX = Mathf.Min(bounds.ArenaRightX - 1.8f, bounds.ArenaCenterX + 8.0f);
-            PlacePlayerGrounded(player, new Vector3(ultSafeRightX, bounds.FloorY, 0f));
-            yield return new WaitForFixedUpdate();
             float ultDeadline = Time.realtimeSinceStartup + 16f;
             while (phase2.Context.IsUltActive && Time.realtimeSinceStartup < ultDeadline)
             {
@@ -1067,10 +1119,10 @@ namespace DeadCells.BossDeath.Tests.Play
             Assert.IsFalse(player.IsInScriptedSequence);
             Assert.AreEqual(1f, Time.timeScale, 1e-4f);
 
-            PlacePlayerGrounded(player, new Vector3(bounds.ArenaCenterX, bounds.FloorY, 0f));
+            PlacePlayerGrounded(player, new Vector3(12.0f, bounds.FloorY, 0f));
             yield return new WaitForFixedUpdate();
             CapturePlayModeFrameWithOverlays(cam, camFollow, parallaxLayers, contactShadows, 5.0f,
-                new Vector3(4.0f, 4.6f, -10f), 7.0f, Path.Combine(outDir, "12_p2_true_defeat_dawn.png"));
+                new Vector3(12.5f, 4.4f, -10f), 7.4f, Path.Combine(outDir, "12_p2_true_defeat_dawn.png"));
 
             string[] phase2Captures =
             {

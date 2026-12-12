@@ -642,10 +642,10 @@ namespace DeadCells.BossDeath
                 _bossHealthBarHud.Unbind();
             }
 
-            _fadeOverlay?.ResetImmediate();
-            _flashOverlay?.ClearImmediate();
-            _cinematicLetterbox?.ResetImmediate();
-            _defeatLightningFx?.ClearImmediate();
+            if (_fadeOverlay != null) _fadeOverlay.ResetImmediate();
+            if (_flashOverlay != null) _flashOverlay.ClearImmediate();
+            if (_cinematicLetterbox != null) _cinematicLetterbox.ResetImmediate();
+            if (_defeatLightningFx != null) _defeatLightningFx.ClearImmediate();
             ClearUltiDarkness();
 
             if (_bossTitleCanvasGroup != null)
@@ -676,7 +676,10 @@ namespace DeadCells.BossDeath
 
             DarkFantasyHud.SetVisible(true);
             MinimapHud.SetSequenceBlocked(false);
-            _player?.RestorePlayerControlAndPhysics();
+            if (_player != null)
+            {
+                _player.RestorePlayerControlAndPhysics();
+            }
         }
 
         private async Awaitable RunArrivalSequenceAsync(CancellationToken ct)
@@ -850,11 +853,11 @@ namespace DeadCells.BossDeath
 
                 bool phaseWasSkipped = IsPhaseDefeatSkipped(completedPhase);
                 ClearUltiDarkness();
-                _flashOverlay?.ClearImmediate();
+                if (_flashOverlay != null) _flashOverlay.ClearImmediate();
                 if (phaseWasSkipped)
                 {
-                    _cinematicLetterbox?.ResetImmediate();
-                    _defeatLightningFx?.ClearImmediate();
+                    if (_cinematicLetterbox != null) _cinematicLetterbox.ResetImmediate();
+                    if (_defeatLightningFx != null) _defeatLightningFx.ClearImmediate();
                     ResetNonMenuHitStop(_hitStop);
                     if (_cameraFollow != null)
                     {
@@ -864,12 +867,12 @@ namespace DeadCells.BossDeath
                 }
                 else
                 {
-                    _cinematicLetterbox?.SetSkipProgress(0f, visible: false);
+                    if (_cinematicLetterbox != null) _cinematicLetterbox.SetSkipProgress(0f, visible: false);
                 }
 
                 DarkFantasyHud.SetVisible(true);
                 MinimapHud.SetSequenceBlocked(false);
-                _player?.RestorePlayerControlAndPhysics();
+                if (_player != null) _player.RestorePlayerControlAndPhysics();
 
                 if (_player != null && (_player.Health == null || _player.Health.IsAlive))
                 {
@@ -893,9 +896,9 @@ namespace DeadCells.BossDeath
                 if (canceled || ct.IsCancellationRequested || _isAborted)
                 {
                     ClearUltiDarkness();
-                    _flashOverlay?.ClearImmediate();
-                    _cinematicLetterbox?.ResetImmediate();
-                    _defeatLightningFx?.ClearImmediate();
+                    if (_flashOverlay != null) _flashOverlay.ClearImmediate();
+                    if (_cinematicLetterbox != null) _cinematicLetterbox.ResetImmediate();
+                    if (_defeatLightningFx != null) _defeatLightningFx.ClearImmediate();
                     ResetNonMenuHitStop(_hitStop);
                     if (_cameraFollow != null)
                     {
@@ -905,7 +908,7 @@ namespace DeadCells.BossDeath
 
                     DarkFantasyHud.SetVisible(true);
                     MinimapHud.SetSequenceBlocked(false);
-                    _player?.RestorePlayerControlAndPhysics();
+                    if (_player != null) _player.RestorePlayerControlAndPhysics();
                 }
             }
         }
@@ -1073,12 +1076,12 @@ namespace DeadCells.BossDeath
 
                 IsSequenceRunning = false;
                 ClearUltiDarkness();
-                _flashOverlay?.ClearImmediate();
+                if (_flashOverlay != null) _flashOverlay.ClearImmediate();
 
                 if (snapImmediately)
                 {
-                    _cinematicLetterbox?.ResetImmediate();
-                    _defeatLightningFx?.ClearImmediate();
+                    if (_cinematicLetterbox != null) _cinematicLetterbox.ResetImmediate();
+                    if (_defeatLightningFx != null) _defeatLightningFx.ClearImmediate();
                     ResetNonMenuHitStop(_hitStop);
 
                     if (_cameraFollow != null)
@@ -1091,12 +1094,12 @@ namespace DeadCells.BossDeath
                 else
                 {
                     // Preserve Beat 7's 1.5s 0.35x slow-mo decay and smooth 1.0s camera glide back to the victorious Hero
-                    _cinematicLetterbox?.SetSkipProgress(0f, visible: false);
+                    if (_cinematicLetterbox != null) _cinematicLetterbox.SetSkipProgress(0f, visible: false);
                 }
 
                 DarkFantasyHud.SetVisible(true);
                 MinimapHud.SetSequenceBlocked(false);
-                _player?.RestorePlayerControlAndPhysics();
+                if (_player != null) _player.RestorePlayerControlAndPhysics();
 
                 if (!canceled && !ct.IsCancellationRequested &&
                     _player != null &&
@@ -1110,7 +1113,7 @@ namespace DeadCells.BossDeath
         private void CleanupTransientPhaseState()
         {
             ClearUltiDarkness();
-            _flashOverlay?.ClearImmediate();
+            if (_flashOverlay != null) _flashOverlay.ClearImmediate();
             ResetNonMenuHitStop(_hitStop);
 
             if (_cameraFollow != null)

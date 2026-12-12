@@ -62,7 +62,7 @@ LineRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 23d7717efa1422f4e881a917985f71a7, type: 2}
+  - {fileID: 2100000, guid: bc7bb5b2ac3fd4c45b041702c1fe124e, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -96,7 +96,7 @@ LineRenderer:
       m_Curve:
       - serializedVersion: 3
         time: 0
-        value: 0.12
+        value: 0.14
         inSlope: 0
         outSlope: 0
         tangentMode: 0
@@ -105,7 +105,7 @@ LineRenderer:
         outWeight: 0.33333334
       - serializedVersion: 3
         time: 1
-        value: 0.12
+        value: 0.08
         inSlope: 0
         outSlope: 0
         tangentMode: 0
@@ -117,8 +117,8 @@ LineRenderer:
       m_RotationOrder: 4
     colorGradient:
       serializedVersion: 2
-      key0: {r: 1, g: 1, b: 1, a: 1}
-      key1: {r: 1, g: 1, b: 1, a: 1}
+      key0: {r: 1, g: 0.72156864, b: 0.2509804, a: 0.78039217}
+      key1: {r: 0.92156863, g: 0.2, b: 0.21960784, a: 0.4509804}
       key2: {r: 0, g: 0, b: 0, a: 0}
       key3: {r: 0, g: 0, b: 0, a: 0}
       key4: {r: 0, g: 0, b: 0, a: 0}
@@ -418,7 +418,7 @@ MonoBehaviour:
   m_Light2DProvider:
     rid: -2
   m_SelectionSources:
-    rid: 236975819325964290
+    rid: 236975825530126340
   m_FalloffIntensity: 0.55
   m_Color: {r: 1, g: 0.84, b: 0.36, a: 1}
   m_Intensity: 1.25
@@ -464,7 +464,7 @@ MonoBehaviour:
     RefIds:
     - rid: -2
       type: {class: , ns: , asm: }
-    - rid: 236975819325964290
+    - rid: 236975825530126340
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
         m_SelectedHashCode: 3

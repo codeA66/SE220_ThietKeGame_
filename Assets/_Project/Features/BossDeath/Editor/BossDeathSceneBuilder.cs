@@ -305,9 +305,23 @@ namespace DeadCells.BossDeath.Editor
                 trail.sharedMaterial = addMatP2;
                 trail.sortingLayerName = "VFX";
                 trail.sortingOrder = 14;
-                trail.time = 0.25f;
-                trail.startWidth = 0.22f;
-                trail.endWidth = 0.02f;
+                trail.time = 0.08f;
+                trail.startWidth = 0.045f;
+                trail.endWidth = 0.005f;
+                trail.emitting = false;
+                var trailGrad = new Gradient();
+                trailGrad.SetKeys(
+                    new[]
+                    {
+                        new GradientColorKey(new Color(0.96f, 0.62f, 0.12f, 1f), 0f),
+                        new GradientColorKey(new Color(0.62f, 0.36f, 1.0f, 1f), 1f)
+                    },
+                    new[]
+                    {
+                        new GradientAlphaKey(0.45f, 0f),
+                        new GradientAlphaKey(0.0f, 1f)
+                    });
+                trail.colorGradient = trailGrad;
 
                 var arcGo = new GameObject("ArcRenderer");
                 arcGo.transform.SetParent(root.transform, false);
@@ -357,13 +371,15 @@ namespace DeadCells.BossDeath.Editor
             try
             {
                 LineRenderer telegraphLine = root.AddComponent<LineRenderer>();
-                telegraphLine.sharedMaterial = addMatP2;
+                telegraphLine.sharedMaterial = lightningArcMat;
                 telegraphLine.sortingLayerName = "VFX";
                 telegraphLine.sortingOrder = 14;
                 telegraphLine.useWorldSpace = true;
                 telegraphLine.positionCount = 2;
-                telegraphLine.startWidth = 0.12f;
-                telegraphLine.endWidth = 0.12f;
+                telegraphLine.startWidth = 0.14f;
+                telegraphLine.endWidth = 0.08f;
+                telegraphLine.startColor = new Color(1.0f, 0.72f, 0.25f, 0.78f);
+                telegraphLine.endColor = new Color(0.92f, 0.20f, 0.22f, 0.45f);
 
                 BoxCollider2D strikeCol = root.AddComponent<BoxCollider2D>();
                 strikeCol.isTrigger = true;
@@ -429,9 +445,23 @@ namespace DeadCells.BossDeath.Editor
                 trail.sharedMaterial = addMatP2;
                 trail.sortingLayerName = "VFX";
                 trail.sortingOrder = 15;
-                trail.time = 0.22f;
-                trail.startWidth = 0.28f;
-                trail.endWidth = 0.02f;
+                trail.time = 0.08f;
+                trail.startWidth = 0.06f;
+                trail.endWidth = 0.005f;
+                trail.emitting = false;
+                var trailGrad = new Gradient();
+                trailGrad.SetKeys(
+                    new[]
+                    {
+                        new GradientColorKey(new Color(0.88f, 0.22f, 0.26f, 1f), 0f),
+                        new GradientColorKey(new Color(0.96f, 0.62f, 0.14f, 1f), 1f)
+                    },
+                    new[]
+                    {
+                        new GradientAlphaKey(0.55f, 0f),
+                        new GradientAlphaKey(0.0f, 1f)
+                    });
+                trail.colorGradient = trailGrad;
 
                 EclipseBladeProjectile entity = root.AddComponent<EclipseBladeProjectile>();
                 var so = new SerializedObject(entity);
@@ -642,16 +672,18 @@ namespace DeadCells.BossDeath.Editor
                     UnityEngine.Object.DestroyImmediate(existingFlask.gameObject);
                 }
 
-                var flaskRootGo = new GameObject("FlaskHudRoot", typeof(RectTransform));
+                int uiLayer = hudRoot.layer;
+
+                var flaskRootGo = new GameObject("FlaskHudRoot", typeof(RectTransform)) { layer = uiLayer };
                 flaskRootGo.transform.SetParent(hudRoot.transform, false);
                 RectTransform flaskRt = flaskRootGo.GetComponent<RectTransform>();
                 flaskRt.anchorMin = Vector2.zero;
                 flaskRt.anchorMax = Vector2.zero;
                 flaskRt.pivot = Vector2.zero;
-                flaskRt.anchoredPosition = new Vector2(214f, 64f);
-                flaskRt.sizeDelta = new Vector2(164f, 52f);
+                flaskRt.anchoredPosition = new Vector2(32f, 132f);
+                flaskRt.sizeDelta = new Vector2(204f, 52f);
 
-                var backdropGo = new GameObject("FlaskBackdrop", typeof(RectTransform), typeof(Image));
+                var backdropGo = new GameObject("FlaskBackdrop", typeof(RectTransform), typeof(Image)) { layer = uiLayer };
                 backdropGo.transform.SetParent(flaskRootGo.transform, false);
                 RectTransform backdropRt = backdropGo.GetComponent<RectTransform>();
                 backdropRt.anchorMin = Vector2.zero;
@@ -659,23 +691,51 @@ namespace DeadCells.BossDeath.Editor
                 backdropRt.offsetMin = Vector2.zero;
                 backdropRt.offsetMax = Vector2.zero;
                 Image backdropImg = backdropGo.GetComponent<Image>();
-                backdropImg.color = new Color(0.05f, 0.06f, 0.09f, 0.72f);
+                backdropImg.color = new Color(0.05f, 0.06f, 0.09f, 0.82f);
                 backdropImg.raycastTarget = false;
+                UnityEngine.UI.Outline backdropOutline = backdropGo.AddComponent<UnityEngine.UI.Outline>();
+                backdropOutline.effectColor = new Color32(158, 128, 72, 210);
+                backdropOutline.effectDistance = new Vector2(1.5f, -1.5f);
 
                 var slotImages = new Image[4];
+                var liquidImages = new Image[4];
                 for (int i = 0; i < 4; i++)
                 {
-                    var slotGo = new GameObject($"FlaskSlot_{i}", typeof(RectTransform), typeof(Image));
+                    var slotGo = new GameObject($"FlaskSlot_{i}", typeof(RectTransform)) { layer = uiLayer };
                     slotGo.transform.SetParent(flaskRootGo.transform, false);
                     RectTransform slotRt = slotGo.GetComponent<RectTransform>();
                     slotRt.anchorMin = Vector2.zero;
                     slotRt.anchorMax = Vector2.zero;
                     slotRt.pivot = new Vector2(0.5f, 0.5f);
-                    slotRt.anchoredPosition = new Vector2(18f + i * 24f, 26f);
-                    slotRt.sizeDelta = new Vector2(18f, 30f);
+                    slotRt.anchoredPosition = new Vector2(26f + i * 28f, 26f);
+                    slotRt.sizeDelta = new Vector2(44f, 44f);
 
-                    Image slotImg = slotGo.GetComponent<Image>();
-                    slotImg.sprite = filledSprite;
+                    // Child 0 (behind): glowing emerald liquid fill
+                    var liquidGo = new GameObject("LiquidFill", typeof(RectTransform), typeof(Image)) { layer = uiLayer };
+                    liquidGo.transform.SetParent(slotGo.transform, false);
+                    RectTransform liquidRt = liquidGo.GetComponent<RectTransform>();
+                    liquidRt.anchorMin = Vector2.zero;
+                    liquidRt.anchorMax = Vector2.one;
+                    liquidRt.offsetMin = Vector2.zero;
+                    liquidRt.offsetMax = Vector2.zero;
+                    Image liquidImg = liquidGo.GetComponent<Image>();
+                    liquidImg.sprite = filledSprite;
+                    liquidImg.color = new Color32(118, 224, 152, 255);
+                    liquidImg.preserveAspect = true;
+                    liquidImg.raycastTarget = false;
+                    liquidImages[i] = liquidImg;
+
+                    // Child 1 (front): crisp vial outline frame
+                    var glassGo = new GameObject("GlassOverlay", typeof(RectTransform), typeof(Image)) { layer = uiLayer };
+                    glassGo.transform.SetParent(slotGo.transform, false);
+                    RectTransform glassRt = glassGo.GetComponent<RectTransform>();
+                    glassRt.anchorMin = Vector2.zero;
+                    glassRt.anchorMax = Vector2.one;
+                    glassRt.offsetMin = Vector2.zero;
+                    glassRt.offsetMax = Vector2.zero;
+                    Image slotImg = glassGo.GetComponent<Image>();
+                    slotImg.sprite = emptySprite;
+                    slotImg.color = Color.white;
                     slotImg.preserveAspect = true;
                     slotImg.raycastTarget = false;
                     slotImages[i] = slotImg;
@@ -686,50 +746,56 @@ namespace DeadCells.BossDeath.Editor
                     }
                 }
 
-                var keycapGo = new GameObject("KeycapText", typeof(RectTransform), typeof(Text));
+                var keycapGo = new GameObject("KeycapText", typeof(RectTransform), typeof(Text)) { layer = uiLayer };
                 keycapGo.transform.SetParent(flaskRootGo.transform, false);
                 RectTransform keycapRt = keycapGo.GetComponent<RectTransform>();
                 keycapRt.anchorMin = Vector2.zero;
                 keycapRt.anchorMax = Vector2.zero;
                 keycapRt.pivot = Vector2.zero;
-                keycapRt.anchoredPosition = new Vector2(110f, 26f);
-                keycapRt.sizeDelta = new Vector2(48f, 22f);
+                keycapRt.anchoredPosition = new Vector2(138f, 25f);
+                keycapRt.sizeDelta = new Vector2(58f, 24f);
                 Text keycapText = keycapGo.GetComponent<Text>();
                 keycapText.font = monoFont;
                 keycapText.fontSize = 16;
                 keycapText.alignment = TextAnchor.MiddleRight;
+                keycapText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                keycapText.verticalOverflow = VerticalWrapMode.Overflow;
                 keycapText.color = new Color32(236, 190, 86, 255);
                 keycapText.text = "[F]";
                 keycapText.raycastTarget = false;
 
-                var countGo = new GameObject("CountText", typeof(RectTransform), typeof(Text));
+                var countGo = new GameObject("CountText", typeof(RectTransform), typeof(Text)) { layer = uiLayer };
                 countGo.transform.SetParent(flaskRootGo.transform, false);
                 RectTransform countRt = countGo.GetComponent<RectTransform>();
                 countRt.anchorMin = Vector2.zero;
                 countRt.anchorMax = Vector2.zero;
                 countRt.pivot = Vector2.zero;
-                countRt.anchoredPosition = new Vector2(110f, 4f);
-                countRt.sizeDelta = new Vector2(48f, 22f);
+                countRt.anchoredPosition = new Vector2(138f, 3f);
+                countRt.sizeDelta = new Vector2(58f, 24f);
                 Text countText = countGo.GetComponent<Text>();
                 countText.font = monoFont;
                 countText.fontSize = 16;
                 countText.alignment = TextAnchor.MiddleRight;
+                countText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                countText.verticalOverflow = VerticalWrapMode.Overflow;
                 countText.color = new Color32(236, 232, 224, 255);
                 countText.text = "2/2";
                 countText.raycastTarget = false;
 
-                var feedbackGo = new GameObject("FeedbackText", typeof(RectTransform), typeof(Text));
+                var feedbackGo = new GameObject("FeedbackText", typeof(RectTransform), typeof(Text)) { layer = uiLayer };
                 feedbackGo.transform.SetParent(flaskRootGo.transform, false);
                 RectTransform feedbackRt = feedbackGo.GetComponent<RectTransform>();
                 feedbackRt.anchorMin = Vector2.zero;
                 feedbackRt.anchorMax = Vector2.zero;
                 feedbackRt.pivot = new Vector2(0f, 0f);
                 feedbackRt.anchoredPosition = new Vector2(0f, 54f);
-                feedbackRt.sizeDelta = new Vector2(180f, 24f);
+                feedbackRt.sizeDelta = new Vector2(190f, 24f);
                 Text feedbackText = feedbackGo.GetComponent<Text>();
                 feedbackText.font = displayFont;
                 feedbackText.fontSize = 16;
                 feedbackText.alignment = TextAnchor.MiddleLeft;
+                feedbackText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                feedbackText.verticalOverflow = VerticalWrapMode.Overflow;
                 feedbackText.color = new Color32(238, 176, 98, 255);
                 feedbackText.text = string.Empty;
                 feedbackText.enabled = false;
@@ -739,9 +805,12 @@ namespace DeadCells.BossDeath.Editor
                 var so = new SerializedObject(flaskHud);
                 SerializedProperty slotsProp = so.FindProperty("_flaskSlotImages");
                 slotsProp.arraySize = 4;
+                SerializedProperty liquidsProp = so.FindProperty("_flaskLiquidImages");
+                liquidsProp.arraySize = 4;
                 for (int i = 0; i < 4; i++)
                 {
                     slotsProp.GetArrayElementAtIndex(i).objectReferenceValue = slotImages[i];
+                    liquidsProp.GetArrayElementAtIndex(i).objectReferenceValue = liquidImages[i];
                 }
                 so.FindProperty("_countText").objectReferenceValue = countText;
                 so.FindProperty("_keycapText").objectReferenceValue = keycapText;
@@ -812,7 +881,7 @@ namespace DeadCells.BossDeath.Editor
 
             var phase2Go = (GameObject)PrefabUtility.InstantiatePrefab(phase2Prefab);
             phase2Go.name = "Boss_Death_Phase2";
-            phase2Go.transform.position = new Vector3(3.50f, FloorY + 4.20f, 0f);
+            phase2Go.transform.position = new Vector3(3.50f, FloorY + 2.75f, 0f);
             phase2Go.transform.localScale = Vector3.one;
 
             DeathPhase2Controller phase2Ctrl = phase2Go.GetComponent<DeathPhase2Controller>();
@@ -875,6 +944,8 @@ namespace DeadCells.BossDeath.Editor
                 }
             }
 
+            EnsureAndWireSkyAtmosphereTargets(skyRig);
+
             var soEnc = new SerializedObject(encounter);
             SerializedProperty phasesProp = soEnc.FindProperty("_phaseBehaviours");
             phasesProp.arraySize = 2;
@@ -887,6 +958,195 @@ namespace DeadCells.BossDeath.Editor
             soEnc.FindProperty("_skyRig").objectReferenceValue = skyRig;
             soEnc.FindProperty("_phase2Data").objectReferenceValue = p2Data;
             soEnc.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void EnsureAndWireSkyAtmosphereTargets(DeathArenaSkyRig skyRig)
+        {
+            if (skyRig == null)
+            {
+                return;
+            }
+
+            SpriteRenderer skyWashRenderer = null;
+            GameObject skyRootGo = GameObject.Find("DeathArena_sky");
+            if (skyRootGo != null)
+            {
+                Transform existingWash = skyRootGo.transform.Find("SkyAtmosphereWash");
+                if (existingWash != null)
+                {
+                    skyWashRenderer = existingWash.GetComponent<SpriteRenderer>();
+                }
+                else
+                {
+                    SpriteRenderer skyFillSr = skyRootGo.transform.Find("SkyFill")?.GetComponent<SpriteRenderer>();
+                    Material spriteUnlit = skyFillSr != null ? skyFillSr.sharedMaterial : null;
+                    Sprite whitePixel = LoadRequired<Sprite>(WhitePixelSpritePath);
+                    GameObject washGo = CreateSceneSprite(
+                        skyRootGo.transform,
+                        "SkyAtmosphereWash",
+                        whitePixel,
+                        spriteUnlit,
+                        Vector3.zero,
+                        new Vector3(3200f, 900f, 1f),
+                        "ParallaxFar",
+                        -39,
+                        new Color(0f, 0f, 0f, 0f),
+                        localCoords: true);
+                    skyWashRenderer = washGo.GetComponent<SpriteRenderer>();
+                }
+            }
+
+            SpriteRenderer fogBandRenderer = GameObject.Find("DeathArena_fogBG/FogBand")?.GetComponent<SpriteRenderer>()
+                ?? GameObject.Find("FogBand")?.GetComponent<SpriteRenderer>();
+            Light2D globalLight = GameObject.Find("Global Light 2D")?.GetComponent<Light2D>();
+            Light2D moonKeyLight = GameObject.Find("Light_MoonlitArenaKey")?.GetComponent<Light2D>();
+
+            string[] moonRayNames =
+            {
+                "MoonRay_Entrance",
+                "MoonRay_ArenaCenterLeft",
+                "MoonRay_ArenaCenterRight"
+            };
+            var moonRays = new List<SpriteRenderer>(moonRayNames.Length);
+            for (int i = 0; i < moonRayNames.Length; i++)
+            {
+                SpriteRenderer raySr = GameObject.Find(moonRayNames[i])?.GetComponent<SpriteRenderer>();
+                if (raySr != null)
+                {
+                    moonRays.Add(raySr);
+                }
+            }
+
+            string[] brazierNames =
+            {
+                "Brasero_EntranceWest",
+                "Brasero_EntranceEast",
+                "Brasero_ArenaFarLeft",
+                "Brasero_ArenaMidLeft",
+                "Brasero_ArenaMidRight",
+                "Brasero_ArenaFarRight"
+            };
+            var brazierLights = new List<Light2D>(brazierNames.Length);
+            var brazierFlames = new List<SpriteRenderer>(brazierNames.Length);
+            for (int i = 0; i < brazierNames.Length; i++)
+            {
+                GameObject brazierGo = GameObject.Find(brazierNames[i]);
+                if (brazierGo == null)
+                {
+                    continue;
+                }
+
+                Light2D bLight = brazierGo.transform.Find("BraseroLight")?.GetComponent<Light2D>()
+                    ?? brazierGo.GetComponentInChildren<Light2D>(true);
+                if (bLight != null)
+                {
+                    brazierLights.Add(bLight);
+                }
+
+                SpriteRenderer bFlame = brazierGo.transform.Find("SpectralFlameCore")?.GetComponent<SpriteRenderer>();
+                if (bFlame != null)
+                {
+                    brazierFlames.Add(bFlame);
+                }
+            }
+
+            string[] midLayerRootNames =
+            {
+                "DeathArena_skeletons2",
+                "DeathArena_skeletons1",
+                "DeathArena_ruins5",
+                "DeathArena_ruins3",
+                "DeathArena_ruins2",
+                "DeathArena_ruins1"
+            };
+            var parallaxMidRenderers = new List<SpriteRenderer>(16);
+            for (int i = 0; i < midLayerRootNames.Length; i++)
+            {
+                GameObject midRoot = GameObject.Find(midLayerRootNames[i]);
+                if (midRoot == null)
+                {
+                    continue;
+                }
+
+                SpriteRenderer[] srs = midRoot.GetComponentsInChildren<SpriteRenderer>(true);
+                for (int j = 0; j < srs.Length; j++)
+                {
+                    if (srs[j] != null)
+                    {
+                        parallaxMidRenderers.Add(srs[j]);
+                    }
+                }
+            }
+
+            var groundMistRenderers = new List<SpriteRenderer>(2);
+            SpriteRenderer floorMistSr = GameObject.Find("GroundMist_DeathArena/Mist_ArenaFloor")?.GetComponent<SpriteRenderer>()
+                ?? GameObject.Find("Mist_ArenaFloor")?.GetComponent<SpriteRenderer>();
+            if (floorMistSr != null)
+            {
+                groundMistRenderers.Add(floorMistSr);
+            }
+
+            string[] burstFxNames = { "DeathArena_fogFX", "DeathArena_spectreFX" };
+            var phase1BurstFxRoots = new List<GameObject>(burstFxNames.Length);
+            for (int i = 0; i < burstFxNames.Length; i++)
+            {
+                GameObject fxGo = GameObject.Find(burstFxNames[i]);
+                if (fxGo != null)
+                {
+                    phase1BurstFxRoots.Add(fxGo);
+                }
+            }
+
+            var soRig = new SerializedObject(skyRig);
+            soRig.FindProperty("_skyAtmosphereWash").objectReferenceValue = skyWashRenderer;
+            soRig.FindProperty("_fogBandRenderer").objectReferenceValue = fogBandRenderer;
+            soRig.FindProperty("_globalLight").objectReferenceValue = globalLight;
+            soRig.FindProperty("_moonKeyLight").objectReferenceValue = moonKeyLight;
+
+            SerializedProperty rayProp = soRig.FindProperty("_moonRayRenderers");
+            rayProp.arraySize = moonRays.Count;
+            for (int i = 0; i < moonRays.Count; i++)
+            {
+                rayProp.GetArrayElementAtIndex(i).objectReferenceValue = moonRays[i];
+            }
+
+            SerializedProperty lightProp = soRig.FindProperty("_brazierLights");
+            lightProp.arraySize = brazierLights.Count;
+            for (int i = 0; i < brazierLights.Count; i++)
+            {
+                lightProp.GetArrayElementAtIndex(i).objectReferenceValue = brazierLights[i];
+            }
+
+            SerializedProperty flameProp = soRig.FindProperty("_brazierFlameRenderers");
+            flameProp.arraySize = brazierFlames.Count;
+            for (int i = 0; i < brazierFlames.Count; i++)
+            {
+                flameProp.GetArrayElementAtIndex(i).objectReferenceValue = brazierFlames[i];
+            }
+
+            SerializedProperty midProp = soRig.FindProperty("_parallaxMidRenderers");
+            midProp.arraySize = parallaxMidRenderers.Count;
+            for (int i = 0; i < parallaxMidRenderers.Count; i++)
+            {
+                midProp.GetArrayElementAtIndex(i).objectReferenceValue = parallaxMidRenderers[i];
+            }
+
+            SerializedProperty mistProp = soRig.FindProperty("_groundMistRenderers");
+            mistProp.arraySize = groundMistRenderers.Count;
+            for (int i = 0; i < groundMistRenderers.Count; i++)
+            {
+                mistProp.GetArrayElementAtIndex(i).objectReferenceValue = groundMistRenderers[i];
+            }
+
+            SerializedProperty burstProp = soRig.FindProperty("_phase1BurstFxRoots");
+            burstProp.arraySize = phase1BurstFxRoots.Count;
+            for (int i = 0; i < phase1BurstFxRoots.Count; i++)
+            {
+                burstProp.GetArrayElementAtIndex(i).objectReferenceValue = phase1BurstFxRoots[i];
+            }
+
+            soRig.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(skyRig);
         }
 
         internal static void UpgradeBossVfxDefinitions(BossDeathData data, Material addMat)
@@ -2627,6 +2887,8 @@ namespace DeadCells.BossDeath.Editor
             BossArenaContactShadow bossContactShadow = BuildGroundedContactShadows(playerGo.transform, bossGo.transform, bossCtrl, data, spriteUnlit, addMat);
 
             // 13. Wire BossEncounterController
+            EnsureAndWireSkyAtmosphereTargets(skyRig);
+
             var soEnc = new SerializedObject(encounter);
             SerializedProperty phasesProp = soEnc.FindProperty("_phaseBehaviours");
             phasesProp.arraySize = 1;
@@ -3538,6 +3800,8 @@ namespace DeadCells.BossDeath.Editor
             skyBgGo.transform.position = new Vector3(0f, 6.5f, 0f);
             skyBgGo.AddComponent<ParallaxLayer2D>().Configure(cameraTransform, new Vector2(0.30f, 0.30f), 0f, pixelSnap: false, pixelsPerUnit: 24f);
             CreateSceneSprite(skyBgGo.transform, "SkyFill", skyTile, spriteUnlit, Vector3.zero, new Vector3(2400f, 700f, 1f), "ParallaxFar", -40, Color.white, localCoords: true);
+            Sprite whitePixelSky = LoadRequired<Sprite>(WhitePixelSpritePath);
+            CreateSceneSprite(skyBgGo.transform, "SkyAtmosphereWash", whitePixelSky, spriteUnlit, Vector3.zero, new Vector3(3200f, 900f, 1f), "ParallaxFar", -39, new Color(0f, 0f, 0f, 0f), localCoords: true);
 
             // Layer 2: Sky_Skeleton Spine vortex rig (exact bone_perspectate scaleY=0.454 + all 10 slots from skeleton.json!)
             Sprite[] skySprites = AssetDatabase.LoadAllAssetsAtPath(SkeletonSkyPath).OfType<Sprite>().ToArray();

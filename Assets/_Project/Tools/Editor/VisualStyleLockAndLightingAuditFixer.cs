@@ -423,6 +423,8 @@ namespace DeadCells.Tools.Editor
                     svcDirty = true;
                 if (TryAddVariant(svc, shader, PassType.Normal))
                     svcDirty = true;
+                if (TryAddVariant(svc, shader, PassType.ScriptableRenderPipeline, "USE_SHAPE_LIGHT_TYPE_0"))
+                    svcDirty = true;
             }
             if (svcDirty)
                 EditorUtility.SetDirty(svc);
@@ -487,17 +489,19 @@ namespace DeadCells.Tools.Editor
             return addedCount;
         }
 
-        private static bool TryAddVariant(ShaderVariantCollection svc, Shader shader, PassType passType)
+        private static bool TryAddVariant(ShaderVariantCollection svc, Shader shader, PassType passType, params string[] keywords)
         {
             try
             {
-                var variant = new ShaderVariantCollection.ShaderVariant(shader, passType);
+                var variant = keywords != null && keywords.Length > 0
+                    ? new ShaderVariantCollection.ShaderVariant(shader, passType, keywords)
+                    : new ShaderVariantCollection.ShaderVariant(shader, passType);
                 if (!svc.Contains(variant))
                     return svc.Add(variant);
             }
             catch
             {
-                // Ignore pass types not declared on a specific URP 2D shader.
+                // Ignore pass types or keywords not declared on a specific URP 2D shader.
             }
             return false;
         }

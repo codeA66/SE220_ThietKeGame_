@@ -2776,7 +2776,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             var fxGlowSprite = LoadSpriteAtPath("Assets/_Project/Art/VFX/ReferenceFeedback/fxGlowWhite.png");
 
             var visualGo = CreateChild(pickupGo, "Visual");
-            visualGo.transform.localPosition = new Vector3(0f, 0.65f, 0f);
+            visualGo.transform.localPosition = new Vector3(0f, 0.55f, 0f);
+            visualGo.transform.localScale = new Vector3(0.46f, 0.46f, 1f);
             var visualSr = visualGo.AddComponent<SpriteRenderer>();
             visualSr.sprite = LoadPrisonSprite("fioleA_00.png");
             visualSr.sharedMaterial = spriteLit;
@@ -2789,27 +2790,27 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             liquidSr.sprite = LoadPrisonSprite("fioleAliquidGreen_00.png");
             liquidSr.sharedMaterial = spriteUnlit;
             liquidSr.sortingLayerName = "Actors";
-            liquidSr.sortingOrder = 15;
+            liquidSr.sortingOrder = 13;
             liquidSr.color = new Color32(118, 235, 162, 255);
 
             var glowGo = CreateChild(pickupGo, "GlowHighlight");
-            glowGo.transform.localPosition = new Vector3(0f, 0.65f, 0f);
-            glowGo.transform.localScale = new Vector3(0.45f, 0.45f, 1f);
+            glowGo.transform.localPosition = new Vector3(0f, 0.55f, 0f);
+            glowGo.transform.localScale = new Vector3(0.30f, 0.30f, 1f);
             var glowSr = glowGo.AddComponent<SpriteRenderer>();
             glowSr.sprite = fxGlowSprite;
             glowSr.sharedMaterial = spriteUnlit;
-            glowSr.sortingLayerName = "VFX";
-            glowSr.sortingOrder = 6;
-            glowSr.color = new Color(0.42f, 0.96f, 0.64f, 0.55f);
+            glowSr.sortingLayerName = "Actors";
+            glowSr.sortingOrder = 11;
+            glowSr.color = new Color(0.42f, 0.96f, 0.64f, 0.28f);
 
             var lightGo = CreateChild(pickupGo, "PickupLight");
-            lightGo.transform.localPosition = new Vector3(0f, 0.75f, 0f);
+            lightGo.transform.localPosition = new Vector3(0f, 0.55f, 0f);
             var pickupLight = lightGo.AddComponent<Light2D>();
             pickupLight.lightType = Light2D.LightType.Point;
             pickupLight.color = new Color(0.42f, 0.96f, 0.64f, 1f);
-            pickupLight.intensity = 0.75f;
-            pickupLight.pointLightInnerRadius = 0.4f;
-            pickupLight.pointLightOuterRadius = 3.2f;
+            pickupLight.intensity = 0.65f;
+            pickupLight.pointLightInnerRadius = 0.3f;
+            pickupLight.pointLightOuterRadius = 2.4f;
             pickupLight.falloffIntensity = 0.6f;
             var soLight = new SerializedObject(pickupLight);
             SerializedProperty shadowsProp = soLight.FindProperty("m_ShadowsEnabled");
@@ -2823,9 +2824,31 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 SortingLayer.NameToID("Background")
             });
 
+            var shrineFillLightGo = CreateChild(pickupGo, "ShrineFillLight");
+            shrineFillLightGo.transform.localPosition = new Vector3(-0.4f, 1.35f, 0f);
+            var shrineFillLight = shrineFillLightGo.AddComponent<Light2D>();
+            shrineFillLight.lightType = Light2D.LightType.Point;
+            shrineFillLight.color = new Color(1.0f, 0.84f, 0.60f, 1f);
+            shrineFillLight.intensity = 1.15f;
+            shrineFillLight.pointLightInnerRadius = 1.2f;
+            shrineFillLight.pointLightOuterRadius = 5.5f;
+            shrineFillLight.falloffIntensity = 0.45f;
+            var soFillLight = new SerializedObject(shrineFillLight);
+            SerializedProperty fillShadowsProp = soFillLight.FindProperty("m_ShadowsEnabled");
+            if (fillShadowsProp != null)
+                fillShadowsProp.boolValue = false;
+            soFillLight.ApplyModifiedPropertiesWithoutUndo();
+            SetLightSortingLayers(shrineFillLight, new[]
+            {
+                SortingLayer.NameToID("Actors"),
+                SortingLayer.NameToID("Ground"),
+                SortingLayer.NameToID("Background")
+            });
+
             var promptGo = CreateChild(pickupGo, "PromptIndicator");
-            BuildWorldPromptBadge(promptGo, FlaskCapacityPickup.DefaultPromptText, new Color(0.72f, 1f, 0.82f, 1f), 320f);
-            promptGo.transform.localPosition = new Vector3(0f, 1.85f, 0f);
+            promptGo.transform.localPosition = new Vector3(0f, 2.05f, 0f);
+            var promptCanvasGo = CreateChild(promptGo, "PromptCanvas");
+            BuildWorldPromptBadge(promptCanvasGo, FlaskCapacityPickup.DefaultPromptText, new Color(0.72f, 1f, 0.82f, 1f), 320f);
             promptGo.SetActive(false);
 
             var pickup = pickupGo.AddComponent<FlaskCapacityPickup>();

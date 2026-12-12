@@ -172,10 +172,19 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Assert.IsTrue(player.Flasks.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
             Assert.AreEqual(1, player.Flasks.CurrentFlasks);
 
-            PlayModeTestHelper.PositionPlayerAtFeet(player, pickup.transform.position);
+            PlayModeTestHelper.PositionPlayerAtFeet(player, pickup.transform.position + new Vector3(-0.95f, 0f, 0f));
             yield return new WaitForFixedUpdate();
             yield return null;
             Assert.IsTrue(pickup.PromptVisible, "[P03b] Room S FlaskCapacityPickup prompt must show inside trigger.");
+
+            // Capture Room S Alchemy Lore Room WITH I28_FlaskCapacityPickup bottle + [E] prompt active before pickup
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string outDir = Path.Combine(projectRoot, "production/qa/evidence/story-boss-death-phase2");
+            Directory.CreateDirectory(outDir);
+            string capturePath = Path.Combine(outDir, "13_room_s_flask_pickup.png");
+            CapturePrisonRoomShot(Camera.main, pickup.transform.position + new Vector3(0f, 2.75f, 0f), capturePath, orthoSize: 4.6f);
+            Assert.IsTrue(File.Exists(capturePath), $"Missing Room S capture at {capturePath}");
+            Assert.Greater(new FileInfo(capturePath).Length, 10000L, $"Room S capture corrupt/empty: {capturePath}");
 
             yield return TapInteract(useGamepad: false);
             yield return null;
@@ -185,15 +194,6 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Assert.AreEqual(3, player.Flasks.CurrentFlasks, "[P03b] CurrentFlasks must refill full to 3/3.");
             Assert.AreEqual("3/3", flaskHud.CurrentCountText, "[P03b] PlayerFlaskHud must display 3/3.");
             Assert.IsFalse(pickup.PromptVisible);
-
-            // Capture Room S Alchemy Lore Room + PlayerFlaskHud 3/3 GPU frame
-            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            string outDir = Path.Combine(projectRoot, "production/qa/evidence/story-boss-death-phase2");
-            Directory.CreateDirectory(outDir);
-            string capturePath = Path.Combine(outDir, "13_room_s_flask_pickup.png");
-            CapturePrisonRoomShot(Camera.main, pickup.transform.position + new Vector3(0f, 1.5f, 0f), capturePath);
-            Assert.IsTrue(File.Exists(capturePath), $"Missing Room S capture at {capturePath}");
-            Assert.Greater(new FileInfo(capturePath).Length, 10000L, $"Room S capture corrupt/empty: {capturePath}");
 
             // Verify continuation into Stage 2 preserves 3/3 Flasks cleanly
             try
@@ -222,7 +222,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             }
         }
 
-        private static void CapturePrisonRoomShot(Camera cam, Vector3 focusWorld, string outputPath)
+        private static void CapturePrisonRoomShot(Camera cam, Vector3 focusWorld, string outputPath, float orthoSize = 7.0f)
         {
             if (cam == null)
             {
@@ -250,7 +250,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 if (camFollow != null) camFollow.enabled = false;
                 Vector3 camPos = new Vector3(focusWorld.x, focusWorld.y, -10f);
                 cam.transform.position = camPos;
-                cam.orthographicSize = 7.0f;
+                cam.orthographicSize = orthoSize;
                 for (int i = 0; i < layers.Length; i++)
                 {
                     if (layers[i] != null && layers[i].isActiveAndEnabled) layers[i].UpdateParallax(camPos);
