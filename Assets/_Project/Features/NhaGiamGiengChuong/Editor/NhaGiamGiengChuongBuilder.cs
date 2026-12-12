@@ -2276,7 +2276,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             chestVisualSr.color = new Color(0.86f, 0.80f, 0.66f, 1f);
 
             var promptGo = CreateChild(chestGo, "PromptIndicator");
-            BuildWorldPromptBadge(promptGo, "[E] Hồi đầy máu", new Color(1f, 0.88f, 0.42f, 1f));
+            BuildWorldPromptBadge(promptGo, "[E] Nạp đầy Bình Máu", new Color(1f, 0.88f, 0.42f, 1f));
             promptGo.transform.localPosition = new Vector3(0f, 1.85f, 0f);
             promptGo.SetActive(false);
 
@@ -2390,6 +2390,8 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 "Kẻ vượt Ngục Giếng Chuông chọn một trong hai lối thoát:\nHành Lang Tử Tù phía trên hoặc Cống Ngầm Độc Dược phía dưới.",
                 "[E] Đọc biên niên sử Ngục Tối");
 
+            CreateOrUpdateRoomSFlaskCapacityPickup(interactionsRoot, runController, playerCtrl, playerHealth, playerCol, inputActions, vfxSpawner, collectedGlintVfx);
+
             // I15: Secondary Biome Exit Trigger ("Toxic Sewers") at (224, -15) in Room P — requires [E] press when unlocked
             CreateSecondaryBiomeExitTrigger(interactionsRoot, "I15_SewerExitTrigger", "Toxic Sewers", new Vector2(224f, -15f), runController, sd2SewerExit, shieldP1, archerP1, playerCtrl, playerHealth, playerCol, inputActions);
 
@@ -2424,6 +2426,14 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             soEquipHud.FindProperty("_player").objectReferenceValue = playerCtrl;
             soEquipHud.FindProperty("_bow").objectReferenceValue = playerBow;
             soEquipHud.ApplyModifiedPropertiesWithoutUndo();
+
+            var flaskHud = playerHudGo.GetComponentInChildren<PlayerFlaskHud>(true);
+            if (flaskHud != null)
+            {
+                var soFlaskHud = new SerializedObject(flaskHud);
+                soFlaskHud.FindProperty("_player").objectReferenceValue = playerCtrl;
+                soFlaskHud.ApplyModifiedPropertiesWithoutUndo();
+            }
 
             AddControlsHintBadge(playerHudGo);
 
@@ -2665,6 +2675,168 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             var soB = new SerializedObject(b);
             soB.FindProperty("_pairedGate").objectReferenceValue = a;
             soB.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        public static void WirePhase2FlaskPickupAndChestPromptFromCli()
+        {
+            Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            try
+            {
+                var interactionsRoot = GameObject.Find("Interactions");
+                if (interactionsRoot == null)
+                    throw new InvalidOperationException("NhaGiamGiengChuong.unity is missing Interactions root.");
+
+                var runController = UnityEngine.Object.FindAnyObjectByType<LevelRunController>(FindObjectsInactive.Include);
+                var playerCtrl = UnityEngine.Object.FindAnyObjectByType<PlayerController>(FindObjectsInactive.Include);
+                if (runController == null || playerCtrl == null)
+                    throw new InvalidOperationException("NhaGiamGiengChuong.unity missing LevelRunController or PlayerController.");
+
+                var playerHealth = playerCtrl.GetComponent<Health>();
+                var playerCol = playerCtrl.GetComponent<BoxCollider2D>();
+                var vfxSpawner = UnityEngine.Object.FindAnyObjectByType<VfxSpawner>(FindObjectsInactive.Include);
+                var inputActions = AssetDatabase.LoadAssetAtPath<InputActionAsset>(InputActionsPath);
+                var collectedGlintVfx = AssetDatabase.LoadAssetAtPath<VfxDefinition>("Assets/_Project/Features/VFX/Data/Vfx_CollectedGlint.asset");
+                if (collectedGlintVfx == null)
+                    throw new InvalidOperationException("Missing Vfx_CollectedGlint.asset.");
+
+                var chest = UnityEngine.Object.FindAnyObjectByType<HealingChest>(FindObjectsInactive.Include);
+                if (chest != null && chest.PromptIndicator != null)
+                {
+                    var chestPromptText = chest.PromptIndicator.GetComponentInChildren<UnityEngine.UI.Text>(true);
+                    if (chestPromptText != null)
+                    {
+                        chestPromptText.text = "[E] Nạp đầy Bình Máu";
+                        EditorUtility.SetDirty(chestPromptText);
+                    }
+                }
+
+                CreateOrUpdateRoomSFlaskCapacityPickup(
+                    interactionsRoot,
+                    runController,
+                    playerCtrl,
+                    playerHealth,
+                    playerCol,
+                    inputActions,
+                    vfxSpawner,
+                    collectedGlintVfx);
+
+                var flaskHud = UnityEngine.Object.FindAnyObjectByType<PlayerFlaskHud>(FindObjectsInactive.Include);
+                if (flaskHud != null)
+                {
+                    var soFlask = new SerializedObject(flaskHud);
+                    soFlask.FindProperty("_player").objectReferenceValue = playerCtrl;
+                    soFlask.ApplyModifiedPropertiesWithoutUndo();
+                }
+
+                EditorSceneManager.MarkSceneDirty(scene);
+                if (!EditorSceneManager.SaveScene(scene, ScenePath))
+                    throw new InvalidOperationException("Failed to save " + ScenePath);
+
+                AssetDatabase.SaveAssets();
+                AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                Debug.Log("[NhaGiamGiengChuongBuilder] WirePhase2FlaskPickupAndChestPromptFromCli completed cleanly.");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[NhaGiamGiengChuongBuilder] WirePhase2FlaskPickupAndChestPromptFromCli failed: " + ex);
+                throw;
+            }
+        }
+
+        private static void CreateOrUpdateRoomSFlaskCapacityPickup(
+            GameObject interactionsRoot,
+            LevelRunController runController,
+            PlayerController playerCtrl,
+            Health playerHealth,
+            BoxCollider2D playerCol,
+            InputActionAsset inputActions,
+            VfxSpawner vfxSpawner,
+            VfxDefinition pickupVfx)
+        {
+            if (interactionsRoot == null)
+                return;
+
+            for (int i = interactionsRoot.transform.childCount - 1; i >= 0; i--)
+            {
+                Transform child = interactionsRoot.transform.GetChild(i);
+                if (child != null && string.Equals(child.name, "I28_FlaskCapacityPickup", StringComparison.Ordinal))
+                    UnityEngine.Object.DestroyImmediate(child.gameObject);
+            }
+
+            var pickupGo = CreateChild(interactionsRoot, "I28_FlaskCapacityPickup");
+            pickupGo.transform.position = new Vector3(54.25f, 24.0f, 0f);
+
+            var trigger = pickupGo.AddComponent<BoxCollider2D>();
+            trigger.isTrigger = true;
+            trigger.offset = new Vector2(0f, 0.75f);
+            trigger.size = new Vector2(2.2f, 1.5f);
+
+            var spriteLit = LoadMaterialAtPath(SpriteLitMatPath);
+            var spriteUnlit = LoadMaterialAtPath(SpriteUnlitMatPath);
+            var fxGlowSprite = LoadSpriteAtPath("Assets/_Project/Art/VFX/ReferenceFeedback/fxGlowWhite.png");
+
+            var visualGo = CreateChild(pickupGo, "Visual");
+            visualGo.transform.localPosition = new Vector3(0f, 0.65f, 0f);
+            var visualSr = visualGo.AddComponent<SpriteRenderer>();
+            visualSr.sprite = LoadPrisonSprite("fioleA_00.png");
+            visualSr.sharedMaterial = spriteLit;
+            visualSr.sortingLayerName = "Actors";
+            visualSr.sortingOrder = 14;
+
+            var liquidGo = CreateChild(visualGo, "Liquid");
+            liquidGo.transform.localPosition = Vector3.zero;
+            var liquidSr = liquidGo.AddComponent<SpriteRenderer>();
+            liquidSr.sprite = LoadPrisonSprite("fioleAliquidGreen_00.png");
+            liquidSr.sharedMaterial = spriteUnlit;
+            liquidSr.sortingLayerName = "Actors";
+            liquidSr.sortingOrder = 15;
+            liquidSr.color = new Color32(118, 235, 162, 255);
+
+            var glowGo = CreateChild(pickupGo, "GlowHighlight");
+            glowGo.transform.localPosition = new Vector3(0f, 0.65f, 0f);
+            glowGo.transform.localScale = new Vector3(0.45f, 0.45f, 1f);
+            var glowSr = glowGo.AddComponent<SpriteRenderer>();
+            glowSr.sprite = fxGlowSprite;
+            glowSr.sharedMaterial = spriteUnlit;
+            glowSr.sortingLayerName = "VFX";
+            glowSr.sortingOrder = 6;
+            glowSr.color = new Color(0.42f, 0.96f, 0.64f, 0.55f);
+
+            var lightGo = CreateChild(pickupGo, "PickupLight");
+            lightGo.transform.localPosition = new Vector3(0f, 0.75f, 0f);
+            var pickupLight = lightGo.AddComponent<Light2D>();
+            pickupLight.lightType = Light2D.LightType.Point;
+            pickupLight.color = new Color(0.42f, 0.96f, 0.64f, 1f);
+            pickupLight.intensity = 0.75f;
+            pickupLight.pointLightInnerRadius = 0.4f;
+            pickupLight.pointLightOuterRadius = 3.2f;
+            pickupLight.falloffIntensity = 0.6f;
+            var soLight = new SerializedObject(pickupLight);
+            SerializedProperty shadowsProp = soLight.FindProperty("m_ShadowsEnabled");
+            if (shadowsProp != null)
+                shadowsProp.boolValue = false;
+            soLight.ApplyModifiedPropertiesWithoutUndo();
+
+            var promptGo = CreateChild(pickupGo, "PromptIndicator");
+            BuildWorldPromptBadge(promptGo, FlaskCapacityPickup.DefaultPromptText, new Color(0.72f, 1f, 0.82f, 1f), 320f);
+            promptGo.transform.localPosition = new Vector3(0f, 1.85f, 0f);
+            promptGo.SetActive(false);
+
+            var pickup = pickupGo.AddComponent<FlaskCapacityPickup>();
+            var soPickup = new SerializedObject(pickup);
+            soPickup.FindProperty("_run").objectReferenceValue = runController;
+            soPickup.FindProperty("_player").objectReferenceValue = playerCtrl;
+            soPickup.FindProperty("_playerHealth").objectReferenceValue = playerHealth;
+            soPickup.FindProperty("_playerCollider").objectReferenceValue = playerCol;
+            soPickup.FindProperty("_triggerZone").objectReferenceValue = trigger;
+            soPickup.FindProperty("_inputActions").objectReferenceValue = inputActions;
+            soPickup.FindProperty("_promptIndicator").objectReferenceValue = promptGo;
+            soPickup.FindProperty("_glowHighlight").objectReferenceValue = glowGo;
+            soPickup.FindProperty("_visualObject").objectReferenceValue = visualGo;
+            soPickup.FindProperty("_visualRenderer").objectReferenceValue = visualSr;
+            soPickup.FindProperty("_vfx").objectReferenceValue = vfxSpawner;
+            soPickup.FindProperty("_pickupVfx").objectReferenceValue = pickupVfx;
+            soPickup.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static void CreateLoreTablet(

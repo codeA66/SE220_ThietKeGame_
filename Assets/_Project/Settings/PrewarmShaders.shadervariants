@@ -8,7 +8,7 @@ ShaderVariantCollection:
   m_PrefabAsset: {fileID: 0}
   m_Name: PrewarmShaders
   m_Shaders:
-  - first: {fileID: 4800000, guid: b025a9832ee2f024da79b9931a38c1a4, type: 3}
+  - first: {fileID: 4800000, guid: 70559d3cdc2e6694396b5e32038b83fe, type: 3}
     second:
       variants:
       - keywords: 
@@ -18,27 +18,27 @@ ShaderVariantCollection:
       variants:
       - keywords: 
         passType: 13
-  - first: {fileID: 4800000, guid: 70559d3cdc2e6694396b5e32038b83fe, type: 3}
-    second:
-      variants:
-      - keywords: 
-        passType: 13
-  - first: {fileID: 4800000, guid: d6f8a798a3a8e4340b4be78b13329d53, type: 3}
-    second:
-      variants:
-      - keywords: 
-        passType: 13
   - first: {fileID: 4800000, guid: fa4bd1cb37621d24789d715d90cbafdd, type: 3}
     second:
       variants:
       - keywords: 
         passType: 13
-  - first: {fileID: 4800000, guid: 06109163985621e409d82530c9e028c2, type: 3}
+  - first: {fileID: 4800000, guid: b6779f1273d0fd242a29c92c619840d8, type: 3}
     second:
       variants:
       - keywords: 
-        passType: 0
+        passType: 13
   - first: {fileID: 4800000, guid: aeb1d7c0b30a2154ab724af33ed90f62, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 13
+  - first: {fileID: 4800000, guid: 8c50cc577f744fb45ad40b053224599c, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 13
+  - first: {fileID: 4800000, guid: b025a9832ee2f024da79b9931a38c1a4, type: 3}
     second:
       variants:
       - keywords: 
@@ -48,17 +48,22 @@ ShaderVariantCollection:
       variants:
       - keywords: 
         passType: 13
+  - first: {fileID: 4800000, guid: d6f8a798a3a8e4340b4be78b13329d53, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 13
+  - first: {fileID: 4800000, guid: 06109163985621e409d82530c9e028c2, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 0
   - first: {fileID: 4800000, guid: 13c02b14c4d048fa9653293d54f6e0e1, type: 3}
     second:
       variants:
       - keywords: 
         passType: 0
-  - first: {fileID: 4800000, guid: 8c50cc577f744fb45ad40b053224599c, type: 3}
-    second:
-      variants:
-      - keywords: 
-        passType: 13
-  - first: {fileID: 4800000, guid: b6779f1273d0fd242a29c92c619840d8, type: 3}
+  - first: {fileID: 4800000, guid: 08d871ce0ff117b40b19724d0feb93a1, type: 3}
     second:
       variants:
       - keywords: 
@@ -73,7 +78,12 @@ ShaderVariantCollection:
       variants:
       - keywords: 
         passType: 13
-  - first: {fileID: 4800000, guid: 08d871ce0ff117b40b19724d0feb93a1, type: 3}
+  - first: {fileID: 4800000, guid: 9846fab4e006ce1478cf62c4c230cc92, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 13
+  - first: {fileID: 4800000, guid: 25f7e9f26801d66439b3a122be8f5584, type: 3}
     second:
       variants:
       - keywords: 

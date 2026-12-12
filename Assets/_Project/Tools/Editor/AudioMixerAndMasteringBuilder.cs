@@ -64,13 +64,29 @@ namespace DeadCells.Tools.Editor
             "purpleDLC_Death_soulShot_charge.wav",
             "purpleDLC_Death_soulShot_hit.wav",
             "purpleDLC_Death_soulShot_release.wav",
-            "rtc_death_hook.wav"
+            "rtc_death_hook.wav",
+            "sfx_boss2_plunge_warn_01.wav",
+            "sfx_boss2_plunge_slam_01.wav",
+            "sfx_boss2_shockwave_crawl_01.wav",
+            "sfx_boss2_lightning_warn_01.wav",
+            "sfx_boss2_lightning_strike_01.wav",
+            "sfx_boss2_lightning_strike_02.wav",
+            "sfx_boss2_blink_charge_01.wav",
+            "sfx_boss2_blink_slash_01.wav",
+            "sfx_boss2_crossrend_cast_01.wav",
+            "sfx_boss2_shard_shatter_01.wav",
+            "sfx_boss2_interrupt_stagger_01.wav",
+            "sfx_boss2_door_slam_01.wav"
         };
 
         private static readonly HashSet<string> BossDeathStreamingLoopFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "DeathArena_loop.ogg",
-            "death_arena_amb.ogg"
+            "death_arena_amb.ogg",
+            "mus_boss2_eclipse_intro_01.ogg",
+            "mus_boss2_eclipse_loop_01.ogg",
+            "mus_boss2_overdrive_stem_01.ogg",
+            "amb_boss2_eclipse_storm_01.ogg"
         };
 
         [MenuItem("Tools/Dead Cells/Audio/Build Master AudioMixer & Wire Project")]
@@ -299,8 +315,8 @@ namespace DeadCells.Tools.Editor
             if (Directory.Exists(BossDeathAudioFolder))
             {
                 var files = new List<string>();
-                files.AddRange(Directory.GetFiles(BossDeathAudioFolder, "*.wav", SearchOption.TopDirectoryOnly));
-                files.AddRange(Directory.GetFiles(BossDeathAudioFolder, "*.ogg", SearchOption.TopDirectoryOnly));
+                files.AddRange(Directory.GetFiles(BossDeathAudioFolder, "*.wav", SearchOption.AllDirectories));
+                files.AddRange(Directory.GetFiles(BossDeathAudioFolder, "*.ogg", SearchOption.AllDirectories));
                 files.Sort(StringComparer.OrdinalIgnoreCase);
 
                 foreach (string file in files)

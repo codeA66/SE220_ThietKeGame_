@@ -1,0 +1,266 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48ce54c5aea9c9540acb9185a0f19cc8, type: 3}
+  m_Name: BossDeathPhase2Data
+  m_EditorClassIdentifier: BossDeath::DeadCells.BossDeath.BossDeathPhase2Data
+  _phaseId: death-phase-2
+  _displayName: DEATH, STORM-CROWNED
+  _subtitleVi: "T\u1EED Th\u1EA7n \u2014 L\xF4i Th\u1EF1c"
+  _maxHealth: 1750
+  _damageScale: 1
+  _invulnerabilityAfterHit: 0
+  _hitboxRadiusPx: 40
+  _hitboxHeightPx: 140
+  _stage2BHpThresholdRatio: 0.45
+  _betweenPhaseFlaskRefill: 2
+  _betweenPhaseHealRatio: 0.3
+  _stage2ASpeedMultiplier: 1.15
+  _stage2BSpeedMultiplier: 1.32
+  _stage2AAiLockRange: {x: 0.45, y: 0.65}
+  _stage2BAiLockRange: {x: 0.3, y: 0.5}
+  _hoverMinCenterYOffset2A: 2.2
+  _hoverMaxCenterYOffset2A: 4.4
+  _hoverMinCenterYOffset2B: 2
+  _hoverMaxCenterYOffset2B: 4.2
+  _overdriveScreamSeconds: 0.95
+  _overdriveDamageReductionRatio: 0.35
+  _overdrivePushbackUnits: 3
+  _overdriveStormChargeBonus: 2
+  _baseStunResist: 0.9
+  _diminishingStartHit: 1
+  _diminishingImmuneHit: 3
+  _diminishingWindowSeconds: 10
+  _airStompInterruptStaggerSeconds: 0.45
+  _stormChargeRequiredForUlt: 5
+  _maxActiveStormShards2A: 2
+  _maxActiveStormShards2B: 3
+  _stormShardRadiusUnits: 0.55
+  _stormShardLifetimeSeconds: 8
+  _stormShardArcRangeUnits: 7.5
+  _stormShardArcDamage: 12
+  _rhythmPairChanceStage2B: 0.4
+  _rhythmPairBreathGapSeconds: 0.38
+  _exhaustionLockMinSeconds: 0.6
+  _exhaustionLockMaxSeconds: 0.75
+  _overheatDurationSeconds: 1.6
+  _overheatDamageMultiplier: 1.25
+  _ultMaxSingleHitDamage: 48
+  _ultDamageReductionRatio: 0.5
+  _ultCombatOrthoMultiplier: 1.12
+  _guillotineDive:
+    _id: P2_01
+    _skillId: 0
+    _action: 1
+    _damage: 28
+    _secondaryDamage: 20
+    _telegraphSeconds: 0.62
+    _activeSeconds: 0.23
+    _cooldownSeconds: 5.5
+    _selectionWeight: 4
+    _minRangeUnits: 0
+    _maxRangeUnits: 12
+    _hitboxWidthUnits: 3
+    _hitboxHeightUnits: 2.6
+    _hitboxRadiusUnits: 1.4
+    _speedUnitsPerSec: 32
+    _punishLock2ASeconds: 0.62
+    _punishLock2BSeconds: 0.48
+    _grantsSuperArmorDuringActive: 0
+    _sfxWarn: {fileID: 8300000, guid: b956ea06e40d21a428497af8bbe832cf, type: 3}
+    _sfxRelease: {fileID: 8300000, guid: eeca9288525be154889b72b75e34da51, type: 3}
+    _sfxHit: {fileID: 8300000, guid: d0f5c9f7fdb5edf48af17e180074eb67, type: 3}
+    _telegraphVfx: {fileID: 11400000, guid: 1cee183e8a594b04bb827ce7d9245f04, type: 2}
+    _executeVfx: {fileID: 11400000, guid: 557c99bdb7f33014e97c10998fd54a67, type: 2}
+  _spireLattice:
+    _id: P2_02
+    _skillId: 1
+    _action: 2
+    _damage: 26
+    _secondaryDamage: 14
+    _telegraphSeconds: 0.78
+    _activeSeconds: 0.22
+    _cooldownSeconds: 7
+    _selectionWeight: 3
+    _minRangeUnits: 0
+    _maxRangeUnits: 25.5
+    _hitboxWidthUnits: 2.2
+    _hitboxHeightUnits: 15
+    _hitboxRadiusUnits: 7.5
+    _speedUnitsPerSec: 0
+    _punishLock2ASeconds: 0.55
+    _punishLock2BSeconds: 0.42
+    _grantsSuperArmorDuringActive: 0
+    _sfxWarn: {fileID: 8300000, guid: 8a6510e329b8eec4483675c83540a247, type: 3}
+    _sfxRelease: {fileID: 8300000, guid: 774d5df3675dd614b9973b59053ef5d6, type: 3}
+    _sfxHit: {fileID: 8300000, guid: c90de3be7bd6e4b4d82b6b785d78aac2, type: 3}
+    _telegraphVfx: {fileID: 11400000, guid: 1cee183e8a594b04bb827ce7d9245f04, type: 2}
+    _executeVfx: {fileID: 11400000, guid: 052183425a9129c4b918561242f5555b, type: 2}
+  _blinkReap:
+    _id: P2_03
+    _skillId: 2
+    _action: 3
+    _damage: 24
+    _secondaryDamage: 24
+    _telegraphSeconds: 0.52
+    _activeSeconds: 0.08
+    _cooldownSeconds: 4.8
+    _selectionWeight: 4
+    _minRangeUnits: 0
+    _maxRangeUnits: 16.5
+    _hitboxWidthUnits: 4.2
+    _hitboxHeightUnits: 2.4
+    _hitboxRadiusUnits: 2.2
+    _speedUnitsPerSec: 0
+    _punishLock2ASeconds: 0.55
+    _punishLock2BSeconds: 0.42
+    _grantsSuperArmorDuringActive: 0
+    _sfxWarn: {fileID: 8300000, guid: a90eaa1947080cf4c89b7dd80efdf21d, type: 3}
+    _sfxRelease: {fileID: 8300000, guid: c96eb99e6822c5d4ba58a8b2d0d9d2a5, type: 3}
+    _sfxHit: {fileID: 8300000, guid: c96eb99e6822c5d4ba58a8b2d0d9d2a5, type: 3}
+    _telegraphVfx: {fileID: 11400000, guid: 1cee183e8a594b04bb827ce7d9245f04, type: 2}
+    _executeVfx: {fileID: 11400000, guid: 557c99bdb7f33014e97c10998fd54a67, type: 2}
+  _crossRend:
+    _id: P2_04
+    _skillId: 3
+    _action: 4
+    _damage: 22
+    _secondaryDamage: 18
+    _telegraphSeconds: 0.68
+    _activeSeconds: 0.35
+    _cooldownSeconds: 5.8
+    _selectionWeight: 3
+    _minRangeUnits: 3
+    _maxRangeUnits: 21
+    _hitboxWidthUnits: 1.8
+    _hitboxHeightUnits: 0.9
+    _hitboxRadiusUnits: 0.65
+    _speedUnitsPerSec: 15.5
+    _punishLock2ASeconds: 0.58
+    _punishLock2BSeconds: 0.45
+    _grantsSuperArmorDuringActive: 0
+    _sfxWarn: {fileID: 8300000, guid: 2500214b195261a409e6057fde947ad7, type: 3}
+    _sfxRelease: {fileID: 8300000, guid: c96eb99e6822c5d4ba58a8b2d0d9d2a5, type: 3}
+    _sfxHit: {fileID: 8300000, guid: d087296b08e79b541bd1642fbd25bdd4, type: 3}
+    _telegraphVfx: {fileID: 11400000, guid: 1cee183e8a594b04bb827ce7d9245f04, type: 2}
+    _executeVfx: {fileID: 11400000, guid: 557c99bdb7f33014e97c10998fd54a67, type: 2}
+  _voltaicLance:
+    _id: P2_05
+    _skillId: 4
+    _action: 5
+    _damage: 32
+    _secondaryDamage: 18
+    _telegraphSeconds: 0.7
+    _activeSeconds: 0.55
+    _cooldownSeconds: 6.2
+    _selectionWeight: 3
+    _minRangeUnits: 3.75
+    _maxRangeUnits: 22.5
+    _hitboxWidthUnits: 3.2
+    _hitboxHeightUnits: 1.35
+    _hitboxRadiusUnits: 2.6
+    _speedUnitsPerSec: 28
+    _punishLock2ASeconds: 0.65
+    _punishLock2BSeconds: 0.5
+    _grantsSuperArmorDuringActive: 1
+    _sfxWarn: {fileID: 8300000, guid: 8a6510e329b8eec4483675c83540a247, type: 3}
+    _sfxRelease: {fileID: 8300000, guid: 774d5df3675dd614b9973b59053ef5d6, type: 3}
+    _sfxHit: {fileID: 8300000, guid: c90de3be7bd6e4b4d82b6b785d78aac2, type: 3}
+    _telegraphVfx: {fileID: 11400000, guid: 1cee183e8a594b04bb827ce7d9245f04, type: 2}
+    _executeVfx: {fileID: 11400000, guid: 052183425a9129c4b918561242f5555b, type: 2}
+  _eclipseJudgement:
+    _id: P2_ULT
+    _skillId: 5
+    _action: 6
+    _damage: 48
+    _secondaryDamage: 24
+    _telegraphSeconds: 0.85
+    _activeSeconds: 6.2
+    _cooldownSeconds: 22
+    _selectionWeight: 0
+    _minRangeUnits: 0
+    _maxRangeUnits: 25.5
+    _hitboxWidthUnits: 2
+    _hitboxHeightUnits: 15
+    _hitboxRadiusUnits: 6.5
+    _speedUnitsPerSec: 0
+    _punishLock2ASeconds: 1.6
+    _punishLock2BSeconds: 1.6
+    _grantsSuperArmorDuringActive: 1
+    _sfxWarn: {fileID: 8300000, guid: cbe7b3d9959c4d44793d4853ac016cd6, type: 3}
+    _sfxRelease: {fileID: 8300000, guid: a734ab0b292d61f4a86650d33fa078a0, type: 3}
+    _sfxHit: {fileID: 8300000, guid: c90de3be7bd6e4b4d82b6b785d78aac2, type: 3}
+    _telegraphVfx: {fileID: 11400000, guid: 1cee183e8a594b04bb827ce7d9245f04, type: 2}
+    _executeVfx: {fileID: 11400000, guid: 052183425a9129c4b918561242f5555b, type: 2}
+  _rhythmPairs:
+  - _pairId: 1
+    _firstSkill: 1
+    _followUpSkill: 4
+    _breathGapSeconds: 0.38
+    _selectionWeight: 1
+  - _pairId: 2
+    _firstSkill: 3
+    _followUpSkill: 2
+    _breathGapSeconds: 0.35
+    _selectionWeight: 1
+  - _pairId: 3
+    _firstSkill: 2
+    _followUpSkill: 0
+    _breathGapSeconds: 0.4
+    _selectionWeight: 1
+  _audio:
+    _eclipseIntroMusic: {fileID: 8300000, guid: f45f9e8da8572a941bb4638b914c0553, type: 3}
+    _eclipseLoopMusic: {fileID: 8300000, guid: 45080d7ba68267f4d8d90098fd103a86, type: 3}
+    _overdriveStemMusic: {fileID: 8300000, guid: 4859ac3dca0ba074f83451c78f400d73, type: 3}
+    _eclipseStormAmbience: {fileID: 8300000, guid: c5e6a64782d698640a7367d2002d03fb, type: 3}
+    _ambushMockVo: {fileID: 8300000, guid: c7907654a90d6cf4598610291b99a524, type: 3}
+    _awakeningRoarVo: {fileID: 8300000, guid: 7b3fcec29fa4962488b8af8923abc164, type: 3}
+    _overdriveScreamVo: {fileID: 8300000, guid: 70cce71339251b64582761084da50290, type: 3}
+    _finalDeathVo: {fileID: 8300000, guid: efcc484b063c46049825a0608907aa1b, type: 3}
+    _falseVictoryTremorSfx: {fileID: 8300000, guid: 5304be751010d1d429d8e893a4e5c71f, type: 3}
+    _doorSlamSfx: {fileID: 8300000, guid: 04dd9de64d860f04b87b59fbb56a9ec1, type: 3}
+    _corpseLevitateSfx: {fileID: 8300000, guid: 804ce306a6c50894283b3da175b06039, type: 3}
+    _heartbeatRiserSfx: {fileID: 8300000, guid: 5c7bd8661875fcf4d80859c32624d9b7, type: 3}
+    _eclipseDropSfx: {fileID: 8300000, guid: 20b9217d49b8de5409e7f3862b25340f, type: 3}
+    _overdriveShiftSfx: {fileID: 8300000, guid: e914d9759aafd5542aececb67a1e1ea7, type: 3}
+    _eclipseShatterSfx: {fileID: 8300000, guid: cac88a2388474ce47985a08817263245, type: 3}
+    _crownDropSfx: {fileID: 8300000, guid: e57184e2ffe54e642b05f5a1e991529f, type: 3}
+    _trueVictorySfx: {fileID: 8300000, guid: 63c971e1fc327bb4297b76825ea6df6b, type: 3}
+    _plungeWarnSfx: {fileID: 8300000, guid: b956ea06e40d21a428497af8bbe832cf, type: 3}
+    _plungeSlamSfx: {fileID: 8300000, guid: eeca9288525be154889b72b75e34da51, type: 3}
+    _shockwaveCrawlSfx: {fileID: 8300000, guid: d0f5c9f7fdb5edf48af17e180074eb67, type: 3}
+    _lightningWarnSfx: {fileID: 8300000, guid: 8a6510e329b8eec4483675c83540a247, type: 3}
+    _lightningStrikeSfxA: {fileID: 8300000, guid: 774d5df3675dd614b9973b59053ef5d6, type: 3}
+    _lightningStrikeSfxB: {fileID: 8300000, guid: c90de3be7bd6e4b4d82b6b785d78aac2, type: 3}
+    _blinkChargeSfx: {fileID: 8300000, guid: a90eaa1947080cf4c89b7dd80efdf21d, type: 3}
+    _blinkSlashSfx: {fileID: 8300000, guid: c96eb99e6822c5d4ba58a8b2d0d9d2a5, type: 3}
+    _crossRendCastSfx: {fileID: 8300000, guid: 2500214b195261a409e6057fde947ad7, type: 3}
+    _shardShatterSfx: {fileID: 8300000, guid: d087296b08e79b541bd1642fbd25bdd4, type: 3}
+    _supernovaChargeSfx: {fileID: 8300000, guid: cbe7b3d9959c4d44793d4853ac016cd6, type: 3}
+    _supernovaReleaseSfx: {fileID: 8300000, guid: a734ab0b292d61f4a86650d33fa078a0, type: 3}
+    _interruptStaggerSfx: {fileID: 8300000, guid: 09744e9b442db714a9701f30e61eb845, type: 3}
+  _vfx:
+    _dissolveLitMaterial: {fileID: 2100000, guid: 9591eadf92eedb349bdea0a2d3a5ff0b, type: 2}
+    _lightningArcMaterial: {fileID: 2100000, guid: bc7bb5b2ac3fd4c45b041702c1fe124e, type: 2}
+    _additiveMaterial: {fileID: 2100000, guid: 23d7717efa1422f4e881a917985f71a7, type: 2}
+    _shardsLutMaterial: {fileID: 2100000, guid: 426aa086152ceed478b2a55faf5b65ab, type: 2}
+    _lightningSparksVfx: {fileID: 11400000, guid: 052183425a9129c4b918561242f5555b, type: 2}
+    _dissolveAshVfx: {fileID: 11400000, guid: b103e0e9c16215c42bcf7b68ebbd644d, type: 2}
+    _trueShatterVfx: {fileID: 11400000, guid: 0fe6c97a54657cd448a7751f819c6cac, type: 2}
+    _slashesVfx: {fileID: 11400000, guid: 557c99bdb7f33014e97c10998fd54a67, type: 2}
+    _telegraphsVfx: {fileID: 11400000, guid: 1cee183e8a594b04bb827ce7d9245f04, type: 2}
+    _rimColorStage2A: {r: 0.81960785, g: 0.18431373, b: 0.24705882, a: 1}
+    _rimColorStage2B: {r: 0.9490196, g: 0.2784314, b: 0.2784314, a: 1}
+    _coreColorStage2A: {r: 0.9647059, g: 0.62352943, b: 0, a: 1}
+    _coreColorStage2B: {r: 1, g: 0.8, b: 0.47843137, a: 1}
+    _dawnSkyColor: {r: 0.11372549, g: 0.18039216, b: 0.25882354, a: 1}
+  _victoryHeading: "T\u1EEC TH\u1EA6N TAN BI\u1EBEN!"
+  _victoryDescription: "B\u1EA7u tr\u1EDDi b\xECnh minh \u0111\xE3 khai quang. Ti\u1EBFn ra c\u1ED5ng \u0111\u1EC3 ho\xE0n th\xE0nh l\u01B0\u1EE3t ch\u01A1i."

@@ -99,6 +99,12 @@ namespace DeadCells.BossDeath.Editor
             public GameObject DeathSoulOrb;
             public GameObject DeathArenaWall;
             public GameObject UiBossHealthBar;
+            public GameObject BossDeathPhase2;
+            public GameObject DeathP2StormShard;
+            public GameObject DeathP2LightningPillar;
+            public GameObject DeathP2EclipseBlade;
+            public GameObject DeathP2Afterimage;
+            public GameObject DeathP2SafeRing;
         }
 
         public static void OverhaulDeathArenaFromCli()
@@ -129,6 +135,756 @@ namespace DeadCells.BossDeath.Editor
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             GameDebug.Log("BossDeathSceneBuilder.ApplyPhase1PlaytestPolishFromCli completed cleanly.", LogTopic.Gameplay);
+        }
+
+        private const string Phase2ArtRoot = DeathArtRoot + "/Phase2";
+        private const string BossPhase2DataPath = BossFeatureRoot + "/Data/BossDeathPhase2Data.asset";
+        private const string BossPhase2ControllerPath = BossAnimRoot + "/Phase2/BossDeathP2.controller";
+        private const string BossPhase2DissolveMatPath = BossFeatureRoot + "/Data/Mat_BossDeathP2_DissolveLit2D.mat";
+        private const string BossPhase2LightningArcMatPath = BossFeatureRoot + "/Data/Mat_BossDeathP2_LightningArc2D.mat";
+        private const string BossPhase2AddMatPath = BossFeatureRoot + "/Data/Mat_BossDeathP2_Additive.mat";
+        private const string BossPhase2ShardsLutMatPath = BossFeatureRoot + "/Data/Mat_BossDeathP2_ShardsLut2D.mat";
+        private const string FlaskHudFilledSpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/fioleBliquidGreen_00.png";
+        private const string FlaskHudEmptySpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/fioleB_00.png";
+
+        [MenuItem("Tools/DeadCells/BossDeath/Wire Phase 2 Prefabs & DeathArena")]
+        public static void WirePhase2PrefabsAndDeathArenaFromCli()
+        {
+            EnsureFolderHierarchy(PrefabsRoot);
+            BossDeathPhase2Data p2Data = LoadRequired<BossDeathPhase2Data>(BossPhase2DataPath);
+            Font displayFont = LoadRequired<Font>(DisplayFontPath);
+            Font monoFont = LoadRequired<Font>(MonoFontPath);
+
+            var built = default(BuiltPrefabs);
+            BuildAllPhase2Prefabs(p2Data, ref built);
+            UpdatePlayerHudPrefabWithFlaskHud(displayFont, monoFont);
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
+            Scene scene = EditorSceneManager.OpenScene(DeathArenaScenePath, OpenSceneMode.Single);
+            BossEncounterController encounter = UnityEngine.Object.FindAnyObjectByType<BossEncounterController>(FindObjectsInactive.Include);
+            DeathBossController phase1Ctrl = UnityEngine.Object.FindAnyObjectByType<DeathBossController>(FindObjectsInactive.Include);
+            PlayerController playerCtrl = UnityEngine.Object.FindAnyObjectByType<PlayerController>(FindObjectsInactive.Include);
+            DeathArenaBounds bounds = UnityEngine.Object.FindAnyObjectByType<DeathArenaBounds>(FindObjectsInactive.Include);
+            CameraFollow2D camFollow = UnityEngine.Object.FindAnyObjectByType<CameraFollow2D>(FindObjectsInactive.Include);
+            HitStop hitStop = UnityEngine.Object.FindAnyObjectByType<HitStop>(FindObjectsInactive.Include);
+            VfxSpawner vfxSpawner = UnityEngine.Object.FindAnyObjectByType<VfxSpawner>(FindObjectsInactive.Include);
+            RunSession runSession = UnityEngine.Object.FindAnyObjectByType<RunSession>(FindObjectsInactive.Include);
+            BossHealthBarHud bossHealthHud = UnityEngine.Object.FindAnyObjectByType<BossHealthBarHud>(FindObjectsInactive.Include);
+            BossScreenFlashOverlay flashOverlay = UnityEngine.Object.FindAnyObjectByType<BossScreenFlashOverlay>(FindObjectsInactive.Include);
+            BossCinematicLetterboxOverlay cinematicLetterbox = UnityEngine.Object.FindAnyObjectByType<BossCinematicLetterboxOverlay>(FindObjectsInactive.Include);
+            DeathDefeatLightningFx defeatLightningFx = UnityEngine.Object.FindAnyObjectByType<DeathDefeatLightningFx>(FindObjectsInactive.Include);
+            DeathArenaSkyRig skyRig = UnityEngine.Object.FindAnyObjectByType<DeathArenaSkyRig>(FindObjectsInactive.Include);
+
+            if (encounter == null || phase1Ctrl == null || playerCtrl == null || bounds == null || vfxSpawner == null)
+            {
+                throw new InvalidOperationException("DeathArena.unity missing core Phase 1 scene objects required for Phase 2 wiring.");
+            }
+
+            VfxDefinition[] allBossVfx = LoadAllBossVfx();
+            var soVfx = new SerializedObject(vfxSpawner);
+            SerializedProperty prewarmProp = soVfx.FindProperty("_prewarm");
+            prewarmProp.arraySize = allBossVfx.Length;
+            for (int i = 0; i < allBossVfx.Length; i++)
+            {
+                prewarmProp.GetArrayElementAtIndex(i).objectReferenceValue = allBossVfx[i];
+            }
+            soVfx.ApplyModifiedPropertiesWithoutUndo();
+
+            DeathArenaWall leftWall = GameObject.Find("LeftArenaWall")?.GetComponent<DeathArenaWall>();
+            DeathArenaWall rightWall = GameObject.Find("RightArenaWall")?.GetComponent<DeathArenaWall>();
+            GameObject bossDoorWall = GameObject.Find("BossDoor");
+            SpriteRenderer ultiDarknessBackdrop = GameObject.Find("UltiDarknessBackdrop")?.GetComponent<SpriteRenderer>();
+            CanvasGroup ultiEdgeVignette = GameObject.Find("UltiEdgeVignette")?.GetComponent<CanvasGroup>();
+            BossArenaContactShadow bossShadow = GameObject.Find("BossContactShadow")?.GetComponent<BossArenaContactShadow>();
+            GameObject systemsGo = GameObject.Find("Systems");
+            GameObject playerHudGo = GameObject.Find("PlayerHUD");
+
+            WirePhase2InDeathArenaScene(
+                p2Data,
+                built.BossDeathPhase2,
+                encounter,
+                phase1Ctrl,
+                playerCtrl,
+                bounds,
+                camFollow,
+                hitStop,
+                vfxSpawner,
+                runSession,
+                bossHealthHud,
+                flashOverlay,
+                ultiDarknessBackdrop,
+                ultiEdgeVignette,
+                skyRig,
+                cinematicLetterbox,
+                defeatLightningFx,
+                bossShadow,
+                leftWall,
+                rightWall,
+                bossDoorWall,
+                systemsGo,
+                playerHudGo);
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (!EditorSceneManager.SaveScene(scene, DeathArenaScenePath))
+            {
+                throw new InvalidOperationException($"Failed to save {DeathArenaScenePath}.");
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            GameDebug.Log("BossDeathSceneBuilder.WirePhase2PrefabsAndDeathArenaFromCli completed cleanly.", LogTopic.Gameplay);
+        }
+
+        private static void BuildAllPhase2Prefabs(BossDeathPhase2Data p2Data, ref BuiltPrefabs result)
+        {
+            if (result == null)
+            {
+                result = new BuiltPrefabs();
+            }
+
+            Material dissolveMat = LoadRequired<Material>(BossPhase2DissolveMatPath);
+            Material lightningArcMat = LoadRequired<Material>(BossPhase2LightningArcMatPath);
+            Material addMatP2 = LoadRequired<Material>(BossPhase2AddMatPath);
+            Material shardsLutMat = LoadRequired<Material>(BossPhase2ShardsLutMatPath);
+
+            result.DeathP2StormShard = BuildStormShardPrefab(addMatP2, lightningArcMat, shardsLutMat);
+            result.DeathP2LightningPillar = BuildLightningPillarPrefab(addMatP2, lightningArcMat);
+            result.DeathP2EclipseBlade = BuildEclipseBladePrefab(addMatP2);
+            result.DeathP2Afterimage = BuildAfterimagePrefab(addMatP2);
+            result.DeathP2SafeRing = BuildSafeRingPrefab(addMatP2);
+            result.BossDeathPhase2 = BuildBossDeathPhase2Prefab(p2Data, dissolveMat, addMatP2, result);
+        }
+
+        private static Sprite LoadSlicedPhase2Sprite(string sheetFileName, string spriteName)
+        {
+            string sheetPath = $"{Phase2ArtRoot}/{sheetFileName}";
+            Sprite[] sprites = AssetDatabase.LoadAllAssetsAtPath(sheetPath).OfType<Sprite>().ToArray();
+            for (int i = 0; i < sprites.Length; i++)
+            {
+                if (string.Equals(sprites[i].name, spriteName, StringComparison.Ordinal))
+                {
+                    return sprites[i];
+                }
+            }
+
+            throw new InvalidOperationException($"BossDeathSceneBuilder missing sliced sprite '{spriteName}' on '{sheetPath}'.");
+        }
+
+        private static GameObject BuildStormShardPrefab(Material addMatP2, Material lightningArcMat, Material shardsLutMat)
+        {
+            Sprite shardSprite = LoadSlicedPhase2Sprite("spr_bossdeath_p2_shards_01.png", "spr_bossdeath_p2_shards_01_00");
+            var root = new GameObject("DeathP2_StormShard") { layer = EnemyLayer };
+            try
+            {
+                Health health = root.AddComponent<Health>();
+                var soHealth = new SerializedObject(health);
+                soHealth.FindProperty("_maxHealth").intValue = 1;
+                soHealth.FindProperty("_invulnerabilityAfterHit").floatValue = 0f;
+                soHealth.ApplyModifiedPropertiesWithoutUndo();
+
+                CircleCollider2D col = root.AddComponent<CircleCollider2D>();
+                col.radius = 0.45f;
+                col.isTrigger = true;
+
+                Hurtbox hurtbox = root.AddComponent<Hurtbox>();
+                var soHurtbox = new SerializedObject(hurtbox);
+                soHurtbox.FindProperty("_health").objectReferenceValue = health;
+                soHurtbox.ApplyModifiedPropertiesWithoutUndo();
+
+                SpriteRenderer sr = root.AddComponent<SpriteRenderer>();
+                sr.sprite = shardSprite;
+                sr.sharedMaterial = shardsLutMat;
+                sr.sortingLayerName = "Actors";
+                sr.sortingOrder = 16;
+
+                TrailRenderer trail = root.AddComponent<TrailRenderer>();
+                trail.sharedMaterial = addMatP2;
+                trail.sortingLayerName = "VFX";
+                trail.sortingOrder = 14;
+                trail.time = 0.25f;
+                trail.startWidth = 0.22f;
+                trail.endWidth = 0.02f;
+
+                var arcGo = new GameObject("ArcRenderer");
+                arcGo.transform.SetParent(root.transform, false);
+                LineRenderer arcLine = arcGo.AddComponent<LineRenderer>();
+                arcLine.sharedMaterial = lightningArcMat;
+                arcLine.sortingLayerName = "VFX";
+                arcLine.sortingOrder = 15;
+                arcLine.useWorldSpace = true;
+                arcLine.positionCount = 2;
+                arcLine.startWidth = 0.18f;
+                arcLine.endWidth = 0.14f;
+                arcLine.enabled = false;
+
+                var lightGo = new GameObject("ShardLight");
+                lightGo.transform.SetParent(root.transform, false);
+                Light2D shardLight = lightGo.AddComponent<Light2D>();
+                shardLight.lightType = Light2D.LightType.Point;
+                shardLight.color = new Color(1.0f, 0.78f, 0.32f, 1f);
+                shardLight.intensity = 0.85f;
+                shardLight.pointLightInnerRadius = 0.4f;
+                shardLight.pointLightOuterRadius = 2.6f;
+                shardLight.falloffIntensity = 0.55f;
+                ConfigureLightSortingLayers(shardLight, new[] { SortingLayer.NameToID("Actors"), SortingLayer.NameToID("Ground") }, shadowsEnabled: false);
+
+                StormShardEntity entity = root.AddComponent<StormShardEntity>();
+                var so = new SerializedObject(entity);
+                so.FindProperty("_health").objectReferenceValue = health;
+                so.FindProperty("_hurtbox").objectReferenceValue = hurtbox;
+                so.FindProperty("_hurtboxCollider").objectReferenceValue = col;
+                so.FindProperty("_spriteRenderer").objectReferenceValue = sr;
+                so.FindProperty("_trailRenderer").objectReferenceValue = trail;
+                so.FindProperty("_arcRenderer").objectReferenceValue = arcLine;
+                so.FindProperty("_shardLight").objectReferenceValue = shardLight;
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                return SavePrefab(root, PrefabsRoot + "/DeathP2_StormShard.prefab");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        private static GameObject BuildLightningPillarPrefab(Material addMatP2, Material lightningArcMat)
+        {
+            var root = new GameObject("DeathP2_LightningPillar");
+            try
+            {
+                LineRenderer telegraphLine = root.AddComponent<LineRenderer>();
+                telegraphLine.sharedMaterial = addMatP2;
+                telegraphLine.sortingLayerName = "VFX";
+                telegraphLine.sortingOrder = 14;
+                telegraphLine.useWorldSpace = true;
+                telegraphLine.positionCount = 2;
+                telegraphLine.startWidth = 0.12f;
+                telegraphLine.endWidth = 0.12f;
+
+                BoxCollider2D strikeCol = root.AddComponent<BoxCollider2D>();
+                strikeCol.isTrigger = true;
+                strikeCol.size = new Vector2(2.0f, 15.0f);
+                strikeCol.enabled = false;
+
+                var boltGo = new GameObject("Bolt");
+                boltGo.transform.SetParent(root.transform, false);
+                LineRenderer boltLine = boltGo.AddComponent<LineRenderer>();
+                boltLine.sharedMaterial = lightningArcMat;
+                boltLine.sortingLayerName = "VFX";
+                boltLine.sortingOrder = 17;
+                boltLine.useWorldSpace = true;
+                boltLine.positionCount = 2;
+                boltLine.startWidth = 1.6f;
+                boltLine.endWidth = 1.35f;
+                boltLine.enabled = false;
+
+                var lightGo = new GameObject("PillarLight");
+                lightGo.transform.SetParent(root.transform, false);
+                Light2D pillarLight = lightGo.AddComponent<Light2D>();
+                pillarLight.lightType = Light2D.LightType.Point;
+                pillarLight.color = new Color(1.0f, 0.84f, 0.36f, 1f);
+                pillarLight.intensity = 1.25f;
+                pillarLight.pointLightInnerRadius = 0.6f;
+                pillarLight.pointLightOuterRadius = 4.2f;
+                pillarLight.falloffIntensity = 0.55f;
+                ConfigureLightSortingLayers(pillarLight, new[] { SortingLayer.NameToID("Actors"), SortingLayer.NameToID("Ground") }, shadowsEnabled: false);
+
+                SkyLightningPillarEntity entity = root.AddComponent<SkyLightningPillarEntity>();
+                var so = new SerializedObject(entity);
+                so.FindProperty("_telegraphRenderer").objectReferenceValue = telegraphLine;
+                so.FindProperty("_boltLineRenderer").objectReferenceValue = boltLine;
+                so.FindProperty("_strikeCollider").objectReferenceValue = strikeCol;
+                so.FindProperty("_pillarLight").objectReferenceValue = pillarLight;
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                return SavePrefab(root, PrefabsRoot + "/DeathP2_LightningPillar.prefab");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        private static GameObject BuildEclipseBladePrefab(Material addMatP2)
+        {
+            Sprite bladeSprite = LoadSlicedPhase2Sprite("vfx_bossdeath_p2_slashes_01.png", "vfx_bossdeath_p2_slashes_01_00");
+            var root = new GameObject("DeathP2_EclipseBlade");
+            try
+            {
+                BoxCollider2D col = root.AddComponent<BoxCollider2D>();
+                col.isTrigger = true;
+                col.size = new Vector2(1.8f, 0.9f);
+
+                SpriteRenderer sr = root.AddComponent<SpriteRenderer>();
+                sr.sprite = bladeSprite;
+                sr.sharedMaterial = addMatP2;
+                sr.sortingLayerName = "VFX";
+                sr.sortingOrder = 16;
+
+                TrailRenderer trail = root.AddComponent<TrailRenderer>();
+                trail.sharedMaterial = addMatP2;
+                trail.sortingLayerName = "VFX";
+                trail.sortingOrder = 15;
+                trail.time = 0.22f;
+                trail.startWidth = 0.28f;
+                trail.endWidth = 0.02f;
+
+                EclipseBladeProjectile entity = root.AddComponent<EclipseBladeProjectile>();
+                var so = new SerializedObject(entity);
+                so.FindProperty("_hitboxCollider").objectReferenceValue = col;
+                so.FindProperty("_spriteRenderer").objectReferenceValue = sr;
+                so.FindProperty("_trailRenderer").objectReferenceValue = trail;
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                return SavePrefab(root, PrefabsRoot + "/DeathP2_EclipseBlade.prefab");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        private static GameObject BuildAfterimagePrefab(Material addMatP2)
+        {
+            Sprite idleSprite = LoadSlicedPhase2Sprite("spr_bossdeath_p2_idle_01.png", "spr_bossdeath_p2_idle_01_00");
+            var root = new GameObject("DeathP2_Afterimage");
+            try
+            {
+                SpriteRenderer sr = root.AddComponent<SpriteRenderer>();
+                sr.sprite = idleSprite;
+                sr.sharedMaterial = addMatP2;
+                sr.sortingLayerName = "Actors";
+                sr.sortingOrder = 12;
+
+                EclipseAfterimageEntity entity = root.AddComponent<EclipseAfterimageEntity>();
+                var so = new SerializedObject(entity);
+                so.FindProperty("_spriteRenderer").objectReferenceValue = sr;
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                return SavePrefab(root, PrefabsRoot + "/DeathP2_Afterimage.prefab");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        private static GameObject BuildSafeRingPrefab(Material addMatP2)
+        {
+            Sprite whitePixel = LoadRequired<Sprite>(WhitePixelSpritePath);
+            var root = new GameObject("DeathP2_SafeRing");
+            try
+            {
+                LineRenderer line = root.AddComponent<LineRenderer>();
+                line.sharedMaterial = addMatP2;
+                line.sortingLayerName = "VFX";
+                line.sortingOrder = 12;
+                line.useWorldSpace = true;
+                line.loop = true;
+                line.startWidth = 0.14f;
+                line.endWidth = 0.14f;
+
+                var fillGo = new GameObject("DangerFill");
+                fillGo.transform.SetParent(root.transform, false);
+                SpriteRenderer fillSr = fillGo.AddComponent<SpriteRenderer>();
+                fillSr.sprite = whitePixel;
+                fillSr.sharedMaterial = addMatP2;
+                fillSr.sortingLayerName = "VFX";
+                fillSr.sortingOrder = 10;
+                fillSr.color = new Color(0.75f, 0.16f, 0.22f, 0.18f);
+
+                EclipseSafeRingOverlay entity = root.AddComponent<EclipseSafeRingOverlay>();
+                var so = new SerializedObject(entity);
+                so.FindProperty("_lineRenderer").objectReferenceValue = line;
+                so.FindProperty("_dangerFillRenderer").objectReferenceValue = fillSr;
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                return SavePrefab(root, PrefabsRoot + "/DeathP2_SafeRing.prefab");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        private static GameObject BuildBossDeathPhase2Prefab(
+            BossDeathPhase2Data p2Data,
+            Material dissolveMat,
+            Material addMatP2,
+            BuiltPrefabs built)
+        {
+            Sprite idleSprite = LoadSlicedPhase2Sprite("spr_bossdeath_p2_idle_01.png", "spr_bossdeath_p2_idle_01_00");
+            AnimatorController controller = LoadRequired<AnimatorController>(BossPhase2ControllerPath);
+
+            var root = new GameObject("Boss_Death_Phase2") { layer = EnemyLayer };
+            try
+            {
+                Health health = root.AddComponent<Health>();
+                var soHealth = new SerializedObject(health);
+                soHealth.FindProperty("_maxHealth").intValue = p2Data.MaxHealth;
+                soHealth.FindProperty("_invulnerabilityAfterHit").floatValue = p2Data.InvulnerabilityAfterHit;
+                soHealth.ApplyModifiedPropertiesWithoutUndo();
+
+                BoxCollider2D hurtCol = root.AddComponent<BoxCollider2D>();
+                hurtCol.isTrigger = true;
+                hurtCol.size = new Vector2(p2Data.HitboxWidthUnits, p2Data.HitboxHeightUnits);
+                hurtCol.offset = Vector2.zero;
+
+                Hurtbox hurtbox = root.AddComponent<Hurtbox>();
+                var soHurtbox = new SerializedObject(hurtbox);
+                soHurtbox.FindProperty("_health").objectReferenceValue = health;
+                soHurtbox.ApplyModifiedPropertiesWithoutUndo();
+
+                var visualGo = new GameObject("Visual");
+                visualGo.transform.SetParent(root.transform, false);
+                visualGo.transform.localPosition = new Vector3(0f, -p2Data.HitboxHalfHeightUnits, 0f);
+                SpriteRenderer sr = visualGo.AddComponent<SpriteRenderer>();
+                sr.sprite = idleSprite;
+                sr.sharedMaterial = dissolveMat;
+                sr.sortingLayerName = "Actors";
+                sr.sortingOrder = 18;
+                Animator anim = visualGo.AddComponent<Animator>();
+                anim.runtimeAnimatorController = controller;
+
+                var rimGo = new GameObject("BossRimLight");
+                rimGo.transform.SetParent(root.transform, false);
+                rimGo.transform.localPosition = new Vector3(0f, 0.35f, 0f);
+                Light2D rimLight = rimGo.AddComponent<Light2D>();
+                rimLight.lightType = Light2D.LightType.Point;
+                rimLight.color = new Color(1.0f, 0.72f, 0.30f, 1f);
+                rimLight.intensity = 1.05f;
+                rimLight.pointLightInnerRadius = 0.8f;
+                rimLight.pointLightOuterRadius = 5.4f;
+                rimLight.falloffIntensity = 0.55f;
+                ConfigureLightSortingLayers(rimLight, new[] { SortingLayer.NameToID("Actors") }, shadowsEnabled: false);
+
+                var coreGo = new GameObject("BossCoreLight");
+                coreGo.transform.SetParent(root.transform, false);
+                coreGo.transform.localPosition = new Vector3(0f, 0.55f, 0f);
+                Light2D coreLight = coreGo.AddComponent<Light2D>();
+                coreLight.lightType = Light2D.LightType.Point;
+                coreLight.color = new Color(0.95f, 0.32f, 0.38f, 1f);
+                coreLight.intensity = 1.15f;
+                coreLight.pointLightInnerRadius = 0.4f;
+                coreLight.pointLightOuterRadius = 3.6f;
+                coreLight.falloffIntensity = 0.5f;
+                ConfigureLightSortingLayers(coreLight, new[] { SortingLayer.NameToID("Actors") }, shadowsEnabled: false);
+
+                var embersGo = new GameObject("CloakEmbers");
+                embersGo.transform.SetParent(root.transform, false);
+                embersGo.transform.localPosition = new Vector3(0f, -0.35f, 0f);
+                ParticleSystem embersPs = embersGo.AddComponent<ParticleSystem>();
+                ParticleSystem.MainModule embersMain = embersPs.main;
+                embersMain.maxParticles = 24;
+                embersMain.loop = true;
+                embersMain.playOnAwake = true;
+                embersMain.startLifetime = 0.9f;
+                embersMain.startSpeed = 1.2f;
+                embersMain.startSize = 0.16f;
+                embersMain.startColor = new Color(1.0f, 0.74f, 0.28f, 0.85f);
+                embersMain.simulationSpace = ParticleSystemSimulationSpace.World;
+                ParticleSystem.EmissionModule embersEmission = embersPs.emission;
+                embersEmission.rateOverTime = 14f;
+                ParticleSystem.ShapeModule embersShape = embersPs.shape;
+                embersShape.shapeType = ParticleSystemShapeType.Circle;
+                embersShape.radius = 0.85f;
+                ParticleSystemRenderer embersRenderer = embersGo.GetComponent<ParticleSystemRenderer>();
+                embersRenderer.sharedMaterial = addMatP2;
+                embersRenderer.sortingLayerName = "VFX";
+                embersRenderer.sortingOrder = 17;
+
+                AudioSource sfxSrc = CreateChildAudioSource(root.transform, "SfxSource", loop: false, volume: 1f, AudioSettingsService.GroupSfxGameplay);
+                AudioSource voSrc = CreateChildAudioSource(root.transform, "VoSource", loop: false, volume: 1f, AudioSettingsService.GroupVo);
+
+                DeathPhase2Controller ctrl = root.AddComponent<DeathPhase2Controller>();
+                var so = new SerializedObject(ctrl);
+                so.FindProperty("_data").objectReferenceValue = p2Data;
+                so.FindProperty("_health").objectReferenceValue = health;
+                so.FindProperty("_visualAnimator").objectReferenceValue = anim;
+                so.FindProperty("_visualRenderer").objectReferenceValue = sr;
+                so.FindProperty("_hurtboxCollider").objectReferenceValue = hurtCol;
+                so.FindProperty("_sfxSource").objectReferenceValue = sfxSrc;
+                so.FindProperty("_voSource").objectReferenceValue = voSrc;
+                so.FindProperty("_bossRimLight").objectReferenceValue = rimLight;
+                so.FindProperty("_bossCoreLight").objectReferenceValue = coreLight;
+                so.FindProperty("_cloakEmbers").objectReferenceValue = embersPs;
+                so.FindProperty("_playerTargetMask").intValue = 1 << PlayerLayer;
+                so.FindProperty("_stormShardPrefab").objectReferenceValue = built.DeathP2StormShard.GetComponent<StormShardEntity>();
+                so.FindProperty("_lightningPillarPrefab").objectReferenceValue = built.DeathP2LightningPillar.GetComponent<SkyLightningPillarEntity>();
+                so.FindProperty("_eclipseBladePrefab").objectReferenceValue = built.DeathP2EclipseBlade.GetComponent<EclipseBladeProjectile>();
+                so.FindProperty("_afterimagePrefab").objectReferenceValue = built.DeathP2Afterimage.GetComponent<EclipseAfterimageEntity>();
+                so.FindProperty("_safeRingPrefab").objectReferenceValue = built.DeathP2SafeRing.GetComponent<EclipseSafeRingOverlay>();
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                return SavePrefab(root, PrefabsRoot + "/Boss_Death_Phase2.prefab");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        private static void UpdatePlayerHudPrefabWithFlaskHud(Font displayFont, Font monoFont)
+        {
+            Sprite filledSprite = LoadRequired<Sprite>(FlaskHudFilledSpritePath);
+            Sprite emptySprite = LoadRequired<Sprite>(FlaskHudEmptySpritePath);
+
+            GameObject hudRoot = PrefabUtility.LoadPrefabContents(PlayerHudPrefabPath);
+            try
+            {
+                Transform existingFlask = hudRoot.transform.Find("FlaskHudRoot");
+                if (existingFlask != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(existingFlask.gameObject);
+                }
+
+                var flaskRootGo = new GameObject("FlaskHudRoot", typeof(RectTransform));
+                flaskRootGo.transform.SetParent(hudRoot.transform, false);
+                RectTransform flaskRt = flaskRootGo.GetComponent<RectTransform>();
+                flaskRt.anchorMin = Vector2.zero;
+                flaskRt.anchorMax = Vector2.zero;
+                flaskRt.pivot = Vector2.zero;
+                flaskRt.anchoredPosition = new Vector2(214f, 64f);
+                flaskRt.sizeDelta = new Vector2(164f, 52f);
+
+                var backdropGo = new GameObject("FlaskBackdrop", typeof(RectTransform), typeof(Image));
+                backdropGo.transform.SetParent(flaskRootGo.transform, false);
+                RectTransform backdropRt = backdropGo.GetComponent<RectTransform>();
+                backdropRt.anchorMin = Vector2.zero;
+                backdropRt.anchorMax = Vector2.one;
+                backdropRt.offsetMin = Vector2.zero;
+                backdropRt.offsetMax = Vector2.zero;
+                Image backdropImg = backdropGo.GetComponent<Image>();
+                backdropImg.color = new Color(0.05f, 0.06f, 0.09f, 0.72f);
+                backdropImg.raycastTarget = false;
+
+                var slotImages = new Image[4];
+                for (int i = 0; i < 4; i++)
+                {
+                    var slotGo = new GameObject($"FlaskSlot_{i}", typeof(RectTransform), typeof(Image));
+                    slotGo.transform.SetParent(flaskRootGo.transform, false);
+                    RectTransform slotRt = slotGo.GetComponent<RectTransform>();
+                    slotRt.anchorMin = Vector2.zero;
+                    slotRt.anchorMax = Vector2.zero;
+                    slotRt.pivot = new Vector2(0.5f, 0.5f);
+                    slotRt.anchoredPosition = new Vector2(18f + i * 24f, 26f);
+                    slotRt.sizeDelta = new Vector2(18f, 30f);
+
+                    Image slotImg = slotGo.GetComponent<Image>();
+                    slotImg.sprite = filledSprite;
+                    slotImg.preserveAspect = true;
+                    slotImg.raycastTarget = false;
+                    slotImages[i] = slotImg;
+
+                    if (i >= 2)
+                    {
+                        slotGo.SetActive(false);
+                    }
+                }
+
+                var keycapGo = new GameObject("KeycapText", typeof(RectTransform), typeof(Text));
+                keycapGo.transform.SetParent(flaskRootGo.transform, false);
+                RectTransform keycapRt = keycapGo.GetComponent<RectTransform>();
+                keycapRt.anchorMin = Vector2.zero;
+                keycapRt.anchorMax = Vector2.zero;
+                keycapRt.pivot = Vector2.zero;
+                keycapRt.anchoredPosition = new Vector2(110f, 26f);
+                keycapRt.sizeDelta = new Vector2(48f, 22f);
+                Text keycapText = keycapGo.GetComponent<Text>();
+                keycapText.font = monoFont;
+                keycapText.fontSize = 16;
+                keycapText.alignment = TextAnchor.MiddleRight;
+                keycapText.color = new Color32(236, 190, 86, 255);
+                keycapText.text = "[F]";
+                keycapText.raycastTarget = false;
+
+                var countGo = new GameObject("CountText", typeof(RectTransform), typeof(Text));
+                countGo.transform.SetParent(flaskRootGo.transform, false);
+                RectTransform countRt = countGo.GetComponent<RectTransform>();
+                countRt.anchorMin = Vector2.zero;
+                countRt.anchorMax = Vector2.zero;
+                countRt.pivot = Vector2.zero;
+                countRt.anchoredPosition = new Vector2(110f, 4f);
+                countRt.sizeDelta = new Vector2(48f, 22f);
+                Text countText = countGo.GetComponent<Text>();
+                countText.font = monoFont;
+                countText.fontSize = 16;
+                countText.alignment = TextAnchor.MiddleRight;
+                countText.color = new Color32(236, 232, 224, 255);
+                countText.text = "2/2";
+                countText.raycastTarget = false;
+
+                var feedbackGo = new GameObject("FeedbackText", typeof(RectTransform), typeof(Text));
+                feedbackGo.transform.SetParent(flaskRootGo.transform, false);
+                RectTransform feedbackRt = feedbackGo.GetComponent<RectTransform>();
+                feedbackRt.anchorMin = Vector2.zero;
+                feedbackRt.anchorMax = Vector2.zero;
+                feedbackRt.pivot = new Vector2(0f, 0f);
+                feedbackRt.anchoredPosition = new Vector2(0f, 54f);
+                feedbackRt.sizeDelta = new Vector2(180f, 24f);
+                Text feedbackText = feedbackGo.GetComponent<Text>();
+                feedbackText.font = displayFont;
+                feedbackText.fontSize = 16;
+                feedbackText.alignment = TextAnchor.MiddleLeft;
+                feedbackText.color = new Color32(238, 176, 98, 255);
+                feedbackText.text = string.Empty;
+                feedbackText.enabled = false;
+                feedbackText.raycastTarget = false;
+
+                PlayerFlaskHud flaskHud = flaskRootGo.AddComponent<PlayerFlaskHud>();
+                var so = new SerializedObject(flaskHud);
+                SerializedProperty slotsProp = so.FindProperty("_flaskSlotImages");
+                slotsProp.arraySize = 4;
+                for (int i = 0; i < 4; i++)
+                {
+                    slotsProp.GetArrayElementAtIndex(i).objectReferenceValue = slotImages[i];
+                }
+                so.FindProperty("_countText").objectReferenceValue = countText;
+                so.FindProperty("_keycapText").objectReferenceValue = keycapText;
+                so.FindProperty("_feedbackText").objectReferenceValue = feedbackText;
+                so.FindProperty("_filledLiquidSprite").objectReferenceValue = filledSprite;
+                so.FindProperty("_emptyFlaskSprite").objectReferenceValue = emptySprite;
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                PrefabUtility.SaveAsPrefabAsset(hudRoot, PlayerHudPrefabPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(hudRoot);
+            }
+        }
+
+        private static void WirePhase2InDeathArenaScene(
+            BossDeathPhase2Data p2Data,
+            GameObject phase2Prefab,
+            BossEncounterController encounter,
+            DeathBossController phase1Ctrl,
+            PlayerController playerCtrl,
+            DeathArenaBounds bounds,
+            CameraFollow2D camFollow,
+            HitStop hitStop,
+            VfxSpawner vfxSpawner,
+            RunSession runSession,
+            BossHealthBarHud bossHealthHud,
+            BossScreenFlashOverlay flashOverlay,
+            SpriteRenderer ultiDarknessBackdrop,
+            CanvasGroup ultiEdgeVignette,
+            DeathArenaSkyRig skyRig,
+            BossCinematicLetterboxOverlay cinematicLetterbox,
+            DeathDefeatLightningFx defeatLightningFx,
+            BossArenaContactShadow bossShadow,
+            DeathArenaWall leftWall,
+            DeathArenaWall rightWall,
+            GameObject bossDoorWall,
+            GameObject systemsGo,
+            GameObject playerHudGo)
+        {
+            if (phase2Prefab == null)
+            {
+                throw new InvalidOperationException("Missing Boss_Death_Phase2 prefab during DeathArena wiring.");
+            }
+
+            foreach (DeathPhase2Controller existingP2 in UnityEngine.Object.FindObjectsByType<DeathPhase2Controller>(FindObjectsInactive.Include))
+            {
+                if (existingP2 != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(existingP2.gameObject);
+                }
+            }
+
+            GameObject oldAmbush = GameObject.Find("Phase2AmbushTrigger");
+            if (oldAmbush != null)
+            {
+                UnityEngine.Object.DestroyImmediate(oldAmbush);
+            }
+
+            if (systemsGo != null)
+            {
+                Transform oldVo = systemsGo.transform.Find("EncounterVoSource");
+                if (oldVo != null) UnityEngine.Object.DestroyImmediate(oldVo.gameObject);
+                Transform oldOverdrive = systemsGo.transform.Find("MusicOverdriveSource");
+                if (oldOverdrive != null) UnityEngine.Object.DestroyImmediate(oldOverdrive.gameObject);
+            }
+
+            var phase2Go = (GameObject)PrefabUtility.InstantiatePrefab(phase2Prefab);
+            phase2Go.name = "Boss_Death_Phase2";
+            phase2Go.transform.position = new Vector3(3.50f, FloorY + 4.20f, 0f);
+            phase2Go.transform.localScale = Vector3.one;
+
+            DeathPhase2Controller phase2Ctrl = phase2Go.GetComponent<DeathPhase2Controller>();
+            var soP2 = new SerializedObject(phase2Ctrl);
+            soP2.FindProperty("_bounds").objectReferenceValue = bounds;
+            soP2.FindProperty("_player").objectReferenceValue = playerCtrl;
+            soP2.FindProperty("_vfx").objectReferenceValue = vfxSpawner;
+            soP2.FindProperty("_hitStop").objectReferenceValue = hitStop;
+            soP2.FindProperty("_cameraFollow").objectReferenceValue = camFollow;
+            soP2.FindProperty("_bossHealthBarHud").objectReferenceValue = bossHealthHud;
+            soP2.FindProperty("_screenFlashOverlay").objectReferenceValue = flashOverlay;
+            soP2.FindProperty("_ultiDarkness").objectReferenceValue = null;
+            soP2.FindProperty("_ultiDarknessBackdrop").objectReferenceValue = ultiDarknessBackdrop;
+            soP2.FindProperty("_ultiEdgeVignette").objectReferenceValue = ultiEdgeVignette;
+            soP2.FindProperty("_skyRig").objectReferenceValue = skyRig;
+            soP2.FindProperty("_cinematicLetterbox").objectReferenceValue = cinematicLetterbox;
+            soP2.FindProperty("_defeatLightningFx").objectReferenceValue = defeatLightningFx;
+            soP2.FindProperty("_contactShadow").objectReferenceValue = bossShadow;
+            SerializedProperty p2Walls = soP2.FindProperty("_arenaWalls");
+            p2Walls.arraySize = 2;
+            p2Walls.GetArrayElementAtIndex(0).objectReferenceValue = leftWall;
+            p2Walls.GetArrayElementAtIndex(1).objectReferenceValue = rightWall;
+            soP2.FindProperty("_bossDoor").objectReferenceValue = bossDoorWall != null ? bossDoorWall.GetComponent<BoxCollider2D>() : null;
+            soP2.FindProperty("_runSession").objectReferenceValue = runSession;
+            soP2.FindProperty("_playerTargetMask").intValue = 1 << PlayerLayer;
+            soP2.ApplyModifiedPropertiesWithoutUndo();
+
+            // Dormant before Sequence E awakening activates Boss_Death_Phase2
+            phase2Go.SetActive(false);
+
+            if (bossShadow != null)
+            {
+                var soShadow = new SerializedObject(bossShadow);
+                soShadow.FindProperty("_phase2StageSource").objectReferenceValue = phase2Ctrl;
+                soShadow.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            var ambushGo = new GameObject("Phase2AmbushTrigger");
+            ambushGo.transform.position = new Vector3(11.25f, 7.50f, 0f);
+            BoxCollider2D ambushCol = ambushGo.AddComponent<BoxCollider2D>();
+            ambushCol.isTrigger = true;
+            ambushCol.size = new Vector2(2.50f, 15.00f);
+            ambushCol.enabled = false;
+
+            AudioSource voSrc = systemsGo != null
+                ? CreateChildAudioSource(systemsGo.transform, "EncounterVoSource", loop: false, volume: 1.0f, AudioSettingsService.GroupVo)
+                : null;
+            AudioSource overdriveSrc = systemsGo != null
+                ? CreateChildAudioSource(systemsGo.transform, "MusicOverdriveSource", loop: true, volume: 0f, AudioSettingsService.GroupMusic)
+                : null;
+
+            if (playerHudGo != null)
+            {
+                PlayerFlaskHud flaskHud = playerHudGo.GetComponentInChildren<PlayerFlaskHud>(true);
+                if (flaskHud != null)
+                {
+                    var soFlask = new SerializedObject(flaskHud);
+                    soFlask.FindProperty("_player").objectReferenceValue = playerCtrl;
+                    soFlask.ApplyModifiedPropertiesWithoutUndo();
+                }
+            }
+
+            var soEnc = new SerializedObject(encounter);
+            SerializedProperty phasesProp = soEnc.FindProperty("_phaseBehaviours");
+            phasesProp.arraySize = 2;
+            phasesProp.GetArrayElementAtIndex(0).objectReferenceValue = phase1Ctrl;
+            phasesProp.GetArrayElementAtIndex(1).objectReferenceValue = phase2Ctrl;
+            soEnc.FindProperty("_phaseHandoffMode").intValue = (int)EncounterPhaseHandoffMode.FakeVictoryExitAmbush;
+            soEnc.FindProperty("_phase2AmbushTrigger").objectReferenceValue = ambushCol;
+            soEnc.FindProperty("_musicOverdriveSource").objectReferenceValue = overdriveSrc;
+            soEnc.FindProperty("_voSource").objectReferenceValue = voSrc;
+            soEnc.FindProperty("_skyRig").objectReferenceValue = skyRig;
+            soEnc.FindProperty("_phase2Data").objectReferenceValue = p2Data;
+            soEnc.ApplyModifiedPropertiesWithoutUndo();
         }
 
         internal static void UpgradeBossVfxDefinitions(BossDeathData data, Material addMat)
@@ -374,7 +1130,13 @@ namespace DeadCells.BossDeath.Editor
             Font displayFont = LoadRequired<Font>(DisplayFontPath);
             Font monoFont = LoadRequired<Font>(MonoFontPath);
 
-            BuildAllEightPrefabs(data, litMat, addMat, spriteLit, particlesUnlit, displayFont, monoFont);
+            BuiltPrefabs prefabs = BuildAllEightPrefabs(data, litMat, addMat, spriteLit, particlesUnlit, displayFont, monoFont);
+            BossDeathPhase2Data p2Data = AssetDatabase.LoadAssetAtPath<BossDeathPhase2Data>(BossPhase2DataPath);
+            if (p2Data != null)
+            {
+                BuildAllPhase2Prefabs(p2Data, ref prefabs);
+                UpdatePlayerHudPrefabWithFlaskHud(displayFont, monoFont);
+            }
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
 
@@ -1651,7 +2413,7 @@ namespace DeadCells.BossDeath.Editor
             BuildArenaLightingAndMist(spriteLit, addMat, emissiveCyanMat, moonRayMat, exitRayMat, particlesUnlit, mistMat);
 
             // 5. Full 19-layer 038---DeathArena.json Parallax, Spine Sky_Skeleton vortex, 6 FxGhost layers, and swaying Foreground framing
-            BuildParallaxSkyAndFxLayers(camGo.transform, addMat, spriteLit, spriteUnlit, vertexSwayMat);
+            DeathArenaSkyRig skyRig = BuildParallaxSkyAndFxLayers(camGo.transform, addMat, spriteLit, spriteUnlit, vertexSwayMat);
 
             // 6. World-space UltiDarknessBackdrop on Background/100 (strictly BEHIND Ground, Actors, VFX, and all UI)
             SpriteRenderer ultiDarknessBackdrop = CreateUltiDarknessBackdrop(spriteUnlit);
@@ -1860,7 +2622,7 @@ namespace DeadCells.BossDeath.Editor
             soBoss.ApplyModifiedPropertiesWithoutUndo();
 
             // 12b. Grounded 2D Contact Shadows for Player & Boss Death (zero modification to Player.prefab!)
-            BuildGroundedContactShadows(playerGo.transform, bossGo.transform, bossCtrl, data, spriteUnlit, addMat);
+            BossArenaContactShadow bossContactShadow = BuildGroundedContactShadows(playerGo.transform, bossGo.transform, bossCtrl, data, spriteUnlit, addMat);
 
             // 13. Wire BossEncounterController
             var soEnc = new SerializedObject(encounter);
@@ -1901,6 +2663,36 @@ namespace DeadCells.BossDeath.Editor
             soEnc.FindProperty("_arenaAmbienceSource").objectReferenceValue = ambienceSrc;
             soEnc.FindProperty("_arrivalDiveSpeed").floatValue = EnterDeathArenaSequence.DefaultDiveSpeed;
             soEnc.ApplyModifiedPropertiesWithoutUndo();
+
+            BossDeathPhase2Data p2Data = AssetDatabase.LoadAssetAtPath<BossDeathPhase2Data>(BossPhase2DataPath);
+            GameObject p2Prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabsRoot + "/Boss_Death_Phase2.prefab");
+            if (p2Data != null && p2Prefab != null)
+            {
+                WirePhase2InDeathArenaScene(
+                    p2Data,
+                    p2Prefab,
+                    encounter,
+                    bossCtrl,
+                    playerCtrl,
+                    bounds,
+                    camFollow,
+                    hitStop,
+                    vfxSpawner,
+                    runSession,
+                    bossHealthHud,
+                    flashOverlay,
+                    ultiDarknessBackdrop,
+                    ultiEdgeVignette,
+                    skyRig,
+                    cinematicLetterbox,
+                    defeatLightningFx,
+                    bossContactShadow,
+                    leftWall,
+                    rightWall,
+                    bossDoorWall.gameObject,
+                    systemsGo,
+                    playerHudGo);
+            }
 
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene, DeathArenaScenePath))
@@ -2728,7 +3520,7 @@ namespace DeadCells.BossDeath.Editor
             };
         }
 
-        private static void BuildParallaxSkyAndFxLayers(
+        private static DeathArenaSkyRig BuildParallaxSkyAndFxLayers(
             Transform cameraTransform,
             Material addMat,
             Material spriteLit,
@@ -2922,6 +3714,7 @@ namespace DeadCells.BossDeath.Editor
 
             // Layer 20: Swaying silhouetted Foreground framing (hanging chains + roof moss at outer non-blocking margins, y >= 7.5u)
             BuildForegroundSilhouetteFraming(parallaxRoot.transform, vertexSwayMat);
+            return skyRig;
         }
 
         private static void BuildForegroundSilhouetteFraming(Transform parent, Material vertexSwayMat)
@@ -2979,7 +3772,7 @@ namespace DeadCells.BossDeath.Editor
             }
         }
 
-        private static void BuildGroundedContactShadows(
+        private static BossArenaContactShadow BuildGroundedContactShadows(
             Transform playerTransform,
             Transform bossTransform,
             DeathBossController bossCtrl,
@@ -3047,6 +3840,7 @@ namespace DeadCells.BossDeath.Editor
                 baseColor: new Color(0.05f, 0.03f, 0.12f, 1f),
                 bossStageSource: bossCtrl,
                 stageRimRenderer: bossRimSr);
+            return bossShadow;
         }
 
         private static void CreateParallaxPropLayer(

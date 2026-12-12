@@ -53,6 +53,9 @@ namespace DeadCells.Tools.Editor
             "Assets/_Project/Features/NhaGiamGiengChuong/Rooms/W2_SewerCistern.prefab",
             "Assets/_Project/Features/NhaGiamGiengChuong/Rooms/W3_WestBastion.prefab",
             "Assets/_Project/Features/BossDeath/Prefabs/Boss_Death.prefab",
+            "Assets/_Project/Features/BossDeath/Prefabs/Boss_Death_Phase2.prefab",
+            "Assets/_Project/Features/BossDeath/Prefabs/DeathP2_StormShard.prefab",
+            "Assets/_Project/Features/BossDeath/Prefabs/DeathP2_LightningPillar.prefab",
         };
 
         private static readonly string[] Bc7Textures =
@@ -71,6 +74,8 @@ namespace DeadCells.Tools.Editor
             "DeadCells/PaletteSwapLit2D",
             "DeadCells/ParallaxGradientMap2D",
             "DeadCells/SpawnSpark2D",
+            "DeadCells/BossMetamorphosisDissolve2D",
+            "DeadCells/StormLightningArc2D",
             "DeadCells/VertexSway2D",
             "DeadCells/VaultACandleFlame2D",
             "DeadCells/VaultASanctuaryGodRay2D",
