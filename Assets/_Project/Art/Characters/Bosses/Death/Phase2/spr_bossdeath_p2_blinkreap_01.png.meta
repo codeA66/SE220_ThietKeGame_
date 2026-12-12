@@ -127,7 +127,7 @@ TextureImporter:
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50
-  spriteMode: 1
+  spriteMode: 2
   spriteExtrude: 1
   spriteMeshType: 1
   alignment: 7
@@ -171,7 +171,7 @@ TextureImporter:
     maxTextureSize: 2048
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 1
+    textureCompression: 0
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -183,235 +183,15 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_0
-      rect:
-        serializedVersion: 2
-        x: 76
-        y: 333
-        width: 161
-        height: 275
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: ebab1d7f9928b8f50800000000000000
-      internalID: 6884740053165259454
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_1
-      rect:
-        serializedVersion: 2
-        x: 343
-        y: 332
-        width: 167
-        height: 237
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 94653e7a64a3f45e0800000000000000
-      internalID: -1923254440725096887
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_2
-      rect:
-        serializedVersion: 2
-        x: 374
-        y: 562
-        width: 60
-        height: 45
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 58e0245a973d0af50800000000000000
-      internalID: 6890739949293932165
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_3
-      rect:
-        serializedVersion: 2
-        x: 612
-        y: 331
-        width: 170
-        height: 236
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 4df33ae312ddcad40800000000000000
-      internalID: 5597091571769229268
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_4
-      rect:
-        serializedVersion: 2
-        x: 642
-        y: 560
-        width: 60
-        height: 46
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: c6d8c1cbeca540b50800000000000000
-      internalID: 6558466801324035436
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_5
-      rect:
-        serializedVersion: 2
-        x: 878
-        y: 331
-        width: 172
-        height: 235
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: adb3ad60a190ee890800000000000000
-      internalID: -7426988728098604070
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_6
-      rect:
-        serializedVersion: 2
-        x: 910
-        y: 558
-        width: 60
-        height: 48
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 770e547c54d6f0370800000000000000
-      internalID: 8290965585475788919
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_7
-      rect:
-        serializedVersion: 2
-        x: 1143
-        y: 331
-        width: 177
-        height: 235
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: b5bdce2f5681f6df0800000000000000
-      internalID: -184902233552528549
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_8
-      rect:
-        serializedVersion: 2
-        x: 1178
-        y: 558
-        width: 60
-        height: 48
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 6848d65fbfa3435f0800000000000000
-      internalID: -777931981799455610
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_9
-      rect:
-        serializedVersion: 2
-        x: 1407
-        y: 331
-        width: 178
-        height: 236
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 9777a369ac51bb6e0800000000000000
-      internalID: -1820837664493242503
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
       name: spr_bossdeath_p2_blinkreap_01_10
       rect:
         serializedVersion: 2
-        x: 1445
-        y: 559
-        width: 60
-        height: 48
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 528
+        y: 0
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -428,12 +208,12 @@ TextureImporter:
       name: spr_bossdeath_p2_blinkreap_01_11
       rect:
         serializedVersion: 2
-        x: 1670
-        y: 332
-        width: 179
-        height: 236
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 792
+        y: 0
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -450,12 +230,12 @@ TextureImporter:
       name: spr_bossdeath_p2_blinkreap_01_12
       rect:
         serializedVersion: 2
-        x: 1710
-        y: 561
-        width: 60
-        height: 48
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1056
+        y: 0
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -472,12 +252,12 @@ TextureImporter:
       name: spr_bossdeath_p2_blinkreap_01_13
       rect:
         serializedVersion: 2
-        x: 1932
-        y: 332
-        width: 180
-        height: 238
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1320
+        y: 0
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -494,12 +274,12 @@ TextureImporter:
       name: spr_bossdeath_p2_blinkreap_01_14
       rect:
         serializedVersion: 2
-        x: 1975
-        y: 562
-        width: 60
-        height: 48
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1584
+        y: 0
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -516,12 +296,12 @@ TextureImporter:
       name: spr_bossdeath_p2_blinkreap_01_15
       rect:
         serializedVersion: 2
-        x: 82
-        y: 21
-        width: 183
-        height: 238
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1848
+        y: 0
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -535,265 +315,221 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_16
+      name: spr_bossdeath_p2_blinkreap_01_00
       rect:
         serializedVersion: 2
-        x: 127
-        y: 251
-        width: 60
-        height: 49
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 0
+        y: 312
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 0e8867b5fe3c17620800000000000000
-      internalID: 2770210678608660704
+      spriteID: 597ec41b3d0606e43a73140cd5e2de0c
+      internalID: 2069567224
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_17
+      name: spr_bossdeath_p2_blinkreap_01_01
       rect:
         serializedVersion: 2
-        x: 344
-        y: 21
-        width: 185
-        height: 240
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 264
+        y: 312
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 6438345569fd09d50800000000000000
-      internalID: 6742134478942208838
+      spriteID: defe27af719584043a92129c26559b3d
+      internalID: 174939523
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_18
+      name: spr_bossdeath_p2_blinkreap_01_02
       rect:
         serializedVersion: 2
-        x: 390
-        y: 253
-        width: 60
-        height: 48
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 528
+        y: 312
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: c25542780384f26a0800000000000000
-      internalID: -6471874766245178068
+      spriteID: 390fe7c33235c14418ce19decc6761b6
+      internalID: 388434381
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_19
+      name: spr_bossdeath_p2_blinkreap_01_03
       rect:
         serializedVersion: 2
-        x: 606
-        y: 22
-        width: 187
-        height: 240
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 792
+        y: 312
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: e716c9c0824ce3100800000000000000
-      internalID: 89724718883299710
+      spriteID: 10eae9dea0ce0d541a7b6378b87e209c
+      internalID: -1319478983
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_20
+      name: spr_bossdeath_p2_blinkreap_01_04
       rect:
         serializedVersion: 2
-        x: 653
-        y: 258
-        width: 54
-        height: 43
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1056
+        y: 312
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 702719fc6feccee00800000000000000
-      internalID: 1075461970474398215
+      spriteID: 265bafc3f13fd1e47a936c187dde5fdc
+      internalID: -757267687
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_21
+      name: spr_bossdeath_p2_blinkreap_01_05
       rect:
         serializedVersion: 2
-        x: 697
-        y: 255
-        width: 16
-        height: 25
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1320
+        y: 312
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 81685ef9796bcf730800000000000000
-      internalID: 4034300128556058136
+      spriteID: 70fbe8bf4f6dbe944a0aff922ee08c4c
+      internalID: -61466631
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_22
+      name: spr_bossdeath_p2_blinkreap_01_06
       rect:
         serializedVersion: 2
-        x: 869
-        y: 22
-        width: 180
-        height: 241
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1584
+        y: 312
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 8a59490ed015c1fd0800000000000000
-      internalID: -2369930183859464792
+      spriteID: 4af36e1803767ed47a383c8a465c8712
+      internalID: 1735394035
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_23
+      name: spr_bossdeath_p2_blinkreap_01_07
       rect:
         serializedVersion: 2
-        x: 914
-        y: 256
-        width: 60
-        height: 45
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1848
+        y: 312
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: d83b063bdc8ad7760800000000000000
-      internalID: 7457302159426630541
+      spriteID: 16a665d69a37e8349816253280160ed0
+      internalID: 757659089
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_24
+      name: spr_bossdeath_p2_blinkreap_01_08
       rect:
         serializedVersion: 2
-        x: 1130
-        y: 22
-        width: 170
-        height: 278
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 0
+        y: 0
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: d30ed80c70fe0c270800000000000000
-      internalID: 8268871732426563645
+      spriteID: 04f32bba02dd8d347b98f85d29eb49fc
+      internalID: -479209863
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_25
+      name: spr_bossdeath_p2_blinkreap_01_09
       rect:
         serializedVersion: 2
-        x: 1397
-        y: 22
-        width: 153
-        height: 277
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 264
+        y: 0
+        width: 264
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 4f702ccf70f87ffa0800000000000000
-      internalID: -5766983533356513292
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_26
-      rect:
-        serializedVersion: 2
-        x: 1659
-        y: 21
-        width: 138
-        height: 276
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 25e264311055e85e0800000000000000
-      internalID: -1905492129224446382
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_blinkreap_01_27
-      rect:
-        serializedVersion: 2
-        x: 1924
-        y: 21
-        width: 120
-        height: 275
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 7610847189c71f870800000000000000
-      internalID: 8714883746606088551
+      spriteID: e4034d4cecd66464194e3e03fdec4208
+      internalID: 2061960938
       vertices: []
       indices: 
       edges: []
@@ -808,38 +544,28 @@ TextureImporter:
     indices: 
     edges: []
     weights: []
-    secondaryTextures: []
+    secondaryTextures:
+    - texture: {fileID: 2800000, guid: c1e1dd3b793bf8d4aa92db3e64ff8956, type: 3}
+      name: _NormalMap
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      spr_bossdeath_p2_blinkreap_01_0: 6884740053165259454
-      spr_bossdeath_p2_blinkreap_01_1: -1923254440725096887
+      spr_bossdeath_p2_blinkreap_01_00: 2069567224
+      spr_bossdeath_p2_blinkreap_01_01: 174939523
+      spr_bossdeath_p2_blinkreap_01_02: 388434381
+      spr_bossdeath_p2_blinkreap_01_03: -1319478983
+      spr_bossdeath_p2_blinkreap_01_04: -757267687
+      spr_bossdeath_p2_blinkreap_01_05: -61466631
+      spr_bossdeath_p2_blinkreap_01_06: 1735394035
+      spr_bossdeath_p2_blinkreap_01_07: 757659089
+      spr_bossdeath_p2_blinkreap_01_08: -479209863
+      spr_bossdeath_p2_blinkreap_01_09: 2061960938
       spr_bossdeath_p2_blinkreap_01_10: 3970597521353611897
       spr_bossdeath_p2_blinkreap_01_11: -29881988386307144
       spr_bossdeath_p2_blinkreap_01_12: 8356154737710645405
       spr_bossdeath_p2_blinkreap_01_13: -9089884884905393366
       spr_bossdeath_p2_blinkreap_01_14: 7700339629045791288
       spr_bossdeath_p2_blinkreap_01_15: 3925160056626967750
-      spr_bossdeath_p2_blinkreap_01_16: 2770210678608660704
-      spr_bossdeath_p2_blinkreap_01_17: 6742134478942208838
-      spr_bossdeath_p2_blinkreap_01_18: -6471874766245178068
-      spr_bossdeath_p2_blinkreap_01_19: 89724718883299710
-      spr_bossdeath_p2_blinkreap_01_2: 6890739949293932165
-      spr_bossdeath_p2_blinkreap_01_20: 1075461970474398215
-      spr_bossdeath_p2_blinkreap_01_21: 4034300128556058136
-      spr_bossdeath_p2_blinkreap_01_22: -2369930183859464792
-      spr_bossdeath_p2_blinkreap_01_23: 7457302159426630541
-      spr_bossdeath_p2_blinkreap_01_24: 8268871732426563645
-      spr_bossdeath_p2_blinkreap_01_25: -5766983533356513292
-      spr_bossdeath_p2_blinkreap_01_26: -1905492129224446382
-      spr_bossdeath_p2_blinkreap_01_27: 8714883746606088551
-      spr_bossdeath_p2_blinkreap_01_3: 5597091571769229268
-      spr_bossdeath_p2_blinkreap_01_4: 6558466801324035436
-      spr_bossdeath_p2_blinkreap_01_5: -7426988728098604070
-      spr_bossdeath_p2_blinkreap_01_6: 8290965585475788919
-      spr_bossdeath_p2_blinkreap_01_7: -184902233552528549
-      spr_bossdeath_p2_blinkreap_01_8: -777931981799455610
-      spr_bossdeath_p2_blinkreap_01_9: -1820837664493242503
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

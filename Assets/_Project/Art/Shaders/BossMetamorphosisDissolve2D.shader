@@ -29,7 +29,7 @@ Shader "DeadCells/BossMetamorphosisDissolve2D"
             "RenderPipeline" = "UniversalPipeline"
             "IgnoreProjector" = "True"
             "PreviewType" = "Plane"
-            "CanUseSpriteAtlas" = "True"
+            "CanUseSpriteAtlas" = "False"
         }
 
         Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
@@ -106,7 +106,7 @@ Shader "DeadCells/BossMetamorphosisDissolve2D"
             {
                 float2 cell = floor(uv * max(_NoiseScale, 1.0));
                 float n = frac(sin(dot(cell, float2(127.1, 311.7))) * 43758.5453);
-                half dissolveField = saturate((half)lerp(n, (n * 0.65 + (1.0 - saturate(uv.y)) * 0.35), (float)_VerticalBias));
+                half dissolveField = saturate((half)lerp(n, (n * 0.65 + saturate(uv.y) * 0.35), (float)_VerticalBias));
                 half safeWidth = max(_EdgeWidth, 0.01h);
                 half threshold = saturate(_DissolveAmount) * (1.0h + safeWidth);
                 half edgeDist = dissolveField - threshold;
@@ -138,7 +138,7 @@ Shader "DeadCells/BossMetamorphosisDissolve2D"
                 half4 lit = CombinedShapeLightShared(surfaceData, inputData);
                 half3 finalRgb = lerp(lit.rgb, albedo.rgb, saturate(_SelfLitWeight));
 
-                half edgePow = pow(saturate(edgeT), max(0.001h, 1.6h));
+                half edgePow = pow(max(saturate(edgeT), 1e-4h), max(0.001h, 1.6h));
                 half isEdge = step(0.001h, _DissolveAmount) * step(0.001h, edgeT);
                 half3 edgeHdr = lerp(_EdgeColorOuter.rgb, _EdgeColorInner.rgb, edgePow);
                 finalRgb = lerp(finalRgb, edgeHdr, isEdge);
@@ -209,7 +209,7 @@ Shader "DeadCells/BossMetamorphosisDissolve2D"
 
                 float2 cell = floor(input.uv * max(_NoiseScale, 1.0));
                 float n = frac(sin(dot(cell, float2(127.1, 311.7))) * 43758.5453);
-                half dissolveField = saturate((half)lerp(n, (n * 0.65 + (1.0 - saturate(input.uv.y)) * 0.35), (float)_VerticalBias));
+                half dissolveField = saturate((half)lerp(n, (n * 0.65 + saturate(input.uv.y) * 0.35), (float)_VerticalBias));
                 half safeWidth = max(_EdgeWidth, 0.01h);
                 half threshold = saturate(_DissolveAmount) * (1.0h + safeWidth);
                 clip(dissolveField - threshold);

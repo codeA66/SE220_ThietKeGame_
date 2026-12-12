@@ -118,7 +118,7 @@ TextureImporter:
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50
-  spriteMode: 1
+  spriteMode: 2
   spriteExtrude: 1
   spriteMeshType: 1
   alignment: 7
@@ -162,7 +162,7 @@ TextureImporter:
     maxTextureSize: 2048
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 1
+    textureCompression: 0
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -174,235 +174,15 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_0
-      rect:
-        serializedVersion: 2
-        x: 48
-        y: 333
-        width: 161
-        height: 275
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: a2a36f66ab6e439f0800000000000000
-      internalID: -489512771210823126
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_1
-      rect:
-        serializedVersion: 2
-        x: 257
-        y: 332
-        width: 160
-        height: 236
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 2739987ab46658ec0800000000000000
-      internalID: -3565331054874487950
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_2
-      rect:
-        serializedVersion: 2
-        x: 286
-        y: 561
-        width: 59
-        height: 46
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 4e67d6858d7218ab0800000000000000
-      internalID: -5007677500509292828
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_3
-      rect:
-        serializedVersion: 2
-        x: 465
-        y: 331
-        width: 160
-        height: 236
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 973d0e59a866d3840800000000000000
-      internalID: 5205429489716220793
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_4
-      rect:
-        serializedVersion: 2
-        x: 494
-        y: 559
-        width: 59
-        height: 47
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 913898d0e6bd48f80800000000000000
-      internalID: -8105112163640048871
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_5
-      rect:
-        serializedVersion: 2
-        x: 673
-        y: 331
-        width: 160
-        height: 235
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 6fd00748a0bcd80f0800000000000000
-      internalID: -1113010286858596874
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_6
-      rect:
-        serializedVersion: 2
-        x: 702
-        y: 558
-        width: 59
-        height: 48
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 0be2f827b09dc42e0800000000000000
-      internalID: -2140097079717974352
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_7
-      rect:
-        serializedVersion: 2
-        x: 881
-        y: 331
-        width: 160
-        height: 235
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 7bea0174cb07a1750800000000000000
-      internalID: 6276452984642645687
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_8
-      rect:
-        serializedVersion: 2
-        x: 910
-        y: 558
-        width: 59
-        height: 49
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: b8c54559c6ba59290800000000000000
-      internalID: -7884207089792033653
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_9
-      rect:
-        serializedVersion: 2
-        x: 1089
-        y: 331
-        width: 160
-        height: 237
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: d14fd3bbe2ffae290800000000000000
-      internalID: -7860189623446801379
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
       name: spr_bossdeath_p2_crossrend_01_10
       rect:
         serializedVersion: 2
-        x: 1118
-        y: 560
-        width: 59
-        height: 49
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 624
+        y: 0
+        width: 208
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -419,12 +199,12 @@ TextureImporter:
       name: spr_bossdeath_p2_crossrend_01_11
       rect:
         serializedVersion: 2
-        x: 1297
-        y: 332
-        width: 159
-        height: 237
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 832
+        y: 0
+        width: 208
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -441,12 +221,12 @@ TextureImporter:
       name: spr_bossdeath_p2_crossrend_01_12
       rect:
         serializedVersion: 2
-        x: 1326
-        y: 562
-        width: 59
-        height: 48
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1040
+        y: 0
+        width: 208
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -463,12 +243,12 @@ TextureImporter:
       name: spr_bossdeath_p2_crossrend_01_13
       rect:
         serializedVersion: 2
-        x: 47
-        y: 21
-        width: 162
-        height: 239
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1248
+        y: 0
+        width: 208
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -482,243 +262,221 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_14
+      name: spr_bossdeath_p2_crossrend_01_00
       rect:
         serializedVersion: 2
-        x: 78
-        y: 252
-        width: 59
-        height: 48
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 0
+        y: 312
+        width: 208
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 3da2a202f39cbf340800000000000000
-      internalID: 4898730292655303379
+      spriteID: e357d3d3e40f5de48a9f38205889ca6c
+      internalID: -1877000475
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_15
+      name: spr_bossdeath_p2_crossrend_01_01
       rect:
         serializedVersion: 2
-        x: 255
-        y: 22
-        width: 162
-        height: 239
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 208
+        y: 312
+        width: 208
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 1310935a77a39b7b0800000000000000
-      internalID: -5208067208529772239
+      spriteID: a639b140b6202af4f9043fd714817f8f
+      internalID: -2084137437
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_16
+      name: spr_bossdeath_p2_crossrend_01_02
       rect:
         serializedVersion: 2
-        x: 286
-        y: 257
-        width: 53
-        height: 44
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 416
+        y: 312
+        width: 208
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 2bc02eff20b4cdc10800000000000000
-      internalID: 2079619604193348786
+      spriteID: a3775ec92d56f9f4f9452792568026c7
+      internalID: -803550250
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_17
+      name: spr_bossdeath_p2_crossrend_01_03
       rect:
         serializedVersion: 2
-        x: 330
-        y: 254
-        width: 15
-        height: 25
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 624
+        y: 312
+        width: 208
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 8bed1f13f59552090800000000000000
-      internalID: -8059937692714934600
+      spriteID: 8cdcabdd2f4b1c543b87b04a222941c0
+      internalID: 957648015
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_18
+      name: spr_bossdeath_p2_crossrend_01_04
       rect:
         serializedVersion: 2
-        x: 462
-        y: 22
-        width: 163
-        height: 241
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 832
+        y: 312
+        width: 208
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: d2d0b1de914bf85a0800000000000000
-      internalID: -6516792112336663251
+      spriteID: f2cb647bf976826439e3f74b9b958041
+      internalID: -1938786454
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_19
+      name: spr_bossdeath_p2_crossrend_01_05
       rect:
         serializedVersion: 2
-        x: 494
-        y: 255
-        width: 59
-        height: 46
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1040
+        y: 312
+        width: 208
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: ef695d3640361ea00800000000000000
-      internalID: 784016680645138174
+      spriteID: 93d561143803ae849892580bfa91a51e
+      internalID: 1566772692
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_20
+      name: spr_bossdeath_p2_crossrend_01_06
       rect:
         serializedVersion: 2
-        x: 670
-        y: 22
-        width: 163
-        height: 241
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1248
+        y: 312
+        width: 208
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: c0f780d2350403de0800000000000000
-      internalID: -1355512761856524532
+      spriteID: 8f48a21594ff0154daecd26058b0c616
+      internalID: 1303954037
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_21
+      name: spr_bossdeath_p2_crossrend_01_07
       rect:
         serializedVersion: 2
-        x: 702
-        y: 257
-        width: 59
-        height: 44
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 0
+        y: 0
+        width: 208
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 6acdd6aa301198870800000000000000
-      internalID: 8685492063802612902
+      spriteID: b25a1639ad0f36a4b8171cd90c09258c
+      internalID: 1095920754
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_22
+      name: spr_bossdeath_p2_crossrend_01_08
       rect:
         serializedVersion: 2
-        x: 876
-        y: 22
-        width: 165
-        height: 277
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 208
+        y: 0
+        width: 208
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 90a0c4f12192d15e0800000000000000
-      internalID: -1937347106888218103
+      spriteID: 77dbd56626924f141a63da39fac7148c
+      internalID: -393561653
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_23
+      name: spr_bossdeath_p2_crossrend_01_09
       rect:
         serializedVersion: 2
-        x: 1088
-        y: 21
-        width: 161
-        height: 277
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 416
+        y: 0
+        width: 208
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 76e83fb34750d2b10800000000000000
-      internalID: 1958227409756196455
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_crossrend_01_24
-      rect:
-        serializedVersion: 2
-        x: 1296
-        y: 21
-        width: 160
-        height: 275
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 20c80f166aa6ea900800000000000000
-      internalID: 697612255129275394
+      spriteID: d4f08680d08ba9241958b50051210f29
+      internalID: 1223568468
       vertices: []
       indices: 
       edges: []
@@ -733,35 +491,26 @@ TextureImporter:
     indices: 
     edges: []
     weights: []
-    secondaryTextures: []
+    secondaryTextures:
+    - texture: {fileID: 2800000, guid: d9f6cc5e476f7554891c91ce374d4d58, type: 3}
+      name: _NormalMap
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      spr_bossdeath_p2_crossrend_01_0: -489512771210823126
-      spr_bossdeath_p2_crossrend_01_1: -3565331054874487950
+      spr_bossdeath_p2_crossrend_01_00: -1877000475
+      spr_bossdeath_p2_crossrend_01_01: -2084137437
+      spr_bossdeath_p2_crossrend_01_02: -803550250
+      spr_bossdeath_p2_crossrend_01_03: 957648015
+      spr_bossdeath_p2_crossrend_01_04: -1938786454
+      spr_bossdeath_p2_crossrend_01_05: 1566772692
+      spr_bossdeath_p2_crossrend_01_06: 1303954037
+      spr_bossdeath_p2_crossrend_01_07: 1095920754
+      spr_bossdeath_p2_crossrend_01_08: -393561653
+      spr_bossdeath_p2_crossrend_01_09: 1223568468
       spr_bossdeath_p2_crossrend_01_10: 4240980728419307873
       spr_bossdeath_p2_crossrend_01_11: -3669933778415484171
       spr_bossdeath_p2_crossrend_01_12: 7912380067457645521
       spr_bossdeath_p2_crossrend_01_13: -8586786546232828801
-      spr_bossdeath_p2_crossrend_01_14: 4898730292655303379
-      spr_bossdeath_p2_crossrend_01_15: -5208067208529772239
-      spr_bossdeath_p2_crossrend_01_16: 2079619604193348786
-      spr_bossdeath_p2_crossrend_01_17: -8059937692714934600
-      spr_bossdeath_p2_crossrend_01_18: -6516792112336663251
-      spr_bossdeath_p2_crossrend_01_19: 784016680645138174
-      spr_bossdeath_p2_crossrend_01_2: -5007677500509292828
-      spr_bossdeath_p2_crossrend_01_20: -1355512761856524532
-      spr_bossdeath_p2_crossrend_01_21: 8685492063802612902
-      spr_bossdeath_p2_crossrend_01_22: -1937347106888218103
-      spr_bossdeath_p2_crossrend_01_23: 1958227409756196455
-      spr_bossdeath_p2_crossrend_01_24: 697612255129275394
-      spr_bossdeath_p2_crossrend_01_3: 5205429489716220793
-      spr_bossdeath_p2_crossrend_01_4: -8105112163640048871
-      spr_bossdeath_p2_crossrend_01_5: -1113010286858596874
-      spr_bossdeath_p2_crossrend_01_6: -2140097079717974352
-      spr_bossdeath_p2_crossrend_01_7: 6276452984642645687
-      spr_bossdeath_p2_crossrend_01_8: -7884207089792033653
-      spr_bossdeath_p2_crossrend_01_9: -7860189623446801379
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

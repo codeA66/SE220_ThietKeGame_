@@ -188,7 +188,15 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            if (_bossStageSource != null &&
+            if (_phase2StageSource != null && _phase2StageSource.Context != null)
+            {
+                if (_phase2StageSource.Context.IsBossCorpseOnGround)
+                {
+                    _stageRimRenderer.enabled = false;
+                    return;
+                }
+            }
+            else if (_bossStageSource != null &&
                 _bossStageSource.Context != null &&
                 _bossStageSource.Context.IsBossCorpseOnGround)
             {
@@ -196,7 +204,9 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            int stage = _bossStageSource != null ? _bossStageSource.CurrentStage : 0;
+            int stage = _phase2StageSource != null && _phase2StageSource.Context != null
+                ? (_phase2StageSource.Context.CurrentStage == DeathPhase2Stage.Stage2B ? 3 : 2)
+                : (_bossStageSource != null ? _bossStageSource.CurrentStage : 0);
             Color rimColor = stage >= 3
                 ? Stage3RimColor
                 : (stage >= 2 ? Stage2RimColor : Stage0RimColor);

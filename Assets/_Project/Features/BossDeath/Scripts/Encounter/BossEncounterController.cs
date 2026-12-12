@@ -1440,6 +1440,12 @@ namespace DeadCells.BossDeath
             }
             else
             {
+                if (_musicIntroSource != null)
+                {
+                    _musicIntroSource.Stop();
+                    _musicIntroSource.clip = null;
+                }
+
                 _phase2LoopStartDsp = nowDsp + 0.02;
                 SchedulePhase2LoopAndStem(loopClip, overdriveClip, _phase2LoopStartDsp);
             }
@@ -1453,9 +1459,18 @@ namespace DeadCells.BossDeath
             }
 
             double nowDsp = AudioSettings.dspTime;
-            double mod = Math.Max(0.0, (nowDsp - _phase2LoopStartDsp) % Phase2BeatSeconds);
-            double nextBeatOffset = Math.Max(0.0, Phase2BeatSeconds - mod);
-            _phase2OverdriveFadeStartDsp = nowDsp + nextBeatOffset;
+            if (nowDsp < _phase2LoopStartDsp)
+            {
+                _phase2OverdriveFadeStartDsp = _phase2LoopStartDsp;
+            }
+            else
+            {
+                double elapsedLoop = nowDsp - _phase2LoopStartDsp;
+                double mod = elapsedLoop % Phase2BeatSeconds;
+                double nextBeatOffset = mod > 1e-4 ? Phase2BeatSeconds - mod : 0.0;
+                _phase2OverdriveFadeStartDsp = nowDsp + nextBeatOffset;
+            }
+
             _phase2OverdriveWaitBeat = true;
             _phase2OverdriveFading = false;
             _phase2OverdriveFadeElapsed = 0f;
@@ -1763,6 +1778,8 @@ namespace DeadCells.BossDeath
             {
                 _subscribedPhase2 = phase2;
                 _subscribedPhase2.Context.OnOverdriveEntered += HandlePhase2OverdriveEntered;
+                _subscribedPhase2.Context.PlayVo = PlayVoWithDuckAndCaption;
+                _subscribedPhase2.Context.BossTitleCanvasGroup = _bossTitleCanvasGroup;
             }
         }
 
@@ -1771,6 +1788,8 @@ namespace DeadCells.BossDeath
             if (_subscribedPhase2 != null && _subscribedPhase2.Context != null)
             {
                 _subscribedPhase2.Context.OnOverdriveEntered -= HandlePhase2OverdriveEntered;
+                _subscribedPhase2.Context.PlayVo = null;
+                _subscribedPhase2.Context.BossTitleCanvasGroup = null;
             }
 
             _subscribedPhase2 = null;

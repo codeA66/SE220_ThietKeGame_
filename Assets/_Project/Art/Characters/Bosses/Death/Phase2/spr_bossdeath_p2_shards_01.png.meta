@@ -61,7 +61,7 @@ TextureImporter:
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50
-  spriteMode: 1
+  spriteMode: 2
   spriteExtrude: 1
   spriteMeshType: 1
   alignment: 7
@@ -105,7 +105,7 @@ TextureImporter:
     maxTextureSize: 2048
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 1
+    textureCompression: 0
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -117,133 +117,133 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: spr_bossdeath_p2_shards_01_0
+      name: spr_bossdeath_p2_shards_01_00
       rect:
         serializedVersion: 2
-        x: 5
-        y: 4
-        width: 23
-        height: 40
+        x: 0
+        y: 0
+        width: 32
+        height: 48
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 777bb8a670deb7a70800000000000000
-      internalID: 8825908510870714231
+      spriteID: 1d8d3938038f685479e95e5cf4d1c5c8
+      internalID: -857239159
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_shards_01_1
+      name: spr_bossdeath_p2_shards_01_01
       rect:
         serializedVersion: 2
-        x: 37
-        y: 4
-        width: 22
-        height: 40
+        x: 32
+        y: 0
+        width: 32
+        height: 48
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 8f64bbbb84ed776d0800000000000000
-      internalID: -2992679023395780872
+      spriteID: 62037e0514cc5fe4d8971e54ad77fb7e
+      internalID: -1828744500
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_shards_01_2
+      name: spr_bossdeath_p2_shards_01_02
       rect:
         serializedVersion: 2
-        x: 69
-        y: 4
-        width: 22
-        height: 40
+        x: 64
+        y: 0
+        width: 32
+        height: 48
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 89cad88f23e8ffb80800000000000000
-      internalID: -8358806033806807912
+      spriteID: 65b9e23c522048f448f25fc8a126d74f
+      internalID: -1479073691
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_shards_01_3
+      name: spr_bossdeath_p2_shards_01_03
       rect:
         serializedVersion: 2
-        x: 101
-        y: 4
-        width: 23
-        height: 40
+        x: 96
+        y: 0
+        width: 32
+        height: 48
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 91362ab6d80fd9910800000000000000
-      internalID: 1845895912478630681
+      spriteID: d7410308637aadd4a8fe7f3e2ae6cf52
+      internalID: 632817719
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_shards_01_4
+      name: spr_bossdeath_p2_shards_01_04
       rect:
         serializedVersion: 2
-        x: 133
-        y: 4
-        width: 22
-        height: 40
+        x: 128
+        y: 0
+        width: 32
+        height: 48
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: ad7b51bc43da25a80800000000000000
-      internalID: -8479524706128119846
+      spriteID: 3964f819c947911459bfbcc992f719c4
+      internalID: -1010611941
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_shards_01_5
+      name: spr_bossdeath_p2_shards_01_05
       rect:
         serializedVersion: 2
-        x: 165
-        y: 4
-        width: 22
-        height: 40
+        x: 160
+        y: 0
+        width: 32
+        height: 48
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 245c12078f25e48d0800000000000000
-      internalID: -2860257486347057854
+      spriteID: c788ac19b253694468fad8c88ace9540
+      internalID: 686015793
       vertices: []
       indices: 
       edges: []
@@ -258,16 +258,18 @@ TextureImporter:
     indices: 
     edges: []
     weights: []
-    secondaryTextures: []
+    secondaryTextures:
+    - texture: {fileID: 2800000, guid: ce130c274914d2b47aa7fa06dd0a4c35, type: 3}
+      name: _NormalMap
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      spr_bossdeath_p2_shards_01_0: 8825908510870714231
-      spr_bossdeath_p2_shards_01_1: -2992679023395780872
-      spr_bossdeath_p2_shards_01_2: -8358806033806807912
-      spr_bossdeath_p2_shards_01_3: 1845895912478630681
-      spr_bossdeath_p2_shards_01_4: -8479524706128119846
-      spr_bossdeath_p2_shards_01_5: -2860257486347057854
+      spr_bossdeath_p2_shards_01_00: -857239159
+      spr_bossdeath_p2_shards_01_01: -1828744500
+      spr_bossdeath_p2_shards_01_02: -1479073691
+      spr_bossdeath_p2_shards_01_03: 632817719
+      spr_bossdeath_p2_shards_01_04: -1010611941
+      spr_bossdeath_p2_shards_01_05: 686015793
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

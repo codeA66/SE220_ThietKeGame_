@@ -644,10 +644,11 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(asset.ScytheCombo.SfxRelease);
             Assert.IsNotNull(asset.SoulShot.SfxHit);
 
-            // All 23 .wav clips must deserialize with valid 44.1 kHz PCM samples
+            // All 23 Phase 1 .wav clips (+ 26 Phase 2 .wav clips) must deserialize with valid 44.1 kHz PCM samples
             string[] wavGuids = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/_Project/Features/BossDeath/Audio" });
             Assert.GreaterOrEqual(wavGuids.Length, 26);
             int wavCount = 0;
+            int phase2WavCount = 0;
             for (int i = 0; i < wavGuids.Length; i++)
             {
                 string clipPath = AssetDatabase.GUIDToAssetPath(wavGuids[i]);
@@ -656,12 +657,21 @@ namespace DeadCells.BossDeath.Tests
                 Assert.Greater(clip.samples, 0, $"Zero PCM samples in {clipPath}");
                 if (clipPath.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
                 {
-                    wavCount++;
+                    if (clipPath.StartsWith("Assets/_Project/Features/BossDeath/Audio/Phase2/", StringComparison.OrdinalIgnoreCase))
+                    {
+                        phase2WavCount++;
+                    }
+                    else
+                    {
+                        wavCount++;
+                    }
+
                     Assert.AreEqual(44100, clip.frequency, $"Expected 44.1 kHz PCM WAV at {clipPath}");
                 }
             }
 
             Assert.AreEqual(23, wavCount);
+            Assert.AreEqual(26, phase2WavCount);
 
             // 32 PPU + Point filter + _NormalMap secondary texture on key character & sub-entity sprites
             string[] keySprites =

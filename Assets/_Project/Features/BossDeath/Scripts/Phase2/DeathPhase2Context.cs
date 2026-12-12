@@ -54,6 +54,7 @@ namespace DeadCells.BossDeath
         public Light2D BossRimLight { get; set; }
         public Light2D BossCoreLight { get; set; }
         public BossHealthBarHud BossHealthBarHud { get; set; }
+        public CanvasGroup BossTitleCanvasGroup { get; set; }
         public BossScreenFlashOverlay ScreenFlashOverlay { get; set; }
         public CanvasGroup UltiDarkness { get; set; }
         public SpriteRenderer UltiDarknessBackdrop { get; set; }
@@ -67,6 +68,7 @@ namespace DeadCells.BossDeath
         public RunSession RunSession { get; set; }
         public ParticleSystem CloakEmbers { get; set; }
         public LayerMask PlayerTargetMask { get; set; } = 1 << DefaultPlayerLayer;
+        public Action<AudioClip, string, string> PlayVo { get; set; }
 
         public DeathPhase2Stage CurrentStage { get; set; } = DeathPhase2Stage.Stage2A;
         public int StormCharge { get; private set; }

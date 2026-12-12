@@ -184,7 +184,7 @@ TextureImporter:
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50
-  spriteMode: 1
+  spriteMode: 2
   spriteExtrude: 1
   spriteMeshType: 1
   alignment: 7
@@ -228,7 +228,7 @@ TextureImporter:
     maxTextureSize: 2048
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 1
+    textureCompression: 0
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -240,235 +240,15 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_0
-      rect:
-        serializedVersion: 2
-        x: 24
-        y: 333
-        width: 153
-        height: 275
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 4b87bf9e3548f35c0800000000000000
-      internalID: -4233519628762253132
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_1
-      rect:
-        serializedVersion: 2
-        x: 203
-        y: 332
-        width: 150
-        height: 237
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 099de9b9def43d750800000000000000
-      internalID: 6328489783322401168
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_2
-      rect:
-        serializedVersion: 2
-        x: 232
-        y: 562
-        width: 60
-        height: 45
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: cfca912b6d2167020800000000000000
-      internalID: 2339077769785879804
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_3
-      rect:
-        serializedVersion: 2
-        x: 375
-        y: 331
-        width: 154
-        height: 236
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: d0d51397034824b60800000000000000
-      internalID: 7728885254247767309
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_4
-      rect:
-        serializedVersion: 2
-        x: 404
-        y: 560
-        width: 60
-        height: 46
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: e0e12e2ddd9d12660800000000000000
-      internalID: 7359402812849135118
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_5
-      rect:
-        serializedVersion: 2
-        x: 580
-        y: 559
-        width: 60
-        height: 47
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 1e9d11557c8bbb100800000000000000
-      internalID: 124896580948056545
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_6
-      rect:
-        serializedVersion: 2
-        x: 760
-        y: 558
-        width: 60
-        height: 48
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 92fce696acd87d190800000000000000
-      internalID: -7937719917725429975
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_7
-      rect:
-        serializedVersion: 2
-        x: 933
-        y: 558
-        width: 60
-        height: 49
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: d56605c744927e8b0800000000000000
-      internalID: -5123080676990491043
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_8
-      rect:
-        serializedVersion: 2
-        x: 1089
-        y: 342
-        width: 144
-        height: 230
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 9c34fce9cd959f4c0800000000000000
-      internalID: -4253269568982662199
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_9
-      rect:
-        serializedVersion: 2
-        x: 1118
-        y: 564
-        width: 59
-        height: 49
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: bf35fbe215c05e7e0800000000000000
-      internalID: -1736968538465283077
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
       name: spr_bossdeath_p2_stun_defeat_01_10
       rect:
         serializedVersion: 2
-        x: 1265
-        y: 374
-        width: 144
-        height: 200
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 176
+        y: 0
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -485,12 +265,12 @@ TextureImporter:
       name: spr_bossdeath_p2_stun_defeat_01_11
       rect:
         serializedVersion: 2
-        x: 1294
-        y: 566
-        width: 59
-        height: 49
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 352
+        y: 0
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -507,12 +287,12 @@ TextureImporter:
       name: spr_bossdeath_p2_stun_defeat_01_12
       rect:
         serializedVersion: 2
-        x: 1441
-        y: 406
-        width: 143
-        height: 169
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 528
+        y: 0
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -529,12 +309,12 @@ TextureImporter:
       name: spr_bossdeath_p2_stun_defeat_01_13
       rect:
         serializedVersion: 2
-        x: 1470
-        y: 567
-        width: 59
-        height: 49
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 704
+        y: 0
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -551,12 +331,12 @@ TextureImporter:
       name: spr_bossdeath_p2_stun_defeat_01_14
       rect:
         serializedVersion: 2
-        x: 551
-        y: 331
-        width: 154
-        height: 235
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 880
+        y: 0
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -573,12 +353,12 @@ TextureImporter:
       name: spr_bossdeath_p2_stun_defeat_01_15
       rect:
         serializedVersion: 2
-        x: 731
-        y: 331
-        width: 150
-        height: 235
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1056
+        y: 0
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -595,12 +375,12 @@ TextureImporter:
       name: spr_bossdeath_p2_stun_defeat_01_16
       rect:
         serializedVersion: 2
-        x: 904
-        y: 331
-        width: 153
-        height: 235
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1232
+        y: 0
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -617,12 +397,12 @@ TextureImporter:
       name: spr_bossdeath_p2_stun_defeat_01_17
       rect:
         serializedVersion: 2
-        x: 33
-        y: 126
-        width: 144
-        height: 139
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1408
+        y: 0
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -636,639 +416,221 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_18
+      name: spr_bossdeath_p2_stun_defeat_01_00
       rect:
         serializedVersion: 2
-        x: 62
-        y: 257
-        width: 59
-        height: 48
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 0
+        y: 312
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: ce72b12a7f1432dc0800000000000000
-      internalID: -3665013139917035540
+      spriteID: 8a7a55f9967ccea46989ec2187a47a07
+      internalID: 1414934727
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_19
+      name: spr_bossdeath_p2_stun_defeat_01_01
       rect:
         serializedVersion: 2
-        x: 209
-        y: 158
-        width: 144
-        height: 108
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 176
+        y: 312
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 2cbfdeb32fd84fd10800000000000000
-      internalID: 2158506192944364482
+      spriteID: 32030431ee289914bb08e4683c1a3b51
+      internalID: 449461781
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_20
+      name: spr_bossdeath_p2_stun_defeat_01_02
       rect:
         serializedVersion: 2
-        x: 238
-        y: 258
-        width: 59
-        height: 48
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 352
+        y: 312
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 815a7cd586728c040800000000000000
-      internalID: 4668024342972966168
+      spriteID: 4b407e25c37d3b64dbfa084bfa9679d9
+      internalID: 933043694
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_21
+      name: spr_bossdeath_p2_stun_defeat_01_03
       rect:
         serializedVersion: 2
-        x: 385
-        y: 190
-        width: 144
-        height: 78
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 528
+        y: 312
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: ece1bc5cf57744990800000000000000
-      internalID: -7402660634266231090
+      spriteID: 5d188f5aef5183c4aa67a691c8f4c3e5
+      internalID: 1883440441
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_22
+      name: spr_bossdeath_p2_stun_defeat_01_04
       rect:
         serializedVersion: 2
-        x: 414
-        y: 263
-        width: 53
-        height: 44
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 704
+        y: 312
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: f07e0e8578eeb54b0800000000000000
-      internalID: -5450500658922723569
+      spriteID: 33fa8dd4c5cd08f40a249f990149ae8d
+      internalID: -1743876429
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_23
+      name: spr_bossdeath_p2_stun_defeat_01_05
       rect:
         serializedVersion: 2
-        x: 458
-        y: 260
-        width: 15
-        height: 25
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 880
+        y: 312
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: ad5a727c5f2a8e0f0800000000000000
-      internalID: -1087440133518023206
+      spriteID: 36b27dfa114469046b3971a25c788daf
+      internalID: -1204326707
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_24
+      name: spr_bossdeath_p2_stun_defeat_01_06
       rect:
         serializedVersion: 2
-        x: 563
-        y: 222
-        width: 107
-        height: 47
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1056
+        y: 312
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 4cab7c0b8396682c0800000000000000
-      internalID: -4429737491267339580
+      spriteID: f1917c26f9a35b64b8cd3ea2a92d4642
+      internalID: -1167443791
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_25
+      name: spr_bossdeath_p2_stun_defeat_01_07
       rect:
         serializedVersion: 2
-        x: 590
-        y: 262
-        width: 59
-        height: 46
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1232
+        y: 312
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: fb402e228a9cb9580800000000000000
-      internalID: -8819233721298058049
+      spriteID: 1826eab6fada1a645bee855cafaa9655
+      internalID: -11229383
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_26
+      name: spr_bossdeath_p2_stun_defeat_01_08
       rect:
         serializedVersion: 2
-        x: 766
-        y: 265
-        width: 59
-        height: 44
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 1408
+        y: 312
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 0caa68736c9ebaca0800000000000000
-      internalID: -6004448640624055616
+      spriteID: b62972c1b91e5ae47b0c648c59d2812e
+      internalID: -1869326302
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_27
+      name: spr_bossdeath_p2_stun_defeat_01_09
       rect:
         serializedVersion: 2
-        x: 775
-        y: 254
-        width: 35
-        height: 17
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 0
+        y: 0
+        width: 176
+        height: 312
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 07ac65bf3bc715550800000000000000
-      internalID: 6147832078795197040
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_28
-      rect:
-        serializedVersion: 2
-        x: 938
-        y: 166
-        width: 16
-        height: 37
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: e7507cc019a2c88b0800000000000000
-      internalID: -5148693471518325378
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_29
-      rect:
-        serializedVersion: 2
-        x: 952
-        y: 166
-        width: 22
-        height: 49
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 16ba3812ba2ba5420800000000000000
-      internalID: 2619602581340793697
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_30
-      rect:
-        serializedVersion: 2
-        x: 973
-        y: 166
-        width: 13
-        height: 40
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 075278522cfe34c30800000000000000
-      internalID: 4342578082847597936
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_31
-      rect:
-        serializedVersion: 2
-        x: 983
-        y: 166
-        width: 16
-        height: 35
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: c268430d7c2e55a20800000000000000
-      internalID: 3050593670432851500
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_32
-      rect:
-        serializedVersion: 2
-        x: 1108
-        y: 133
-        width: 15
-        height: 36
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 6abc228038a0577c0800000000000000
-      internalID: -4074338729993253978
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_33
-      rect:
-        serializedVersion: 2
-        x: 1125
-        y: 133
-        width: 12
-        height: 42
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 72ff791ede7db8d40800000000000000
-      internalID: 5587797179375288103
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_34
-      rect:
-        serializedVersion: 2
-        x: 1139
-        y: 133
-        width: 11
-        height: 48
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 7d0988b807f51d6c0800000000000000
-      internalID: -4120407247085334313
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_35
-      rect:
-        serializedVersion: 2
-        x: 1153
-        y: 133
-        width: 12
-        height: 40
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: a37a3c27bd8db55d0800000000000000
-      internalID: -3072623883715369158
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_36
-      rect:
-        serializedVersion: 2
-        x: 1166
-        y: 133
-        width: 15
-        height: 34
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 81dcbf135a7aefcb0800000000000000
-      internalID: -4828237422544564968
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_37
-      rect:
-        serializedVersion: 2
-        x: 1277
-        y: 100
-        width: 15
-        height: 36
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 62d5a2b78b95f72f0800000000000000
-      internalID: -972960345613509338
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_38
-      rect:
-        serializedVersion: 2
-        x: 1298
-        y: 100
-        width: 12
-        height: 42
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: aa8da911c4c87d8e0800000000000000
-      internalID: -1668710878576715606
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_39
-      rect:
-        serializedVersion: 2
-        x: 1315
-        y: 100
-        width: 11
-        height: 48
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: ed033f742fe890a90800000000000000
-      internalID: -7347184145837903650
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_40
-      rect:
-        serializedVersion: 2
-        x: 1332
-        y: 100
-        width: 13
-        height: 40
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 83fb740e471358520800000000000000
-      internalID: 2703621529354616632
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_41
-      rect:
-        serializedVersion: 2
-        x: 1349
-        y: 100
-        width: 15
-        height: 34
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 741bba59d6ae4c380800000000000000
-      internalID: -8951772402922311353
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_42
-      rect:
-        serializedVersion: 2
-        x: 1446
-        y: 66
-        width: 16
-        height: 37
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: d3045110cb1305850800000000000000
-      internalID: 6363640957016293437
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_43
-      rect:
-        serializedVersion: 2
-        x: 1470
-        y: 66
-        width: 13
-        height: 42
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 5a18fda3319fb6db0800000000000000
-      internalID: -4797467117045710427
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_44
-      rect:
-        serializedVersion: 2
-        x: 1491
-        y: 66
-        width: 11
-        height: 49
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: f838001c4fe7eea70800000000000000
-      internalID: 8858157106759500687
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_45
-      rect:
-        serializedVersion: 2
-        x: 1511
-        y: 66
-        width: 13
-        height: 40
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 9364898f12cd488a0800000000000000
-      internalID: -6303671539949091271
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: spr_bossdeath_p2_stun_defeat_01_46
-      rect:
-        serializedVersion: 2
-        x: 1531
-        y: 66
-        width: 16
-        height: 35
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 4867d46c2c21ec100800000000000000
-      internalID: 130062067000243844
+      spriteID: 3746a5900b52add4b9e6a28c035f7a88
+      internalID: -130782704
       vertices: []
       indices: 
       edges: []
@@ -1283,12 +645,22 @@ TextureImporter:
     indices: 
     edges: []
     weights: []
-    secondaryTextures: []
+    secondaryTextures:
+    - texture: {fileID: 2800000, guid: 556f84ae56e980f49b9c7955692dd779, type: 3}
+      name: _NormalMap
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      spr_bossdeath_p2_stun_defeat_01_0: -4233519628762253132
-      spr_bossdeath_p2_stun_defeat_01_1: 6328489783322401168
+      spr_bossdeath_p2_stun_defeat_01_00: 1414934727
+      spr_bossdeath_p2_stun_defeat_01_01: 449461781
+      spr_bossdeath_p2_stun_defeat_01_02: 933043694
+      spr_bossdeath_p2_stun_defeat_01_03: 1883440441
+      spr_bossdeath_p2_stun_defeat_01_04: -1743876429
+      spr_bossdeath_p2_stun_defeat_01_05: -1204326707
+      spr_bossdeath_p2_stun_defeat_01_06: -1167443791
+      spr_bossdeath_p2_stun_defeat_01_07: -11229383
+      spr_bossdeath_p2_stun_defeat_01_08: -1869326302
+      spr_bossdeath_p2_stun_defeat_01_09: -130782704
       spr_bossdeath_p2_stun_defeat_01_10: -5342426018906702740
       spr_bossdeath_p2_stun_defeat_01_11: -8954271150186614587
       spr_bossdeath_p2_stun_defeat_01_12: 2779629893577648350
@@ -1297,43 +669,6 @@ TextureImporter:
       spr_bossdeath_p2_stun_defeat_01_15: 8456922551482988280
       spr_bossdeath_p2_stun_defeat_01_16: -5267146560181807445
       spr_bossdeath_p2_stun_defeat_01_17: 1166258528749752473
-      spr_bossdeath_p2_stun_defeat_01_18: -3665013139917035540
-      spr_bossdeath_p2_stun_defeat_01_19: 2158506192944364482
-      spr_bossdeath_p2_stun_defeat_01_2: 2339077769785879804
-      spr_bossdeath_p2_stun_defeat_01_20: 4668024342972966168
-      spr_bossdeath_p2_stun_defeat_01_21: -7402660634266231090
-      spr_bossdeath_p2_stun_defeat_01_22: -5450500658922723569
-      spr_bossdeath_p2_stun_defeat_01_23: -1087440133518023206
-      spr_bossdeath_p2_stun_defeat_01_24: -4429737491267339580
-      spr_bossdeath_p2_stun_defeat_01_25: -8819233721298058049
-      spr_bossdeath_p2_stun_defeat_01_26: -6004448640624055616
-      spr_bossdeath_p2_stun_defeat_01_27: 6147832078795197040
-      spr_bossdeath_p2_stun_defeat_01_28: -5148693471518325378
-      spr_bossdeath_p2_stun_defeat_01_29: 2619602581340793697
-      spr_bossdeath_p2_stun_defeat_01_3: 7728885254247767309
-      spr_bossdeath_p2_stun_defeat_01_30: 4342578082847597936
-      spr_bossdeath_p2_stun_defeat_01_31: 3050593670432851500
-      spr_bossdeath_p2_stun_defeat_01_32: -4074338729993253978
-      spr_bossdeath_p2_stun_defeat_01_33: 5587797179375288103
-      spr_bossdeath_p2_stun_defeat_01_34: -4120407247085334313
-      spr_bossdeath_p2_stun_defeat_01_35: -3072623883715369158
-      spr_bossdeath_p2_stun_defeat_01_36: -4828237422544564968
-      spr_bossdeath_p2_stun_defeat_01_37: -972960345613509338
-      spr_bossdeath_p2_stun_defeat_01_38: -1668710878576715606
-      spr_bossdeath_p2_stun_defeat_01_39: -7347184145837903650
-      spr_bossdeath_p2_stun_defeat_01_4: 7359402812849135118
-      spr_bossdeath_p2_stun_defeat_01_40: 2703621529354616632
-      spr_bossdeath_p2_stun_defeat_01_41: -8951772402922311353
-      spr_bossdeath_p2_stun_defeat_01_42: 6363640957016293437
-      spr_bossdeath_p2_stun_defeat_01_43: -4797467117045710427
-      spr_bossdeath_p2_stun_defeat_01_44: 8858157106759500687
-      spr_bossdeath_p2_stun_defeat_01_45: -6303671539949091271
-      spr_bossdeath_p2_stun_defeat_01_46: 130062067000243844
-      spr_bossdeath_p2_stun_defeat_01_5: 124896580948056545
-      spr_bossdeath_p2_stun_defeat_01_6: -7937719917725429975
-      spr_bossdeath_p2_stun_defeat_01_7: -5123080676990491043
-      spr_bossdeath_p2_stun_defeat_01_8: -4253269568982662199
-      spr_bossdeath_p2_stun_defeat_01_9: -1736968538465283077
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

@@ -67,6 +67,7 @@ namespace DeadCells.BossDeath
                 LeftArenaWall = _ctx.ArenaWalls != null && _ctx.ArenaWalls.Length > 0 ? _ctx.ArenaWalls[0] : null,
                 RightArenaWall = _ctx.ArenaWalls != null && _ctx.ArenaWalls.Length > 1 ? _ctx.ArenaWalls[1] : null,
                 BossHealthBarHud = _ctx.BossHealthBarHud,
+                BossTitleCanvasGroup = _ctx.BossTitleCanvasGroup,
                 Letterbox = _ctx.CinematicLetterbox,
                 ScreenFlashOverlay = _ctx.ScreenFlashOverlay,
                 CameraFollow = _ctx.CameraFollow,

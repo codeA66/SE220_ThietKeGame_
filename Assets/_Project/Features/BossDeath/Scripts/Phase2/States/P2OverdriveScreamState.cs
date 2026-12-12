@@ -40,16 +40,26 @@ namespace DeadCells.BossDeath
                     _ctx.CenterPosition,
                     AudioPriority.Critical);
 
-                if (_ctx.VoSource != null && _ctx.Data.Audio.OverdriveScreamVo != null && _ctx.VoSource.isActiveAndEnabled)
+                AudioClip overdriveVo = _ctx.Data.Audio.OverdriveScreamVo;
+                const string captionKey = "vo_boss2_overdrive_scream";
+                const string captionText = "[Lõi bão nứt vỡ] Bão này... thuộc về ta!";
+                if (_ctx.PlayVo != null)
                 {
-                    _ctx.VoSource.PlayOneShot(_ctx.Data.Audio.OverdriveScreamVo);
+                    _ctx.PlayVo(overdriveVo, captionKey, captionText);
                 }
+                else
+                {
+                    if (_ctx.VoSource != null && overdriveVo != null && _ctx.VoSource.isActiveAndEnabled)
+                    {
+                        _ctx.VoSource.PlayOneShot(overdriveVo);
+                    }
 
-                AudioSettingsService.EmitCaption(
-                    "vo_boss2_overdrive_scream",
-                    "[Lõi bão nứt vỡ] Bão này... thuộc về ta!",
-                    AudioBus.Vo,
-                    AudioPriority.Critical);
+                    AudioSettingsService.EmitCaption(
+                        captionKey,
+                        captionText,
+                        AudioBus.Vo,
+                        AudioPriority.Critical);
+                }
             }
 
             _ctx.CameraFollow?.Shake(0.40f, 0.36f);

@@ -109,7 +109,7 @@ TextureImporter:
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50
-  spriteMode: 1
+  spriteMode: 2
   spriteExtrude: 1
   spriteMeshType: 1
   alignment: 7
@@ -153,7 +153,7 @@ TextureImporter:
     maxTextureSize: 2048
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 1
+    textureCompression: 0
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -165,235 +165,15 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_0
-      rect:
-        serializedVersion: 2
-        x: 157
-        y: 185
-        width: 68
-        height: 109
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: d15d94be737994c00800000000000000
-      internalID: 885405068181493021
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_1
-      rect:
-        serializedVersion: 2
-        x: 414
-        y: 185
-        width: 69
-        height: 109
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: c27685d05f65c0d20800000000000000
-      internalID: 3246065041918158636
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_2
-      rect:
-        serializedVersion: 2
-        x: 671
-        y: 184
-        width: 69
-        height: 111
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 705652738894e17e0800000000000000
-      internalID: -1792914752257301241
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_3
-      rect:
-        serializedVersion: 2
-        x: 928
-        y: 183
-        width: 70
-        height: 113
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: f19d0360920184890800000000000000
-      internalID: -7473705813237769953
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_4
-      rect:
-        serializedVersion: 2
-        x: 1184
-        y: 186
-        width: 71
-        height: 111
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 9a61a9648af835020800000000000000
-      internalID: 2329363385182459561
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_5
-      rect:
-        serializedVersion: 2
-        x: 1189
-        y: 182
-        width: 12
-        height: 12
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 47af11e2a565cb470800000000000000
-      internalID: 8411693149341219444
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_6
-      rect:
-        serializedVersion: 2
-        x: 1441
-        y: 185
-        width: 72
-        height: 113
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 8d7f551a4788eac00800000000000000
-      internalID: 913817808907139032
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_7
-      rect:
-        serializedVersion: 2
-        x: 1446
-        y: 181
-        width: 12
-        height: 12
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: ba861c80457fdaed0800000000000000
-      internalID: -2400991086022399829
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_8
-      rect:
-        serializedVersion: 2
-        x: 162
-        y: 24
-        width: 73
-        height: 114
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: e9be4e6d69b7f1150800000000000000
-      internalID: 5845526729130830750
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_9
-      rect:
-        serializedVersion: 2
-        x: 167
-        y: 21
-        width: 12
-        height: 11
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: a759b2c7862f36960800000000000000
-      internalID: 7594179927250539898
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
       name: vfx_bossdeath_p2_slashes_01_10
       rect:
         serializedVersion: 2
-        x: 419
-        y: 24
-        width: 73
-        height: 115
+        x: 1024
+        y: 0
+        width: 256
+        height: 160
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -410,12 +190,12 @@ TextureImporter:
       name: vfx_bossdeath_p2_slashes_01_11
       rect:
         serializedVersion: 2
-        x: 424
-        y: 20
-        width: 12
-        height: 12
+        x: 1280
+        y: 0
+        width: 256
+        height: 160
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -429,221 +209,221 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_12
+      name: vfx_bossdeath_p2_slashes_01_00
       rect:
         serializedVersion: 2
-        x: 675
-        y: 23
-        width: 75
-        height: 117
+        x: 0
+        y: 160
+        width: 256
+        height: 160
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: c0cad6a91db6d71d0800000000000000
-      internalID: -3351403999710565364
+      spriteID: 1961d7fb0b224d74c8298d1c8a58c278
+      internalID: 2095213801
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_13
+      name: vfx_bossdeath_p2_slashes_01_01
       rect:
         serializedVersion: 2
-        x: 680
-        y: 19
-        width: 12
-        height: 12
+        x: 256
+        y: 160
+        width: 256
+        height: 160
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: c33d6e62f0eb58af0800000000000000
-      internalID: -394700420038601924
+      spriteID: 46bf34f2eba39384eba05d418a921aec
+      internalID: 81796548
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_14
+      name: vfx_bossdeath_p2_slashes_01_02
       rect:
         serializedVersion: 2
-        x: 932
-        y: 22
-        width: 76
-        height: 119
+        x: 512
+        y: 160
+        width: 256
+        height: 160
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 7dfdbb5d3907e4330800000000000000
-      internalID: 3697016124366118871
+      spriteID: 4a6ee7a6f184d5c48aa05ba9d4f42af4
+      internalID: -1189621898
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_15
+      name: vfx_bossdeath_p2_slashes_01_03
       rect:
         serializedVersion: 2
-        x: 937
-        y: 18
-        width: 12
-        height: 12
+        x: 768
+        y: 160
+        width: 256
+        height: 160
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: f6b3cf70a193e4c40800000000000000
-      internalID: 5498394979031858031
+      spriteID: eff64fbbe87d9cb47a3a42901b36b461
+      internalID: -261244398
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_16
+      name: vfx_bossdeath_p2_slashes_01_04
       rect:
         serializedVersion: 2
-        x: 1189
-        y: 26
-        width: 76
-        height: 116
+        x: 1024
+        y: 160
+        width: 256
+        height: 160
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 058e74db9bc330440800000000000000
-      internalID: 4900827587951454288
+      spriteID: 26dc873448ee4514c94d025b4744d749
+      internalID: 41969862
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_17
+      name: vfx_bossdeath_p2_slashes_01_05
       rect:
         serializedVersion: 2
-        x: 1194
-        y: 17
-        width: 12
-        height: 12
+        x: 1280
+        y: 160
+        width: 256
+        height: 160
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 06a9a2a2b1bf59850800000000000000
-      internalID: 6383284140957669984
+      spriteID: 0181f943aab6bd8429d7e2f9020f37c1
+      internalID: 1983722752
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_18
+      name: vfx_bossdeath_p2_slashes_01_06
       rect:
         serializedVersion: 2
-        x: 1205
-        y: 21
-        width: 13
-        height: 12
+        x: 0
+        y: 0
+        width: 256
+        height: 160
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 670ad79733b074f90800000000000000
-      internalID: -6969589582623039370
+      spriteID: 6546c0cbb3bbd53419623f55eb55e470
+      internalID: -611340338
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_19
+      name: vfx_bossdeath_p2_slashes_01_07
       rect:
         serializedVersion: 2
-        x: 1446
-        y: 26
-        width: 77
-        height: 117
+        x: 256
+        y: 0
+        width: 256
+        height: 160
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 543cbc263300639b0800000000000000
-      internalID: -5100889307249654971
+      spriteID: e588bb178f6a0b941a8d7e39846730d4
+      internalID: -1509476845
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_20
+      name: vfx_bossdeath_p2_slashes_01_08
       rect:
         serializedVersion: 2
-        x: 1451
-        y: 16
-        width: 12
-        height: 12
+        x: 512
+        y: 0
+        width: 256
+        height: 160
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 7da954fde7c83d1d0800000000000000
-      internalID: -3327161223157015849
+      spriteID: 48521c2a4859bce4dbe737f1e58c4ed7
+      internalID: -1262706249
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: vfx_bossdeath_p2_slashes_01_21
+      name: vfx_bossdeath_p2_slashes_01_09
       rect:
         serializedVersion: 2
-        x: 1462
-        y: 21
-        width: 13
-        height: 12
+        x: 768
+        y: 0
+        width: 256
+        height: 160
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 14f7ff6f6ea65e9f0800000000000000
-      internalID: -439827848379793599
+      spriteID: de8f1bc08ce8806409ad6bf9bcd95fe5
+      internalID: -1355830542
       vertices: []
       indices: 
       edges: []
@@ -662,28 +442,18 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      vfx_bossdeath_p2_slashes_01_0: 885405068181493021
-      vfx_bossdeath_p2_slashes_01_1: 3246065041918158636
+      vfx_bossdeath_p2_slashes_01_00: 2095213801
+      vfx_bossdeath_p2_slashes_01_01: 81796548
+      vfx_bossdeath_p2_slashes_01_02: -1189621898
+      vfx_bossdeath_p2_slashes_01_03: -261244398
+      vfx_bossdeath_p2_slashes_01_04: 41969862
+      vfx_bossdeath_p2_slashes_01_05: 1983722752
+      vfx_bossdeath_p2_slashes_01_06: -611340338
+      vfx_bossdeath_p2_slashes_01_07: -1509476845
+      vfx_bossdeath_p2_slashes_01_08: -1262706249
+      vfx_bossdeath_p2_slashes_01_09: -1355830542
       vfx_bossdeath_p2_slashes_01_10: -4755427375008397999
       vfx_bossdeath_p2_slashes_01_11: 6309453994846990683
-      vfx_bossdeath_p2_slashes_01_12: -3351403999710565364
-      vfx_bossdeath_p2_slashes_01_13: -394700420038601924
-      vfx_bossdeath_p2_slashes_01_14: 3697016124366118871
-      vfx_bossdeath_p2_slashes_01_15: 5498394979031858031
-      vfx_bossdeath_p2_slashes_01_16: 4900827587951454288
-      vfx_bossdeath_p2_slashes_01_17: 6383284140957669984
-      vfx_bossdeath_p2_slashes_01_18: -6969589582623039370
-      vfx_bossdeath_p2_slashes_01_19: -5100889307249654971
-      vfx_bossdeath_p2_slashes_01_2: -1792914752257301241
-      vfx_bossdeath_p2_slashes_01_20: -3327161223157015849
-      vfx_bossdeath_p2_slashes_01_21: -439827848379793599
-      vfx_bossdeath_p2_slashes_01_3: -7473705813237769953
-      vfx_bossdeath_p2_slashes_01_4: 2329363385182459561
-      vfx_bossdeath_p2_slashes_01_5: 8411693149341219444
-      vfx_bossdeath_p2_slashes_01_6: 913817808907139032
-      vfx_bossdeath_p2_slashes_01_7: -2400991086022399829
-      vfx_bossdeath_p2_slashes_01_8: 5845526729130830750
-      vfx_bossdeath_p2_slashes_01_9: 7594179927250539898
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

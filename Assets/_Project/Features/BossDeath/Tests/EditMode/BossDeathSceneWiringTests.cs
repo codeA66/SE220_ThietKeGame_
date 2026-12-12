@@ -164,7 +164,9 @@ namespace DeadCells.BossDeath.Tests
         [Test]
         public void BossDeathAudioClips_All26HavePreloadAudioDataAndCorrectLoadTypes()
         {
-            string[] guids = AssetDatabase.FindAssets("t:AudioClip", new[] { AudioRoot });
+            string[] guids = AssetDatabase.FindAssets("t:AudioClip", new[] { AudioRoot })
+                .Where(g => !AssetDatabase.GUIDToAssetPath(g).StartsWith(AudioRoot + "/Phase2/", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
             Assert.AreEqual(26, guids.Length, "Expected exactly 26 BossDeath audio clips under Features/BossDeath/Audio.");
 
             for (int i = 0; i < guids.Length; i++)

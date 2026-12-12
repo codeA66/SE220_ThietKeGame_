@@ -1,5 +1,6 @@
 // Additive HDR procedural storm lightning arc shader for P2_02 spires, zenith strikes, and shard arcs.
 // Enforces WCAG 2.3.1 <= 3.0 Hz flash/jitter cap inside the shader and URP 2D SRP Batcher compatibility.
+// PSO warmup: prewarmed via Assets/_Project/Settings/PrewarmShaders.shadervariants and GraphicsSettings.
 Shader "DeadCells/StormLightningArc2D"
 {
     Properties
@@ -101,11 +102,11 @@ Shader "DeadCells/StormLightningArc2D"
                 half safeCore = max(_CoreWidth, 0.01h);
                 half safeCorona = max(_CoronaWidth, 0.05h);
                 half coreMask = 1.0h - smoothstep(max(safeCore * 0.45h, 0.005h), safeCore, dist);
-                half coronaMask = pow(saturate(1.0h - dist / safeCorona), max(0.001h, 2.2h));
+                half coronaMask = pow(max(saturate(1.0h - dist / safeCorona), 1e-4h), max(0.001h, 2.2h));
 
                 half texAlpha = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv).a;
                 half energy = saturate(_Intensity) * input.color.a * texAlpha;
-                half3 rgb = (_CoronaColor.rgb * coronaMask + _CoreColor.rgb * coreMask) * input.color.rgb * energy;
+                half3 rgb = (_CoronaColor.rgb * coronaMask + _CoreColor.rgb * coreMask) * input.color.rgb;
                 half alpha = saturate(coronaMask + coreMask) * energy;
                 return half4(rgb, alpha);
             }
