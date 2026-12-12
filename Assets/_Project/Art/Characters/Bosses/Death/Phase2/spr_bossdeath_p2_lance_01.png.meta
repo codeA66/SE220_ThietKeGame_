@@ -1,0 +1,691 @@
+fileFormatVersion: 2
+guid: 89e3cbcbdacd7ac4ca1caf3ec31dfd9b
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -2008794152987520335
+    second: spr_bossdeath_p2_lance_01_0
+  - first:
+      213: 4219301304879429318
+    second: spr_bossdeath_p2_lance_01_1
+  - first:
+      213: -2701950722726176195
+    second: spr_bossdeath_p2_lance_01_2
+  - first:
+      213: 1790438886725016537
+    second: spr_bossdeath_p2_lance_01_3
+  - first:
+      213: -1733432665709755826
+    second: spr_bossdeath_p2_lance_01_4
+  - first:
+      213: -8756597261377563170
+    second: spr_bossdeath_p2_lance_01_5
+  - first:
+      213: -1751516469539217595
+    second: spr_bossdeath_p2_lance_01_6
+  - first:
+      213: 8469766315909123082
+    second: spr_bossdeath_p2_lance_01_7
+  - first:
+      213: 7688511483169328819
+    second: spr_bossdeath_p2_lance_01_8
+  - first:
+      213: -7554292735571797364
+    second: spr_bossdeath_p2_lance_01_9
+  - first:
+      213: -4864306507814310089
+    second: spr_bossdeath_p2_lance_01_10
+  - first:
+      213: 3042608080293411169
+    second: spr_bossdeath_p2_lance_01_11
+  - first:
+      213: -605991976037474758
+    second: spr_bossdeath_p2_lance_01_12
+  - first:
+      213: -9024961999360394262
+    second: spr_bossdeath_p2_lance_01_13
+  - first:
+      213: -837838396895422909
+    second: spr_bossdeath_p2_lance_01_14
+  - first:
+      213: -1709971550033384301
+    second: spr_bossdeath_p2_lance_01_15
+  - first:
+      213: 5901997884861695153
+    second: spr_bossdeath_p2_lance_01_16
+  - first:
+      213: -1144240398238032796
+    second: spr_bossdeath_p2_lance_01_17
+  - first:
+      213: 858997501763275804
+    second: spr_bossdeath_p2_lance_01_18
+  - first:
+      213: 2918215131415221682
+    second: spr_bossdeath_p2_lance_01_19
+  - first:
+      213: -6926379640748715168
+    second: spr_bossdeath_p2_lance_01_20
+  - first:
+      213: -4652033833401060577
+    second: spr_bossdeath_p2_lance_01_21
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 7
+  spritePivot: {x: 0.5, y: 0}
+  spritePixelsToUnits: 32
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 0
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_0
+      rect:
+        serializedVersion: 2
+        x: 64
+        y: 333
+        width: 168
+        height: 275
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1b21c446c545f14e0800000000000000
+      internalID: -2008794152987520335
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_1
+      rect:
+        serializedVersion: 2
+        x: 310
+        y: 332
+        width: 167
+        height: 237
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6c63ea59e28fd8a30800000000000000
+      internalID: 4219301304879429318
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_2
+      rect:
+        serializedVersion: 2
+        x: 339
+        y: 562
+        width: 60
+        height: 46
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d3adb4b122eb08ad0800000000000000
+      internalID: -2701950722726176195
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_3
+      rect:
+        serializedVersion: 2
+        x: 553
+        y: 332
+        width: 168
+        height: 237
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9db5a4b6eaae8d810800000000000000
+      internalID: 1790438886725016537
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_4
+      rect:
+        serializedVersion: 2
+        x: 584
+        y: 561
+        width: 60
+        height: 47
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e42cf46bc2c91f7e0800000000000000
+      internalID: -1733432665709755826
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_5
+      rect:
+        serializedVersion: 2
+        x: 792
+        y: 332
+        width: 169
+        height: 237
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ed59e6a6f215a7680800000000000000
+      internalID: -8756597261377563170
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_6
+      rect:
+        serializedVersion: 2
+        x: 828
+        y: 561
+        width: 60
+        height: 48
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 54f5ed60d0d51b7e0800000000000000
+      internalID: -1751516469539217595
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_7
+      rect:
+        serializedVersion: 2
+        x: 1035
+        y: 332
+        width: 166
+        height: 237
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a0c055ee697aa8570800000000000000
+      internalID: 8469766315909123082
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_8
+      rect:
+        serializedVersion: 2
+        x: 1072
+        y: 561
+        width: 60
+        height: 49
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3bec1dd557413ba60800000000000000
+      internalID: 7688511483169328819
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_9
+      rect:
+        serializedVersion: 2
+        x: 1273
+        y: 332
+        width: 167
+        height: 238
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c8adde608c2c92790800000000000000
+      internalID: -7554292735571797364
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_10
+      rect:
+        serializedVersion: 2
+        x: 1315
+        y: 562
+        width: 60
+        height: 49
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 73f6b1bd0038e7cb0800000000000000
+      internalID: -4864306507814310089
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_11
+      rect:
+        serializedVersion: 2
+        x: 70
+        y: 21
+        width: 171
+        height: 238
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1693f98bde3893a20800000000000000
+      internalID: 3042608080293411169
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_12
+      rect:
+        serializedVersion: 2
+        x: 118
+        y: 251
+        width: 60
+        height: 48
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a3e9c8b22851797f0800000000000000
+      internalID: -605991976037474758
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_13
+      rect:
+        serializedVersion: 2
+        x: 308
+        y: 21
+        width: 173
+        height: 239
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: aeb79bcb0e4e0c280800000000000000
+      internalID: -9024961999360394262
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_14
+      rect:
+        serializedVersion: 2
+        x: 359
+        y: 256
+        width: 54
+        height: 43
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3469dd5ca666f54f0800000000000000
+      internalID: -837838396895422909
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_15
+      rect:
+        serializedVersion: 2
+        x: 403
+        y: 252
+        width: 16
+        height: 25
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 39c6c306fe5f448e0800000000000000
+      internalID: -1709971550033384301
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_16
+      rect:
+        serializedVersion: 2
+        x: 547
+        y: 21
+        width: 174
+        height: 239
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1b4c9406ecb18e150800000000000000
+      internalID: 5901997884861695153
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_17
+      rect:
+        serializedVersion: 2
+        x: 600
+        y: 254
+        width: 59
+        height: 45
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 46cde559b67de10f0800000000000000
+      internalID: -1144240398238032796
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_18
+      rect:
+        serializedVersion: 2
+        x: 785
+        y: 21
+        width: 176
+        height: 239
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c1c4c8b3da5cbeb00800000000000000
+      internalID: 858997501763275804
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_19
+      rect:
+        serializedVersion: 2
+        x: 840
+        y: 255
+        width: 59
+        height: 43
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2b59c2e53359f7820800000000000000
+      internalID: 2918215131415221682
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_20
+      rect:
+        serializedVersion: 2
+        x: 1029
+        y: 21
+        width: 172
+        height: 276
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 063dcad0a6e80ef90800000000000000
+      internalID: -6926379640748715168
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_lance_01_21
+      rect:
+        serializedVersion: 2
+        x: 1272
+        y: 21
+        width: 168
+        height: 275
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f13f70540e7a07fb0800000000000000
+      internalID: -4652033833401060577
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      spr_bossdeath_p2_lance_01_0: -2008794152987520335
+      spr_bossdeath_p2_lance_01_1: 4219301304879429318
+      spr_bossdeath_p2_lance_01_10: -4864306507814310089
+      spr_bossdeath_p2_lance_01_11: 3042608080293411169
+      spr_bossdeath_p2_lance_01_12: -605991976037474758
+      spr_bossdeath_p2_lance_01_13: -9024961999360394262
+      spr_bossdeath_p2_lance_01_14: -837838396895422909
+      spr_bossdeath_p2_lance_01_15: -1709971550033384301
+      spr_bossdeath_p2_lance_01_16: 5901997884861695153
+      spr_bossdeath_p2_lance_01_17: -1144240398238032796
+      spr_bossdeath_p2_lance_01_18: 858997501763275804
+      spr_bossdeath_p2_lance_01_19: 2918215131415221682
+      spr_bossdeath_p2_lance_01_2: -2701950722726176195
+      spr_bossdeath_p2_lance_01_20: -6926379640748715168
+      spr_bossdeath_p2_lance_01_21: -4652033833401060577
+      spr_bossdeath_p2_lance_01_3: 1790438886725016537
+      spr_bossdeath_p2_lance_01_4: -1733432665709755826
+      spr_bossdeath_p2_lance_01_5: -8756597261377563170
+      spr_bossdeath_p2_lance_01_6: -1751516469539217595
+      spr_bossdeath_p2_lance_01_7: 8469766315909123082
+      spr_bossdeath_p2_lance_01_8: 7688511483169328819
+      spr_bossdeath_p2_lance_01_9: -7554292735571797364
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

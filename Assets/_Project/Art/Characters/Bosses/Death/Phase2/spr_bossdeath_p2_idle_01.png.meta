@@ -1,0 +1,483 @@
+fileFormatVersion: 2
+guid: e53ae84baaae72c4d8f95ce17393bf50
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -257625730724186769
+    second: spr_bossdeath_p2_idle_01_0
+  - first:
+      213: -2092694005918128491
+    second: spr_bossdeath_p2_idle_01_1
+  - first:
+      213: 26686809270506486
+    second: spr_bossdeath_p2_idle_01_2
+  - first:
+      213: -3799480651430045445
+    second: spr_bossdeath_p2_idle_01_3
+  - first:
+      213: 2675889953718185310
+    second: spr_bossdeath_p2_idle_01_4
+  - first:
+      213: 4668495811061631175
+    second: spr_bossdeath_p2_idle_01_5
+  - first:
+      213: -5180713032712826325
+    second: spr_bossdeath_p2_idle_01_6
+  - first:
+      213: 6054377727832969341
+    second: spr_bossdeath_p2_idle_01_7
+  - first:
+      213: -177429682118513265
+    second: spr_bossdeath_p2_idle_01_8
+  - first:
+      213: -2170316593939787513
+    second: spr_bossdeath_p2_idle_01_9
+  - first:
+      213: -4968374026236329913
+    second: spr_bossdeath_p2_idle_01_10
+  - first:
+      213: 109132557979308429
+    second: spr_bossdeath_p2_idle_01_11
+  - first:
+      213: 4422177960035550757
+    second: spr_bossdeath_p2_idle_01_12
+  - first:
+      213: 6489905035476339289
+    second: spr_bossdeath_p2_idle_01_13
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 7
+  spritePivot: {x: 0.5, y: 0}
+  spritePixelsToUnits: 32
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 0
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_idle_01_0
+      rect:
+        serializedVersion: 2
+        x: 32
+        y: 21
+        width: 145
+        height: 275
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f653f2b43cabc6cf0800000000000000
+      internalID: -257625730724186769
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_idle_01_1
+      rect:
+        serializedVersion: 2
+        x: 238
+        y: 247
+        width: 59
+        height: 47
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 59629a1a3e145f2e0800000000000000
+      internalID: -2092694005918128491
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_idle_01_2
+      rect:
+        serializedVersion: 2
+        x: 414
+        y: 246
+        width: 59
+        height: 49
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6f3d1caf28fce5000800000000000000
+      internalID: 26686809270506486
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_idle_01_3
+      rect:
+        serializedVersion: 2
+        x: 590
+        y: 249
+        width: 59
+        height: 49
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bf8da806a78854bc0800000000000000
+      internalID: -3799480651430045445
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_idle_01_4
+      rect:
+        serializedVersion: 2
+        x: 734
+        y: 21
+        width: 147
+        height: 239
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e5da8654cbba22520800000000000000
+      internalID: 2675889953718185310
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_idle_01_5
+      rect:
+        serializedVersion: 2
+        x: 766
+        y: 252
+        width: 59
+        height: 48
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7c84ab59434d9c040800000000000000
+      internalID: 4668495811061631175
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_idle_01_6
+      rect:
+        serializedVersion: 2
+        x: 910
+        y: 22
+        width: 147
+        height: 241
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b225ae102f86a18b0800000000000000
+      internalID: -5180713032712826325
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_idle_01_7
+      rect:
+        serializedVersion: 2
+        x: 942
+        y: 259
+        width: 53
+        height: 42
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d70558b4778750450800000000000000
+      internalID: 6054377727832969341
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_idle_01_8
+      rect:
+        serializedVersion: 2
+        x: 986
+        y: 256
+        width: 15
+        height: 25
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f8d27b8e4a4a98df0800000000000000
+      internalID: -177429682118513265
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_idle_01_9
+      rect:
+        serializedVersion: 2
+        x: 1087
+        y: 22
+        width: 146
+        height: 277
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 70155108e8c71e1e0800000000000000
+      internalID: -2170316593939787513
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_idle_01_10
+      rect:
+        serializedVersion: 2
+        x: 1264
+        y: 21
+        width: 144
+        height: 275
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 74008ee852acc0bb0800000000000000
+      internalID: -4968374026236329913
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_idle_01_11
+      rect:
+        serializedVersion: 2
+        x: 209
+        y: 19
+        width: 144
+        height: 236
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d8159c7bb77b38100800000000000000
+      internalID: 109132557979308429
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_idle_01_12
+      rect:
+        serializedVersion: 2
+        x: 385
+        y: 19
+        width: 144
+        height: 235
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5260b79cc6bbe5d30800000000000000
+      internalID: 4422177960035550757
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_idle_01_13
+      rect:
+        serializedVersion: 2
+        x: 561
+        y: 20
+        width: 144
+        height: 237
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 95a0699ae36c01a50800000000000000
+      internalID: 6489905035476339289
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      spr_bossdeath_p2_idle_01_0: -257625730724186769
+      spr_bossdeath_p2_idle_01_1: -2092694005918128491
+      spr_bossdeath_p2_idle_01_10: -4968374026236329913
+      spr_bossdeath_p2_idle_01_11: 109132557979308429
+      spr_bossdeath_p2_idle_01_12: 4422177960035550757
+      spr_bossdeath_p2_idle_01_13: 6489905035476339289
+      spr_bossdeath_p2_idle_01_2: 26686809270506486
+      spr_bossdeath_p2_idle_01_3: -3799480651430045445
+      spr_bossdeath_p2_idle_01_4: 2675889953718185310
+      spr_bossdeath_p2_idle_01_5: 4668495811061631175
+      spr_bossdeath_p2_idle_01_6: -5180713032712826325
+      spr_bossdeath_p2_idle_01_7: 6054377727832969341
+      spr_bossdeath_p2_idle_01_8: -177429682118513265
+      spr_bossdeath_p2_idle_01_9: -2170316593939787513
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

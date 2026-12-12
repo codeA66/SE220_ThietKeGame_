@@ -1,0 +1,899 @@
+fileFormatVersion: 2
+guid: e51a6fd2a0db08d41bf5318b608da43c
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 4142231597098776635
+    second: spr_bossdeath_p2_ult_overdrive_01_0
+  - first:
+      213: 4768920378185312053
+    second: spr_bossdeath_p2_ult_overdrive_01_1
+  - first:
+      213: -4811594881296302060
+    second: spr_bossdeath_p2_ult_overdrive_01_2
+  - first:
+      213: 8008114224431227594
+    second: spr_bossdeath_p2_ult_overdrive_01_3
+  - first:
+      213: 3427433076246343425
+    second: spr_bossdeath_p2_ult_overdrive_01_4
+  - first:
+      213: 3548088204326504312
+    second: spr_bossdeath_p2_ult_overdrive_01_5
+  - first:
+      213: 3230937706041712839
+    second: spr_bossdeath_p2_ult_overdrive_01_6
+  - first:
+      213: 895551348851239684
+    second: spr_bossdeath_p2_ult_overdrive_01_7
+  - first:
+      213: -2572312605890819300
+    second: spr_bossdeath_p2_ult_overdrive_01_8
+  - first:
+      213: -3938123001233031881
+    second: spr_bossdeath_p2_ult_overdrive_01_9
+  - first:
+      213: -4546565433107277156
+    second: spr_bossdeath_p2_ult_overdrive_01_10
+  - first:
+      213: 3991687169443856358
+    second: spr_bossdeath_p2_ult_overdrive_01_11
+  - first:
+      213: -4164453097437256326
+    second: spr_bossdeath_p2_ult_overdrive_01_12
+  - first:
+      213: -3362536513969019546
+    second: spr_bossdeath_p2_ult_overdrive_01_13
+  - first:
+      213: -8140466687866554378
+    second: spr_bossdeath_p2_ult_overdrive_01_14
+  - first:
+      213: 3761905234337423471
+    second: spr_bossdeath_p2_ult_overdrive_01_15
+  - first:
+      213: -1650190988499508575
+    second: spr_bossdeath_p2_ult_overdrive_01_16
+  - first:
+      213: -3874894587780815090
+    second: spr_bossdeath_p2_ult_overdrive_01_17
+  - first:
+      213: -3538675569336263668
+    second: spr_bossdeath_p2_ult_overdrive_01_18
+  - first:
+      213: -4955847623069076735
+    second: spr_bossdeath_p2_ult_overdrive_01_19
+  - first:
+      213: 4828657716820988320
+    second: spr_bossdeath_p2_ult_overdrive_01_20
+  - first:
+      213: -7480581258891311754
+    second: spr_bossdeath_p2_ult_overdrive_01_21
+  - first:
+      213: 2197706601679114589
+    second: spr_bossdeath_p2_ult_overdrive_01_22
+  - first:
+      213: -7396942643965122160
+    second: spr_bossdeath_p2_ult_overdrive_01_23
+  - first:
+      213: 4993012860194287314
+    second: spr_bossdeath_p2_ult_overdrive_01_24
+  - first:
+      213: -8823204257759052537
+    second: spr_bossdeath_p2_ult_overdrive_01_25
+  - first:
+      213: -8187916932949899650
+    second: spr_bossdeath_p2_ult_overdrive_01_26
+  - first:
+      213: 6913076175095870693
+    second: spr_bossdeath_p2_ult_overdrive_01_27
+  - first:
+      213: 6706636478642367288
+    second: spr_bossdeath_p2_ult_overdrive_01_28
+  - first:
+      213: -2804748933007438307
+    second: spr_bossdeath_p2_ult_overdrive_01_29
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 7
+  spritePivot: {x: 0.5, y: 0}
+  spritePixelsToUnits: 32
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 0
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_0
+      rect:
+        serializedVersion: 2
+        x: 48
+        y: 336
+        width: 161
+        height: 282
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b38b87ae0b92c7930800000000000000
+      internalID: 4142231597098776635
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_1
+      rect:
+        serializedVersion: 2
+        x: 257
+        y: 335
+        width: 160
+        height: 252
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5376bdf21db9e2240800000000000000
+      internalID: 4768920378185312053
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_2
+      rect:
+        serializedVersion: 2
+        x: 286
+        y: 571
+        width: 59
+        height: 45
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4100f39c2f7c93db0800000000000000
+      internalID: -4811594881296302060
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_3
+      rect:
+        serializedVersion: 2
+        x: 465
+        y: 334
+        width: 160
+        height: 251
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ac2e9f35579822f60800000000000000
+      internalID: 8008114224431227594
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_4
+      rect:
+        serializedVersion: 2
+        x: 494
+        y: 569
+        width: 59
+        height: 46
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 10f66193930b09f20800000000000000
+      internalID: 3427433076246343425
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_5
+      rect:
+        serializedVersion: 2
+        x: 673
+        y: 334
+        width: 160
+        height: 249
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 87782aa5c675d3130800000000000000
+      internalID: 3548088204326504312
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_6
+      rect:
+        serializedVersion: 2
+        x: 702
+        y: 567
+        width: 59
+        height: 47
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7c02804b9b896dc20800000000000000
+      internalID: 3230937706041712839
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_7
+      rect:
+        serializedVersion: 2
+        x: 881
+        y: 334
+        width: 160
+        height: 248
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 40b666af433ad6c00800000000000000
+      internalID: 895551348851239684
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_8
+      rect:
+        serializedVersion: 2
+        x: 910
+        y: 567
+        width: 59
+        height: 48
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c1b4e9a405f4d4cd0800000000000000
+      internalID: -2572312605890819300
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_9
+      rect:
+        serializedVersion: 2
+        x: 1089
+        y: 334
+        width: 160
+        height: 247
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 73db5b5def9f859c0800000000000000
+      internalID: -3938123001233031881
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_10
+      rect:
+        serializedVersion: 2
+        x: 1118
+        y: 568
+        width: 59
+        height: 48
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c9a129bc3da57e0c0800000000000000
+      internalID: -4546565433107277156
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_11
+      rect:
+        serializedVersion: 2
+        x: 1297
+        y: 335
+        width: 160
+        height: 248
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6ef7f2de452556730800000000000000
+      internalID: 3991687169443856358
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_12
+      rect:
+        serializedVersion: 2
+        x: 1326
+        y: 570
+        width: 59
+        height: 48
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a752a7bd8f3e436c0800000000000000
+      internalID: -4164453097437256326
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_13
+      rect:
+        serializedVersion: 2
+        x: 1505
+        y: 336
+        width: 159
+        height: 250
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 665a8942bded551d0800000000000000
+      internalID: -3362536513969019546
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_14
+      rect:
+        serializedVersion: 2
+        x: 1534
+        y: 572
+        width: 59
+        height: 48
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6f730db6da0470f80800000000000000
+      internalID: -8140466687866554378
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_15
+      rect:
+        serializedVersion: 2
+        x: 47
+        y: 24
+        width: 162
+        height: 254
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f606d5311e8f43430800000000000000
+      internalID: 3761905234337423471
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_16
+      rect:
+        serializedVersion: 2
+        x: 78
+        y: 262
+        width: 59
+        height: 48
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1a2afeef9085919e0800000000000000
+      internalID: -1650190988499508575
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_17
+      rect:
+        serializedVersion: 2
+        x: 255
+        y: 25
+        width: 162
+        height: 256
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e07ad3907eb993ac0800000000000000
+      internalID: -3874894587780815090
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_18
+      rect:
+        serializedVersion: 2
+        x: 286
+        y: 267
+        width: 53
+        height: 45
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c0cdb52815914eec0800000000000000
+      internalID: -3538675569336263668
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_19
+      rect:
+        serializedVersion: 2
+        x: 330
+        y: 264
+        width: 15
+        height: 25
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 103f00218da493bb0800000000000000
+      internalID: -4955847623069076735
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_20
+      rect:
+        serializedVersion: 2
+        x: 462
+        y: 26
+        width: 163
+        height: 257
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0a150113c96d20340800000000000000
+      internalID: 4828657716820988320
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_21
+      rect:
+        serializedVersion: 2
+        x: 494
+        y: 269
+        width: 53
+        height: 43
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 675c6569af2af2890800000000000000
+      internalID: -7480581258891311754
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_22
+      rect:
+        serializedVersion: 2
+        x: 538
+        y: 266
+        width: 15
+        height: 25
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d515d91a282df7e10800000000000000
+      internalID: 2197706601679114589
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_23
+      rect:
+        serializedVersion: 2
+        x: 670
+        y: 26
+        width: 163
+        height: 256
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 09925822bd7c85990800000000000000
+      internalID: -7396942643965122160
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_24
+      rect:
+        serializedVersion: 2
+        x: 702
+        y: 268
+        width: 59
+        height: 44
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2de66d20ebeba4540800000000000000
+      internalID: 4993012860194287314
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_25
+      rect:
+        serializedVersion: 2
+        x: 878
+        y: 26
+        width: 163
+        height: 255
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 70dbe83997ead8580800000000000000
+      internalID: -8823204257759052537
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_26
+      rect:
+        serializedVersion: 2
+        x: 910
+        y: 268
+        width: 59
+        height: 44
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e768d115eecae5e80800000000000000
+      internalID: -8187916932949899650
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_27
+      rect:
+        serializedVersion: 2
+        x: 1087
+        y: 26
+        width: 162
+        height: 284
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5e43ec9772e20ff50800000000000000
+      internalID: 6913076175095870693
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_28
+      rect:
+        serializedVersion: 2
+        x: 1294
+        y: 25
+        width: 163
+        height: 283
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 83ba7231852c21d50800000000000000
+      internalID: 6706636478642367288
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_ult_overdrive_01_29
+      rect:
+        serializedVersion: 2
+        x: 1504
+        y: 24
+        width: 160
+        height: 282
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d1e8fe3a4b78319d0800000000000000
+      internalID: -2804748933007438307
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      spr_bossdeath_p2_ult_overdrive_01_0: 4142231597098776635
+      spr_bossdeath_p2_ult_overdrive_01_1: 4768920378185312053
+      spr_bossdeath_p2_ult_overdrive_01_10: -4546565433107277156
+      spr_bossdeath_p2_ult_overdrive_01_11: 3991687169443856358
+      spr_bossdeath_p2_ult_overdrive_01_12: -4164453097437256326
+      spr_bossdeath_p2_ult_overdrive_01_13: -3362536513969019546
+      spr_bossdeath_p2_ult_overdrive_01_14: -8140466687866554378
+      spr_bossdeath_p2_ult_overdrive_01_15: 3761905234337423471
+      spr_bossdeath_p2_ult_overdrive_01_16: -1650190988499508575
+      spr_bossdeath_p2_ult_overdrive_01_17: -3874894587780815090
+      spr_bossdeath_p2_ult_overdrive_01_18: -3538675569336263668
+      spr_bossdeath_p2_ult_overdrive_01_19: -4955847623069076735
+      spr_bossdeath_p2_ult_overdrive_01_2: -4811594881296302060
+      spr_bossdeath_p2_ult_overdrive_01_20: 4828657716820988320
+      spr_bossdeath_p2_ult_overdrive_01_21: -7480581258891311754
+      spr_bossdeath_p2_ult_overdrive_01_22: 2197706601679114589
+      spr_bossdeath_p2_ult_overdrive_01_23: -7396942643965122160
+      spr_bossdeath_p2_ult_overdrive_01_24: 4993012860194287314
+      spr_bossdeath_p2_ult_overdrive_01_25: -8823204257759052537
+      spr_bossdeath_p2_ult_overdrive_01_26: -8187916932949899650
+      spr_bossdeath_p2_ult_overdrive_01_27: 6913076175095870693
+      spr_bossdeath_p2_ult_overdrive_01_28: 6706636478642367288
+      spr_bossdeath_p2_ult_overdrive_01_29: -2804748933007438307
+      spr_bossdeath_p2_ult_overdrive_01_3: 8008114224431227594
+      spr_bossdeath_p2_ult_overdrive_01_4: 3427433076246343425
+      spr_bossdeath_p2_ult_overdrive_01_5: 3548088204326504312
+      spr_bossdeath_p2_ult_overdrive_01_6: 3230937706041712839
+      spr_bossdeath_p2_ult_overdrive_01_7: 895551348851239684
+      spr_bossdeath_p2_ult_overdrive_01_8: -2572312605890819300
+      spr_bossdeath_p2_ult_overdrive_01_9: -3938123001233031881
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

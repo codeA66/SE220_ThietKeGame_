@@ -1,0 +1,2355 @@
+fileFormatVersion: 2
+guid: deb502aab3bf43c4ca70d6a4b41bda85
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 6898222849911511785
+    second: vfx_bossdeath_p2_telegraphs_01_0
+  - first:
+      213: 5160169846962027155
+    second: vfx_bossdeath_p2_telegraphs_01_1
+  - first:
+      213: 5157971031654683408
+    second: vfx_bossdeath_p2_telegraphs_01_2
+  - first:
+      213: -8893055818625490979
+    second: vfx_bossdeath_p2_telegraphs_01_3
+  - first:
+      213: -5126635543913628617
+    second: vfx_bossdeath_p2_telegraphs_01_4
+  - first:
+      213: -5547381081405843972
+    second: vfx_bossdeath_p2_telegraphs_01_5
+  - first:
+      213: -2564074135468420779
+    second: vfx_bossdeath_p2_telegraphs_01_6
+  - first:
+      213: 6878842417362537472
+    second: vfx_bossdeath_p2_telegraphs_01_7
+  - first:
+      213: -1099010965096474104
+    second: vfx_bossdeath_p2_telegraphs_01_8
+  - first:
+      213: 6727887735513951808
+    second: vfx_bossdeath_p2_telegraphs_01_9
+  - first:
+      213: -4101066625868034317
+    second: vfx_bossdeath_p2_telegraphs_01_10
+  - first:
+      213: 6584898176991833647
+    second: vfx_bossdeath_p2_telegraphs_01_11
+  - first:
+      213: 5445042543891392842
+    second: vfx_bossdeath_p2_telegraphs_01_12
+  - first:
+      213: 2537756470715972935
+    second: vfx_bossdeath_p2_telegraphs_01_13
+  - first:
+      213: 5787759537077109221
+    second: vfx_bossdeath_p2_telegraphs_01_14
+  - first:
+      213: 494231506961731424
+    second: vfx_bossdeath_p2_telegraphs_01_15
+  - first:
+      213: 3832162425031053878
+    second: vfx_bossdeath_p2_telegraphs_01_16
+  - first:
+      213: 6350398535299428313
+    second: vfx_bossdeath_p2_telegraphs_01_17
+  - first:
+      213: 6439301683659416039
+    second: vfx_bossdeath_p2_telegraphs_01_18
+  - first:
+      213: -8318237631019042721
+    second: vfx_bossdeath_p2_telegraphs_01_19
+  - first:
+      213: 8833575965489001301
+    second: vfx_bossdeath_p2_telegraphs_01_20
+  - first:
+      213: -1548722570631942919
+    second: vfx_bossdeath_p2_telegraphs_01_21
+  - first:
+      213: 581306141988407030
+    second: vfx_bossdeath_p2_telegraphs_01_22
+  - first:
+      213: 8505532093866895331
+    second: vfx_bossdeath_p2_telegraphs_01_23
+  - first:
+      213: -4881796429488302950
+    second: vfx_bossdeath_p2_telegraphs_01_24
+  - first:
+      213: 3368801164282936182
+    second: vfx_bossdeath_p2_telegraphs_01_25
+  - first:
+      213: 8834599390998696227
+    second: vfx_bossdeath_p2_telegraphs_01_26
+  - first:
+      213: -1665892596270354044
+    second: vfx_bossdeath_p2_telegraphs_01_27
+  - first:
+      213: -3100445227768203827
+    second: vfx_bossdeath_p2_telegraphs_01_28
+  - first:
+      213: 3440506462645051908
+    second: vfx_bossdeath_p2_telegraphs_01_29
+  - first:
+      213: -411092501422936377
+    second: vfx_bossdeath_p2_telegraphs_01_30
+  - first:
+      213: -3612181431180141972
+    second: vfx_bossdeath_p2_telegraphs_01_31
+  - first:
+      213: 6519656133644285290
+    second: vfx_bossdeath_p2_telegraphs_01_32
+  - first:
+      213: -2598944856120542008
+    second: vfx_bossdeath_p2_telegraphs_01_33
+  - first:
+      213: -6303170121756572882
+    second: vfx_bossdeath_p2_telegraphs_01_34
+  - first:
+      213: -586834981200627101
+    second: vfx_bossdeath_p2_telegraphs_01_35
+  - first:
+      213: -2830486893132773494
+    second: vfx_bossdeath_p2_telegraphs_01_36
+  - first:
+      213: 3349057037405290893
+    second: vfx_bossdeath_p2_telegraphs_01_37
+  - first:
+      213: 2590079129515816331
+    second: vfx_bossdeath_p2_telegraphs_01_38
+  - first:
+      213: -298883471437723251
+    second: vfx_bossdeath_p2_telegraphs_01_39
+  - first:
+      213: -9119898299905565751
+    second: vfx_bossdeath_p2_telegraphs_01_40
+  - first:
+      213: 2057088882591312485
+    second: vfx_bossdeath_p2_telegraphs_01_41
+  - first:
+      213: 4500844745955577176
+    second: vfx_bossdeath_p2_telegraphs_01_42
+  - first:
+      213: -855570777137560321
+    second: vfx_bossdeath_p2_telegraphs_01_43
+  - first:
+      213: -875597138740801541
+    second: vfx_bossdeath_p2_telegraphs_01_44
+  - first:
+      213: -3810708507538036462
+    second: vfx_bossdeath_p2_telegraphs_01_45
+  - first:
+      213: 2775959732305888344
+    second: vfx_bossdeath_p2_telegraphs_01_46
+  - first:
+      213: -5035747180833000165
+    second: vfx_bossdeath_p2_telegraphs_01_47
+  - first:
+      213: 5691101085159199743
+    second: vfx_bossdeath_p2_telegraphs_01_48
+  - first:
+      213: -2498599794101969585
+    second: vfx_bossdeath_p2_telegraphs_01_49
+  - first:
+      213: -1989168501850242498
+    second: vfx_bossdeath_p2_telegraphs_01_50
+  - first:
+      213: -3642355770005921239
+    second: vfx_bossdeath_p2_telegraphs_01_51
+  - first:
+      213: -7501830823307498356
+    second: vfx_bossdeath_p2_telegraphs_01_52
+  - first:
+      213: 4139561041614652763
+    second: vfx_bossdeath_p2_telegraphs_01_53
+  - first:
+      213: 6768290574752752673
+    second: vfx_bossdeath_p2_telegraphs_01_54
+  - first:
+      213: -3423509062244935202
+    second: vfx_bossdeath_p2_telegraphs_01_55
+  - first:
+      213: -2707594492924165747
+    second: vfx_bossdeath_p2_telegraphs_01_56
+  - first:
+      213: 2244863356277550814
+    second: vfx_bossdeath_p2_telegraphs_01_57
+  - first:
+      213: -611821007227913943
+    second: vfx_bossdeath_p2_telegraphs_01_58
+  - first:
+      213: -9034750384680285290
+    second: vfx_bossdeath_p2_telegraphs_01_59
+  - first:
+      213: -783646325961407636
+    second: vfx_bossdeath_p2_telegraphs_01_60
+  - first:
+      213: 3809394560326512076
+    second: vfx_bossdeath_p2_telegraphs_01_61
+  - first:
+      213: -8571468453266626409
+    second: vfx_bossdeath_p2_telegraphs_01_62
+  - first:
+      213: -2073773047463773121
+    second: vfx_bossdeath_p2_telegraphs_01_63
+  - first:
+      213: 7353554177562449580
+    second: vfx_bossdeath_p2_telegraphs_01_64
+  - first:
+      213: -8289059707180068226
+    second: vfx_bossdeath_p2_telegraphs_01_65
+  - first:
+      213: 7722700998066429139
+    second: vfx_bossdeath_p2_telegraphs_01_66
+  - first:
+      213: 7850819100428107922
+    second: vfx_bossdeath_p2_telegraphs_01_67
+  - first:
+      213: 7344720484220211464
+    second: vfx_bossdeath_p2_telegraphs_01_68
+  - first:
+      213: -8593131785218307645
+    second: vfx_bossdeath_p2_telegraphs_01_69
+  - first:
+      213: -4456395249076912725
+    second: vfx_bossdeath_p2_telegraphs_01_70
+  - first:
+      213: 4537033512344957017
+    second: vfx_bossdeath_p2_telegraphs_01_71
+  - first:
+      213: -7733395799137317353
+    second: vfx_bossdeath_p2_telegraphs_01_72
+  - first:
+      213: -5673025338924846817
+    second: vfx_bossdeath_p2_telegraphs_01_73
+  - first:
+      213: -1337668581907773828
+    second: vfx_bossdeath_p2_telegraphs_01_74
+  - first:
+      213: 230854851126696838
+    second: vfx_bossdeath_p2_telegraphs_01_75
+  - first:
+      213: 2826234237914223687
+    second: vfx_bossdeath_p2_telegraphs_01_76
+  - first:
+      213: 7300673890706000708
+    second: vfx_bossdeath_p2_telegraphs_01_77
+  - first:
+      213: 6965441884793967609
+    second: vfx_bossdeath_p2_telegraphs_01_78
+  - first:
+      213: -1623717080107002989
+    second: vfx_bossdeath_p2_telegraphs_01_79
+  - first:
+      213: 2300034440023280486
+    second: vfx_bossdeath_p2_telegraphs_01_80
+  - first:
+      213: -740872937134603100
+    second: vfx_bossdeath_p2_telegraphs_01_81
+  - first:
+      213: -2896701374574867047
+    second: vfx_bossdeath_p2_telegraphs_01_82
+  - first:
+      213: 8086517131289606027
+    second: vfx_bossdeath_p2_telegraphs_01_83
+  - first:
+      213: 4398473682995378818
+    second: vfx_bossdeath_p2_telegraphs_01_84
+  - first:
+      213: -7949669186299515171
+    second: vfx_bossdeath_p2_telegraphs_01_85
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 7
+  spritePivot: {x: 0.5, y: 0}
+  spritePixelsToUnits: 32
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 0
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_0
+      rect:
+        serializedVersion: 2
+        x: 23
+        y: 236
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9ea557632296bbf50800000000000000
+      internalID: 6898222849911511785
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_1
+      rect:
+        serializedVersion: 2
+        x: 38
+        y: 207
+        width: 53
+        height: 31
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 39a7ad4d22b9c9740800000000000000
+      internalID: 5160169846962027155
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_2
+      rect:
+        serializedVersion: 2
+        x: 99
+        y: 236
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 013588f335bc49740800000000000000
+      internalID: 5157971031654683408
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_3
+      rect:
+        serializedVersion: 2
+        x: 151
+        y: 236
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ddf5b13b9d4859480800000000000000
+      internalID: -8893055818625490979
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_4
+      rect:
+        serializedVersion: 2
+        x: 166
+        y: 207
+        width: 53
+        height: 31
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 73cf22882288ad8b0800000000000000
+      internalID: -5126635543913628617
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_5
+      rect:
+        serializedVersion: 2
+        x: 227
+        y: 236
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: cf515193c4eb303b0800000000000000
+      internalID: -5547381081405843972
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_6
+      rect:
+        serializedVersion: 2
+        x: 279
+        y: 236
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 55153a9a8249a6cd0800000000000000
+      internalID: -2564074135468420779
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_7
+      rect:
+        serializedVersion: 2
+        x: 294
+        y: 207
+        width: 53
+        height: 31
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 00c88c0abbe867f50800000000000000
+      internalID: 6878842417362537472
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_8
+      rect:
+        serializedVersion: 2
+        x: 355
+        y: 236
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 80a5a2d99578fb0f0800000000000000
+      internalID: -1099010965096474104
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_9
+      rect:
+        serializedVersion: 2
+        x: 407
+        y: 236
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 04e2404ef324e5d50800000000000000
+      internalID: 6727887735513951808
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_10
+      rect:
+        serializedVersion: 2
+        x: 422
+        y: 207
+        width: 53
+        height: 31
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3fe0de4d1a51617c0800000000000000
+      internalID: -4101066625868034317
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_11
+      rect:
+        serializedVersion: 2
+        x: 483
+        y: 236
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f2e27b1f002426b50800000000000000
+      internalID: 6584898176991833647
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_12
+      rect:
+        serializedVersion: 2
+        x: 23
+        y: 220
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a492987385da09b40800000000000000
+      internalID: 5445042543891392842
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_13
+      rect:
+        serializedVersion: 2
+        x: 99
+        y: 220
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 74d7973801ce73320800000000000000
+      internalID: 2537756470715972935
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_14
+      rect:
+        serializedVersion: 2
+        x: 151
+        y: 220
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5e14cd452a0425050800000000000000
+      internalID: 5787759537077109221
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_15
+      rect:
+        serializedVersion: 2
+        x: 227
+        y: 220
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 06f8241efecdbd600800000000000000
+      internalID: 494231506961731424
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_16
+      rect:
+        serializedVersion: 2
+        x: 279
+        y: 220
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 63253910c639e2530800000000000000
+      internalID: 3832162425031053878
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_17
+      rect:
+        serializedVersion: 2
+        x: 355
+        y: 220
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9dfeeae62d5212850800000000000000
+      internalID: 6350398535299428313
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_18
+      rect:
+        serializedVersion: 2
+        x: 407
+        y: 220
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7e12810b3cefc5950800000000000000
+      internalID: 6439301683659416039
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_19
+      rect:
+        serializedVersion: 2
+        x: 483
+        y: 220
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f58b2dd42feaf8c80800000000000000
+      internalID: -8318237631019042721
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_20
+      rect:
+        serializedVersion: 2
+        x: 23
+        y: 204
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 553766fc98a279a70800000000000000
+      internalID: 8833575965489001301
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_21
+      rect:
+        serializedVersion: 2
+        x: 99
+        y: 204
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9fc6ad90705d18ae0800000000000000
+      internalID: -1548722570631942919
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_22
+      rect:
+        serializedVersion: 2
+        x: 151
+        y: 204
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6f6c8f23bd6311800800000000000000
+      internalID: 581306141988407030
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_23
+      rect:
+        serializedVersion: 2
+        x: 227
+        y: 204
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3e7ee980068b90670800000000000000
+      internalID: 8505532093866895331
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_24
+      rect:
+        serializedVersion: 2
+        x: 279
+        y: 204
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a9454922300604cb0800000000000000
+      internalID: -4881796429488302950
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_25
+      rect:
+        serializedVersion: 2
+        x: 355
+        y: 204
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 67bb10c6fc260ce20800000000000000
+      internalID: 3368801164282936182
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_26
+      rect:
+        serializedVersion: 2
+        x: 407
+        y: 204
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3211c51a65dca9a70800000000000000
+      internalID: 8834599390998696227
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_27
+      rect:
+        serializedVersion: 2
+        x: 483
+        y: 204
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4813a5d828f81e8e0800000000000000
+      internalID: -1665892596270354044
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_28
+      rect:
+        serializedVersion: 2
+        x: 23
+        y: 188
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dc532510e7109f4d0800000000000000
+      internalID: -3100445227768203827
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_29
+      rect:
+        serializedVersion: 2
+        x: 99
+        y: 188
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 402e46136622fbf20800000000000000
+      internalID: 3440506462645051908
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_30
+      rect:
+        serializedVersion: 2
+        x: 151
+        y: 188
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7ceebda4c818b4af0800000000000000
+      internalID: -411092501422936377
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_31
+      rect:
+        serializedVersion: 2
+        x: 227
+        y: 188
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c6ade326024feddc0800000000000000
+      internalID: -3612181431180141972
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_32
+      rect:
+        serializedVersion: 2
+        x: 279
+        y: 188
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a65709ff5b87a7a50800000000000000
+      internalID: 6519656133644285290
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_33
+      rect:
+        serializedVersion: 2
+        x: 355
+        y: 188
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8cc3b145c61beebd0800000000000000
+      internalID: -2598944856120542008
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_34
+      rect:
+        serializedVersion: 2
+        x: 407
+        y: 188
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e2308dd7b24a688a0800000000000000
+      internalID: -6303170121756572882
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_35
+      rect:
+        serializedVersion: 2
+        x: 483
+        y: 188
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 36a73cb91b42bd7f0800000000000000
+      internalID: -586834981200627101
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_36
+      rect:
+        serializedVersion: 2
+        x: 23
+        y: 172
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a870c61da2718b8d0800000000000000
+      internalID: -2830486893132773494
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_37
+      rect:
+        serializedVersion: 2
+        x: 99
+        y: 172
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d818017a1ad3a7e20800000000000000
+      internalID: 3349057037405290893
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_38
+      rect:
+        serializedVersion: 2
+        x: 151
+        y: 172
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b8571f6de3fc1f320800000000000000
+      internalID: 2590079129515816331
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_39
+      rect:
+        serializedVersion: 2
+        x: 227
+        y: 172
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d8908b7f0172adbf0800000000000000
+      internalID: -298883471437723251
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_40
+      rect:
+        serializedVersion: 2
+        x: 279
+        y: 172
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9cb9076c0dc9f6180800000000000000
+      internalID: -9119898299905565751
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_41
+      rect:
+        serializedVersion: 2
+        x: 355
+        y: 172
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 56aa246907f3c8c10800000000000000
+      internalID: 2057088882591312485
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_42
+      rect:
+        serializedVersion: 2
+        x: 407
+        y: 172
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 85d8ddf2376367e30800000000000000
+      internalID: 4500844745955577176
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_43
+      rect:
+        serializedVersion: 2
+        x: 483
+        y: 172
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ff4c28449e66024f0800000000000000
+      internalID: -855570777137560321
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_44
+      rect:
+        serializedVersion: 2
+        x: 23
+        y: 156
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bff810b9a0149d3f0800000000000000
+      internalID: -875597138740801541
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_45
+      rect:
+        serializedVersion: 2
+        x: 99
+        y: 156
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 219e2a96dc4ad1bc0800000000000000
+      internalID: -3810708507538036462
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_46
+      rect:
+        serializedVersion: 2
+        x: 151
+        y: 156
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 85481ea3ba0368620800000000000000
+      internalID: 2775959732305888344
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_47
+      rect:
+        serializedVersion: 2
+        x: 227
+        y: 156
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b1536cb9e9e6d1ab0800000000000000
+      internalID: -5035747180833000165
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_48
+      rect:
+        serializedVersion: 2
+        x: 279
+        y: 156
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ff311c1c84adafe40800000000000000
+      internalID: 5691101085159199743
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_49
+      rect:
+        serializedVersion: 2
+        x: 355
+        y: 156
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f4d10b4b9b0335dd0800000000000000
+      internalID: -2498599794101969585
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_50
+      rect:
+        serializedVersion: 2
+        x: 407
+        y: 156
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e3202d069cd0564e0800000000000000
+      internalID: -1989168501850242498
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_51
+      rect:
+        serializedVersion: 2
+        x: 483
+        y: 156
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 922e337a9b0c37dc0800000000000000
+      internalID: -3642355770005921239
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_52
+      rect:
+        serializedVersion: 2
+        x: 23
+        y: 140
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c8c2ea3dc9424e790800000000000000
+      internalID: -7501830823307498356
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_53
+      rect:
+        serializedVersion: 2
+        x: 99
+        y: 140
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b55cc73c5dca27930800000000000000
+      internalID: 4139561041614652763
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_54
+      rect:
+        serializedVersion: 2
+        x: 151
+        y: 140
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 12423c4fa6ccded50800000000000000
+      internalID: 6768290574752752673
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_55
+      rect:
+        serializedVersion: 2
+        x: 227
+        y: 140
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ed95f8b75a04d70d0800000000000000
+      internalID: -3423509062244935202
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_56
+      rect:
+        serializedVersion: 2
+        x: 279
+        y: 140
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d8183757721bc6ad0800000000000000
+      internalID: -2707594492924165747
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_57
+      rect:
+        serializedVersion: 2
+        x: 355
+        y: 140
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: edee638245b572f10800000000000000
+      internalID: 2244863356277550814
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_58
+      rect:
+        serializedVersion: 2
+        x: 407
+        y: 140
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 929fe0619006287f0800000000000000
+      internalID: -611821007227913943
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_59
+      rect:
+        serializedVersion: 2
+        x: 483
+        y: 140
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 69bcecea46e1e9280800000000000000
+      internalID: -9034750384680285290
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_60
+      rect:
+        serializedVersion: 2
+        x: 12
+        y: 11
+        width: 105
+        height: 105
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c63c78781ddef15f0800000000000000
+      internalID: -783646325961407636
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_61
+      rect:
+        serializedVersion: 2
+        x: 165
+        y: 101
+        width: 13
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ccd21996b20bdd430800000000000000
+      internalID: 3809394560326512076
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_62
+      rect:
+        serializedVersion: 2
+        x: 188
+        y: 107
+        width: 15
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7986397fad60c0980800000000000000
+      internalID: -8571468453266626409
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_63
+      rect:
+        serializedVersion: 2
+        x: 213
+        y: 98
+        width: 13
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f3c7421966a7833e0800000000000000
+      internalID: -2073773047463773121
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_64
+      rect:
+        serializedVersion: 2
+        x: 268
+        y: 11
+        width: 105
+        height: 105
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ca6133e40921d0660800000000000000
+      internalID: 7353554177562449580
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_65
+      rect:
+        serializedVersion: 2
+        x: 421
+        y: 101
+        width: 13
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e7257871d1857fc80800000000000000
+      internalID: -8289059707180068226
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_66
+      rect:
+        serializedVersion: 2
+        x: 444
+        y: 107
+        width: 15
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3dcdd4024ab8c2b60800000000000000
+      internalID: 7722700998066429139
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_67
+      rect:
+        serializedVersion: 2
+        x: 469
+        y: 98
+        width: 13
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2908edc5066b3fc60800000000000000
+      internalID: 7850819100428107922
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_68
+      rect:
+        serializedVersion: 2
+        x: 147
+        y: 84
+        width: 11
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8011b7ccd50bde560800000000000000
+      internalID: 7344720484220211464
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_69
+      rect:
+        serializedVersion: 2
+        x: 230
+        y: 78
+        width: 11
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3c9c1f17b201fb880800000000000000
+      internalID: -8593131785218307645
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_70
+      rect:
+        serializedVersion: 2
+        x: 403
+        y: 84
+        width: 11
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bad3808c124b722c0800000000000000
+      internalID: -4456395249076912725
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_71
+      rect:
+        serializedVersion: 2
+        x: 486
+        y: 78
+        width: 11
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9503d55f0f7c6fe30800000000000000
+      internalID: 4537033512344957017
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_72
+      rect:
+        serializedVersion: 2
+        x: 140
+        y: 59
+        width: 9
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 71e0ce47e757da490800000000000000
+      internalID: -7733395799137317353
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_73
+      rect:
+        serializedVersion: 2
+        x: 236
+        y: 53
+        width: 9
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f11389fd28d5541b0800000000000000
+      internalID: -5673025338924846817
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_74
+      rect:
+        serializedVersion: 2
+        x: 396
+        y: 59
+        width: 9
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c76cf241385af6de0800000000000000
+      internalID: -1337668581907773828
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_75
+      rect:
+        serializedVersion: 2
+        x: 492
+        y: 53
+        width: 9
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 68b15149349243300800000000000000
+      internalID: 230854851126696838
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_76
+      rect:
+        serializedVersion: 2
+        x: 144
+        y: 36
+        width: 11
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7449ceab01dc83720800000000000000
+      internalID: 2826234237914223687
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_77
+      rect:
+        serializedVersion: 2
+        x: 227
+        y: 30
+        width: 11
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 44b00841934315560800000000000000
+      internalID: 7300673890706000708
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_78
+      rect:
+        serializedVersion: 2
+        x: 400
+        y: 36
+        width: 11
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9f395ce5d783aa060800000000000000
+      internalID: 6965441884793967609
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_79
+      rect:
+        serializedVersion: 2
+        x: 483
+        y: 30
+        width: 11
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 393dc702be56779e0800000000000000
+      internalID: -1623717080107002989
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_80
+      rect:
+        serializedVersion: 2
+        x: 159
+        y: 18
+        width: 13
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 66b80c8132d5bef10800000000000000
+      internalID: 2300034440023280486
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_81
+      rect:
+        serializedVersion: 2
+        x: 182
+        y: 11
+        width: 15
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4a4446e2df3e7b5f0800000000000000
+      internalID: -740872937134603100
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_82
+      rect:
+        serializedVersion: 2
+        x: 207
+        y: 15
+        width: 13
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 99d441c7279dcc7d0800000000000000
+      internalID: -2896701374574867047
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_83
+      rect:
+        serializedVersion: 2
+        x: 415
+        y: 18
+        width: 13
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b87b0a89c74193070800000000000000
+      internalID: 8086517131289606027
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_84
+      rect:
+        serializedVersion: 2
+        x: 438
+        y: 11
+        width: 15
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 28af7d4b2848a0d30800000000000000
+      internalID: 4398473682995378818
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_bossdeath_p2_telegraphs_01_85
+      rect:
+        serializedVersion: 2
+        x: 463
+        y: 15
+        width: 13
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ddeafb48ef91da190800000000000000
+      internalID: -7949669186299515171
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      vfx_bossdeath_p2_telegraphs_01_0: 6898222849911511785
+      vfx_bossdeath_p2_telegraphs_01_1: 5160169846962027155
+      vfx_bossdeath_p2_telegraphs_01_10: -4101066625868034317
+      vfx_bossdeath_p2_telegraphs_01_11: 6584898176991833647
+      vfx_bossdeath_p2_telegraphs_01_12: 5445042543891392842
+      vfx_bossdeath_p2_telegraphs_01_13: 2537756470715972935
+      vfx_bossdeath_p2_telegraphs_01_14: 5787759537077109221
+      vfx_bossdeath_p2_telegraphs_01_15: 494231506961731424
+      vfx_bossdeath_p2_telegraphs_01_16: 3832162425031053878
+      vfx_bossdeath_p2_telegraphs_01_17: 6350398535299428313
+      vfx_bossdeath_p2_telegraphs_01_18: 6439301683659416039
+      vfx_bossdeath_p2_telegraphs_01_19: -8318237631019042721
+      vfx_bossdeath_p2_telegraphs_01_2: 5157971031654683408
+      vfx_bossdeath_p2_telegraphs_01_20: 8833575965489001301
+      vfx_bossdeath_p2_telegraphs_01_21: -1548722570631942919
+      vfx_bossdeath_p2_telegraphs_01_22: 581306141988407030
+      vfx_bossdeath_p2_telegraphs_01_23: 8505532093866895331
+      vfx_bossdeath_p2_telegraphs_01_24: -4881796429488302950
+      vfx_bossdeath_p2_telegraphs_01_25: 3368801164282936182
+      vfx_bossdeath_p2_telegraphs_01_26: 8834599390998696227
+      vfx_bossdeath_p2_telegraphs_01_27: -1665892596270354044
+      vfx_bossdeath_p2_telegraphs_01_28: -3100445227768203827
+      vfx_bossdeath_p2_telegraphs_01_29: 3440506462645051908
+      vfx_bossdeath_p2_telegraphs_01_3: -8893055818625490979
+      vfx_bossdeath_p2_telegraphs_01_30: -411092501422936377
+      vfx_bossdeath_p2_telegraphs_01_31: -3612181431180141972
+      vfx_bossdeath_p2_telegraphs_01_32: 6519656133644285290
+      vfx_bossdeath_p2_telegraphs_01_33: -2598944856120542008
+      vfx_bossdeath_p2_telegraphs_01_34: -6303170121756572882
+      vfx_bossdeath_p2_telegraphs_01_35: -586834981200627101
+      vfx_bossdeath_p2_telegraphs_01_36: -2830486893132773494
+      vfx_bossdeath_p2_telegraphs_01_37: 3349057037405290893
+      vfx_bossdeath_p2_telegraphs_01_38: 2590079129515816331
+      vfx_bossdeath_p2_telegraphs_01_39: -298883471437723251
+      vfx_bossdeath_p2_telegraphs_01_4: -5126635543913628617
+      vfx_bossdeath_p2_telegraphs_01_40: -9119898299905565751
+      vfx_bossdeath_p2_telegraphs_01_41: 2057088882591312485
+      vfx_bossdeath_p2_telegraphs_01_42: 4500844745955577176
+      vfx_bossdeath_p2_telegraphs_01_43: -855570777137560321
+      vfx_bossdeath_p2_telegraphs_01_44: -875597138740801541
+      vfx_bossdeath_p2_telegraphs_01_45: -3810708507538036462
+      vfx_bossdeath_p2_telegraphs_01_46: 2775959732305888344
+      vfx_bossdeath_p2_telegraphs_01_47: -5035747180833000165
+      vfx_bossdeath_p2_telegraphs_01_48: 5691101085159199743
+      vfx_bossdeath_p2_telegraphs_01_49: -2498599794101969585
+      vfx_bossdeath_p2_telegraphs_01_5: -5547381081405843972
+      vfx_bossdeath_p2_telegraphs_01_50: -1989168501850242498
+      vfx_bossdeath_p2_telegraphs_01_51: -3642355770005921239
+      vfx_bossdeath_p2_telegraphs_01_52: -7501830823307498356
+      vfx_bossdeath_p2_telegraphs_01_53: 4139561041614652763
+      vfx_bossdeath_p2_telegraphs_01_54: 6768290574752752673
+      vfx_bossdeath_p2_telegraphs_01_55: -3423509062244935202
+      vfx_bossdeath_p2_telegraphs_01_56: -2707594492924165747
+      vfx_bossdeath_p2_telegraphs_01_57: 2244863356277550814
+      vfx_bossdeath_p2_telegraphs_01_58: -611821007227913943
+      vfx_bossdeath_p2_telegraphs_01_59: -9034750384680285290
+      vfx_bossdeath_p2_telegraphs_01_6: -2564074135468420779
+      vfx_bossdeath_p2_telegraphs_01_60: -783646325961407636
+      vfx_bossdeath_p2_telegraphs_01_61: 3809394560326512076
+      vfx_bossdeath_p2_telegraphs_01_62: -8571468453266626409
+      vfx_bossdeath_p2_telegraphs_01_63: -2073773047463773121
+      vfx_bossdeath_p2_telegraphs_01_64: 7353554177562449580
+      vfx_bossdeath_p2_telegraphs_01_65: -8289059707180068226
+      vfx_bossdeath_p2_telegraphs_01_66: 7722700998066429139
+      vfx_bossdeath_p2_telegraphs_01_67: 7850819100428107922
+      vfx_bossdeath_p2_telegraphs_01_68: 7344720484220211464
+      vfx_bossdeath_p2_telegraphs_01_69: -8593131785218307645
+      vfx_bossdeath_p2_telegraphs_01_7: 6878842417362537472
+      vfx_bossdeath_p2_telegraphs_01_70: -4456395249076912725
+      vfx_bossdeath_p2_telegraphs_01_71: 4537033512344957017
+      vfx_bossdeath_p2_telegraphs_01_72: -7733395799137317353
+      vfx_bossdeath_p2_telegraphs_01_73: -5673025338924846817
+      vfx_bossdeath_p2_telegraphs_01_74: -1337668581907773828
+      vfx_bossdeath_p2_telegraphs_01_75: 230854851126696838
+      vfx_bossdeath_p2_telegraphs_01_76: 2826234237914223687
+      vfx_bossdeath_p2_telegraphs_01_77: 7300673890706000708
+      vfx_bossdeath_p2_telegraphs_01_78: 6965441884793967609
+      vfx_bossdeath_p2_telegraphs_01_79: -1623717080107002989
+      vfx_bossdeath_p2_telegraphs_01_8: -1099010965096474104
+      vfx_bossdeath_p2_telegraphs_01_80: 2300034440023280486
+      vfx_bossdeath_p2_telegraphs_01_81: -740872937134603100
+      vfx_bossdeath_p2_telegraphs_01_82: -2896701374574867047
+      vfx_bossdeath_p2_telegraphs_01_83: 8086517131289606027
+      vfx_bossdeath_p2_telegraphs_01_84: 4398473682995378818
+      vfx_bossdeath_p2_telegraphs_01_85: -7949669186299515171
+      vfx_bossdeath_p2_telegraphs_01_9: 6727887735513951808
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

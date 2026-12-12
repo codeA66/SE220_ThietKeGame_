@@ -100,8 +100,22 @@ namespace DeadCells.BossDeath
         private bool _sessionEventsBound;
         private DefeatScreen _boundDefeatScreen;
         private IBossPhase _subscribedPhase;
+        private DeathPhase2Controller _subscribedPhase2;
         private bool _bossMusicPlaying;
         private bool _waitingForLoopTransition;
+        private double _phase2LoopStartDsp;
+        private bool _phase2OverdriveWaitBeat;
+        private double _phase2OverdriveFadeStartDsp;
+        private bool _phase2OverdriveFading;
+        private float _phase2OverdriveFadeElapsed;
+        private float _voDuckNormalized;
+        private float _voHoldRemaining;
+
+        private const float Phase2BeatSeconds = 0.40f;
+        private const float Phase2OverdriveSwellSeconds = 1.60f;
+        private const float Phase2OverdriveMaxGainRatio = 0.85f;
+        private const float VoDuckAttackSeconds = 0.04f;
+        private const float VoDuckReleaseSeconds = 0.22f;
 
         private float _musicIntroBaseVolume = DefaultMusicVolume;
         private float _musicLoopBaseVolume = DefaultMusicVolume;
@@ -605,6 +619,10 @@ namespace DeadCells.BossDeath
 
             StopBossMusic(restoreAmbientImmediately: true);
             StopVoiceOverAudio();
+            _voHoldRemaining = 0f;
+            _voDuckNormalized = 0f;
+            _phase2OverdriveWaitBeat = false;
+            _phase2OverdriveFading = false;
             AudioSettingsService.SetVoDuckNormalized(0f);
             _skyRig?.ResetEclipseImmediate();
 
@@ -944,6 +962,11 @@ namespace DeadCells.BossDeath
                 {
                     await PhaseTransitionSequence(completedPhase, nextPhase, ct);
                 }
+                else if (_phaseHandoffMode == EncounterPhaseHandoffMode.FakeVictoryExitAmbush &&
+                         nextPhase is DeathPhase2Controller phase2Controller)
+                {
+                    await RunDefaultPhase2AwakeningAsync(completedPhase, phase2Controller, ct);
+                }
 
                 ct.ThrowIfCancellationRequested();
 
@@ -993,6 +1016,12 @@ namespace DeadCells.BossDeath
 
                 if (finalPhase != null)
                 {
+                    if (finalPhase is DeathPhase2Controller phase2Final && phase2Final.TrueDefeatState != null)
+                    {
+                        phase2Final.TrueDefeatState.PlayVo = PlayVoWithDuckAndCaption;
+                        phase2Final.TrueDefeatState.UnlockTrueVictoryExit = UnlockTrueVictoryExit;
+                    }
+
                     await finalPhase.RunDefeatSequenceAsync(ct);
                 }
 
@@ -1363,12 +1392,102 @@ namespace DeadCells.BossDeath
             }
         }
 
+        public void StartPhase2Music(bool skipIntro)
+        {
+            _bossMusicPlaying = true;
+            _waitingForLoopTransition = false;
+            _isFadingMusic = false;
+            _restoreAmbientAfterMusicFade = false;
+            _phase2OverdriveWaitBeat = false;
+            _phase2OverdriveFading = false;
+            _phase2OverdriveFadeElapsed = 0f;
+
+            AudioClip introClip = _phase2Data != null ? _phase2Data.Audio.EclipseIntroMusic : null;
+            AudioClip loopClip = _phase2Data != null ? _phase2Data.Audio.EclipseLoopMusic : null;
+            AudioClip overdriveClip = _phase2Data != null ? _phase2Data.Audio.OverdriveStemMusic : null;
+
+            if (introClip == null && loopClip == null)
+            {
+                return;
+            }
+
+            CombatAudioHub.FadeAmbient(0f, 0.25f);
+            FadeArenaAmbience(0.25f, 0.45f);
+
+            if (!Application.isPlaying)
+            {
+                _phase2LoopStartDsp = 0.0;
+                return;
+            }
+
+            if (_musicIntroSource != null) _musicIntroSource.volume = _musicIntroBaseVolume;
+            if (_musicLoopSource != null) _musicLoopSource.volume = _musicLoopBaseVolume;
+            if (_musicOverdriveSource != null) _musicOverdriveSource.volume = 0f;
+
+            double nowDsp = AudioSettings.dspTime;
+            if (!skipIntro && introClip != null && _musicIntroSource != null && introClip.samples > 0 && introClip.frequency > 0)
+            {
+                double tIntroStart = nowDsp + MusicDspScheduleLeadSeconds;
+                double introDuration = (double)introClip.samples / introClip.frequency;
+                _phase2LoopStartDsp = tIntroStart + introDuration;
+
+                _musicIntroSource.Stop();
+                _musicIntroSource.clip = introClip;
+                _musicIntroSource.loop = false;
+                _musicIntroSource.PlayScheduled(tIntroStart);
+
+                SchedulePhase2LoopAndStem(loopClip, overdriveClip, _phase2LoopStartDsp);
+            }
+            else
+            {
+                _phase2LoopStartDsp = nowDsp + 0.02;
+                SchedulePhase2LoopAndStem(loopClip, overdriveClip, _phase2LoopStartDsp);
+            }
+        }
+
+        public void TriggerPhase2OverdriveStem()
+        {
+            if (!_bossMusicPlaying || _musicOverdriveSource == null || _musicOverdriveSource.clip == null)
+            {
+                return;
+            }
+
+            double nowDsp = AudioSettings.dspTime;
+            double mod = Math.Max(0.0, (nowDsp - _phase2LoopStartDsp) % Phase2BeatSeconds);
+            double nextBeatOffset = Math.Max(0.0, Phase2BeatSeconds - mod);
+            _phase2OverdriveFadeStartDsp = nowDsp + nextBeatOffset;
+            _phase2OverdriveWaitBeat = true;
+            _phase2OverdriveFading = false;
+            _phase2OverdriveFadeElapsed = 0f;
+        }
+
+        public void PlayVoWithDuckAndCaption(AudioClip clip, string captionKey, string captionText)
+        {
+            if (clip != null && _voSource != null && _voSource.isActiveAndEnabled)
+            {
+                _voSource.PlayOneShot(clip, 1f);
+                _voHoldRemaining = Mathf.Max(_voHoldRemaining, clip.length);
+            }
+            else if (clip != null)
+            {
+                _voHoldRemaining = Mathf.Max(_voHoldRemaining, clip.length);
+            }
+
+            if (!string.IsNullOrEmpty(captionKey) && !string.IsNullOrEmpty(captionText))
+            {
+                AudioSettingsService.EmitCaption(captionKey, captionText, AudioBus.Vo, AudioPriority.Critical);
+            }
+        }
+
         public void TickAudioFades(float unscaledDt)
         {
             if (unscaledDt <= 0f)
             {
                 return;
             }
+
+            TickVoDuck(unscaledDt);
+            TickPhase2OverdriveStem(unscaledDt);
 
             if (_isFadingMusic)
             {
@@ -1639,14 +1758,141 @@ namespace DeadCells.BossDeath
 
             _subscribedPhase = phase;
             _subscribedPhase.PhaseCompleted += HandlePhaseCompleted;
+
+            if (phase is DeathPhase2Controller phase2 && phase2.Context != null)
+            {
+                _subscribedPhase2 = phase2;
+                _subscribedPhase2.Context.OnOverdriveEntered += HandlePhase2OverdriveEntered;
+            }
         }
 
         private void UnsubscribeActivePhase()
         {
+            if (_subscribedPhase2 != null && _subscribedPhase2.Context != null)
+            {
+                _subscribedPhase2.Context.OnOverdriveEntered -= HandlePhase2OverdriveEntered;
+            }
+
+            _subscribedPhase2 = null;
+
             if (_subscribedPhase != null)
             {
                 _subscribedPhase.PhaseCompleted -= HandlePhaseCompleted;
                 _subscribedPhase = null;
+            }
+        }
+
+        private void HandlePhase2OverdriveEntered()
+        {
+            TriggerPhase2OverdriveStem();
+        }
+
+        private async Awaitable RunDefaultPhase2AwakeningAsync(
+            IBossPhase completedPhase,
+            DeathPhase2Controller phase2Controller,
+            CancellationToken ct)
+        {
+            var sequence = new Phase2AwakeningSequence();
+            var settings = new Phase2AwakeningSequence.Settings
+            {
+                CompletedPhase = completedPhase,
+                NextPhase = phase2Controller,
+                Phase1Controller = completedPhase as DeathBossController,
+                Phase2Controller = phase2Controller,
+                Phase2Data = _phase2Data != null ? _phase2Data : phase2Controller.Context?.Data,
+                Phase1Transform = (completedPhase as Component)?.transform,
+                Phase2Transform = phase2Controller.transform,
+                Player = _player,
+                PlayerInput = _playerInput,
+                Bounds = _bounds,
+                LeftArenaWall = _leftArenaWall,
+                RightArenaWall = _rightArenaWall,
+                LockBossDoor = LockBossDoor,
+                BossHealthBarHud = _bossHealthBarHud,
+                BossTitleCanvasGroup = _bossTitleCanvasGroup,
+                Letterbox = _cinematicLetterbox,
+                ScreenFlashOverlay = _flashOverlay,
+                CameraFollow = _cameraFollow,
+                HitStop = _hitStop,
+                SkyRig = _skyRig,
+                DefeatLightningFx = _defeatLightningFx,
+                SfxSource = _sfxSource,
+                VoSource = _voSource,
+                BossRimLight = phase2Controller.Context?.BossRimLight,
+                BossCoreLight = phase2Controller.Context?.BossCoreLight,
+                StartPhase2Music = StartPhase2Music,
+                PlayVo = PlayVoWithDuckAndCaption,
+                CollectVitalityRemnantIfNeeded = () => TryCollectVitalityRemnant(),
+                ClearStrayProjectiles = ClearStrayProjectilesCallback,
+                WaitUnscaled = WaitUnscaled,
+                UnscaledDeltaTimeProvider = UnscaledDeltaTimeProvider
+            };
+
+            await sequence.RunAsync(settings, ct);
+        }
+
+        private void SchedulePhase2LoopAndStem(AudioClip loopClip, AudioClip overdriveClip, double startDsp)
+        {
+            if (loopClip != null && _musicLoopSource != null)
+            {
+                _musicLoopSource.Stop();
+                _musicLoopSource.clip = loopClip;
+                _musicLoopSource.loop = true;
+                _musicLoopSource.PlayScheduled(startDsp);
+            }
+
+            if (overdriveClip != null && _musicOverdriveSource != null)
+            {
+                _musicOverdriveSource.Stop();
+                _musicOverdriveSource.clip = overdriveClip;
+                _musicOverdriveSource.loop = true;
+                _musicOverdriveSource.volume = 0f;
+                _musicOverdriveSource.PlayScheduled(startDsp);
+            }
+        }
+
+        private void TickPhase2OverdriveStem(float unscaledDt)
+        {
+            if (_musicOverdriveSource == null || _isFadingMusic)
+            {
+                return;
+            }
+
+            if (_phase2OverdriveWaitBeat && AudioSettings.dspTime >= _phase2OverdriveFadeStartDsp)
+            {
+                _phase2OverdriveWaitBeat = false;
+                _phase2OverdriveFading = true;
+                _phase2OverdriveFadeElapsed = 0f;
+            }
+
+            if (_phase2OverdriveFading)
+            {
+                _phase2OverdriveFadeElapsed += unscaledDt;
+                float t = Mathf.Clamp01(_phase2OverdriveFadeElapsed / Phase2OverdriveSwellSeconds);
+                float smooth = t * t * (3f - 2f * t);
+                _musicOverdriveSource.volume = smooth * (_musicOverdriveBaseVolume * Phase2OverdriveMaxGainRatio);
+                if (t >= 1f)
+                {
+                    _phase2OverdriveFading = false;
+                }
+            }
+        }
+
+        private void TickVoDuck(float unscaledDt)
+        {
+            bool voActive = (_voSource != null && _voSource.isPlaying) || _voHoldRemaining > 0f;
+            if (_voHoldRemaining > 0f)
+            {
+                _voHoldRemaining = Mathf.Max(0f, _voHoldRemaining - unscaledDt);
+            }
+
+            float targetDuck = voActive ? 1f : 0f;
+            float rate = voActive ? (1f / VoDuckAttackSeconds) : (1f / VoDuckReleaseSeconds);
+            float next = Mathf.MoveTowards(_voDuckNormalized, targetDuck, rate * unscaledDt);
+            if (!Mathf.Approximately(next, _voDuckNormalized))
+            {
+                _voDuckNormalized = next;
+                AudioSettingsService.SetVoDuckNormalized(_voDuckNormalized);
             }
         }
 

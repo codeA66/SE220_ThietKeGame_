@@ -1,16 +1,24 @@
+using System;
 using System.Threading;
+using DeadCells.Core.Audio;
+using DeadCells.Player;
 using UnityEngine;
 
 namespace DeadCells.BossDeath
 {
     /// <summary>
     /// Terminal Phase 2 defeat state hosting True Final Disintegration (Sequence F):
-    /// releases all pools, dissolves Boss upward (zero corpse on FloorY), and delegates
-    /// visual/audio sequencing to Phase2TrueDefeatSequence (or test DefeatSequenceRunner).
+    /// releases all pools, dissolves Boss upward (zero corpse on FloorY), and runs
+    /// Phase2TrueDefeatSequence (or test DefeatSequenceRunner).
     /// </summary>
     public sealed class P2TrueDefeatState : IDeathPhase2State
     {
         private readonly DeathPhase2Context _ctx;
+
+        public Func<float, CancellationToken, Awaitable> WaitUnscaled { get; set; }
+        public Func<float> UnscaledDeltaTimeProvider { get; set; }
+        public Action<AudioClip, string, string> PlayVo { get; set; }
+        public Action UnlockTrueVictoryExit { get; set; }
 
         public DeathPhase2Action ActionId => DeathPhase2Action.None;
         public bool GrantsSuperArmor => true;
@@ -41,22 +49,59 @@ namespace DeadCells.BossDeath
 
         public void OnInterrupted() { }
 
-        public Awaitable RunDefeatSequenceAsync(CancellationToken ct)
+        public async Awaitable RunDefeatSequenceAsync(CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
             PlayedWinJingle = false;
             WasSkipped = false;
-            _ctx.Pools?.ReturnAllToPool();
-            _ctx.SetBossVisualVisible(false);
-            _ctx.SetCorpseOnGroundFlag(false);
-            PlayedWinJingle = true;
-            return BossUnscaledWait.Completed();
+
+            var sequence = new Phase2TrueDefeatSequence();
+            var settings = new Phase2TrueDefeatSequence.Settings
+            {
+                Phase2Controller = _ctx.Controller,
+                Phase2Data = _ctx.Data,
+                BossTransform = _ctx.Controller != null ? _ctx.Controller.transform : null,
+                Player = _ctx.Player,
+                PlayerInput = _ctx.Player != null ? _ctx.Player.GetComponent<PlayerInputReader>() : null,
+                Bounds = _ctx.Bounds,
+                LeftArenaWall = _ctx.ArenaWalls != null && _ctx.ArenaWalls.Length > 0 ? _ctx.ArenaWalls[0] : null,
+                RightArenaWall = _ctx.ArenaWalls != null && _ctx.ArenaWalls.Length > 1 ? _ctx.ArenaWalls[1] : null,
+                BossHealthBarHud = _ctx.BossHealthBarHud,
+                Letterbox = _ctx.CinematicLetterbox,
+                ScreenFlashOverlay = _ctx.ScreenFlashOverlay,
+                CameraFollow = _ctx.CameraFollow,
+                HitStop = _ctx.HitStop,
+                SkyRig = _ctx.SkyRig,
+                ContactShadow = _ctx.ContactShadow,
+                SfxSource = _ctx.SfxSource,
+                VoSource = _ctx.VoSource,
+                PlayVo = PlayVo ?? PlayDefaultVo,
+                UnlockTrueVictoryExit = UnlockTrueVictoryExit,
+                WaitUnscaled = WaitUnscaled,
+                UnscaledDeltaTimeProvider = UnscaledDeltaTimeProvider
+            };
+
+            await sequence.RunAsync(settings, ct);
+            RecordSequenceOutcome(sequence.PlayedWinJingle, sequence.WasSkipped);
         }
 
         internal void RecordSequenceOutcome(bool playedWinJingle, bool wasSkipped)
         {
             PlayedWinJingle = playedWinJingle;
             WasSkipped = wasSkipped;
+        }
+
+        private void PlayDefaultVo(AudioClip clip, string captionKey, string captionText)
+        {
+            if (clip != null && _ctx.VoSource != null && _ctx.VoSource.isActiveAndEnabled)
+            {
+                _ctx.VoSource.PlayOneShot(clip);
+            }
+
+            if (!string.IsNullOrEmpty(captionKey) && !string.IsNullOrEmpty(captionText))
+            {
+                AudioSettingsService.EmitCaption(captionKey, captionText, AudioBus.Vo, AudioPriority.Critical);
+            }
         }
     }
 }

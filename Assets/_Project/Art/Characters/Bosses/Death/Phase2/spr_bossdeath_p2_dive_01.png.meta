@@ -1,0 +1,769 @@
+fileFormatVersion: 2
+guid: 6e288328c06cf194fb039346ffa0ffba
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 1581071110001326087
+    second: spr_bossdeath_p2_dive_01_0
+  - first:
+      213: 538259512742655021
+    second: spr_bossdeath_p2_dive_01_1
+  - first:
+      213: -6986514152735597835
+    second: spr_bossdeath_p2_dive_01_2
+  - first:
+      213: -4762555621553601514
+    second: spr_bossdeath_p2_dive_01_3
+  - first:
+      213: -1289899155458306642
+    second: spr_bossdeath_p2_dive_01_4
+  - first:
+      213: 47726473263491984
+    second: spr_bossdeath_p2_dive_01_5
+  - first:
+      213: 9004361549806343597
+    second: spr_bossdeath_p2_dive_01_6
+  - first:
+      213: -5963217240960790554
+    second: spr_bossdeath_p2_dive_01_7
+  - first:
+      213: -5497069825916769618
+    second: spr_bossdeath_p2_dive_01_8
+  - first:
+      213: -1139928177257930538
+    second: spr_bossdeath_p2_dive_01_9
+  - first:
+      213: 5118767750054455917
+    second: spr_bossdeath_p2_dive_01_10
+  - first:
+      213: -5297312386840207566
+    second: spr_bossdeath_p2_dive_01_11
+  - first:
+      213: -1585552862172527744
+    second: spr_bossdeath_p2_dive_01_12
+  - first:
+      213: 7790803006827000253
+    second: spr_bossdeath_p2_dive_01_13
+  - first:
+      213: -763485180817103594
+    second: spr_bossdeath_p2_dive_01_14
+  - first:
+      213: 8204926727232709156
+    second: spr_bossdeath_p2_dive_01_15
+  - first:
+      213: -4456004165576510292
+    second: spr_bossdeath_p2_dive_01_16
+  - first:
+      213: -7664884969731546461
+    second: spr_bossdeath_p2_dive_01_17
+  - first:
+      213: -4279047993738372192
+    second: spr_bossdeath_p2_dive_01_18
+  - first:
+      213: -5551555273894158566
+    second: spr_bossdeath_p2_dive_01_19
+  - first:
+      213: -3647381744279905968
+    second: spr_bossdeath_p2_dive_01_20
+  - first:
+      213: -6481518920084874786
+    second: spr_bossdeath_p2_dive_01_21
+  - first:
+      213: 6669669932302313694
+    second: spr_bossdeath_p2_dive_01_22
+  - first:
+      213: 372211152612654258
+    second: spr_bossdeath_p2_dive_01_23
+  - first:
+      213: 1787450644369371983
+    second: spr_bossdeath_p2_dive_01_24
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 7
+  spritePivot: {x: 0.5, y: 0}
+  spritePixelsToUnits: 32
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 0
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_0
+      rect:
+        serializedVersion: 2
+        x: 68
+        y: 333
+        width: 152
+        height: 275
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 708f2443cc711f510800000000000000
+      internalID: 1581071110001326087
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_1
+      rect:
+        serializedVersion: 2
+        x: 339
+        y: 569
+        width: 60
+        height: 45
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d24300ecc28487700800000000000000
+      internalID: 538259512742655021
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_2
+      rect:
+        serializedVersion: 2
+        x: 579
+        y: 574
+        width: 60
+        height: 47
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5fa94fbe46aea0f90800000000000000
+      internalID: -6986514152735597835
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_3
+      rect:
+        serializedVersion: 2
+        x: 818
+        y: 578
+        width: 60
+        height: 46
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 614024235e008edb0800000000000000
+      internalID: -4762555621553601514
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_4
+      rect:
+        serializedVersion: 2
+        x: 1028
+        y: 339
+        width: 158
+        height: 251
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: eadc4d26d8b591ee0800000000000000
+      internalID: -1289899155458306642
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_5
+      rect:
+        serializedVersion: 2
+        x: 1057
+        y: 582
+        width: 60
+        height: 42
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 09ba04d79fe89a000800000000000000
+      internalID: 47726473263491984
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_6
+      rect:
+        serializedVersion: 2
+        x: 1267
+        y: 340
+        width: 160
+        height: 253
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: da594655f1be5fc70800000000000000
+      internalID: 9004361549806343597
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_7
+      rect:
+        serializedVersion: 2
+        x: 1296
+        y: 586
+        width: 60
+        height: 38
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6ef0c0a83856e3da0800000000000000
+      internalID: -5963217240960790554
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_8
+      rect:
+        serializedVersion: 2
+        x: 1505
+        y: 341
+        width: 164
+        height: 253
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: eaa66b83e1c76b3b0800000000000000
+      internalID: -5497069825916769618
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_9
+      rect:
+        serializedVersion: 2
+        x: 1534
+        y: 587
+        width: 60
+        height: 37
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6d02515cc592e20f0800000000000000
+      internalID: -1139928177257930538
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_10
+      rect:
+        serializedVersion: 2
+        x: 310
+        y: 335
+        width: 154
+        height: 241
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d6aa8b5f524890740800000000000000
+      internalID: 5118767750054455917
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_11
+      rect:
+        serializedVersion: 2
+        x: 550
+        y: 336
+        width: 156
+        height: 246
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 23fdc16537a2c76b0800000000000000
+      internalID: -5297312386840207566
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_12
+      rect:
+        serializedVersion: 2
+        x: 789
+        y: 338
+        width: 157
+        height: 248
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0834a9d821cfef9e0800000000000000
+      internalID: -1585552862172527744
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_13
+      rect:
+        serializedVersion: 2
+        x: 64
+        y: 29
+        width: 166
+        height: 253
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: db1f7f8ae0e7e1c60800000000000000
+      internalID: 7790803006827000253
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_14
+      rect:
+        serializedVersion: 2
+        x: 93
+        y: 274
+        width: 60
+        height: 39
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6152f1ee54e8765f0800000000000000
+      internalID: -763485180817103594
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_15
+      rect:
+        serializedVersion: 2
+        x: 302
+        y: 28
+        width: 168
+        height: 253
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 42260d80361cdd170800000000000000
+      internalID: 8204926727232709156
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_16
+      rect:
+        serializedVersion: 2
+        x: 331
+        y: 276
+        width: 54
+        height: 37
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ca4b62102d71922c0800000000000000
+      internalID: -4456004165576510292
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_17
+      rect:
+        serializedVersion: 2
+        x: 375
+        y: 273
+        width: 16
+        height: 25
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3a2abe6fabbd0a590800000000000000
+      internalID: -7664884969731546461
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_18
+      rect:
+        serializedVersion: 2
+        x: 541
+        y: 27
+        width: 167
+        height: 251
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0ab50646584cd94c0800000000000000
+      internalID: -4279047993738372192
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_19
+      rect:
+        serializedVersion: 2
+        x: 570
+        y: 271
+        width: 60
+        height: 42
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a1f979c44e9e4f2b0800000000000000
+      internalID: -5551555273894158566
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_20
+      rect:
+        serializedVersion: 2
+        x: 809
+        y: 268
+        width: 60
+        height: 44
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 05993f3d0a5e16dc0800000000000000
+      internalID: -3647381744279905968
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_21
+      rect:
+        serializedVersion: 2
+        x: 1019
+        y: 24
+        width: 162
+        height: 283
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ed91e5bf1e40d06a0800000000000000
+      internalID: -6481518920084874786
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_22
+      rect:
+        serializedVersion: 2
+        x: 1259
+        y: 23
+        width: 156
+        height: 278
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ed8abfb477d6f8c50800000000000000
+      internalID: 6669669932302313694
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_23
+      rect:
+        serializedVersion: 2
+        x: 1498
+        y: 21
+        width: 150
+        height: 275
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2bc7aec321c5a2500800000000000000
+      internalID: 372211152612654258
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p2_dive_01_24
+      rect:
+        serializedVersion: 2
+        x: 780
+        y: 26
+        width: 165
+        height: 248
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f43fd2704ec4ec810800000000000000
+      internalID: 1787450644369371983
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      spr_bossdeath_p2_dive_01_0: 1581071110001326087
+      spr_bossdeath_p2_dive_01_1: 538259512742655021
+      spr_bossdeath_p2_dive_01_10: 5118767750054455917
+      spr_bossdeath_p2_dive_01_11: -5297312386840207566
+      spr_bossdeath_p2_dive_01_12: -1585552862172527744
+      spr_bossdeath_p2_dive_01_13: 7790803006827000253
+      spr_bossdeath_p2_dive_01_14: -763485180817103594
+      spr_bossdeath_p2_dive_01_15: 8204926727232709156
+      spr_bossdeath_p2_dive_01_16: -4456004165576510292
+      spr_bossdeath_p2_dive_01_17: -7664884969731546461
+      spr_bossdeath_p2_dive_01_18: -4279047993738372192
+      spr_bossdeath_p2_dive_01_19: -5551555273894158566
+      spr_bossdeath_p2_dive_01_2: -6986514152735597835
+      spr_bossdeath_p2_dive_01_20: -3647381744279905968
+      spr_bossdeath_p2_dive_01_21: -6481518920084874786
+      spr_bossdeath_p2_dive_01_22: 6669669932302313694
+      spr_bossdeath_p2_dive_01_23: 372211152612654258
+      spr_bossdeath_p2_dive_01_24: 1787450644369371983
+      spr_bossdeath_p2_dive_01_3: -4762555621553601514
+      spr_bossdeath_p2_dive_01_4: -1289899155458306642
+      spr_bossdeath_p2_dive_01_5: 47726473263491984
+      spr_bossdeath_p2_dive_01_6: 9004361549806343597
+      spr_bossdeath_p2_dive_01_7: -5963217240960790554
+      spr_bossdeath_p2_dive_01_8: -5497069825916769618
+      spr_bossdeath_p2_dive_01_9: -1139928177257930538
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
