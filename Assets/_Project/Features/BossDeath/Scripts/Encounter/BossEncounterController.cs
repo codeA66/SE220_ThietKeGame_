@@ -614,7 +614,13 @@ namespace DeadCells.BossDeath
 
             for (int i = 0; i < _phases.Count; i++)
             {
-                _phases[i]?.AbortAndCleanup();
+                IBossPhase phase = _phases[i];
+                if (phase == null || (phase is UnityEngine.Object phaseObj && phaseObj == null))
+                {
+                    continue;
+                }
+
+                phase.AbortAndCleanup();
             }
 
             StopBossMusic(restoreAmbientImmediately: true);
@@ -624,7 +630,10 @@ namespace DeadCells.BossDeath
             _phase2OverdriveWaitBeat = false;
             _phase2OverdriveFading = false;
             AudioSettingsService.SetVoDuckNormalized(0f);
-            _skyRig?.ResetEclipseImmediate();
+            if (_skyRig != null)
+            {
+                _skyRig.ResetEclipseImmediate();
+            }
 
             if (_bossHealthBarHud != null)
             {

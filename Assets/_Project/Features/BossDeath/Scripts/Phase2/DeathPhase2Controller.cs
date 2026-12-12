@@ -365,8 +365,15 @@ namespace DeadCells.BossDeath
                 Context.Pools?.ReturnAllToPool();
                 Context.Motor?.StopImmediate();
                 Context.Animator?.ClearHitFlash();
-                Context.CameraFollow?.SetCombatOrthoMultiplier(1f, 0f);
-                Context.ContactShadow?.SetHiddenOverride(false);
+                if (Context.CameraFollow != null)
+                {
+                    Context.CameraFollow.SetCombatOrthoMultiplier(1f, 0f);
+                }
+
+                if (Context.ContactShadow != null)
+                {
+                    Context.ContactShadow.SetHiddenOverride(false);
+                }
             }
 
             BossDamagePopup.ClearAllActive();
@@ -972,7 +979,10 @@ namespace DeadCells.BossDeath
                 Context.Pools?.ReturnAllToPool();
                 Context.Motor?.StopImmediate();
                 Context.Animator?.ClearHitFlash();
-                Context.CameraFollow?.SetCombatOrthoMultiplier(1f, 0f);
+                if (Context.CameraFollow != null)
+                {
+                    Context.CameraFollow.SetCombatOrthoMultiplier(1f, 0f);
+                }
             }
 
             BossDamagePopup.ClearAllActive();

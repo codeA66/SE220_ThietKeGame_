@@ -46,7 +46,10 @@ namespace DeadCells.BossDeath
             _ctx.SetUltiDarknessAlpha(0.38f);
 
             float wideZoom = _ctx.Data != null ? _ctx.Data.UltCombatOrthoMultiplier : 1.12f;
-            _ctx.CameraFollow?.SetCombatOrthoMultiplier(wideZoom, 0.45f);
+            if (_ctx.CameraFollow != null)
+            {
+                _ctx.CameraFollow.SetCombatOrthoMultiplier(wideZoom, 0.45f);
+            }
 
             Vector2 centerHover = new Vector2(_ctx.ArenaCenterX, _ctx.FloorY + 5.2f);
             _ctx.Motor?.ResetForSkillCharge();
@@ -72,7 +75,10 @@ namespace DeadCells.BossDeath
             _ctx.IsOverheatVulnerable = false;
             _ctx.HasSuperArmor = false;
             _ctx.SetUltiDarknessAlpha(0f);
-            _ctx.CameraFollow?.SetCombatOrthoMultiplier(1f, 0.55f);
+            if (_ctx.CameraFollow != null)
+            {
+                _ctx.CameraFollow.SetCombatOrthoMultiplier(1f, 0.55f);
+            }
             _centerRing = null;
             ClearPillarRefs();
         }
@@ -146,7 +152,10 @@ namespace DeadCells.BossDeath
             _ctx.IsOverheatVulnerable = false;
             _ctx.HasSuperArmor = false;
             _ctx.SetUltiDarknessAlpha(0f);
-            _ctx.CameraFollow?.SetCombatOrthoMultiplier(1f, 0f);
+            if (_ctx.CameraFollow != null)
+            {
+                _ctx.CameraFollow.SetCombatOrthoMultiplier(1f, 0f);
+            }
 
             if (_centerRing != null && _centerRing.IsActiveInPool)
             {
@@ -310,7 +319,10 @@ namespace DeadCells.BossDeath
             _ctx.HasSuperArmor = false;
             _ctx.IsOverheatVulnerable = true;
             _ctx.SetUltiDarknessAlpha(0f);
-            _ctx.CameraFollow?.SetCombatOrthoMultiplier(1f, 0.55f);
+            if (_ctx.CameraFollow != null)
+            {
+                _ctx.CameraFollow.SetCombatOrthoMultiplier(1f, 0.55f);
+            }
 
             _ctx.Motor?.MoveConstantTo(new Vector2(_ctx.ArenaCenterX, _ctx.FloorY + 1.5f), 5.0f, 1f);
             _ctx.Animator?.PlayState("p2_ult_overheat", 1f);

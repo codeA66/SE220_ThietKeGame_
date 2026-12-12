@@ -1,12 +1,18 @@
 using System.Collections;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using DeadCells.CameraSystem;
 using DeadCells.Combat;
 using DeadCells.Core;
 using DeadCells.Enemies;
+using DeadCells.HUD;
 using DeadCells.Player;
+using DeadCells.RunFlow;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -139,6 +145,162 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 yield return null;
                 Release(_keyboard.eKey);
                 yield return null;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator P03b_RoomSFlaskCapacityPickup_UpgradesCapacityTo3Of3FullAndCarriesAcrossContinuation()
+        {
+            RunSession.ClearContinuation();
+            yield return PlayModeTestHelper.LoadLevelScene();
+
+            var run = UnityEngine.Object.FindAnyObjectByType<LevelRunController>();
+            var player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            var pickup = UnityEngine.Object.FindAnyObjectByType<FlaskCapacityPickup>();
+            var flaskHud = UnityEngine.Object.FindAnyObjectByType<PlayerFlaskHud>(FindObjectsInactive.Include);
+            Assert.IsNotNull(pickup, "[P03b] Missing Room S I28_FlaskCapacityPickup.");
+            Assert.IsNotNull(flaskHud, "[P03b] Missing PlayerFlaskHud on PlayerHUD.");
+
+            yield return PlayModeTestHelper.WaitForPlaying(run);
+
+            Assert.AreEqual(2, player.Flasks.MaxFlasks);
+            Assert.AreEqual(2, player.Flasks.CurrentFlasks);
+
+            // Spend 1 flask (1/2) before picking up +1 capacity upgrade
+            Assert.IsTrue(player.Health.TakeDamage(new DamageInfo(25, 1, 0f, 0f, false, null)));
+            Assert.IsTrue(player.Flasks.TryStartDrink(false));
+            Assert.IsTrue(player.Flasks.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
+            Assert.AreEqual(1, player.Flasks.CurrentFlasks);
+
+            PlayModeTestHelper.PositionPlayerAtFeet(player, pickup.transform.position);
+            yield return new WaitForFixedUpdate();
+            yield return null;
+            Assert.IsTrue(pickup.PromptVisible, "[P03b] Room S FlaskCapacityPickup prompt must show inside trigger.");
+
+            yield return TapInteract(useGamepad: false);
+            yield return null;
+
+            Assert.IsTrue(pickup.IsCollected, "[P03b] Pickup must mark IsCollected after [E] press.");
+            Assert.AreEqual(3, player.Flasks.MaxFlasks, "[P03b] MaxFlasks must upgrade 2 -> 3.");
+            Assert.AreEqual(3, player.Flasks.CurrentFlasks, "[P03b] CurrentFlasks must refill full to 3/3.");
+            Assert.AreEqual("3/3", flaskHud.CurrentCountText, "[P03b] PlayerFlaskHud must display 3/3.");
+            Assert.IsFalse(pickup.PromptVisible);
+
+            // Capture Room S Alchemy Lore Room + PlayerFlaskHud 3/3 GPU frame
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string outDir = Path.Combine(projectRoot, "production/qa/evidence/story-boss-death-phase2");
+            Directory.CreateDirectory(outDir);
+            string capturePath = Path.Combine(outDir, "13_room_s_flask_pickup.png");
+            CapturePrisonRoomShot(Camera.main, pickup.transform.position + new Vector3(0f, 1.5f, 0f), capturePath);
+            Assert.IsTrue(File.Exists(capturePath), $"Missing Room S capture at {capturePath}");
+            Assert.Greater(new FileInfo(capturePath).Length, 10000L, $"Room S capture corrupt/empty: {capturePath}");
+
+            // Verify continuation into Stage 2 preserves 3/3 Flasks cleanly
+            try
+            {
+                Assert.IsTrue(RunSession.TryStageContinuation(RunSession.FirstStagePath, player.CaptureRunProgress()),
+                    "[P03b] RunSession.TryStageContinuation must accept Room S progress.");
+
+                AsyncOperation stage2Load = SceneManager.LoadSceneAsync("Main_Level", LoadSceneMode.Single);
+                Assert.IsNotNull(stage2Load);
+                while (!stage2Load.isDone)
+                {
+                    yield return null;
+                }
+
+                yield return null;
+                yield return null;
+
+                var stage2Player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+                Assert.IsNotNull(stage2Player, "[P03b/Stage2] Player missing in Main_Level.");
+                Assert.AreEqual(3, stage2Player.Flasks.MaxFlasks, "[P03b/Stage2] MaxFlasks == 3 must persist across Stage 1 -> 2.");
+                Assert.AreEqual(3, stage2Player.Flasks.CurrentFlasks, "[P03b/Stage2] CurrentFlasks == 3 must persist across Stage 1 -> 2.");
+            }
+            finally
+            {
+                RunSession.ClearContinuation();
+            }
+        }
+
+        private static void CapturePrisonRoomShot(Camera cam, Vector3 focusWorld, string outputPath)
+        {
+            if (cam == null)
+            {
+                return;
+            }
+
+            CameraFollow2D camFollow = cam.GetComponent<CameraFollow2D>();
+            bool prevFollow = camFollow != null && camFollow.enabled;
+            Vector3 prevCamPos = cam.transform.position;
+            float prevOrtho = cam.orthographicSize;
+            ParallaxLayer2D[] layers = UnityEngine.Object.FindObjectsByType<ParallaxLayer2D>(FindObjectsInactive.Include);
+            Canvas[] allCanvases = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include);
+            var savedCanvases = new List<(Canvas canvas, RenderMode mode, Camera worldCam, float planeDist, string layerName, int order)>();
+            var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
+            {
+                antiAliasing = 1
+            };
+            rt.Create();
+            RenderTexture prevTarget = cam.targetTexture;
+            RenderTexture prevActive = RenderTexture.active;
+            var tex = new Texture2D(1280, 720, TextureFormat.RGBA32, mipChain: false, linear: false);
+
+            try
+            {
+                if (camFollow != null) camFollow.enabled = false;
+                Vector3 camPos = new Vector3(focusWorld.x, focusWorld.y, -10f);
+                cam.transform.position = camPos;
+                cam.orthographicSize = 7.0f;
+                for (int i = 0; i < layers.Length; i++)
+                {
+                    if (layers[i] != null && layers[i].isActiveAndEnabled) layers[i].UpdateParallax(camPos);
+                }
+
+                for (int i = 0; i < allCanvases.Length; i++)
+                {
+                    Canvas c = allCanvases[i];
+                    if (c != null && c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay)
+                    {
+                        savedCanvases.Add((c, c.renderMode, c.worldCamera, c.planeDistance, c.sortingLayerName, c.sortingOrder));
+                        c.renderMode = RenderMode.ScreenSpaceCamera;
+                        c.worldCamera = cam;
+                        c.planeDistance = 5f;
+                        c.sortingLayerName = "Foreground";
+                        c.sortingOrder = 100 + c.sortingOrder;
+                    }
+                }
+
+                Canvas.ForceUpdateCanvases();
+                cam.targetTexture = rt;
+                cam.Render();
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0f, 0f, 1280, 720), 0, 0);
+                tex.Apply();
+                File.WriteAllBytes(outputPath, tex.EncodeToPNG());
+            }
+            finally
+            {
+                for (int i = 0; i < savedCanvases.Count; i++)
+                {
+                    var s = savedCanvases[i];
+                    if (s.canvas != null)
+                    {
+                        s.canvas.renderMode = s.mode;
+                        s.canvas.worldCamera = s.worldCam;
+                        s.canvas.planeDistance = s.planeDist;
+                        s.canvas.sortingLayerName = s.layerName;
+                        s.canvas.sortingOrder = s.order;
+                    }
+                }
+
+                cam.targetTexture = prevTarget;
+                RenderTexture.active = prevActive;
+                cam.transform.position = prevCamPos;
+                cam.orthographicSize = prevOrtho;
+                if (camFollow != null) camFollow.enabled = prevFollow;
+                rt.Release();
+                UnityEngine.Object.Destroy(rt);
+                UnityEngine.Object.Destroy(tex);
             }
         }
     }

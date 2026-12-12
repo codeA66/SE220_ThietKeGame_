@@ -133,6 +133,9 @@ namespace DeadCells.CameraSystem
 
         public void SetCombatOrthoMultiplier(float multiplier, float smoothTime)
         {
+            if (!this)
+                return;
+
             if (_camera == null)
                 _camera = GetComponent<Camera>();
             if (_defaultOrthoSize <= 0f)

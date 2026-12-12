@@ -26,6 +26,7 @@ namespace DeadCells.BossDeath.Tests.Play
         private const int CaptureWidth = 1280;
         private const int CaptureHeight = 720;
         private const string QaEvidenceRelativeDir = "production/qa/evidence/story-boss-death-phase1";
+        private const string Phase2QaEvidenceRelativeDir = "production/qa/evidence/story-boss-death-phase2";
 
         private readonly List<GameObject> _tempSpawned = new List<GameObject>();
 
@@ -657,7 +658,15 @@ namespace DeadCells.BossDeath.Tests.Play
                 Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(99999, 1, 0f, 0f, true, player.gameObject)));
                 Assert.IsTrue(boss.IsPhaseCompleted);
                 Assert.AreEqual(1, boss.Health.Current);
-                Assert.IsTrue(encounter.DefeatStarted);
+                if (encounter.PhaseHandoffMode == EncounterPhaseHandoffMode.FakeVictoryExitAmbush && encounter.Phases.Count >= 2)
+                {
+                    Assert.AreEqual(BossEncounterState.DefeatCinematic, encounter.State);
+                    Assert.IsTrue(encounter.IsSequenceRunning, "2-phase Phase 1 defeat must run FakeVictoryLure defeat sequence.");
+                }
+                else
+                {
+                    Assert.IsTrue(encounter.DefeatStarted);
+                }
                 Assert.IsFalse(encounter.IsBossMusicPlaying, "Boss music must begin fading out immediately on defeat.");
 
                 // Hold Skip cleanly through the live defeat sequence so the test completes deterministically and verifies unlock
@@ -674,8 +683,20 @@ namespace DeadCells.BossDeath.Tests.Play
             }
 
             Assert.IsFalse(encounter.IsSequenceRunning, "Defeat sequence must finish cleanly with zero softlock.");
-            Assert.IsTrue(encounter.IsEncounterCompleted);
-            Assert.IsTrue(encounter.IsExitUnlocked, "DAExit must unlock after defeat.");
+            if (encounter.PhaseHandoffMode == EncounterPhaseHandoffMode.FakeVictoryExitAmbush && encounter.Phases.Count >= 2)
+            {
+                Assert.AreEqual(BossEncounterState.FakeVictoryLure, encounter.State,
+                    "2-phase DeathArena must enter FakeVictoryLure after Phase 1 defeat.");
+                Assert.IsFalse(encounter.IsEncounterCompleted, "Encounter must not complete after Phase 1 fake victory.");
+                Assert.IsFalse(encounter.IsExitUnlocked, "DAExit must stay hard-locked during FakeVictoryLure.");
+                Assert.IsTrue(encounter.IsFakeVictoryDoorUnlocked, "BossDoor must open during FakeVictoryLure.");
+                Assert.IsTrue(encounter.IsVitalityRemnantAvailable, "VitalityRemnant must be granted on Phase 1 defeat.");
+            }
+            else
+            {
+                Assert.IsTrue(encounter.IsEncounterCompleted);
+                Assert.IsTrue(encounter.IsExitUnlocked, "DAExit must unlock after defeat.");
+            }
             Assert.IsTrue(boss.Context.IsBossCorpseOnGround, "Boss corpse must rest visibly on FloorY after defeat (Phase 2 hook).");
             Assert.IsFalse(boss.Context.IsBossVisualHidden, "Boss corpse visual must remain visible on the floor after defeat.");
             Assert.IsFalse(boss.IsCombatActive, "Boss must stay inactive after defeat.");
@@ -791,6 +812,344 @@ namespace DeadCells.BossDeath.Tests.Play
                 UnityEngine.Object.Destroy(tex);
                 Resources.UnloadUnusedAssets();
                 GC.Collect();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DeathArena_Phase2FullEncounter_AmbushAwakeningCombatUltTrueDefeatAndFiveQaScreenshots()
+        {
+            RunSession.ClearContinuation();
+            AsyncOperation loadOp = SceneManager.LoadSceneAsync("DeathArena", LoadSceneMode.Single);
+            Assert.IsNotNull(loadOp, "DeathArena scene must be registered in BuildSettings.");
+            while (!loadOp.isDone)
+            {
+                yield return null;
+            }
+
+            for (int i = 0; i < 6; i++)
+            {
+                yield return null;
+            }
+
+            yield return new WaitForFixedUpdate();
+
+            Camera cam = Camera.main ?? UnityEngine.Object.FindAnyObjectByType<Camera>();
+            CameraFollow2D camFollow = cam != null ? cam.GetComponent<CameraFollow2D>() : null;
+            PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            PlayerInputReader playerInput = player != null ? player.GetComponent<PlayerInputReader>() : null;
+            DeathBossController boss = UnityEngine.Object.FindAnyObjectByType<DeathBossController>();
+            DeathPhase2Controller phase2 = UnityEngine.Object.FindAnyObjectByType<DeathPhase2Controller>(FindObjectsInactive.Include);
+            DeathArenaBounds bounds = UnityEngine.Object.FindAnyObjectByType<DeathArenaBounds>();
+            BossEncounterController encounter = UnityEngine.Object.FindAnyObjectByType<BossEncounterController>();
+            BossHealthBarHud bossHud = UnityEngine.Object.FindAnyObjectByType<BossHealthBarHud>(FindObjectsInactive.Include);
+            BossCinematicLetterboxOverlay letterbox = UnityEngine.Object.FindAnyObjectByType<BossCinematicLetterboxOverlay>(FindObjectsInactive.Include);
+            CanvasGroup bossTitleCard = GameObject.Find("BossCinematicOverlays")?.transform.Find("BossTitleCard")?.GetComponent<CanvasGroup>();
+            PlayerFlaskHud flaskHud = UnityEngine.Object.FindAnyObjectByType<PlayerFlaskHud>(FindObjectsInactive.Include);
+            ParallaxLayer2D[] parallaxLayers = UnityEngine.Object.FindObjectsByType<ParallaxLayer2D>(FindObjectsInactive.Include);
+            BossArenaContactShadow[] contactShadows = UnityEngine.Object.FindObjectsByType<BossArenaContactShadow>(FindObjectsInactive.Include);
+
+            Assert.IsNotNull(cam);
+            Assert.IsNotNull(player);
+            Assert.IsNotNull(playerInput);
+            Assert.IsNotNull(boss);
+            Assert.IsNotNull(phase2, "DeathArena must include DeathPhase2Controller.");
+            Assert.IsNotNull(bounds);
+            Assert.IsNotNull(encounter);
+            Assert.IsNotNull(bossHud);
+            Assert.IsNotNull(letterbox);
+            Assert.IsNotNull(bossTitleCard);
+            Assert.IsNotNull(flaskHud, "PlayerFlaskHud must be present on PlayerHUD in DeathArena.");
+            Assert.IsFalse(phase2.gameObject.activeSelf, "Boss_Death_Phase2 must start inactive before Sequence E.");
+            Assert.AreEqual(EncounterPhaseHandoffMode.FakeVictoryExitAmbush, encounter.PhaseHandoffMode);
+            Assert.AreEqual(2, encounter.Phases.Count);
+
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string outDir = Path.Combine(projectRoot, Phase2QaEvidenceRelativeDir);
+            Directory.CreateDirectory(outDir);
+
+            // 1. Defeat Phase 1 cleanly -> FakeVictoryLure
+            PlacePlayerGrounded(player, new Vector3(-4.0f, bounds.FloorY, 0f));
+            yield return new WaitForFixedUpdate();
+            encounter.StartEncounter();
+            yield return null;
+
+            try
+            {
+                Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(99999, 1, 0f, 0f, true, player.gameObject)));
+                playerInput.SetSkipHeldForTests(true);
+                float p1Deadline = Time.realtimeSinceStartup + 8f;
+                while (encounter.IsSequenceRunning && Time.realtimeSinceStartup < p1Deadline)
+                {
+                    yield return null;
+                }
+            }
+            finally
+            {
+                playerInput.SetSkipHeldForTests(false);
+            }
+
+            Assert.AreEqual(BossEncounterState.FakeVictoryLure, encounter.State);
+            Assert.IsFalse(encounter.IsExitUnlocked, "DAExit collider must stay locked during FakeVictoryLure.");
+            Assert.IsFalse(encounter.IsEncounterCompleted);
+            Assert.IsTrue(encounter.IsVitalityRemnantAvailable);
+
+            // Spend 1 flask + 40 HP so Vitality Remnant recovery is verifiable on ambush
+            // Clear 0.5s post-cutscene grace from Phase 1 defeat before applying simulated HP/flask spend
+            player.AdvancePostCutsceneGrace(0.6f);
+            Assert.IsTrue(player.Health.TakeDamage(new DamageInfo(20, 1, 0f, 0f, false, null)));
+            Assert.IsTrue(player.Flasks.TryStartDrink(false));
+            Assert.IsTrue(player.Flasks.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
+            Assert.AreEqual(1, player.Flasks.CurrentFlasks);
+            float playerHitGraceDeadline = Time.realtimeSinceStartup + 2f;
+            while (player.Health.IsInvulnerable && Time.realtimeSinceStartup < playerHitGraceDeadline)
+            {
+                yield return null;
+            }
+            Assert.IsTrue(player.Health.TakeDamage(new DamageInfo(40, 1, 0f, 0f, false, null)));
+            int hpBeforeRemnant = player.Health.Current;
+            Assert.Less(hpBeforeRemnant, player.Health.Max, "Pre-remnant simulated damage must leave HP below Max.");
+
+            // 2. Walk Hero into ambush X-sweep beyond clamp (>11.60u) -> Shot 08 (False-Victory Ambush & clamp)
+            PlacePlayerGrounded(player, new Vector3(12.2f, bounds.FloorY, 0f));
+            yield return new WaitForFixedUpdate();
+            yield return null;
+            yield return null;
+
+            Assert.IsTrue(encounter.IsSequenceRunning, "Entering ambush zone must launch Sequence E.");
+            Assert.AreEqual(BossEncounterState.Phase2Awakening, encounter.State);
+            Assert.LessOrEqual(player.transform.position.x, BossEncounterController.AmbushHeroClampMaxX + 0.05f,
+                "Ambush trigger must clamp Hero inside RightArenaWall without pinching.");
+            Assert.IsFalse(encounter.IsVitalityRemnantAvailable, "Ambush must collect missed Vitality Remnant.");
+            Assert.AreEqual(player.Flasks.MaxFlasks, player.Flasks.CurrentFlasks, "Vitality Remnant must refill flask charges.");
+            Assert.Greater(player.Health.Current, hpBeforeRemnant, "Vitality Remnant must restore +30% MaxHP.");
+
+            CapturePlayModeFrameWithOverlays(cam, camFollow, parallaxLayers, contactShadows, 1.0f,
+                new Vector3(5.5f, 4.4f, -10f), 7.0f, Path.Combine(outDir, "08_p2_false_victory_ambush.png"));
+
+            // 3. Step Sequence E to E5 climax (Phase 2 active + Storm-Crowned Title Card + refill) -> Shot 09
+            float titleDeadline = Time.realtimeSinceStartup + 12f;
+            while ((!phase2.gameObject.activeInHierarchy || bossTitleCard.alpha < 0.7f) &&
+                   Time.realtimeSinceStartup < titleDeadline)
+            {
+                yield return null;
+            }
+
+            Assert.IsTrue(phase2.gameObject.activeInHierarchy, "Sequence E must activate Boss_Death_Phase2.");
+            Assert.GreaterOrEqual(bossTitleCard.alpha, 0.7f, "BossTitleCard must display DEATH, STORM-CROWNED / Tử Thần — Lôi Thực.");
+
+            CapturePlayModeFrameWithOverlays(cam, camFollow, parallaxLayers, contactShadows, 2.0f,
+                new Vector3(1.5f, 4.3f, -10f), 6.4f, Path.Combine(outDir, "09_p2_awakening_title_card.png"));
+
+            // Finish Sequence E cleanly via Hold-to-Skip -> Phase 2 Fighting
+            try
+            {
+                playerInput.SetSkipHeldForTests(true);
+                float seqEDeadline = Time.realtimeSinceStartup + 8f;
+                while (encounter.IsSequenceRunning && Time.realtimeSinceStartup < seqEDeadline)
+                {
+                    yield return null;
+                }
+            }
+            finally
+            {
+                playerInput.SetSkipHeldForTests(false);
+            }
+
+            Assert.IsFalse(encounter.IsSequenceRunning, "Sequence E must finish cleanly.");
+            Assert.AreEqual(BossEncounterState.Fighting, encounter.State);
+            Assert.IsTrue(phase2.IsCombatActive);
+            Assert.AreEqual(DeathPhase2Stage.Stage2A, phase2.Context.CurrentStage);
+            Assert.IsFalse(player.IsInForcedLock, "Player control must be restored after Sequence E.");
+            Assert.IsTrue(DarkFantasyHud.IsVisible);
+            Assert.IsTrue(bossHud.IsVisible);
+
+            // 4. Stage 2A combat + Storm Shard spawn & 1-HP shatter -> Shot 10
+            float combatSafeLeftX = Mathf.Max(bounds.ArenaLeftX + 1.8f, bounds.ArenaCenterX - 9.2f);
+            PlacePlayerGrounded(player, new Vector3(combatSafeLeftX, bounds.FloorY, 0f));
+            yield return new WaitForFixedUpdate();
+            phase2.TryDispatchActionState(DeathPhase2Action.CrossRend);
+            StormShardEntity spawnedShard = phase2.Context.SpawnStormShardAfterSkill();
+            Assert.IsNotNull(spawnedShard, "Stage 2A combat must spawn a destructible Storm Shard.");
+            for (int i = 0; i < 8; i++)
+            {
+                yield return null;
+            }
+
+            CapturePlayModeFrameWithOverlays(cam, camFollow, parallaxLayers, contactShadows, 3.0f,
+                new Vector3(0f, 4.4f, -10f), 7.0f, Path.Combine(outDir, "10_p2_stage2a_combat_shards.png"));
+
+            // Break 1-HP shard cleanly
+            Health shardHealth = spawnedShard.GetComponent<Health>();
+            Assert.IsNotNull(shardHealth);
+            Assert.IsTrue(shardHealth.TakeDamage(new DamageInfo(10, 1, 0f, 0f, false, player.gameObject)));
+            yield return null;
+            Assert.IsFalse(spawnedShard.gameObject.activeInHierarchy, "Destroying 1-HP Storm Shard must return it cleanly to pool.");
+
+            // 5. Escalate Stage 2B Overdrive (<= 45% HP) + P2_ULT Eclipse Judgement wide zoom -> Shot 11
+            int damageTo2B = Mathf.CeilToInt(phase2.Health.Max * 0.60f);
+            Assert.IsTrue(phase2.Health.TakeDamage(new DamageInfo(damageTo2B, 1, 0f, 0f, false, player.gameObject)));
+            float enter2BDeadline = Time.realtimeSinceStartup + 6f;
+            while (phase2.Context.CurrentStage != DeathPhase2Stage.Stage2B && Time.realtimeSinceStartup < enter2BDeadline)
+            {
+                yield return null;
+            }
+            Assert.AreEqual(DeathPhase2Stage.Stage2B, phase2.Context.CurrentStage,
+                "Dropping Phase 2 HP <= 45% must escalate cleanly to Stage 2B Overdrive.");
+
+            float screamDeadline = Time.realtimeSinceStartup + 4f;
+            while (phase2.ActiveState is P2OverdriveScreamState && Time.realtimeSinceStartup < screamDeadline)
+            {
+                yield return null;
+            }
+
+            Assert.IsTrue(player.Health.IsAlive, "Player must survive Stage 2B transition before P2_ULT test.");
+            player.Health.RestoreFull();
+            Assert.IsTrue(phase2.TryDispatchActionState(DeathPhase2Action.EclipseJudgement),
+                "Phase 2 must dispatch P2_ULT Eclipse Judgement.");
+            for (int i = 0; i < 10; i++)
+            {
+                yield return null;
+            }
+
+            Assert.IsTrue(phase2.Context.IsUltActive);
+            float ultOrtho = 7.0f * phase2.Context.Data.UltCombatOrthoMultiplier;
+            CapturePlayModeFrameWithOverlays(cam, camFollow, parallaxLayers, contactShadows, 4.0f,
+                new Vector3(0f, 4.6f, -10f), ultOrtho, Path.Combine(outDir, "11_p2_stage2b_overdrive_ult_zoom.png"));
+
+            // Advance P2_ULT until Beat 3 completes into Overheat punish window (proving zero 1-shots on Player)
+            // Safe outer corridor [+6.8 .. +9.1] stays clear of Beat 1 pillars ([2.5..4.5], [9.5..11.5]) and Beat 3 collapse (radius 6.5).
+            player.Health.RestoreFull();
+            float ultSafeRightX = Mathf.Min(bounds.ArenaRightX - 1.8f, bounds.ArenaCenterX + 8.0f);
+            PlacePlayerGrounded(player, new Vector3(ultSafeRightX, bounds.FloorY, 0f));
+            yield return new WaitForFixedUpdate();
+            float ultDeadline = Time.realtimeSinceStartup + 16f;
+            while (phase2.Context.IsUltActive && Time.realtimeSinceStartup < ultDeadline)
+            {
+                yield return null;
+            }
+
+            Assert.IsFalse(phase2.Context.IsUltActive, "P2_ULT must finish Beat 1..3 cleanly into Overheat.");
+            Assert.IsTrue(player.Health.IsAlive, $"Interactive P2_ULT must honor player positioning/limits with zero 1-shots (hp={player.Health.Current}, x={player.transform.position.x:F2}).");
+            Assert.GreaterOrEqual(player.Health.Current, 50, "Dodging Beat 1 & Beat 3 in safe corridor (+8.0u) must take <= 50% HP total during P2_ULT.");
+
+            // 6. Deliver lethal blow (WITHOUT BypassDamageFilter) -> Sequence F Dawn Finale + DAExit Unlock -> Shot 12
+            float hurtGraceDeadline = Time.realtimeSinceStartup + 2f;
+            while (phase2.Health.IsInvulnerable && Time.realtimeSinceStartup < hurtGraceDeadline)
+            {
+                yield return null;
+            }
+
+            try
+            {
+                Assert.IsTrue(phase2.Health.TakeDamage(new DamageInfo(99999, 1, 0f, 0f, true, player.gameObject)));
+                Assert.IsTrue(phase2.IsPhaseCompleted);
+                Assert.IsTrue(encounter.DefeatStarted);
+
+                playerInput.SetSkipHeldForTests(true);
+                float seqFDeadline = Time.realtimeSinceStartup + 10f;
+                while (encounter.IsSequenceRunning && Time.realtimeSinceStartup < seqFDeadline)
+                {
+                    yield return null;
+                }
+            }
+            finally
+            {
+                playerInput.SetSkipHeldForTests(false);
+            }
+
+            Assert.IsFalse(encounter.IsSequenceRunning, "Sequence F must finish cleanly with zero softlock.");
+            Assert.IsTrue(encounter.IsEncounterCompleted, "Encounter must complete only after Sequence F.");
+            Assert.IsTrue(encounter.IsExitUnlocked, "True DAExit must unlock after Sequence F.");
+            Assert.IsTrue(phase2.Context.IsBossVisualHidden, "Boss_Death_Phase2 must disintegrate visually to ZERO corpse after Sequence F.");
+            Assert.IsFalse(phase2.Context.IsBossCorpseOnGround, "Boss_Death_Phase2 must leave zero corpse on FloorY after Sequence F.");
+            Assert.IsTrue(DarkFantasyHud.IsVisible);
+            Assert.IsFalse(MinimapHud.IsSequenceBlocked);
+            Assert.IsFalse(player.IsInScriptedSequence);
+            Assert.AreEqual(1f, Time.timeScale, 1e-4f);
+
+            PlacePlayerGrounded(player, new Vector3(bounds.ArenaCenterX, bounds.FloorY, 0f));
+            yield return new WaitForFixedUpdate();
+            CapturePlayModeFrameWithOverlays(cam, camFollow, parallaxLayers, contactShadows, 5.0f,
+                new Vector3(4.0f, 4.6f, -10f), 7.0f, Path.Combine(outDir, "12_p2_true_defeat_dawn.png"));
+
+            string[] phase2Captures =
+            {
+                "08_p2_false_victory_ambush.png",
+                "09_p2_awakening_title_card.png",
+                "10_p2_stage2a_combat_shards.png",
+                "11_p2_stage2b_overdrive_ult_zoom.png",
+                "12_p2_true_defeat_dawn.png"
+            };
+            for (int i = 0; i < phase2Captures.Length; i++)
+            {
+                string fullPath = Path.Combine(outDir, phase2Captures[i]);
+                Assert.IsTrue(File.Exists(fullPath), $"Missing Phase 2 PlayMode screenshot: {fullPath}");
+                Assert.Greater(new FileInfo(fullPath).Length, 10000L, $"Phase 2 screenshot too small/corrupt: {fullPath}");
+            }
+        }
+
+        private static void CapturePlayModeFrameWithOverlays(
+            Camera cam,
+            CameraFollow2D camFollow,
+            ParallaxLayer2D[] layers,
+            BossArenaContactShadow[] contactShadows,
+            float unscaledTime,
+            Vector3 camPos,
+            float orthoSize,
+            string outputPath)
+        {
+            Canvas[] allCanvases = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include);
+            var savedCanvases = new List<(Canvas canvas, RenderMode mode, Camera worldCam, float planeDist, string layerName, int order)>();
+            bool prevCamFollowEnabled = camFollow != null && camFollow.enabled;
+            Vector3 prevCamPos = cam.transform.position;
+            float prevOrtho = cam.orthographicSize;
+
+            try
+            {
+                if (camFollow != null)
+                {
+                    camFollow.enabled = false;
+                }
+
+                for (int i = 0; i < allCanvases.Length; i++)
+                {
+                    Canvas c = allCanvases[i];
+                    if (c != null && c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay)
+                    {
+                        savedCanvases.Add((c, c.renderMode, c.worldCamera, c.planeDistance, c.sortingLayerName, c.sortingOrder));
+                        c.renderMode = RenderMode.ScreenSpaceCamera;
+                        c.worldCamera = cam;
+                        c.planeDistance = 5f;
+                        c.sortingLayerName = "Foreground";
+                        c.sortingOrder = 100 + c.sortingOrder;
+                    }
+                }
+
+                FrameCameraAndParallax(cam, layers, camPos, orthoSize);
+                SyncContactShadows(contactShadows, unscaledTime);
+                RenderPlayModeFrameToPng(cam, outputPath);
+            }
+            finally
+            {
+                for (int i = 0; i < savedCanvases.Count; i++)
+                {
+                    var s = savedCanvases[i];
+                    if (s.canvas != null)
+                    {
+                        s.canvas.renderMode = s.mode;
+                        s.canvas.worldCamera = s.worldCam;
+                        s.canvas.planeDistance = s.planeDist;
+                        s.canvas.sortingLayerName = s.layerName;
+                        s.canvas.sortingOrder = s.order;
+                    }
+                }
+
+                cam.transform.position = prevCamPos;
+                cam.orthographicSize = prevOrtho;
+                if (camFollow != null)
+                {
+                    camFollow.enabled = prevCamFollowEnabled;
+                }
             }
         }
 
