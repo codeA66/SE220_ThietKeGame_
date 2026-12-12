@@ -4,11 +4,11 @@
 - **Layer**: `Feature`
 - **Type**: `Visual/Feel`
 - **Status**: `In Progress`
-- **Story Approval**: `Approved (Checkpoint #1 — Wave 1 active)`
+- **Story Approval**: `Approved (Checkpoint #1 — Wave 3 Complete, Wave 4 T07 Ready)`
 - **Handoff Class**: `Player-facing`
 - **Estimate**: `L` *(8 DAG nodes across 4 waves in `.stackpowers/task-graph.json`)*
 - **Manifest Version**: `2026-12-11`
-- **Last Updated**: `2026-12-11`
+- **Last Updated**: `2026-12-12`
 
 ---
 
@@ -22,7 +22,7 @@
   - `design/audio/boss-death-phase2-audio-music.md` *(150 BPM DSP score, 30 audio assets, VO `-4/-3 dB` ducking, `21.68/32 MB` WebGL RAM)*
   - `docs/architecture/boss-death-phase2-architecture.md` *(Unity 6 architecture, `DeathPhase2AiDirector`, `BossSubEntityPools`, 8-node DAG)*
   - `design/balance/sim-combat-ttk-boss-death-phase2.json` *(`ags simulate combat-ttk --seed 42` PASS, `0 warnings`, `2683d45a`)*
-- **Contract & DAG**: `.stackpowers/contract.json` (`id: boss-death-phase2`, rev `2`, `endpoint: implement-and-verify`, `authority.allow_write: true`) | `.stackpowers/task-graph.json` (`graph_id: boss-death-phase2-dag`, nodes `T01`–`T08`, `hold.active: false`, integration branch `feat/boss-death-phase2`) | `.stackpowers/feature-map.json` | `.stackpowers/deferred-work.md`
+- **Contract & DAG**: `.stackpowers/contract.json` (`id: boss-death-phase2`, rev `3`, `endpoint: implement-and-verify`, `authority.allow_write: true`) | `.stackpowers/task-graph.json` (`graph_id: boss-death-phase2-dag`, nodes `T01`–`T08`, `hold.active: false`, integration branch `feat/boss-death-phase2`, `T01`–`T06` `MERGED`, `ready=["T07"]`) | `.stackpowers/feature-map.json` | `.stackpowers/deferred-work.md`
 - **Art / Style Bible**: `design/art/style-bible.yaml` *(synced with 4 canonical Phase 2 anchors `#261420`, `#36101C`, `#D9A74A`, `#D12F3F`; `32 PPU Point`, `max_delta_e: 28`, `bloom_threshold: 1.05`, `ACES`, `crimson_pro_bold.ttf` / `crimson_pro_regular.ttf` / `jetbrains_mono_regular.ttf`, zero `LegacyRuntime.ttf`)*
 - **Engine | Risk**: `Unity 6000.6.9f1 (URP 2D 17.6.0)` | `HIGH`
 - **Engine Notes**: Follow `docs/engine-reference/unity/VERSION.md` — Unity 6 URP 2D (`Rigidbody2D.linearVelocity`, `Physics2D.Overlap*` with `ContactFilter2D` + scratch array, `Core2D.hlsl` + `GetDimensions()` + identical `UnityPerMaterial` CBUFFER); zero `Awaitable.WaitForSecondsAsync` (use pause-safe `BossUnscaledWait`); zero manual `.meta` edits outside Unity; all Unity CLI runs (`unity test`, asset import, scene building) execute sequentially on one workspace.
@@ -66,9 +66,9 @@
 - **Verification Method**: `dotnet build thietkegame.slnx -m:1` + unfiltered `unity test --mode EditMode` & `--mode PlayMode` + `python .ags/cli.py simulate combat-ttk` + `python .ags/cli.py verify` + `python .ags/cli.py media check all` + Stackpowers independent verifier (`sp evidence create/validate` & `sp gate evaluate`) + Checkpoint #2 Playtest Card.
 - **Story Type**: `Visual/Feel`
 - **Required evidence**: `EditMode & PlayMode NUnit XMLs + Stackpowers independent SHA receipt + .ags/state/receipt.json (FULL) + 5 viewport PNGs (>=320x180) + .ags/state/media-receipt.json (0 FAIL) + 8 AGS Studio Panel gates + PO Gate APPROVE + media_hash[:8]`
-- **Status**: `In Progress — Wave 1 (T01 + T02) & Wave 2 (T03 + T04 + Remediation) Merged & Verified; Wave 3 (T05) Ready`
-- **Automated Tests**: `Wave 1 T01 (17/17 PASS @ a086a927) + T02 (54/54 filtered, 362/362 full @ 150aa8de) | Wave 2 T03 (cb1e5b5b) + T04 (bf44a06b) + PO/QA remediation (c3b21d9e): t03-ai-director.xml 10/10 PASS, t04-pools-shards.xml 9/9 PASS (incl. 0L GC across 50 pool cycles & real RecoverableArrow shard-kill refund), FULL unfiltered EditMode 381/381 PASS (0 failed, 0 errors, 0 skipped, .stackpowers/evidence/wave2-editmode-full.xml); sp scope review PASS (extra: []); independent wave2-verifier receipts t03-receipt.json & t04-receipt.json (sp gate evaluate PASS, 0 violations); Studio Panel APPROVE (LP-CODE-REVIEW, QL-TEST-COVERAGE, PF-PERF-PSO [0 B micro-metrics; Profiler/PSO in T07-T08]); Codex PO Gate (gpt-6-astra xhigh) APPROVE — Wave 3 T05 GO; ags check coherence MATCH & check creativity PASS`
-- **Run & Visual Observation**: `Wave 1 (T01+T02) + Wave 2 (T03 DeathPhase2AiDirector/IGameRandom + T04 BossSubEntityPools/5 hazard-shard entities + PO/QA fixes) verified & locally integrated on feat/boss-death-phase2 @ c3b21d9e; Wave 3 (T05) ready. Runtime visual captures 08..12 & PlayMode scheduled in Wave 4 T08.`
+- **Status**: `In Progress — Wave 1 (T01 + T02), Wave 2 (T03 + T04) & Wave 3 (T05 + T06) Merged & Verified; Wave 4 (T07) Ready`
+- **Automated Tests**: `Wave 1 T01 (17/17 PASS @ a086a927) + T02 (54/54 filtered, 362/362 full @ 150aa8de) | Wave 2 T03 (cb1e5b5b) + T04 (bf44a06b) + remediation (c3b21d9e, 381/381 full) | Wave 3 T05 (81d280c2, t05-controller-states.xml 16/16 PASS, t05-receipt.json PASS) + T06 (12df6f4c -> 5dbae5a8 -> c5a977a3, t06-sequences.xml 20/20 PASS, FULL unfiltered EditMode 393/393 PASS in .stackpowers/evidence/wave3-editmode-full.xml, 0 failed / 0 inconclusive / 0 skipped); ags media check all (6,565 items, 0 FAIL, 0 Phase 2 warnings, 58/58 Phase 2 sprites/normals/VFX/LUT/shaders/audio PASS, media_hash[:8]=62476af8); sp scope review PASS (extra=[], threshold_weakening=[]); independent wave3-verifier receipts t05-receipt.json & t06-receipt.json (sp gate evaluate PASS, 0 violations); Studio Panel APPROVE (code-reviewer, unity-shader-specialist, visual-critic VC-VISUAL-QA, qa-lead QL-TEST-COVERAGE); Codex PO Gate (gpt-6.3-astra xhigh) APPROVE — Wave 4 T07 cleared`
+- **Run & Visual Observation**: `Wave 1 (T01+T02) + Wave 2 (T03+T04) + Wave 3 (T05 DeathPhase2Controller/Context/11 FSM states + T06 Sequence E/F, BossEncounterController Phase 2 music/VO ducking, 2 URP 2D shaders, 26 bespoke Phase 2 PNGs with SpriteImportMode.Multiple/_NormalMap/Linear-sRGB parity, 30 DMCA-safe 150 BPM audio assets) verified & locally integrated on feat/boss-death-phase2 @ c5a977a3; Wave 4 (T07) ready. Live PlayMode captures 08..12 & full regression scheduled in Wave 4 T08.`
 
 ## Completion Notes
 
