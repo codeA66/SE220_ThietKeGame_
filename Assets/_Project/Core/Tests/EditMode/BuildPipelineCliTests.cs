@@ -90,7 +90,7 @@ namespace DeadCells.Core.Tests
 
             Assert.IsTrue(ok, error);
             Assert.GreaterOrEqual(scenes.Length, 1);
-            Assert.AreEqual("Assets/_Project/Scenes/NhaGiamGiengChuong.unity", scenes[0]);
+            Assert.AreEqual("Assets/_Project/Scenes/MainMenu.unity", scenes[0]);
         }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace DeadCells.NhaGiamGiengChuong
 {
@@ -52,6 +53,7 @@ namespace DeadCells.NhaGiamGiengChuong
             _replayButton = replayButton;
             _showCount = 0;
             _displayedOutcome = null;
+            ApplyResponsiveStyle();
             if (_panelRoot != null)
                 _panelRoot.SetActive(false);
             if (isActiveAndEnabled)
@@ -60,8 +62,64 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private void Awake()
         {
+            ApplyResponsiveStyle();
             if (_panelRoot != null && (_run == null || !_run.HasOutcome))
                 _panelRoot.SetActive(false);
+        }
+
+        private void ApplyResponsiveStyle()
+        {
+            if (_panelRoot == null)
+                return;
+
+            SetCenteredRect(_panelRoot.transform.Find("CardBorder") as RectTransform, new Vector2(860f, 440f), Vector2.zero);
+            var fill = _panelRoot.transform.Find("CardBorder/CardFill");
+            SetCenteredRect(fill as RectTransform, new Vector2(852f, 432f), Vector2.zero);
+            SetCenteredRect(fill != null ? fill.Find("TitleText") as RectTransform : null, new Vector2(740f, 96f), new Vector2(0f, 136f));
+            SetCenteredRect(fill != null ? fill.Find("Divider") as RectTransform : null, new Vector2(640f, 2f), new Vector2(0f, 70f));
+            SetCenteredRect(fill != null ? fill.Find("SubtitleText") as RectTransform : null, new Vector2(780f, 156f), new Vector2(0f, -28f));
+            SetCenteredRect(fill != null ? fill.Find("ReplayButton") as RectTransform : null, new Vector2(320f, 68f), new Vector2(0f, -168f));
+
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (_titleText != null)
+            {
+                if (font != null) _titleText.font = font;
+                _titleText.resizeTextForBestFit = true;
+                _titleText.resizeTextMinSize = 36;
+                _titleText.resizeTextMaxSize = 64;
+                _titleText.color = new Color32(236, 190, 86, 255);
+            }
+            if (_subtitleText != null)
+            {
+                if (font != null) _subtitleText.font = font;
+                _subtitleText.alignment = TextAnchor.MiddleCenter;
+                _subtitleText.resizeTextForBestFit = true;
+                _subtitleText.resizeTextMinSize = 16;
+                _subtitleText.resizeTextMaxSize = 24;
+                _subtitleText.horizontalOverflow = HorizontalWrapMode.Wrap;
+                _subtitleText.verticalOverflow = VerticalWrapMode.Overflow;
+                _subtitleText.color = new Color32(226, 212, 184, 255);
+            }
+            if (_replayButton != null)
+            {
+                var colors = _replayButton.colors;
+                colors.normalColor = new Color32(48, 40, 36, 255);
+                colors.highlightedColor = new Color32(236, 190, 86, 255);
+                colors.selectedColor = colors.highlightedColor;
+                colors.pressedColor = new Color32(150, 16, 26, 255);
+                colors.fadeDuration = 0.12f;
+                _replayButton.colors = colors;
+                _replayButton.navigation = new Navigation { mode = Navigation.Mode.Automatic };
+            }
+        }
+
+        private static void SetCenteredRect(RectTransform rect, Vector2 size, Vector2 position)
+        {
+            if (rect == null)
+                return;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
         }
 
         private void OnEnable()
@@ -110,7 +168,7 @@ namespace DeadCells.NhaGiamGiengChuong
                 if (unlockedReserve)
                     details += "\nĐã mở Dự trữ tiếp tế. Rương hồi máu thêm 1 lượt từ lần sau.";
 
-                _subtitleText.text = route != null || unlockedReserve ? $"<size=21>{details}</size>" : details;
+                _subtitleText.text = details;
             }
 
             if (_panelRoot != null)

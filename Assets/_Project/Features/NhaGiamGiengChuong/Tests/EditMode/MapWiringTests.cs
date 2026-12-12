@@ -281,18 +281,15 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Assets
             Assert.IsNotNull(uiMod, "[A07/InputSystemUIInputModule]");
             Assert.IsNotNull(uiMod.actionsAsset, "[A07/UIInputActions]");
 
-            // 11. Scene registered in EditorBuildSettings with NhaGiamGiengChuong at index 0 and Main_Level at index 1
+            // 11. Build settings: main menu first, then NhaGiamGiengChuong, then Main_Level
             var buildScenes = EditorBuildSettings.scenes;
-            Assert.GreaterOrEqual(buildScenes.Length, 2,
-                "[A07/BuildSettings] Both NhaGiamGiengChuong.unity and Main_Level.unity must be registered in EditorBuildSettings.");
-            Assert.AreEqual(GeometryAuditHelper.ScenePath, buildScenes[0].path,
-                "[A07/BuildSettings] NhaGiamGiengChuong.unity must be entry scene at index 0.");
-            Assert.IsTrue(buildScenes[0].enabled,
-                "[A07/BuildSettings] NhaGiamGiengChuong.unity at index 0 must be enabled.");
-            Assert.AreEqual("Assets/_Project/Scenes/Main_Level.unity", buildScenes[1].path,
-                "[A07/BuildSettings] Main_Level.unity must be registered at index 1.");
-            Assert.IsTrue(buildScenes[1].enabled,
-                "[A07/BuildSettings] Main_Level.unity at index 1 must be enabled.");
+            var expected = new[] { "Assets/_Project/Scenes/MainMenu.unity", GeometryAuditHelper.ScenePath, "Assets/_Project/Scenes/Main_Level.unity" };
+            Assert.GreaterOrEqual(buildScenes.Length, expected.Length, "[A07/BuildSettings] Scenes are missing.");
+            for (int i = 0; i < expected.Length; i++)
+            {
+                Assert.AreEqual(expected[i], buildScenes[i].path, "[A07/BuildSettings] Wrong scene at index " + i);
+                Assert.IsTrue(buildScenes[i].enabled, "[A07/BuildSettings] Scene disabled at index " + i);
+            }
         }
 
         [Test]

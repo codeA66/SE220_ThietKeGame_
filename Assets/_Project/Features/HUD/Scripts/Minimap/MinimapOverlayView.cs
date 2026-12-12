@@ -16,8 +16,8 @@ namespace DeadCells.HUD
         private const float MaxZoom = 5.0f;
 
         private static readonly Color FrameOuter = new Color32(12, 17, 28, 238);
-        private static readonly Color FrameInnerBorder = new Color32(62, 152, 196, 220);
-        private static readonly Color MapBackdrop = new Color32(8, 12, 22, 208);
+        private static readonly Color FrameInnerBorder = new Color32(176, 138, 64, 230);
+        private static readonly Color MapBackdrop = new Color32(13, 10, 14, 220);
         private static readonly Color OverlayScrim = new Color32(5, 8, 16, 226);
         private static readonly Color AccentGold = new Color32(198, 158, 76, 255);
         private static readonly Color TextPrimary = new Color32(226, 236, 244, 255);
@@ -165,7 +165,7 @@ namespace DeadCells.HUD
             Vector2 totalSize = new Vector2(cornerMapSize.x + pad * 2f, cornerMapSize.y + pad * 2f + footerHeight);
 
             // Place bottom-right just like Dead Cells, neatly above the Run stats strip when present.
-            float bottomOffset = HasBottomRightStatsStrip() ? 114f : 28f;
+            float bottomOffset = HasBottomRightStatsStrip() ? 132f : 28f;
 
             RectTransform outer = CreateRect("CornerMinimap", parent);
             outer.anchorMin = new Vector2(1f, 0f);
@@ -201,7 +201,7 @@ namespace DeadCells.HUD
             divider.pivot = new Vector2(0.5f, 0f);
             divider.anchoredPosition = new Vector2(0f, footerHeight);
             divider.sizeDelta = new Vector2(0f, 1f);
-            AddImage(divider.gameObject, new Color(0.24f, 0.58f, 0.76f, 0.45f));
+            AddImage(divider.gameObject, new Color(0.69f, 0.54f, 0.25f, 0.62f));
 
             // Compact footer: [TAB / M] MAP on left, explored counter on right.
             RectTransform hintRect = CreateRect("HintLabel", inner);
@@ -210,7 +210,7 @@ namespace DeadCells.HUD
             hintRect.pivot = new Vector2(0f, 0f);
             hintRect.anchoredPosition = new Vector2(6f, 1f);
             hintRect.sizeDelta = new Vector2(0f, footerHeight - 2f);
-            AddText(hintRect.gameObject, "[TAB / M] MAP", 11, TextMuted, TextAnchor.MiddleLeft);
+            AddText(hintRect.gameObject, "[TAB / M] BẢN ĐỒ", 11, TextMuted, TextAnchor.MiddleLeft);
 
             RectTransform statusRect = CreateRect("StatusLabel", inner);
             statusRect.anchorMin = new Vector2(0.5f, 0f);

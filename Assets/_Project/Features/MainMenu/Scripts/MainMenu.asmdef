@@ -1,0 +1,9 @@
+{
+    "name": "MainMenu",
+    "rootNamespace": "DeadCells.MainMenu",
+    "references": [
+        "Core",
+        "UnityEngine.UI"
+    ],
+    "autoReferenced": true
+}
