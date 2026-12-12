@@ -2816,6 +2816,12 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             if (shadowsProp != null)
                 shadowsProp.boolValue = false;
             soLight.ApplyModifiedPropertiesWithoutUndo();
+            SetLightSortingLayers(pickupLight, new[]
+            {
+                SortingLayer.NameToID("Actors"),
+                SortingLayer.NameToID("Ground"),
+                SortingLayer.NameToID("Background")
+            });
 
             var promptGo = CreateChild(pickupGo, "PromptIndicator");
             BuildWorldPromptBadge(promptGo, FlaskCapacityPickup.DefaultPromptText, new Color(0.72f, 1f, 0.82f, 1f), 320f);

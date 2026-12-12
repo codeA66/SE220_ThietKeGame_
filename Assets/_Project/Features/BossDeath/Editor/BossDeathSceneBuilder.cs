@@ -163,6 +163,8 @@ namespace DeadCells.BossDeath.Editor
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
 
             Scene scene = EditorSceneManager.OpenScene(DeathArenaScenePath, OpenSceneMode.Single);
+            p2Data = LoadRequired<BossDeathPhase2Data>(BossPhase2DataPath);
+            GameObject phase2Prefab = LoadRequired<GameObject>(PrefabsRoot + "/Boss_Death_Phase2.prefab");
             BossEncounterController encounter = UnityEngine.Object.FindAnyObjectByType<BossEncounterController>(FindObjectsInactive.Include);
             DeathBossController phase1Ctrl = UnityEngine.Object.FindAnyObjectByType<DeathBossController>(FindObjectsInactive.Include);
             PlayerController playerCtrl = UnityEngine.Object.FindAnyObjectByType<PlayerController>(FindObjectsInactive.Include);
@@ -203,7 +205,7 @@ namespace DeadCells.BossDeath.Editor
 
             WirePhase2InDeathArenaScene(
                 p2Data,
-                built.BossDeathPhase2,
+                phase2Prefab,
                 encounter,
                 phase1Ctrl,
                 playerCtrl,
@@ -579,7 +581,7 @@ namespace DeadCells.BossDeath.Editor
                 ParticleSystem.MainModule embersMain = embersPs.main;
                 embersMain.maxParticles = 24;
                 embersMain.loop = true;
-                embersMain.playOnAwake = true;
+                embersMain.playOnAwake = false;
                 embersMain.startLifetime = 0.9f;
                 embersMain.startSpeed = 1.2f;
                 embersMain.startSize = 0.16f;
