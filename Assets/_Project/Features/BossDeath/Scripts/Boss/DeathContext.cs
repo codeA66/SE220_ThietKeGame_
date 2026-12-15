@@ -8,6 +8,7 @@ using DeadCells.RunFlow;
 using DeadCells.VFX;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
 
 namespace DeadCells.BossDeath
 {
@@ -23,7 +24,11 @@ namespace DeadCells.BossDeath
         private const float DefaultUltiDarknessBackdropMaxAlpha = 0.93f;
         private const float DefaultUltiEdgeVignetteMaxAlpha = 0.65f;
         private const float UltiBackdropViewportPaddingUnits = 4f;
+        private const float ChestVortexMaxAlpha = 0.20f;
+        public const float CorpseVisualLocalOffsetY = 0.50f;
         public const int DefaultPlayerLayer = 7;
+
+        private static readonly Color ChestVortexVioletColor = new Color(0.48f, 0.26f, 1.0f, 1f);
 
         private readonly float[] _skillReadyAt;
         private readonly List<GameObject> _activeSickles = new List<GameObject>(8);
@@ -50,6 +55,9 @@ namespace DeadCells.BossDeath
         private float _corpseBaselineRimOuterRadius = 4.2f;
         private bool _hasCorpseBaselineCloakRate;
         private ParticleSystem.MinMaxCurve _corpseBaselineCloakEmissionRate;
+        private bool _hasArenaFloorMistBaseAlpha;
+        private float _arenaFloorMistBaseAlpha = 1f;
+        private bool _searchedArenaFloorMist;
 
         public DeathBossController Controller { get; }
         public BossDeathData Data { get; }
@@ -69,6 +77,7 @@ namespace DeadCells.BossDeath
         public CanvasGroup UltiDarkness { get; set; }
         public SpriteRenderer UltiDarknessBackdrop { get; set; }
         public float UltiDarknessBackdropMaxAlpha { get; set; } = DefaultUltiDarknessBackdropMaxAlpha;
+        public SpriteRenderer ArenaFloorMist { get; set; }
         public CanvasGroup UltiEdgeVignette { get; set; }
         public float UltiEdgeVignetteMaxAlpha { get; set; } = DefaultUltiEdgeVignetteMaxAlpha;
         public SpriteRenderer ChestVortexHalo { get; set; }
@@ -148,6 +157,35 @@ namespace DeadCells.BossDeath
 
         public Vector2 CenterPosition => Motor.Position;
         public float FootY => Motor.Position.y - (Data != null ? Data.HitboxHalfHeightUnits : 2.0625f);
+        public Vector2 FootWorldPosition => new Vector2(CenterPosition.x, FootY);
+        public SpriteRenderer BossSpriteRenderer => Animator != null ? Animator.SpriteRenderer : null;
+        public Transform BossVisualTransform =>
+            Animator != null && Animator.SpriteRenderer != null
+                ? Animator.SpriteRenderer.transform
+                : (Controller != null ? Controller.transform : null);
+        public Vector3 BossVisualFootLocalOffset =>
+            Animator != null && Animator.SpriteRenderer != null
+                ? Vector3.zero
+                : new Vector3(0f, -(Data != null ? Data.HitboxHalfHeightUnits : 2.0625f), 0f);
+        public Transform ChestAnchorTransform
+        {
+            get
+            {
+                if (ChestVortexHalo == null)
+                {
+                    return null;
+                }
+
+                Transform parent = ChestVortexHalo.transform.parent;
+                if (parent != null && Controller != null && parent.parent == Controller.transform &&
+                    string.Equals(parent.name, "ChestAnchor", StringComparison.Ordinal))
+                {
+                    return parent;
+                }
+
+                return ChestVortexHalo.transform;
+            }
+        }
 
         public Vector2 ShootPosition
         {
@@ -313,7 +351,30 @@ namespace DeadCells.BossDeath
                 UltiEdgeVignette.interactable = false;
             }
 
+            ApplyArenaFloorMistFade(clamped);
             ApplyChestVortexAlpha(clamped);
+        }
+
+        public void SyncChestAnchorPosition()
+        {
+            if (ChestVortexHalo == null)
+            {
+                return;
+            }
+
+            Vector2 chestPos = ChestWorldPosition;
+            Transform vortexTr = ChestVortexHalo.transform;
+            Transform anchorTr = vortexTr.parent;
+            if (anchorTr != null && Controller != null && anchorTr.parent == Controller.transform &&
+                string.Equals(anchorTr.name, "ChestAnchor", StringComparison.Ordinal))
+            {
+                anchorTr.position = new Vector3(chestPos.x, chestPos.y, anchorTr.position.z);
+                vortexTr.localPosition = Vector3.zero;
+            }
+            else
+            {
+                vortexTr.position = new Vector3(chestPos.x, chestPos.y, vortexTr.position.z);
+            }
         }
 
         public void TickChestVortex(float dt, float darknessAlpha)
@@ -323,6 +384,7 @@ namespace DeadCells.BossDeath
                 return;
             }
 
+            SyncChestAnchorPosition();
             float clamped = Mathf.Clamp01(darknessAlpha);
             ApplyChestVortexAlpha(clamped);
             if (clamped > 0.001f && dt > 0f)
@@ -339,6 +401,107 @@ namespace DeadCells.BossDeath
             }
         }
 
+        private void ApplyArenaFloorMistFade(float darknessAlpha)
+        {
+            if (darknessAlpha <= 0.001f && ArenaFloorMist == null)
+            {
+                return;
+            }
+
+            SpriteRenderer floorMist = ResolveArenaFloorMist();
+            if (floorMist == null)
+            {
+                return;
+            }
+
+            Color mistColor = floorMist.color;
+            if (!_hasArenaFloorMistBaseAlpha)
+            {
+                _arenaFloorMistBaseAlpha = mistColor.a > 0.001f ? mistColor.a : 1f;
+                _hasArenaFloorMistBaseAlpha = true;
+            }
+
+            mistColor.a = darknessAlpha <= 0.001f
+                ? _arenaFloorMistBaseAlpha
+                : _arenaFloorMistBaseAlpha * (1f - darknessAlpha);
+            floorMist.color = mistColor;
+        }
+
+        private SpriteRenderer ResolveArenaFloorMist()
+        {
+            if (ArenaFloorMist != null)
+            {
+                return ArenaFloorMist;
+            }
+
+            if (_searchedArenaFloorMist || Controller == null || !Controller.gameObject.activeInHierarchy)
+            {
+                return null;
+            }
+
+            Scene scene = Controller.gameObject.scene;
+            if (!scene.IsValid() || !scene.isLoaded)
+            {
+                return null;
+            }
+
+            _searchedArenaFloorMist = true;
+            ArenaFloorMist = FindArenaFloorMistInScene(scene);
+            return ArenaFloorMist;
+        }
+
+        internal static SpriteRenderer FindArenaFloorMistInScene(Scene scene)
+        {
+            if (!scene.IsValid() || !scene.isLoaded)
+            {
+                return null;
+            }
+
+            GameObject[] roots = scene.GetRootGameObjects();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                GameObject root = roots[i];
+                if (root == null)
+                {
+                    continue;
+                }
+
+                SpriteRenderer found = FindNamedSpriteRendererRecursive(root.transform, "Mist_ArenaFloor");
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
+        private static SpriteRenderer FindNamedSpriteRendererRecursive(Transform current, string targetName)
+        {
+            if (current == null)
+            {
+                return null;
+            }
+
+            if (string.Equals(current.name, targetName, StringComparison.Ordinal) &&
+                current.TryGetComponent(out SpriteRenderer directSr))
+            {
+                return directSr;
+            }
+
+            int childCount = current.childCount;
+            for (int i = 0; i < childCount; i++)
+            {
+                SpriteRenderer childSr = FindNamedSpriteRendererRecursive(current.GetChild(i), targetName);
+                if (childSr != null)
+                {
+                    return childSr;
+                }
+            }
+
+            return null;
+        }
+
         private void ApplyChestVortexAlpha(float darknessAlpha)
         {
             if (ChestVortexHalo == null)
@@ -346,22 +509,23 @@ namespace DeadCells.BossDeath
                 return;
             }
 
+            SyncChestAnchorPosition();
             bool active = darknessAlpha > 0.001f && !IsBossVisualHidden;
             ChestVortexHalo.enabled = active;
             if (!active)
             {
-                Color cOff = ChestVortexHalo.color;
+                Color cOff = ChestVortexVioletColor;
                 cOff.a = 0f;
                 ChestVortexHalo.color = cOff;
-                ChestVortexHalo.transform.localScale = new Vector3(0.20f, 0.20f, 1f);
+                ChestVortexHalo.transform.localScale = new Vector3(0.10f, 0.10f, 1f);
                 ChestVortexHalo.transform.localRotation = Quaternion.identity;
                 return;
             }
 
-            float scale = Mathf.Lerp(0.18f, 0.54f, darknessAlpha);
+            float scale = Mathf.Lerp(0.10f, 0.28f, darknessAlpha);
             ChestVortexHalo.transform.localScale = new Vector3(scale, scale, 1f);
-            Color c = ChestVortexHalo.color;
-            c.a = Mathf.Clamp01(darknessAlpha * 0.62f);
+            Color c = ChestVortexVioletColor;
+            c.a = Mathf.Clamp01(darknessAlpha * ChestVortexMaxAlpha);
             ChestVortexHalo.color = c;
         }
 
@@ -557,16 +721,16 @@ namespace DeadCells.BossDeath
                     if (Animator.SpriteRenderer != null)
                     {
                         Animator.SpriteRenderer.enabled = true;
-                        Animator.SpriteRenderer.sortingOrder = 8;
-                        Animator.SpriteRenderer.color = new Color(0.58f, 0.56f, 0.68f, 1f);
+                        Animator.SpriteRenderer.sortingOrder = 10;
+                        Animator.SpriteRenderer.color = new Color(0.78f, 0.74f, 0.86f, 1f);
                         Transform visTr = Animator.SpriteRenderer.transform;
-                        visTr.localPosition = new Vector3(0f, -0.35f, 0f);
-                        visTr.localRotation = Quaternion.Euler(0f, 0f, -82f);
+                        visTr.localPosition = new Vector3(0f, CorpseVisualLocalOffsetY, 0f);
+                        visTr.localRotation = Quaternion.identity;
                     }
 
                     if (Animator.Animator != null && Animator.Animator.isActiveAndEnabled)
                     {
-                        Animator.Animator.speed = 0f;
+                        Animator.Animator.speed = 0.25f;
                     }
                 }
 
@@ -1387,7 +1551,13 @@ namespace DeadCells.BossDeath
             if (_poolRoot == null && Controller != null)
             {
                 var poolGo = new GameObject("BossSubEntityPools");
-                poolGo.transform.SetParent(Controller.transform, false);
+                poolGo.transform.SetParent(null, false);
+                Scene controllerScene = Controller.gameObject.scene;
+                if (controllerScene.IsValid() && poolGo.scene != controllerScene)
+                {
+                    SceneManager.MoveGameObjectToScene(poolGo, controllerScene);
+                }
+
                 _poolRoot = poolGo.transform;
             }
 

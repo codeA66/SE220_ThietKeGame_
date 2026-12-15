@@ -21,7 +21,9 @@ namespace DeadCells.BossDeath
             MoveToPosition = 1,
             ChargeDown = 2,
             ChainPause = 3,
-            ChargeUp = 4
+            ChargeUp = 4,
+            DownEndFollowThrough = 5,
+            UpEndFollowThrough = 6
         }
 
         private const float DesiredHorizontalOffsetUnits = 2.25f;
@@ -31,24 +33,40 @@ namespace DeadCells.BossDeath
         private const float DefaultUpChargeSeconds = 0.8f;
         private const float ReFaceChargeRatio = 0.275f;
         private const float ChainUpPauseSeconds = 0.25f;
+        private const float DownEndFollowThroughFallbackSeconds = 0.72f;
+        private const float UpEndFollowThroughFallbackSeconds = 0.65f;
         private const float DefaultSweepWidthUnits = 12.0f;
         private const float DefaultSweepHeightUnits = 37.5f;
         private const float WarningPillarOffsetYFromFloor = 3.125f;
-        private const float WarningPillarBeamOffsetYFromFloor = 6.25f;
-        private const float WarningPillarRepulseIntervalSeconds = 0.55f;
+        private const float DangerColumnHeightUnits = 20.0f;
+        private const float DangerColumnNativeHeightUnits = 25.0f;
+        private const float DangerColumnNativeGradientWidthUnits = 10f / 32f;
+        private const float HitFrameLeadSeconds = 7f / 60f;
+        private const float BigScytheDownOffsetX = 144f / 32f;
+        private const float BigScytheDownOffsetY = -24f / 32f;
+        private const float BigScytheUpOffsetX = -72f / 32f;
+        private const float BigScytheUpOffsetY = 60f / 32f;
 
         private static readonly float[] WarningPillarHorizontalOffsets = { 2.5f, 6.25f, 10.0f };
+        private static readonly float[] WarningPillarLoopSpeeds = { 0.88f, 1.04f, 1.16f };
+        private static readonly float[] PreshotBurstCascadeSpeeds = { 1.0f, 0.6f, 0.3f };
 
         private readonly DeathContext _ctx;
         private readonly Vector2[] _warningPillars = new Vector2[3];
         private readonly PooledVfx[] _activeWarningPillarVfx = new PooledVfx[3];
+        private readonly uint[] _activeWarningPillarTokens = new uint[3];
         private readonly PooledVfx[] _activeWarningBeamVfx = new PooledVfx[3];
+        private readonly uint[] _activeWarningBeamTokens = new uint[3];
 
+        private PooledVfx _activeSummonVfx;
+        private uint _activeSummonVfxToken;
         private SubPhase _subPhase;
         private float _phaseTimer;
         private float _chargeDuration;
-        private float _pillarRepulseTimer;
+        private int _chargeAnimStage;
+        private bool _endAnimTriggered;
         private bool _reFacedDuringDownCharge;
+        private bool _completedNormally;
 
         public SubPhase CurrentSubPhase => _subPhase;
         public bool ExecutedDownSweep { get; private set; }
@@ -67,12 +85,15 @@ namespace DeadCells.BossDeath
         public void Enter()
         {
             _phaseTimer = 0f;
+            _chargeAnimStage = 0;
+            _endAnimTriggered = false;
             _reFacedDuringDownCharge = false;
+            _completedNormally = false;
             ExecutedDownSweep = false;
             ExecutedUpSweep = false;
             LastDeleteClipName = string.Empty;
             WarningPillarResyncCount = 0;
-            SuppressActiveWarningPillarVfx();
+            ReleaseAllActiveVfx();
 
             float heroX = _ctx.HeroFootPosition.x;
             int preferredSide = _ctx.CenterPosition.x >= heroX ? 1 : -1;
@@ -98,7 +119,14 @@ namespace DeadCells.BossDeath
 
         public void Exit()
         {
-            SuppressActiveWarningPillarVfx();
+            ReleaseHandle(ref _activeSummonVfx, ref _activeSummonVfxToken);
+            ReleaseVfxSlots(_activeWarningPillarVfx, _activeWarningPillarTokens);
+            if (!_completedNormally)
+            {
+                ReleaseVfxSlots(_activeWarningBeamVfx, _activeWarningBeamTokens);
+            }
+
+            _completedNormally = false;
             _ctx.IsChargingSkill = false;
             _ctx.HasSuperArmor = false;
             _ctx.ActiveSkillInterruptCallback = null;
@@ -127,6 +155,12 @@ namespace DeadCells.BossDeath
                 case SubPhase.ChargeUp:
                     TickChargeUp(dt);
                     break;
+                case SubPhase.DownEndFollowThrough:
+                    TickDownEndFollowThrough(dt);
+                    break;
+                case SubPhase.UpEndFollowThrough:
+                    TickUpEndFollowThrough(dt);
+                    break;
             }
         }
 
@@ -147,10 +181,12 @@ namespace DeadCells.BossDeath
         {
             BossDeathData.BossSkillConfig downSkill = _ctx.Data != null ? _ctx.Data.BigScytheAtkDown : null;
             float speedMul = _ctx.SpeedMultiplier;
+            float chargeAnimSpeed = downSkill != null ? downSkill.ChargeAnimSpeed : 1f;
 
             _subPhase = SubPhase.ChargeDown;
             _phaseTimer = 0f;
-            _pillarRepulseTimer = 0f;
+            _chargeAnimStage = 0;
+            _endAnimTriggered = false;
             _reFacedDuringDownCharge = false;
             _chargeDuration = (downSkill != null && downSkill.ChargeSeconds > 0f ? downSkill.ChargeSeconds : DefaultDownChargeSeconds) / speedMul;
 
@@ -160,11 +196,25 @@ namespace DeadCells.BossDeath
             _ctx.HasSuperArmor = false;
             _ctx.ActiveSkillInterruptCallback = OnInterruptedDown;
 
-            _ctx.Animator.PlayState("fauchageDown_load", downSkill != null ? downSkill.ChargeAnimSpeed : 1f);
+            _ctx.Animator.PlayState("invocation_start", chargeAnimSpeed);
             _ctx.BurstCloakWisps(14);
+            ReleaseHandle(ref _activeSummonVfx, ref _activeSummonVfxToken);
             if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.ScytheSummoningVfx != null)
             {
-                _ctx.Vfx.Play(_ctx.Data.Vfx.ScytheSummoningVfx, _ctx.CenterPosition, flipX: _ctx.Motor.FacingDirection < 0, scale: 1.15f);
+                _activeSummonVfx = _ctx.Vfx.PlayHandle(
+                    _ctx.Data.Vfx.ScytheSummoningVfx,
+                    _ctx.FootWorldPosition,
+                    flipX: _ctx.Motor.FacingDirection < 0,
+                    scale: 1.0f);
+                _activeSummonVfxToken = _activeSummonVfx != null ? _activeSummonVfx.PlaybackToken : 0u;
+                if (_activeSummonVfx != null && _ctx.BossVisualTransform != null)
+                {
+                    _activeSummonVfx.AttachTo(
+                        _ctx.BossVisualTransform,
+                        _ctx.BossVisualFootLocalOffset,
+                        syncFlip: true,
+                        flipSource: _ctx.BossSpriteRenderer);
+                }
             }
 
             if (downSkill != null)
@@ -188,8 +238,33 @@ namespace DeadCells.BossDeath
                 UpdateWarningPillarPositions();
                 SyncOrRespawnWarningPillarVfx(flippedFacing: _ctx.Motor.FacingDirection != prevDir);
             }
+            else
+            {
+                TrackWarningPillarsToBossX();
+            }
 
-            TickWarningPillarRepulse(dt);
+            BossDeathData.BossSkillConfig downSkill = _ctx.Data != null ? _ctx.Data.BigScytheAtkDown : null;
+            float chargeAnimSpeed = downSkill != null ? downSkill.ChargeAnimSpeed : 1f;
+            float remaining = _chargeDuration - _phaseTimer;
+
+            if (!_endAnimTriggered && remaining <= HitFrameLeadSeconds)
+            {
+                TriggerDownAttackAnim(downSkill);
+            }
+            else if (!_endAnimTriggered)
+            {
+                if (_chargeAnimStage == 0 && _ctx.Animator.IsCurrentStateFinished())
+                {
+                    _chargeAnimStage = 1;
+                    ReleaseHandle(ref _activeSummonVfx, ref _activeSummonVfxToken);
+                    _ctx.Animator.PlayState("fauchageDown_load", chargeAnimSpeed);
+                }
+                else if (_chargeAnimStage == 1 && _ctx.Animator.IsCurrentStateFinished())
+                {
+                    _chargeAnimStage = 2;
+                    _ctx.Animator.PlayState("fauchageDown_charge", chargeAnimSpeed);
+                }
+            }
 
             if (_phaseTimer >= _chargeDuration)
             {
@@ -197,36 +272,42 @@ namespace DeadCells.BossDeath
             }
         }
 
+        private void TriggerDownAttackAnim(BossDeathData.BossSkillConfig downSkill)
+        {
+            _endAnimTriggered = true;
+            ReleaseHandle(ref _activeSummonVfx, ref _activeSummonVfxToken);
+            int dir = _ctx.Motor.FacingDirection;
+            _ctx.Animator.PlayState("fauchageDown_end", downSkill != null ? downSkill.ExecAnimSpeed : 1f);
+
+            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.BigScytheDownVfx != null)
+            {
+                Vector2 slashPos = _ctx.FootWorldPosition + new Vector2(dir * BigScytheDownOffsetX, BigScytheDownOffsetY);
+                _ctx.Vfx.PlayHandle(_ctx.Data.Vfx.BigScytheDownVfx, slashPos, flipX: dir < 0, scale: 1.0f);
+            }
+        }
+
         private void ExecuteDownSweep()
         {
-            SuppressActiveWarningPillarVfx();
+            ReleaseHandle(ref _activeSummonVfx, ref _activeSummonVfxToken);
+            ReleaseVfxSlots(_activeWarningPillarVfx, _activeWarningPillarTokens);
             BossDeathData.BossSkillConfig downSkill = _ctx.Data != null ? _ctx.Data.BigScytheAtkDown : null;
             _ctx.IsChargingSkill = false;
             _ctx.ActiveSkillInterruptCallback = null;
             _ctx.PutSkillOnCooldown(DeathSkillId.BigScytheAtkDown);
 
             int dir = _ctx.Motor.FacingDirection;
-            _ctx.Animator.PlayState("fauchageDown_end", downSkill != null ? downSkill.ExecAnimSpeed : 1f);
+            if (!_endAnimTriggered)
+            {
+                TriggerDownAttackAnim(downSkill);
+            }
+
             if (downSkill != null)
             {
                 _ctx.PlaySfx(downSkill.SfxRelease);
             }
 
-            if (_ctx.Vfx != null && _ctx.Data != null)
-            {
-                if (_ctx.Data.Vfx.BigScytheDownVfx != null)
-                {
-                    _ctx.Vfx.Play(_ctx.Data.Vfx.BigScytheDownVfx, _ctx.CenterPosition, flipX: dir < 0, scale: 1.20f);
-                }
-
-                if (_ctx.Data.Vfx.BigScythePreshotStrikeVfx != null)
-                {
-                    for (int i = 0; i < _warningPillars.Length; i++)
-                    {
-                        _ctx.Vfx.Play(_ctx.Data.Vfx.BigScythePreshotStrikeVfx, _warningPillars[i], flipX: dir < 0, scale: 1.25f);
-                    }
-                }
-            }
+            UpdateWarningPillarPositions();
+            SpawnExecutePreshotBurstsAndColumn(downSkill, dir);
 
             _ctx.BurstCloakWisps(18);
             _ctx.CameraFollow?.Shake(0.32f, 0.24f);
@@ -242,7 +323,19 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            FinishSweep("fauchageDown_deleteSythe", downSkill);
+            _subPhase = SubPhase.DownEndFollowThrough;
+            _phaseTimer = 0f;
+        }
+
+        private void TickDownEndFollowThrough(float dt)
+        {
+            _phaseTimer += dt;
+            BossDeathData.BossSkillConfig downSkill = _ctx.Data != null ? _ctx.Data.BigScytheAtkDown : null;
+            float execSpeed = downSkill != null && downSkill.ExecAnimSpeed > 0.01f ? downSkill.ExecAnimSpeed : 1f;
+            if (_ctx.Animator.IsCurrentStateFinished() || _phaseTimer >= DownEndFollowThroughFallbackSeconds / execSpeed)
+            {
+                FinishSweep("fauchageDown_deleteSythe", downSkill, isUpSweep: false);
+            }
         }
 
         private void TickChainPause(float dt)
@@ -258,10 +351,12 @@ namespace DeadCells.BossDeath
         {
             BossDeathData.BossSkillConfig upSkill = _ctx.Data != null ? _ctx.Data.BigScytheAtkUp : null;
             float speedMul = _ctx.SpeedMultiplier;
+            float chargeAnimSpeed = upSkill != null ? upSkill.ChargeAnimSpeed : 1f;
 
             _subPhase = SubPhase.ChargeUp;
             _phaseTimer = 0f;
-            _pillarRepulseTimer = 0f;
+            _chargeAnimStage = 1;
+            _endAnimTriggered = false;
             _chargeDuration = (upSkill != null && upSkill.ChargeSeconds > 0f ? upSkill.ChargeSeconds : DefaultUpChargeSeconds) / speedMul;
 
             _ctx.Motor.ResetForSkillCharge(zeroVelocity: true);
@@ -270,7 +365,7 @@ namespace DeadCells.BossDeath
             _ctx.HasSuperArmor = false;
             _ctx.ActiveSkillInterruptCallback = OnInterruptedUp;
 
-            _ctx.Animator.PlayState("fauchageUp_load", upSkill != null ? upSkill.ChargeAnimSpeed : 1f);
+            _ctx.Animator.PlayState("fauchageUp_load", chargeAnimSpeed);
             if (upSkill != null)
             {
                 _ctx.PlaySfx(upSkill.SfxCharge);
@@ -282,43 +377,62 @@ namespace DeadCells.BossDeath
         private void TickChargeUp(float dt)
         {
             _phaseTimer += dt;
-            TickWarningPillarRepulse(dt);
+            TrackWarningPillarsToBossX();
+
+            BossDeathData.BossSkillConfig upSkill = _ctx.Data != null ? _ctx.Data.BigScytheAtkUp : null;
+            float chargeAnimSpeed = upSkill != null ? upSkill.ChargeAnimSpeed : 1f;
+            float remaining = _chargeDuration - _phaseTimer;
+
+            if (!_endAnimTriggered && remaining <= HitFrameLeadSeconds)
+            {
+                TriggerUpAttackAnim(upSkill);
+            }
+            else if (!_endAnimTriggered && _chargeAnimStage == 1 && _ctx.Animator.IsCurrentStateFinished())
+            {
+                _chargeAnimStage = 2;
+                _ctx.Animator.PlayState("fauchageUp_charge", chargeAnimSpeed);
+            }
+
             if (_phaseTimer >= _chargeDuration)
             {
                 ExecuteUpSweep();
             }
         }
 
+        private void TriggerUpAttackAnim(BossDeathData.BossSkillConfig upSkill)
+        {
+            _endAnimTriggered = true;
+            int dir = _ctx.Motor.FacingDirection;
+            _ctx.Animator.PlayState("fauchageUp_end", upSkill != null ? upSkill.ExecAnimSpeed : 1f);
+
+            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.BigScytheUpVfx != null)
+            {
+                Vector2 slashPos = _ctx.FootWorldPosition + new Vector2(dir * BigScytheUpOffsetX, BigScytheUpOffsetY);
+                _ctx.Vfx.PlayHandle(_ctx.Data.Vfx.BigScytheUpVfx, slashPos, flipX: dir < 0, scale: 1.0f);
+            }
+        }
+
         private void ExecuteUpSweep()
         {
-            SuppressActiveWarningPillarVfx();
+            ReleaseVfxSlots(_activeWarningPillarVfx, _activeWarningPillarTokens);
             BossDeathData.BossSkillConfig upSkill = _ctx.Data != null ? _ctx.Data.BigScytheAtkUp : null;
             _ctx.IsChargingSkill = false;
             _ctx.ActiveSkillInterruptCallback = null;
             _ctx.PutSkillOnCooldown(DeathSkillId.BigScytheAtkUp);
 
             int dir = _ctx.Motor.FacingDirection;
-            _ctx.Animator.PlayState("fauchageUp_end", upSkill != null ? upSkill.ExecAnimSpeed : 1f);
+            if (!_endAnimTriggered)
+            {
+                TriggerUpAttackAnim(upSkill);
+            }
+
             if (upSkill != null)
             {
                 _ctx.PlaySfx(upSkill.SfxRelease);
             }
 
-            if (_ctx.Vfx != null && _ctx.Data != null)
-            {
-                if (_ctx.Data.Vfx.BigScytheUpVfx != null)
-                {
-                    _ctx.Vfx.Play(_ctx.Data.Vfx.BigScytheUpVfx, _ctx.CenterPosition, flipX: dir < 0, scale: 1.20f);
-                }
-
-                if (_ctx.Data.Vfx.BigScythePreshotStrikeVfx != null)
-                {
-                    for (int i = 0; i < _warningPillars.Length; i++)
-                    {
-                        _ctx.Vfx.Play(_ctx.Data.Vfx.BigScythePreshotStrikeVfx, _warningPillars[i], flipX: dir < 0, scale: 1.25f);
-                    }
-                }
-            }
+            UpdateWarningPillarPositions();
+            SpawnExecutePreshotBurstsAndColumn(upSkill, dir);
 
             _ctx.BurstCloakWisps(18);
             _ctx.CameraFollow?.Shake(0.32f, 0.24f);
@@ -327,18 +441,37 @@ namespace DeadCells.BossDeath
             EvaluateSweepHitbox(upSkill, dir);
             ExecutedUpSweep = true;
 
-            FinishSweep("fauchageUp_deleteSythe", upSkill);
+            _subPhase = SubPhase.UpEndFollowThrough;
+            _phaseTimer = 0f;
         }
 
-        private void FinishSweep(string deleteClipName, BossDeathData.BossSkillConfig skill)
+        private void TickUpEndFollowThrough(float dt)
+        {
+            _phaseTimer += dt;
+            BossDeathData.BossSkillConfig upSkill = _ctx.Data != null ? _ctx.Data.BigScytheAtkUp : null;
+            float execSpeed = upSkill != null && upSkill.ExecAnimSpeed > 0.01f ? upSkill.ExecAnimSpeed : 1f;
+            if (_ctx.Animator.IsCurrentStateFinished() || _phaseTimer >= UpEndFollowThroughFallbackSeconds / execSpeed)
+            {
+                FinishSweep("fauchageUp_deleteSythe", upSkill, isUpSweep: true);
+            }
+        }
+
+        private void FinishSweep(string deleteClipName, BossDeathData.BossSkillConfig skill, bool isUpSweep)
         {
             LastDeleteClipName = deleteClipName;
             _ctx.Animator.PlayState(deleteClipName);
-            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.ScytheDeleteVfx != null)
+            if (_ctx.Vfx != null && _ctx.Data != null)
             {
-                _ctx.Vfx.Play(_ctx.Data.Vfx.ScytheDeleteVfx, _ctx.CenterPosition, flipX: _ctx.Motor.FacingDirection < 0);
+                VfxDefinition deleteVfx = isUpSweep
+                    ? _ctx.Data.Vfx.BigScytheDeleteUpVfx
+                    : _ctx.Data.Vfx.BigScytheDeleteDownVfx;
+                if (deleteVfx != null)
+                {
+                    _ctx.Vfx.PlayHandle(deleteVfx, _ctx.FootWorldPosition, flipX: _ctx.Motor.FacingDirection < 0, scale: 1.0f);
+                }
             }
 
+            _completedNormally = true;
             Vector2 lockRange = skill != null ? skill.AiLockAfterRange : new Vector2(1.2f, 2.5f);
             float lockSeconds = _ctx.Controller.NextRandom(lockRange.x, lockRange.y);
             _ctx.Controller.CompleteCurrentAction(lockSeconds);
@@ -369,65 +502,49 @@ namespace DeadCells.BossDeath
 
         private void SpawnWarningPillars()
         {
-            SuppressActiveWarningPillarVfx();
+            ReleaseVfxSlots(_activeWarningPillarVfx, _activeWarningPillarTokens);
             UpdateWarningPillarPositions();
-            _pillarRepulseTimer = 0f;
-            if (_ctx.Vfx != null && _ctx.Data != null)
-            {
-                VfxDefinition def = _ctx.Data.Vfx.BigScythePreshotLoopVfx;
-                VfxDefinition beamDef = _ctx.Data.Vfx.BigScythePreshotBeamVfx;
-                bool flipX = _ctx.Motor.FacingDirection < 0;
-                for (int i = 0; i < _warningPillars.Length; i++)
-                {
-                    if (def != null)
-                    {
-                        _ctx.Vfx.Play(def, _warningPillars[i], flipX: flipX, scale: 1.20f);
-                        _activeWarningPillarVfx[i] = CaptureSpawnedWarningVfx(def, _warningPillars[i], _activeWarningPillarVfx, i);
-                    }
-
-                    if (beamDef != null)
-                    {
-                        Vector2 beamPos = new Vector2(_warningPillars[i].x, _ctx.FloorY + WarningPillarBeamOffsetYFromFloor);
-                        _ctx.Vfx.Play(beamDef, beamPos, flipX: flipX, scale: 1.0f);
-                        _activeWarningBeamVfx[i] = CaptureSpawnedWarningVfx(beamDef, beamPos, _activeWarningBeamVfx, i);
-                    }
-                }
-            }
-        }
-
-        private void TickWarningPillarRepulse(float dt)
-        {
-            if (_ctx.Vfx == null || _ctx.Data == null ||
-                (_ctx.Data.Vfx.BigScythePreshotLoopVfx == null && _ctx.Data.Vfx.BigScythePreshotBeamVfx == null))
+            if (_ctx.Vfx == null || _ctx.Data == null)
             {
                 return;
             }
 
-            _pillarRepulseTimer += dt;
-            if (_pillarRepulseTimer < WarningPillarRepulseIntervalSeconds)
+            VfxDefinition loopDef = _ctx.Data.Vfx.BigScythePreshotLoopVfx;
+            if (loopDef == null)
             {
                 return;
             }
 
-            _pillarRepulseTimer -= WarningPillarRepulseIntervalSeconds;
-            SuppressActiveWarningPillarVfx();
-
-            VfxDefinition def = _ctx.Data.Vfx.BigScythePreshotLoopVfx;
-            VfxDefinition beamDef = _ctx.Data.Vfx.BigScythePreshotBeamVfx;
             bool flipX = _ctx.Motor.FacingDirection < 0;
             for (int i = 0; i < _warningPillars.Length; i++)
             {
-                if (def != null)
+                PooledVfx handle = _ctx.Vfx.PlayHandle(loopDef, _warningPillars[i], flipX: flipX, scale: 1.0f);
+                if (handle != null)
                 {
-                    _ctx.Vfx.Play(def, _warningPillars[i], flipX: flipX, scale: 1.20f);
-                    _activeWarningPillarVfx[i] = CaptureSpawnedWarningVfx(def, _warningPillars[i], _activeWarningPillarVfx, i);
+                    handle.SetLoop(true);
+                    handle.SetSpeedMultiplier(WarningPillarLoopSpeeds[i]);
                 }
 
-                if (beamDef != null)
+                _activeWarningPillarVfx[i] = handle;
+                _activeWarningPillarTokens[i] = handle != null ? handle.PlaybackToken : 0u;
+            }
+        }
+
+        private void TrackWarningPillarsToBossX()
+        {
+            UpdateWarningPillarPositions();
+            bool flipX = _ctx.Motor.FacingDirection < 0;
+            for (int i = 0; i < _warningPillars.Length; i++)
+            {
+                PooledVfx handle = _activeWarningPillarVfx[i];
+                if (handle != null && handle.IsPlayingToken(_activeWarningPillarTokens[i]))
                 {
-                    Vector2 beamPos = new Vector2(_warningPillars[i].x, _ctx.FloorY + WarningPillarBeamOffsetYFromFloor);
-                    _ctx.Vfx.Play(beamDef, beamPos, flipX: flipX, scale: 1.0f);
-                    _activeWarningBeamVfx[i] = CaptureSpawnedWarningVfx(beamDef, beamPos, _activeWarningBeamVfx, i);
+                    Vector3 cur = handle.transform.position;
+                    handle.transform.position = new Vector3(_warningPillars[i].x, _warningPillars[i].y, cur.z);
+                    if (handle.TryGetComponent(out SpriteRenderer sr))
+                    {
+                        sr.flipX = flipX;
+                    }
                 }
             }
         }
@@ -440,123 +557,161 @@ namespace DeadCells.BossDeath
             }
 
             WarningPillarResyncCount++;
-            SuppressWarningVfxSlots(_activeWarningBeamVfx);
             if (_ctx.Vfx == null || _ctx.Data == null)
             {
-                SuppressWarningVfxSlots(_activeWarningPillarVfx);
+                ReleaseVfxSlots(_activeWarningPillarVfx, _activeWarningPillarTokens);
                 return;
             }
 
-            VfxDefinition def = _ctx.Data.Vfx.BigScythePreshotLoopVfx;
-            VfxDefinition beamDef = _ctx.Data.Vfx.BigScythePreshotBeamVfx;
-            bool flipX = _ctx.Motor.FacingDirection < 0;
+            VfxDefinition loopDef = _ctx.Data.Vfx.BigScythePreshotLoopVfx;
+            if (loopDef == null)
+            {
+                return;
+            }
 
+            bool flipX = _ctx.Motor.FacingDirection < 0;
             for (int i = 0; i < _warningPillars.Length; i++)
             {
-                if (def != null)
+                PooledVfx handle = _activeWarningPillarVfx[i];
+                if (handle != null && handle.IsPlayingToken(_activeWarningPillarTokens[i]) && handle.Definition == loopDef)
                 {
-                    PooledVfx handle = _activeWarningPillarVfx[i];
-                    if (handle != null &&
-                        handle.gameObject.activeSelf &&
-                        handle.transform.localScale.sqrMagnitude > 1e-6f &&
-                        handle.Definition == def)
+                    Vector3 cur = handle.transform.position;
+                    handle.transform.position = new Vector3(_warningPillars[i].x, _warningPillars[i].y, cur.z);
+                    if (handle.TryGetComponent(out SpriteRenderer sr))
                     {
-                        Vector3 cur = handle.transform.position;
-                        handle.transform.position = new Vector3(_warningPillars[i].x, _warningPillars[i].y, cur.z);
-                        if (handle.TryGetComponent(out SpriteRenderer sr))
-                        {
-                            sr.flipX = flipX;
-                        }
-                    }
-                    else
-                    {
-                        if (handle != null && handle.gameObject.activeSelf)
-                        {
-                            handle.transform.localScale = Vector3.zero;
-                        }
-
-                        _activeWarningPillarVfx[i] = null;
-                        _ctx.Vfx.Play(def, _warningPillars[i], flipX: flipX, scale: 1.20f);
-                        _activeWarningPillarVfx[i] = CaptureSpawnedWarningVfx(def, _warningPillars[i], _activeWarningPillarVfx, i);
+                        sr.flipX = flipX;
                     }
                 }
-
-                if (beamDef != null)
+                else
                 {
-                    Vector2 beamPos = new Vector2(_warningPillars[i].x, _ctx.FloorY + WarningPillarBeamOffsetYFromFloor);
-                    _ctx.Vfx.Play(beamDef, beamPos, flipX: flipX, scale: 1.0f);
-                    _activeWarningBeamVfx[i] = CaptureSpawnedWarningVfx(beamDef, beamPos, _activeWarningBeamVfx, i);
+                    ReleaseHandle(ref _activeWarningPillarVfx[i], ref _activeWarningPillarTokens[i]);
+                    PooledVfx fresh = _ctx.Vfx.PlayHandle(loopDef, _warningPillars[i], flipX: flipX, scale: 1.0f);
+                    if (fresh != null)
+                    {
+                        fresh.SetLoop(true);
+                        fresh.SetSpeedMultiplier(WarningPillarLoopSpeeds[i]);
+                    }
+
+                    _activeWarningPillarVfx[i] = fresh;
+                    _activeWarningPillarTokens[i] = fresh != null ? fresh.PlaybackToken : 0u;
                 }
             }
         }
 
-        private PooledVfx CaptureSpawnedWarningVfx(VfxDefinition def, Vector2 expectedPos, PooledVfx[] trackedSlots, int slotIndex)
+        private void SpawnExecutePreshotBurstsAndColumn(BossDeathData.BossSkillConfig skill, int dir)
         {
-            if (_ctx.Vfx == null || def == null)
+            ReleaseVfxSlots(_activeWarningBeamVfx, _activeWarningBeamTokens);
+            if (_ctx.Vfx == null || _ctx.Data == null)
             {
-                return null;
+                return;
             }
 
-            Transform spawnerRoot = _ctx.Vfx.transform;
-            PooledVfx best = null;
-            float bestDistSq = 0.04f;
-            int childCount = spawnerRoot.childCount;
+            bool flipX = dir < 0;
 
-            for (int c = 0; c < childCount; c++)
+            // 3 cascading ground strike bursts (Death.hx:1436-1469, speeds 1.0 / 0.6 / 0.3)
+            VfxDefinition burstDef = _ctx.Data.Vfx.BigScythePreshotStrikeVfx;
+            if (burstDef != null)
             {
-                Transform child = spawnerRoot.GetChild(c);
-                if (!child.gameObject.activeSelf ||
-                    child.localScale.sqrMagnitude <= 1e-6f ||
-                    !child.TryGetComponent(out PooledVfx pooled) ||
-                    pooled.Definition != def)
+                for (int i = 0; i < _warningPillars.Length; i++)
                 {
-                    continue;
-                }
-
-                bool alreadyTracked = false;
-                for (int k = 0; k < slotIndex; k++)
-                {
-                    if (ReferenceEquals(trackedSlots[k], pooled))
-                    {
-                        alreadyTracked = true;
-                        break;
-                    }
-                }
-
-                if (alreadyTracked)
-                {
-                    continue;
-                }
-
-                float dSq = ((Vector2)child.position - expectedPos).sqrMagnitude;
-                if (dSq <= bestDistSq)
-                {
-                    bestDistSq = dSq;
-                    best = pooled;
+                    PooledVfx burst = _ctx.Vfx.PlayHandle(burstDef, _warningPillars[i], flipX: flipX, scale: 1.0f);
+                    burst?.SetSpeedMultiplier(PreshotBurstCascadeSpeeds[i]);
                 }
             }
 
-            return best;
+            // Single framed vertical danger column from FloorY upward (zero underground bleed, zero 3x overlap)
+            float width = skill != null && skill.HitboxWidthUnits > 0f ? skill.HitboxWidthUnits : DefaultSweepWidthUnits;
+            float baseX = _ctx.CenterPosition.x;
+            float minX = dir > 0 ? baseX : baseX - width;
+            float maxX = dir > 0 ? baseX + width : baseX;
+            float centerX = (minX + maxX) * 0.5f;
+            float columnCenterY = _ctx.FloorY + DangerColumnHeightUnits * 0.5f;
+
+            VfxDefinition gradientDef = _ctx.Data.Vfx.BigScythePreshotGradientVfx;
+            if (gradientDef != null)
+            {
+                PooledVfx centerFill = _ctx.Vfx.PlayHandle(gradientDef, new Vector2(centerX, columnCenterY), flipX: flipX, scale: 1.0f);
+                if (centerFill != null)
+                {
+                    Vector2 spriteSize = ResolveSpriteBoundsSize(centerFill, DangerColumnNativeGradientWidthUnits, DangerColumnNativeHeightUnits);
+                    float scaleX = width / Mathf.Max(0.05f, spriteSize.x);
+                    float scaleY = DangerColumnHeightUnits / Mathf.Max(0.05f, spriteSize.y);
+                    centerFill.SetScaleXY(new Vector2(scaleX, scaleY));
+                }
+
+                _activeWarningBeamVfx[0] = centerFill;
+                _activeWarningBeamTokens[0] = centerFill != null ? centerFill.PlaybackToken : 0u;
+            }
+
+            VfxDefinition borderDef = _ctx.Data.Vfx.BigScythePreshotBeamVfx;
+            if (borderDef != null)
+            {
+                PooledVfx leftBorder = _ctx.Vfx.PlayHandle(borderDef, new Vector2(minX, columnCenterY), flipX: false, scale: 1.0f);
+                if (leftBorder != null)
+                {
+                    Vector2 spriteSize = ResolveSpriteBoundsSize(leftBorder, 7.47f, DangerColumnNativeHeightUnits);
+                    float scaleY = DangerColumnHeightUnits / Mathf.Max(0.05f, spriteSize.y);
+                    leftBorder.SetScaleXY(new Vector2(scaleY, scaleY));
+                }
+
+                PooledVfx rightBorder = _ctx.Vfx.PlayHandle(borderDef, new Vector2(maxX, columnCenterY), flipX: true, scale: 1.0f);
+                if (rightBorder != null)
+                {
+                    Vector2 spriteSize = ResolveSpriteBoundsSize(rightBorder, 7.47f, DangerColumnNativeHeightUnits);
+                    float scaleY = DangerColumnHeightUnits / Mathf.Max(0.05f, spriteSize.y);
+                    rightBorder.SetScaleXY(new Vector2(scaleY, scaleY));
+                }
+
+                _activeWarningBeamVfx[1] = leftBorder;
+                _activeWarningBeamTokens[1] = leftBorder != null ? leftBorder.PlaybackToken : 0u;
+                _activeWarningBeamVfx[2] = rightBorder;
+                _activeWarningBeamTokens[2] = rightBorder != null ? rightBorder.PlaybackToken : 0u;
+            }
         }
 
-        private void SuppressActiveWarningPillarVfx()
+        private static Vector2 ResolveSpriteBoundsSize(PooledVfx handle, float fallbackWidth, float fallbackHeight)
         {
-            SuppressWarningVfxSlots(_activeWarningPillarVfx);
-            SuppressWarningVfxSlots(_activeWarningBeamVfx);
+            if (handle != null && handle.TryGetComponent(out SpriteRenderer sr) && sr.sprite != null)
+            {
+                Vector3 sz = sr.sprite.bounds.size;
+                if (sz.x > 1e-4f && sz.y > 1e-4f)
+                {
+                    return new Vector2(sz.x, sz.y);
+                }
+            }
+
+            return new Vector2(fallbackWidth, fallbackHeight);
         }
 
-        private static void SuppressWarningVfxSlots(PooledVfx[] slots)
+        private void ReleaseAllActiveVfx()
+        {
+            ReleaseHandle(ref _activeSummonVfx, ref _activeSummonVfxToken);
+            ReleaseVfxSlots(_activeWarningPillarVfx, _activeWarningPillarTokens);
+            ReleaseVfxSlots(_activeWarningBeamVfx, _activeWarningBeamTokens);
+        }
+
+        private static void ReleaseHandle(ref PooledVfx handle, ref uint token)
+        {
+            if (handle != null)
+            {
+                handle.StopAndRelease(token);
+                handle = null;
+            }
+
+            token = 0u;
+        }
+
+        private static void ReleaseVfxSlots(PooledVfx[] slots, uint[] tokens)
         {
             for (int i = 0; i < slots.Length; i++)
             {
-                PooledVfx handle = slots[i];
-                if (handle != null && handle.gameObject.activeSelf)
+                if (slots[i] != null)
                 {
-                    // Hide visually via zero scale so PooledVfx.Update still completes and returns cleanly to VfxSpawner's pool.
-                    handle.transform.localScale = Vector3.zero;
+                    slots[i].StopAndRelease(tokens[i]);
+                    slots[i] = null;
                 }
 
-                slots[i] = null;
+                tokens[i] = 0u;
             }
         }
 
@@ -573,7 +728,8 @@ namespace DeadCells.BossDeath
 
         private void OnInterruptedDown()
         {
-            SuppressActiveWarningPillarVfx();
+            _completedNormally = false;
+            ReleaseAllActiveVfx();
             _ctx.PutSkillOnCooldown(DeathSkillId.BigScytheAtkDown);
             BossDeathData.BossSkillConfig skill = _ctx.Data != null ? _ctx.Data.BigScytheAtkDown : null;
             _ctx.LockAi(skill != null ? skill.InterruptAiLockSeconds : 0.4f);
@@ -581,7 +737,8 @@ namespace DeadCells.BossDeath
 
         private void OnInterruptedUp()
         {
-            SuppressActiveWarningPillarVfx();
+            _completedNormally = false;
+            ReleaseAllActiveVfx();
             _ctx.PutSkillOnCooldown(DeathSkillId.BigScytheAtkUp);
             BossDeathData.BossSkillConfig skill = _ctx.Data != null ? _ctx.Data.BigScytheAtkUp : null;
             _ctx.LockAi(skill != null ? skill.InterruptAiLockSeconds : 0.4f);

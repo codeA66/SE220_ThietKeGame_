@@ -3,6 +3,7 @@ using System.Threading;
 using DeadCells.Core.Audio;
 using DeadCells.Core.StateMachine;
 using DeadCells.HUD;
+using DeadCells.VFX;
 using UnityEngine;
 
 namespace DeadCells.BossDeath
@@ -33,6 +34,9 @@ namespace DeadCells.BossDeath
         private const float TremorPulseIntervalSeconds = 0.65f;
 
         private static readonly Color LightningFlashColor = new Color(0.84f, 0.97f, 1.0f, 1f);
+        private static readonly Color BoneWispPrimaryColor = new Color32(237, 251, 255, 255);   // #EDFBFF
+        private static readonly Color BoneWispSecondaryColor = new Color32(190, 216, 228, 255); // #BED8E4
+        private const int BoneWispBurstCount = 10;
 
         private readonly DeathContext _ctx;
 
@@ -122,8 +126,15 @@ namespace DeadCells.BossDeath
                     _ctx.PlaySfx(_ctx.Data.Audio.DieIntroSfx);
                     if (_ctx.Vfx != null && _ctx.Data.Vfx.SoulBlastExplosionVfx != null)
                     {
-                        _ctx.Vfx.Play(_ctx.Data.Vfx.SoulBlastExplosionVfx, _ctx.CenterPosition);
+                        PooledVfx blast = _ctx.Vfx.PlayHandle(
+                            _ctx.Data.Vfx.SoulBlastExplosionVfx,
+                            _ctx.FootWorldPosition,
+                            flipX: _ctx.Motor.FacingDirection < 0,
+                            scale: 1.15f);
+                        blast?.SetUnscaledTime(true);
                     }
+
+                    SpawnBoneWispBurst(_ctx.CenterPosition, BoneWispBurstCount);
                 }
 
                 if (_ctx.CameraFollow != null)
@@ -214,11 +225,16 @@ namespace DeadCells.BossDeath
                     return;
                 }
 
-                // Beat 6: fx_adeleDeath + cloak wisp eruption + wait 1.0s
+                // Beat 6: fx_adeleDeath anchored to FootWorldPosition + cloak wisp eruption + wait 1.0s
                 _ctx.BurstCloakWisps(30);
                 if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.DeathDefeatVfx != null)
                 {
-                    _ctx.Vfx.Play(_ctx.Data.Vfx.DeathDefeatVfx, _ctx.CenterPosition);
+                    PooledVfx defeatVfx = _ctx.Vfx.PlayHandle(
+                        _ctx.Data.Vfx.DeathDefeatVfx,
+                        _ctx.FootWorldPosition,
+                        flipX: false,
+                        scale: 1.0f);
+                    defeatVfx?.SetUnscaledTime(true);
                 }
 
                 await WaitWithSkipAsync(DeathVfxWaitSeconds, ct);
@@ -242,6 +258,7 @@ namespace DeadCells.BossDeath
                 }
 
                 _ctx.CameraFollow?.Shake(0.45f, 0.45f);
+                SpawnBoneWispBurst(_ctx.CenterPosition, BoneWispBurstCount);
 
                 // Crisp thunder/impact beat at exact lightning strike, cleanly separated from jingle_boss_win (~0.35s later)
                 AudioClip thunderClip = ProceduralSfxLibrary.GetClip(SfxId.GrenadeExplode);
@@ -390,6 +407,7 @@ namespace DeadCells.BossDeath
             }
 
             float elapsed = 0f;
+            bool switchedToImplosionLoop = false;
             while (elapsed < duration)
             {
                 ct.ThrowIfCancellationRequested();
@@ -409,6 +427,14 @@ namespace DeadCells.BossDeath
                 }
 
                 elapsed += Mathf.Max(0f, rawDt);
+                if (!switchedToImplosionLoop &&
+                    string.Equals(_ctx.Animator.CurrentClipName, "implosion", StringComparison.Ordinal) &&
+                    _ctx.Animator.IsCurrentStateFinished())
+                {
+                    switchedToImplosionLoop = true;
+                    _ctx.Animator.PlayState("implosion_loop", 0.5f);
+                }
+
                 float t = Mathf.Clamp01(elapsed / duration);
                 Vector2 pos = Vector2.Lerp(start, target, t);
                 _ctx.Motor.SnapTo(pos);
@@ -502,7 +528,7 @@ namespace DeadCells.BossDeath
                 ? _ctx.Animator.SpriteRenderer.transform
                 : null;
             Vector3 startVisLocal = visTr != null ? visTr.localPosition : Vector3.zero;
-            Vector3 endVisLocal = new Vector3(0f, -0.35f, 0f);
+            Vector3 endVisLocal = new Vector3(0f, DeathContext.CorpseVisualLocalOffsetY, 0f);
 
             float elapsed = 0f;
             while (elapsed < CorpseFallDurationSeconds)
@@ -531,7 +557,7 @@ namespace DeadCells.BossDeath
                 if (visTr != null)
                 {
                     visTr.localPosition = Vector3.Lerp(startVisLocal, endVisLocal, gravityT);
-                    visTr.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(0f, -82f, gravityT));
+                    visTr.localRotation = Quaternion.identity;
                 }
             }
 
@@ -543,6 +569,40 @@ namespace DeadCells.BossDeath
             if (_ctx.Data != null && _ctx.Data.Audio.ChainHookSfx != null)
             {
                 _ctx.PlaySfx(_ctx.Data.Audio.ChainHookSfx, 0.85f);
+            }
+        }
+
+        private void SpawnBoneWispBurst(Vector2 origin, int count)
+        {
+            if (_ctx.Vfx == null || _ctx.Data == null || count <= 0)
+            {
+                return;
+            }
+
+            VfxDefinition wispDef = _ctx.Data.Vfx.SoulScatterVfx != null
+                ? _ctx.Data.Vfx.SoulScatterVfx
+                : _ctx.Data.Vfx.SoulShardVfx;
+            if (wispDef == null)
+            {
+                return;
+            }
+
+            bool flipHeadFirst = _ctx.Data.Vfx.SoulScatterVfx != null;
+            float stepDeg = 360f / count;
+            for (int i = 0; i < count; i++)
+            {
+                float angleDeg = i * stepDeg + ((i & 1) == 0 ? 7f : -7f);
+                float rad = angleDeg * Mathf.Deg2Rad;
+                Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+                float speed = _ctx.Controller.NextRandom(10f, 16f);
+                PooledVfx handle = _ctx.Vfx.PlayHandle(wispDef, origin + dir * 0.45f, flipX: flipHeadFirst, angle: angleDeg, scale: 0.95f);
+                if (handle != null)
+                {
+                    handle.SetUnscaledTime(true);
+                    handle.SetVelocity(dir * speed, drag: 0.14f, orientToVelocity: true);
+                    handle.SetFlipY(dir.x < 0f);
+                    handle.SetTintOverride((i & 1) == 0 ? BoneWispPrimaryColor : BoneWispSecondaryColor);
+                }
             }
         }
 

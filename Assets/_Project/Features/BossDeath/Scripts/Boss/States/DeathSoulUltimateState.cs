@@ -17,7 +17,7 @@ namespace DeadCells.BossDeath
     /// flipping X if outside arena, charges 7.0s (2.4s drain_load -> 4.6s drain_end, 4.0s orb spiral into Bip001 Spine2),
     /// ramps world-space ultiDarkness backdrop behind Actors Clamp(ratio * 3, 0.05, 1), zooms camera to cachedBaseOrtho / 1.2,
     /// hides DarkFantasyHud & BossHealthBarHud. On detonation: EndChokeLock -> clear darkness -> EndFocusOverride ->
-    /// HitStop.Slow(0.1, 0.25) -> photosafe flash -> restore HUD -> Souls.ClearAll() -> deals RoundToInt(Max * 0.9) with
+    /// HitStop.Slow(0.25, 0.1) -> photosafe flash -> restore HUD -> Souls.ClearAll() -> deals RoundToInt(Max * 0.9) with
     /// BypassDamageFilter = true, BypassInvulnerability = true (STRICTLY THE ONLY CALLSITE IN PRODUCTION CODE),
     /// guarded by !IsRunEnded -> locks AI 2.5s. Guaranteed cleanup on abort/cancel/death/exit.
     /// </summary>
@@ -46,8 +46,13 @@ namespace DeadCells.BossDeath
         private const float AbortAiLockSeconds = 0.5f;
         private const float DefaultAbortCooldownSeconds = 10.0f;
         private const float HeroCenterOffsetY = 0.8f;
+        private const float ExplosionBlastCenterOffsetY = -3.90f;
+        private const float ScatterSpeedMinUnitsPerSec = 14f;
+        private const float ScatterSpeedMaxUnitsPerSec = 20f;
+        private const float ScatterDrag = 0.16f;
 
-        private static readonly Color UltimateFlashColor = new Color(0.85f, 0.1f, 0.15f, 1f);
+        private static readonly Color UltimateFlashColor = new Color(1.0f, 0.0f, 0.0f, 1f); // #FF0000 crimson
+        private static readonly Color HeroBlastShockwaveTint = new Color(0.84f, 0.94f, 1.0f, 0.60f);
         private static readonly Color ChainSummonTelegraphFlashColor = new Color(0.45f, 0.82f, 1.0f, 1f);
         public const float SummonDarknessAlpha = 0.22f;
         private const float LiveChainTelegraphDelaySeconds = 0.40f;
@@ -59,6 +64,14 @@ namespace DeadCells.BossDeath
         private readonly List<DeathChainEntity> _chains = new List<DeathChainEntity>(ChainCount);
         private readonly List<Vector2> _spawnedChainOrigins = new List<Vector2>(ChainCount);
 
+        private PooledVfx _activeSoulDrainVfx;
+        private uint _activeSoulDrainVfxToken;
+        private PooledVfx _activeSoulDrainLoopVfx;
+        private uint _activeSoulDrainLoopVfxToken;
+        private PooledVfx _activeSoulDrainEndVfx;
+        private uint _activeSoulDrainEndVfxToken;
+        private PooledVfx _activeChainGrabVfx;
+        private uint _activeChainGrabVfxToken;
         private SubPhase _subPhase;
         private float _chainTimer;
         private float _chargeTimer;
@@ -90,6 +103,7 @@ namespace DeadCells.BossDeath
 
         public void Enter()
         {
+            ReleaseAllActiveVfx();
             DisposeAllChains();
             _spawnedChainOrigins.Clear();
 
@@ -119,10 +133,6 @@ namespace DeadCells.BossDeath
             _ctx.Motor.ResetForSkillCharge(zeroVelocity: true);
             _ctx.Animator.PlayState("drain_load");
             _ctx.BurstCloakWisps(26);
-            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.InterphaseScreamVfx != null)
-            {
-                _ctx.Vfx.Play(_ctx.Data.Vfx.InterphaseScreamVfx, _ctx.CenterPosition, scale: 1.35f);
-            }
 
             if (_ctx.ScreenFlashOverlay != null)
             {
@@ -174,6 +184,7 @@ namespace DeadCells.BossDeath
 
         public void Exit()
         {
+            ReleaseAllActiveVfx();
             if (!_detonated)
             {
                 CleanupAfterAbort();
@@ -286,17 +297,18 @@ namespace DeadCells.BossDeath
             int playerFacing = destX >= heroFoot.x ? 1 : -1;
             _ctx.Player.BeginChokeLock(heroFoot, playerFacing);
 
-            // DeathChain.hx:235-269: hold fx_AdelechainGrab on its final frame around the Hero for the entire choke duration
-            if (grabbingChain != null)
-            {
-                grabbingChain.ShowGrabHold(heroCenter, playerFacing);
-            }
-
+            // DeathChain.hx:235-269: play fx_AdelechainGrab once, then reveal persistent last-frame hold without stacking
+            ReleaseHandle(ref _activeChainGrabVfx, ref _activeChainGrabVfxToken);
             if (_ctx.Data != null)
             {
                 if (_ctx.Vfx != null && _ctx.Data.Vfx.ChainGrabVfx != null)
                 {
-                    _ctx.Vfx.Play(_ctx.Data.Vfx.ChainGrabVfx, heroCenter);
+                    _activeChainGrabVfx = _ctx.Vfx.PlayHandle(
+                        _ctx.Data.Vfx.ChainGrabVfx,
+                        heroCenter,
+                        flipX: playerFacing < 0,
+                        scale: 1.0f);
+                    _activeChainGrabVfxToken = _activeChainGrabVfx != null ? _activeChainGrabVfx.PlaybackToken : 0u;
                 }
 
                 _ctx.PlaySfx(_ctx.Data.Audio.ChainGrabSfx);
@@ -304,6 +316,11 @@ namespace DeadCells.BossDeath
                 {
                     _ctx.PlaySfx(_ctx.Data.SoulUltimate.SfxCharge);
                 }
+            }
+
+            if (grabbingChain != null)
+            {
+                grabbingChain.ShowGrabHoldAfterVfx(heroCenter, playerFacing, _activeChainGrabVfx);
             }
 
             _ctx.DestroyActiveSickles();
@@ -316,6 +333,23 @@ namespace DeadCells.BossDeath
             _ctx.Motor.MoveConstantTo(_bossDestination, moveSpeed, _ctx.SpeedMultiplier);
             _ctx.Motor.FaceTarget(heroFoot.x);
             _ctx.Animator.PlayState("drain_load");
+
+            _ctx.SyncChestAnchorPosition();
+            ReleaseHandle(ref _activeSoulDrainVfx, ref _activeSoulDrainVfxToken);
+            ReleaseHandle(ref _activeSoulDrainLoopVfx, ref _activeSoulDrainLoopVfxToken);
+            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.SoulDrainVfx != null)
+            {
+                _activeSoulDrainVfx = _ctx.Vfx.PlayHandle(
+                    _ctx.Data.Vfx.SoulDrainVfx,
+                    _ctx.ChestWorldPosition,
+                    flipX: _ctx.Motor.FacingDirection < 0,
+                    scale: 1.15f);
+                _activeSoulDrainVfxToken = _activeSoulDrainVfx != null ? _activeSoulDrainVfx.PlaybackToken : 0u;
+                if (_activeSoulDrainVfx != null && _ctx.ChestAnchorTransform != null)
+                {
+                    _activeSoulDrainVfx.AttachTo(_ctx.ChestAnchorTransform, Vector3.zero);
+                }
+            }
 
             float spiralDuration = _ctx.Data != null ? _ctx.Data.SpiralDurationSeconds : DefaultSpiralDurationSeconds;
             _ctx.Souls.BeginUltimateSpiral(spiralDuration);
@@ -371,20 +405,69 @@ namespace DeadCells.BossDeath
             _ctx.SetUltiDarknessAlpha(CurrentDarknessAlpha);
             _ctx.TickChestVortex(dt, CurrentDarknessAlpha);
 
+            if (!_drainEndPlayed)
+            {
+                if (_activeSoulDrainVfx != null && !_activeSoulDrainVfx.IsPlayingToken(_activeSoulDrainVfxToken))
+                {
+                    _activeSoulDrainVfx = null;
+                    _activeSoulDrainVfxToken = 0u;
+                    if (_activeSoulDrainLoopVfx == null && _ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.SoulDrainLoopVfx != null)
+                    {
+                        _activeSoulDrainLoopVfx = _ctx.Vfx.PlayHandle(
+                            _ctx.Data.Vfx.SoulDrainLoopVfx,
+                            _ctx.ChestWorldPosition,
+                            flipX: _ctx.Motor.FacingDirection < 0,
+                            scale: 1.15f);
+                        _activeSoulDrainLoopVfxToken = _activeSoulDrainLoopVfx != null ? _activeSoulDrainLoopVfx.PlaybackToken : 0u;
+                        if (_activeSoulDrainLoopVfx != null)
+                        {
+                            _activeSoulDrainLoopVfx.SetLoop(true);
+                            if (_ctx.ChestAnchorTransform != null)
+                            {
+                                _activeSoulDrainLoopVfx.AttachTo(_ctx.ChestAnchorTransform, Vector3.zero);
+                            }
+                        }
+                    }
+                }
+
+                if (_ctx.ChestAnchorTransform == null)
+                {
+                    Vector2 chestPos = _ctx.ChestWorldPosition;
+                    if (_activeSoulDrainVfx != null && _activeSoulDrainVfx.IsPlayingToken(_activeSoulDrainVfxToken))
+                    {
+                        _activeSoulDrainVfx.transform.position = new Vector3(chestPos.x, chestPos.y, _activeSoulDrainVfx.transform.position.z);
+                    }
+
+                    if (_activeSoulDrainLoopVfx != null && _activeSoulDrainLoopVfx.IsPlayingToken(_activeSoulDrainLoopVfxToken))
+                    {
+                        _activeSoulDrainLoopVfx.transform.position = new Vector3(chestPos.x, chestPos.y, _activeSoulDrainLoopVfx.transform.position.z);
+                    }
+                }
+            }
+
             if (!_drainEndPlayed && _chargeTimer >= drainEndAt)
             {
                 _drainEndPlayed = true;
-                _ctx.Animator.PlayState("drain_end");
-                if (_ctx.Vfx != null && _ctx.Data != null)
-                {
-                    if (_ctx.Data.Vfx.SoulDrainVfx != null)
-                    {
-                        _ctx.Vfx.Play(_ctx.Data.Vfx.SoulDrainVfx, _ctx.ChestWorldPosition, scale: 1.30f);
-                    }
+                ReleaseHandle(ref _activeSoulDrainVfx, ref _activeSoulDrainVfxToken);
+                ReleaseHandle(ref _activeSoulDrainLoopVfx, ref _activeSoulDrainLoopVfxToken);
+                ReleaseHandle(ref _activeSoulDrainEndVfx, ref _activeSoulDrainEndVfxToken);
 
-                    if (_ctx.Data.Vfx.SoulDrainEndVfx != null)
+                _ctx.Animator.PlayState("drain_end");
+                if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.SoulDrainEndVfx != null)
+                {
+                    _activeSoulDrainEndVfx = _ctx.Vfx.PlayHandle(
+                        _ctx.Data.Vfx.SoulDrainEndVfx,
+                        _ctx.FootWorldPosition,
+                        flipX: _ctx.Motor.FacingDirection < 0,
+                        scale: 1.0f);
+                    _activeSoulDrainEndVfxToken = _activeSoulDrainEndVfx != null ? _activeSoulDrainEndVfx.PlaybackToken : 0u;
+                    if (_activeSoulDrainEndVfx != null && _ctx.BossVisualTransform != null)
                     {
-                        _ctx.Vfx.Play(_ctx.Data.Vfx.SoulDrainEndVfx, _ctx.ChestWorldPosition, scale: 1.25f);
+                        _activeSoulDrainEndVfx.AttachTo(
+                            _ctx.BossVisualTransform,
+                            _ctx.BossVisualFootLocalOffset,
+                            syncFlip: true,
+                            flipSource: _ctx.BossSpriteRenderer);
                     }
                 }
             }
@@ -402,6 +485,8 @@ namespace DeadCells.BossDeath
 
             try
             {
+                ReleaseAllActiveVfx();
+
                 // 1. Release Choke lock strictly BEFORE dealing detonation damage
                 if (_ctx.Player != null)
                 {
@@ -420,12 +505,12 @@ namespace DeadCells.BossDeath
 
                 if (_ctx.HitStop != null && _ctx.HitStop.isActiveAndEnabled)
                 {
-                    _ctx.HitStop.Slow(0.1f, 0.25f);
+                    _ctx.HitStop.Slow(0.25f, 0.1f);
                 }
 
                 if (_ctx.ScreenFlashOverlay != null)
                 {
-                    _ctx.ScreenFlashOverlay.TryPulse(UltimateFlashColor, 0.3f, 0.75f);
+                    _ctx.ScreenFlashOverlay.TryPulse(UltimateFlashColor, 0.25f, 0.50f);
                 }
 
                 if (_ctx.CameraFollow != null)
@@ -438,7 +523,9 @@ namespace DeadCells.BossDeath
                     Vector2 blastPos = _ctx.HeroCenterPosition;
                     if (_ctx.Data.Vfx.SoulBlastExplosionVfx != null)
                     {
-                        _ctx.Vfx.Play(_ctx.Data.Vfx.SoulBlastExplosionVfx, blastPos, scale: 1.55f);
+                        Vector2 centeredBlastPos = new Vector2(blastPos.x, blastPos.y + ExplosionBlastCenterOffsetY);
+                        PooledVfx heroBlast = _ctx.Vfx.PlayHandle(_ctx.Data.Vfx.SoulBlastExplosionVfx, centeredBlastPos, flipX: false, scale: 1.40f);
+                        heroBlast?.SetTintOverride(HeroBlastShockwaveTint);
                     }
 
                     if (_ctx.Data.Vfx.SoulScatterVfx != null)
@@ -447,8 +534,15 @@ namespace DeadCells.BossDeath
                         {
                             float deg = i * 30f;
                             float rad = deg * Mathf.Deg2Rad;
-                            Vector3 p = new Vector3(blastPos.x + Mathf.Cos(rad) * 0.9f, blastPos.y + Mathf.Sin(rad) * 0.9f, 0f);
-                            _ctx.Vfx.Play(_ctx.Data.Vfx.SoulScatterVfx, p, angle: deg, scale: 1.30f);
+                            Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+                            Vector2 p = blastPos + dir * 0.75f;
+                            float speed = _ctx.Controller.NextRandom(ScatterSpeedMinUnitsPerSec, ScatterSpeedMaxUnitsPerSec);
+                            PooledVfx h = _ctx.Vfx.PlayHandle(_ctx.Data.Vfx.SoulScatterVfx, p, flipX: true, angle: deg, scale: 1.20f);
+                            if (h != null)
+                            {
+                                h.SetVelocity(dir * speed, drag: ScatterDrag, orientToVelocity: true);
+                                h.SetFlipY(dir.x < 0f);
+                            }
                         }
                     }
                 }
@@ -550,6 +644,7 @@ namespace DeadCells.BossDeath
 
         private void CleanupAfterAbort()
         {
+            ReleaseAllActiveVfx();
             DisposeAllChains();
             _ctx.Souls.ClearAll();
             float abortCooldown = _ctx.Data != null && _ctx.Data.SoulUltimate != null && _ctx.Data.SoulUltimate.CooldownSeconds > 0f
@@ -580,6 +675,25 @@ namespace DeadCells.BossDeath
 
                 _hudHiddenByUltimate = false;
             }
+        }
+
+        private void ReleaseAllActiveVfx()
+        {
+            ReleaseHandle(ref _activeSoulDrainVfx, ref _activeSoulDrainVfxToken);
+            ReleaseHandle(ref _activeSoulDrainLoopVfx, ref _activeSoulDrainLoopVfxToken);
+            ReleaseHandle(ref _activeSoulDrainEndVfx, ref _activeSoulDrainEndVfxToken);
+            ReleaseHandle(ref _activeChainGrabVfx, ref _activeChainGrabVfxToken);
+        }
+
+        private static void ReleaseHandle(ref PooledVfx handle, ref uint token)
+        {
+            if (handle != null)
+            {
+                handle.StopAndRelease(token);
+                handle = null;
+            }
+
+            token = 0u;
         }
 
         private void DisposeAllChains()

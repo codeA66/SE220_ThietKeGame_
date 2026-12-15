@@ -56,6 +56,7 @@ namespace DeadCells.BossDeath
         [SerializeField] private BossScreenFlashOverlay _screenFlashOverlay;
         [SerializeField] private CanvasGroup _ultiDarkness;
         [SerializeField] private SpriteRenderer _ultiDarknessBackdrop;
+        [SerializeField] private SpriteRenderer _arenaFloorMist;
         [SerializeField] private CanvasGroup _ultiEdgeVignette;
         [SerializeField] private Light2D _bossRimLight;
         [SerializeField] private ParticleSystem _cloakWisps;
@@ -839,6 +840,11 @@ namespace DeadCells.BossDeath
                 }
             }
 
+            if (_arenaFloorMist == null && gameObject.activeInHierarchy)
+            {
+                _arenaFloorMist = DeathContext.FindArenaFloorMistInScene(gameObject.scene);
+            }
+
             Context = new DeathContext(
                 this,
                 _data,
@@ -857,6 +863,7 @@ namespace DeadCells.BossDeath
                 ScreenFlashOverlay = _screenFlashOverlay,
                 UltiDarkness = _ultiDarkness,
                 UltiDarknessBackdrop = _ultiDarknessBackdrop,
+                ArenaFloorMist = _arenaFloorMist,
                 UltiEdgeVignette = _ultiEdgeVignette,
                 ChestVortexHalo = _chestVortexHalo,
                 CloakWisps = _cloakWisps,

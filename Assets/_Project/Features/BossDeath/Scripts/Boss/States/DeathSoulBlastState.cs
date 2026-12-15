@@ -28,17 +28,28 @@ namespace DeadCells.BossDeath
         private const float DefaultChargeSeconds = 1.2f;
         private const float DefaultBlastRadiusUnits = 3.375f;
         private const float FlashDurationSeconds = 0.25f;
-        private const float FlashMaxAlpha = 0.55f;
+        private const float FlashMaxAlpha = 0.48f;
         private const float ShakeAmplitude = 0.45f;
         private const float ShakeDurationSeconds = 0.35f;
+        private const float HitFrameLeadSeconds = 4f / 60f;
+        private const float ScatterSpeedMinUnitsPerSec = 14f;
+        private const float ScatterSpeedMaxUnitsPerSec = 20f;
+        private const float ScatterDrag = 0.16f;
 
-        private static readonly Color BlastFlashColor = new Color(0.75f, 0.2f, 0.95f, 1f);
+        private static readonly Color BlastFlashColor = new Color32(116, 92, 228, 255); // #745CE4 indigo
+        private static readonly Color BlastShockwaveTint = new Color(0.84f, 0.94f, 1.0f, 0.56f);
+        private static readonly Color SparkInnerColor = Color.white;                    // #FFFFFF
+        private static readonly Color SparkOuterColor = new Color32(19, 0, 255, 255);   // #1300FF
 
         private readonly DeathContext _ctx;
 
+        private PooledVfx _activeChargeVfx;
+        private uint _activeChargeVfxToken;
         private SubPhase _subPhase;
         private float _phaseTimer;
         private float _chargeDuration;
+        private bool _chargeLoopStarted;
+        private bool _endAnimTriggered;
         private bool _isFollowUp;
         private Action _followUpComplete;
 
@@ -72,6 +83,7 @@ namespace DeadCells.BossDeath
 
         public void Exit()
         {
+            ReleaseHandle(ref _activeChargeVfx, ref _activeChargeVfxToken);
             _ctx.SetBossRimIntensityMultiplier(1f);
             _ctx.IsChargingSkill = false;
             _ctx.ActiveSkillInterruptCallback = null;
@@ -148,9 +160,12 @@ namespace DeadCells.BossDeath
         {
             BossDeathData.BossSkillConfig skill = _ctx.Data != null ? _ctx.Data.SoulBlast : null;
             float speedMul = _ctx.SpeedMultiplier;
+            float chargeAnimSpeed = Mathf.Max(2.0f, skill != null ? skill.ChargeAnimSpeed : 2.0f);
 
             _subPhase = SubPhase.Charge;
             _phaseTimer = 0f;
+            _chargeLoopStarted = false;
+            _endAnimTriggered = false;
             _chargeDuration = (skill != null && skill.ChargeSeconds > 0f ? skill.ChargeSeconds : DefaultChargeSeconds) / speedMul;
 
             _ctx.Motor.ResetForSkillCharge(zeroVelocity: true);
@@ -162,7 +177,7 @@ namespace DeadCells.BossDeath
                 _ctx.ActiveSkillInterruptCallback = OnInterrupted;
             }
 
-            _ctx.Animator.PlayState("explosion_charge", skill != null ? skill.ChargeAnimSpeed : 1f);
+            _ctx.Animator.PlayState("explosion_load", chargeAnimSpeed);
             _ctx.SetBossRimIntensityMultiplier(1.9f);
             _ctx.BurstCloakWisps(16);
             if (skill != null)
@@ -170,14 +185,26 @@ namespace DeadCells.BossDeath
                 _ctx.PlaySfx(skill.SfxCharge);
             }
 
-            if (_ctx.Vfx != null && _ctx.Data != null)
+            ReleaseHandle(ref _activeChargeVfx, ref _activeChargeVfxToken);
+            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.SoulBlastChargeVfx != null)
             {
-                VfxDefinition chargeVfx = _ctx.Data.Vfx.InterphaseScreamVfx != null
-                    ? _ctx.Data.Vfx.InterphaseScreamVfx
-                    : _ctx.Data.Vfx.SoulBlastExplosionVfx;
-                if (chargeVfx != null)
+                _activeChargeVfx = _ctx.Vfx.PlayHandle(
+                    _ctx.Data.Vfx.SoulBlastChargeVfx,
+                    _ctx.FootWorldPosition,
+                    flipX: _ctx.Motor.FacingDirection < 0,
+                    scale: 1.0f);
+                _activeChargeVfxToken = _activeChargeVfx != null ? _activeChargeVfx.PlaybackToken : 0u;
+                if (_activeChargeVfx != null)
                 {
-                    _ctx.Vfx.Play(chargeVfx, _ctx.CenterPosition, scale: 1.15f);
+                    _activeChargeVfx.SetSpeedMultiplier(2.0f);
+                    if (_ctx.BossVisualTransform != null)
+                    {
+                        _activeChargeVfx.AttachTo(
+                            _ctx.BossVisualTransform,
+                            _ctx.BossVisualFootLocalOffset,
+                            syncFlip: true,
+                            flipSource: _ctx.BossSpriteRenderer);
+                    }
                 }
             }
         }
@@ -185,6 +212,21 @@ namespace DeadCells.BossDeath
         private void TickCharge(float dt)
         {
             _phaseTimer += dt;
+            BossDeathData.BossSkillConfig skill = _ctx.Data != null ? _ctx.Data.SoulBlast : null;
+            float chargeAnimSpeed = Mathf.Max(2.0f, skill != null ? skill.ChargeAnimSpeed : 2.0f);
+            float remaining = _chargeDuration - _phaseTimer;
+
+            if (!_endAnimTriggered && remaining <= HitFrameLeadSeconds)
+            {
+                _endAnimTriggered = true;
+                _ctx.Animator.PlayState("explosion_end", skill != null ? skill.ExecAnimSpeed : 1f);
+            }
+            else if (!_endAnimTriggered && !_chargeLoopStarted && _ctx.Animator.IsCurrentStateFinished())
+            {
+                _chargeLoopStarted = true;
+                _ctx.Animator.PlayState("explosion_charge", chargeAnimSpeed);
+            }
+
             if (_phaseTimer >= _chargeDuration)
             {
                 Detonate();
@@ -193,13 +235,19 @@ namespace DeadCells.BossDeath
 
         private void Detonate()
         {
+            ReleaseHandle(ref _activeChargeVfx, ref _activeChargeVfxToken);
             BossDeathData.BossSkillConfig skill = _ctx.Data != null ? _ctx.Data.SoulBlast : null;
             _ctx.IsChargingSkill = false;
             _ctx.ActiveSkillInterruptCallback = null;
             _ctx.PutSkillOnCooldown(DeathSkillId.SoulBlast);
 
             _ctx.SetBossRimIntensityMultiplier(1f);
-            _ctx.Animator.PlayState("explosion_end", skill != null ? skill.ExecAnimSpeed : 1f);
+            if (!_endAnimTriggered)
+            {
+                _endAnimTriggered = true;
+                _ctx.Animator.PlayState("explosion_end", skill != null ? skill.ExecAnimSpeed : 1f);
+            }
+
             if (skill != null)
             {
                 _ctx.PlaySfx(skill.SfxRelease);
@@ -208,6 +256,7 @@ namespace DeadCells.BossDeath
             float radius = skill != null && skill.RadiusUnits > 0f ? skill.RadiusUnits : DefaultBlastRadiusUnits;
             int damage = _ctx.Data != null && skill != null ? _ctx.Data.GetScaledDamage(skill) : 24;
             Vector2 center = _ctx.CenterPosition;
+            Vector2 footPos = _ctx.FootWorldPosition;
 
             _ctx.TryDealCircleDamage(
                 center,
@@ -224,25 +273,54 @@ namespace DeadCells.BossDeath
 
             if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.SoulBlastExplosionVfx != null)
             {
-                _ctx.Vfx.Play(_ctx.Data.Vfx.SoulBlastExplosionVfx, center, scale: 1.40f);
+                PooledVfx blastHandle = _ctx.Vfx.PlayHandle(
+                    _ctx.Data.Vfx.SoulBlastExplosionVfx,
+                    footPos,
+                    flipX: _ctx.Motor.FacingDirection < 0,
+                    scale: 1.0f);
+                blastHandle?.SetTintOverride(BlastShockwaveTint);
             }
 
             _ctx.BurstCloakWisps(24);
 
-            // 12 radial deathSoulsScatter particles around the explosion ring
+            // 12 radial actively-flying deathSoulsScatter souls (FXAmes faces -X natively -> flipX: true moves head-first!) + additive #FFFFFF/#1300FF sparks
             LastScatterCount = ScatterVfxCount;
-            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.SoulScatterVfx != null)
+            if (_ctx.Vfx != null && _ctx.Data != null)
             {
+                VfxDefinition scatterDef = _ctx.Data.Vfx.SoulScatterVfx;
+                VfxDefinition sparkDef = _ctx.Data.Vfx.SoulShardVfx;
                 float stepDeg = 360f / ScatterVfxCount;
                 for (int i = 0; i < ScatterVfxCount; i++)
                 {
                     float angleDeg = i * stepDeg;
                     float rad = angleDeg * Mathf.Deg2Rad;
-                    Vector3 offsetPos = new Vector3(
-                        center.x + Mathf.Cos(rad) * 0.85f,
-                        center.y + Mathf.Sin(rad) * 0.85f,
-                        0f);
-                    _ctx.Vfx.Play(_ctx.Data.Vfx.SoulScatterVfx, offsetPos, flipX: false, angle: angleDeg, scale: 1.25f);
+                    Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+                    Vector2 offsetPos = center + dir * 0.70f;
+
+                    if (scatterDef != null)
+                    {
+                        float speed = _ctx.Controller.NextRandom(ScatterSpeedMinUnitsPerSec, ScatterSpeedMaxUnitsPerSec);
+                        PooledVfx soulHandle = _ctx.Vfx.PlayHandle(scatterDef, offsetPos, flipX: true, angle: angleDeg, scale: 1.10f);
+                        if (soulHandle != null)
+                        {
+                            soulHandle.SetVelocity(dir * speed, drag: ScatterDrag, orientToVelocity: true);
+                            soulHandle.SetFlipY(dir.x < 0f);
+                        }
+                    }
+
+                    if (sparkDef != null)
+                    {
+                        float sparkAngle = angleDeg + stepDeg * 0.5f;
+                        float sparkRad = sparkAngle * Mathf.Deg2Rad;
+                        Vector2 sparkDir = new Vector2(Mathf.Cos(sparkRad), Mathf.Sin(sparkRad));
+                        float sparkSpeed = _ctx.Controller.NextRandom(11f, 18f);
+                        PooledVfx sparkHandle = _ctx.Vfx.PlayHandle(sparkDef, center + sparkDir * 0.45f, flipX: false, angle: sparkAngle, scale: 0.90f);
+                        if (sparkHandle != null)
+                        {
+                            sparkHandle.SetVelocity(sparkDir * sparkSpeed, drag: 0.18f, orientToVelocity: true);
+                            sparkHandle.SetTintOverride((i & 1) == 0 ? SparkInnerColor : SparkOuterColor);
+                        }
+                    }
                 }
             }
 
@@ -275,9 +353,21 @@ namespace DeadCells.BossDeath
 
         private void OnInterrupted()
         {
+            ReleaseHandle(ref _activeChargeVfx, ref _activeChargeVfxToken);
             _ctx.PutSkillOnCooldown(DeathSkillId.SoulBlast);
             BossDeathData.BossSkillConfig skill = _ctx.Data != null ? _ctx.Data.SoulBlast : null;
             _ctx.LockAi(skill != null ? skill.InterruptAiLockSeconds : 0.4f);
+        }
+
+        private static void ReleaseHandle(ref PooledVfx handle, ref uint token)
+        {
+            if (handle != null)
+            {
+                handle.StopAndRelease(token);
+                handle = null;
+            }
+
+            token = 0u;
         }
     }
 }
