@@ -17,10 +17,13 @@ namespace DeadCells.BossDeath
         public const float DefaultSpiralAngularSpeedRadPerSec = 12.0f;
         public const float DefaultEaseDurationSeconds = 1.5f;
         public const float DefaultSpawnDropUnits = 18f / 32f; // 0.5625u (+18 px down in Death.hx:3463)
-        public const float DefaultNormalTrailTimeSeconds = 0.28f;
-        public const float DefaultSpiralTrailTimeSeconds = 0.45f;
+        public const float DefaultNormalTrailTimeSeconds = 0.14f;
+        public const float DefaultSpiralTrailTimeSeconds = 0.22f;
+        private const float MaxOrbHaloAlpha = 0.22f;
+        private const float SubtleTrailWidthMultiplier = 0.52f;
 
         [Header("Spectral Halo & Trail")]
+        [SerializeField] private SpriteRenderer _visualRenderer;
         [SerializeField] private Transform _orbHaloTransform;
         [SerializeField] private TrailRenderer _trailRenderer;
         [SerializeField, Min(0.05f)] private float _normalTrailTimeSeconds = DefaultNormalTrailTimeSeconds;
@@ -28,6 +31,7 @@ namespace DeadCells.BossDeath
 
         private Transform _bossCenter;
         private Transform _chestAnchor;
+        private SpriteRenderer _orbHaloRenderer;
         private Vector2 _lastBossCenterPos;
         private Vector2 _spawnPos;
         private Vector2 _position;
@@ -67,6 +71,11 @@ namespace DeadCells.BossDeath
             : (_isSpiraling ? 1f : 0f);
         public bool IsSpiraling => _isSpiraling;
         public bool IsEasedIn => _isEasedIn;
+        public int HaloPulseTickCount { get; private set; }
+        public SpriteRenderer VisualRenderer => _visualRenderer;
+        public TrailRenderer TrailRenderer => _trailRenderer;
+        public float VisualRotationZ { get; private set; }
+        public bool VisualFlipY { get; private set; }
 
         /// <summary>
         /// Standalone initialization matching Death.hx:3462-3479.
@@ -150,7 +159,7 @@ namespace DeadCells.BossDeath
             _spiralElapsed = 0f;
             _spiralStartRadius = _currentRadius;
             _currentAngularSpeedRadPerSec = _spiralAngularSpeedRadPerSec;
-            ApplyTrailTime(_spiralTrailTimeSeconds);
+            ApplyTrailVisualState(emitting: true, _spiralTrailTimeSeconds);
         }
 
         public void BeginSpiral(Transform chestAnchor, float duration)
@@ -161,6 +170,7 @@ namespace DeadCells.BossDeath
 
         private void Awake()
         {
+            ResolveVisuals();
             CacheHaloScale();
         }
 
@@ -169,10 +179,6 @@ namespace DeadCells.BossDeath
             if (AutoTickInUnityLifecycle && _initialized)
             {
                 Tick(Time.deltaTime);
-            }
-            else if (_orbHaloTransform != null)
-            {
-                StepHaloPulse(Time.deltaTime);
             }
         }
 
@@ -222,13 +228,20 @@ namespace DeadCells.BossDeath
                 }
             }
 
+            Vector2 prevPos = _position;
             float spiralLerp = SpiralLerpRatio;
             Vector2 orbitCenter = Vector2.Lerp(bossCenterPos, chestWorldPos, spiralLerp);
             float curAng = _phaseAngleRad + _angleOffsetRad;
             Vector2 orbitPos = orbitCenter + new Vector2(Mathf.Cos(curAng), Mathf.Sin(curAng)) * _currentRadius;
 
             _position = _isEasedIn ? orbitPos : Vector2.Lerp(_spawnPos, orbitPos, _initPosRatio);
+
+            // Suppress steady-orbit anti-aliased ring; allow subtle short comet during steal & spiral
+            bool shouldEmitTrail = !_isEasedIn || _isSpiraling;
+            ApplyTrailVisualState(shouldEmitTrail, _isSpiraling ? _spiralTrailTimeSeconds : _normalTrailTimeSeconds);
+
             SyncTransform();
+            SyncVisualOrientation(prevPos, curAng);
             StepHaloPulse(dt);
         }
 
@@ -240,6 +253,7 @@ namespace DeadCells.BossDeath
             _chestAnchor = null;
             if (_trailRenderer != null)
             {
+                _trailRenderer.emitting = false;
                 _trailRenderer.Clear();
             }
 
@@ -281,14 +295,47 @@ namespace DeadCells.BossDeath
             _spiralElapsed = 0f;
             _spiralStartRadius = _orbitRadius;
             _haloPulseElapsed = 0f;
+            HaloPulseTickCount = 0;
             _initialized = true;
 
+            ResolveVisuals();
             CacheHaloScale();
             SyncTransform();
-            ApplyTrailTime(_normalTrailTimeSeconds);
+            SyncVisualOrientation(_spawnPos, _phaseAngleRad + _angleOffsetRad);
+            ApplyTrailVisualState(emitting: !_isEasedIn, _normalTrailTimeSeconds);
             if (_trailRenderer != null)
             {
                 _trailRenderer.Clear();
+            }
+        }
+
+        private void ResolveVisuals()
+        {
+            if (_orbHaloTransform != null && _orbHaloRenderer == null)
+            {
+                _orbHaloTransform.TryGetComponent(out _orbHaloRenderer);
+            }
+
+            if (_visualRenderer == null)
+            {
+                Transform visTr = transform.Find("Visual");
+                if (visTr != null)
+                {
+                    visTr.TryGetComponent(out _visualRenderer);
+                }
+            }
+
+            if (_visualRenderer == null)
+            {
+                SpriteRenderer[] renderers = GetComponentsInChildren<SpriteRenderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    if (renderers[i] != null && renderers[i] != _orbHaloRenderer)
+                    {
+                        _visualRenderer = renderers[i];
+                        break;
+                    }
+                }
             }
         }
 
@@ -300,6 +347,16 @@ namespace DeadCells.BossDeath
                 _haloBaseScale = ls.sqrMagnitude > 1e-4f ? ls : Vector3.one;
                 _hasHaloBaseScale = true;
             }
+
+            if (_orbHaloRenderer != null)
+            {
+                Color c = _orbHaloRenderer.color;
+                if (c.a > MaxOrbHaloAlpha)
+                {
+                    c.a = MaxOrbHaloAlpha;
+                    _orbHaloRenderer.color = c;
+                }
+            }
         }
 
         private void StepHaloPulse(float dt)
@@ -310,19 +367,52 @@ namespace DeadCells.BossDeath
             }
 
             CacheHaloScale();
+            HaloPulseTickCount++;
             _haloPulseElapsed += dt;
             float speed = _isSpiraling ? 8.0f : 4.2f;
             float wave = 0.5f + 0.5f * Mathf.Sin(_haloPulseElapsed * speed);
-            float factor = Mathf.Lerp(0.90f, 1.12f, wave);
+            float factor = Mathf.Lerp(0.88f, 1.08f, wave);
             _orbHaloTransform.localScale = _haloBaseScale * factor;
+
+            if (_orbHaloRenderer != null)
+            {
+                Color c = _orbHaloRenderer.color;
+                c.a = Mathf.Lerp(0.14f, MaxOrbHaloAlpha, wave);
+                _orbHaloRenderer.color = c;
+            }
         }
 
-        private void ApplyTrailTime(float timeSeconds)
+        private void SyncVisualOrientation(Vector2 prevPos, float orbitAngleRad)
         {
-            if (_trailRenderer != null)
+            Vector2 motion = _position - prevPos;
+            Vector2 tangent = motion.sqrMagnitude > 1e-6f
+                ? motion.normalized
+                : new Vector2(-Mathf.Sin(orbitAngleRad), Mathf.Cos(orbitAngleRad));
+
+            float moveAngleDeg = Mathf.Atan2(tangent.y, tangent.x) * Mathf.Rad2Deg;
+            bool flipY = Mathf.Abs(Mathf.DeltaAngle(0f, moveAngleDeg)) > 90f;
+            VisualRotationZ = moveAngleDeg;
+            VisualFlipY = flipY;
+
+            if (_visualRenderer != null)
             {
-                _trailRenderer.time = Mathf.Max(0.05f, timeSeconds);
+                // FXAmes sprite natively faces -X (left); flipping X aligns its nose with +X so moveAngleDeg points forward.
+                _visualRenderer.flipX = true;
+                _visualRenderer.flipY = flipY;
+                _visualRenderer.transform.localRotation = Quaternion.Euler(0f, 0f, moveAngleDeg);
             }
+        }
+
+        private void ApplyTrailVisualState(bool emitting, float timeSeconds)
+        {
+            if (_trailRenderer == null)
+            {
+                return;
+            }
+
+            _trailRenderer.emitting = emitting;
+            _trailRenderer.time = Mathf.Max(0.05f, timeSeconds);
+            _trailRenderer.widthMultiplier = Mathf.Min(_trailRenderer.widthMultiplier > 0f ? _trailRenderer.widthMultiplier : SubtleTrailWidthMultiplier, SubtleTrailWidthMultiplier);
         }
 
         private static float ComputeSlotAngleRad(int slotIndex, int totalSlots)

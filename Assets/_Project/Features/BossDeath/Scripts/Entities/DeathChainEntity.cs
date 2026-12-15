@@ -29,6 +29,7 @@ namespace DeadCells.BossDeath
         public const int DefaultSortingOrder = -2;
         public const float DefaultMaxTurnRateDegPerSec = 95f;
         private const int MaxPooledSegments = 64;
+        private const float MaxGrabAuraAlpha = 0.16f;
 
         [Header("Visuals & Audio")]
         [SerializeField] private Sprite _linkSprite;
@@ -72,6 +73,11 @@ namespace DeadCells.BossDeath
         private bool _hasGrabbed;
         private bool _isDisposed;
         private bool _grabHoldVisible;
+        private bool _grabHoldPending;
+        private PooledVfx _pendingGrabVfx;
+        private uint _pendingGrabVfxToken;
+        private Vector2 _pendingGrabPos;
+        private int _pendingGrabFacing = 1;
         private Vector3 _grabAuraBaseScale = Vector3.one;
         private bool _hasGrabAuraBaseScale;
         private float _grabAuraPulseElapsed;
@@ -93,6 +99,9 @@ namespace DeadCells.BossDeath
         public bool IsActive => _isActive && !_isDisposed;
         public bool IsDisposed => _isDisposed;
         public bool IsGrabHoldVisible => _grabHoldVisible && _grabHoldRenderer != null && _grabHoldRenderer.enabled;
+        public bool IsGrabHoldPending => _grabHoldPending;
+        public int GrabAuraPulseTickCount { get; private set; }
+        public bool HandFlipY => _handRenderer != null && _handRenderer.flipY;
         public int ActiveSegmentCount { get; private set; }
         public float SegmentSpacingUnits => _segmentSpacingUnits;
         public string SortingLayerName => _sortingLayerName;
@@ -181,6 +190,10 @@ namespace DeadCells.BossDeath
             _isActive = true;
             _initialized = true;
             _grabHoldVisible = false;
+            _grabHoldPending = false;
+            _pendingGrabVfx = null;
+            _pendingGrabVfxToken = 0u;
+            GrabAuraPulseTickCount = 0;
 
             transform.position = new Vector3(_originPosition.x, _originPosition.y, transform.position.z);
             EnsureVisuals();
@@ -219,6 +232,10 @@ namespace DeadCells.BossDeath
                 return;
             }
 
+            _grabHoldPending = false;
+            _pendingGrabVfx = null;
+            _pendingGrabVfxToken = 0u;
+
             EnsureGrabHoldRenderer();
             if (_grabHoldRenderer == null)
             {
@@ -243,9 +260,46 @@ namespace DeadCells.BossDeath
             SetGrabAuraActive(true);
         }
 
+        /// <summary>
+        /// Defers showing the persistent grab-hold sprite until the initial ChainGrab VFX finishes playing
+        /// so the two overlays never stack additively over the player silhouette.
+        /// Falls back to immediate ShowGrabHold when waitForVfx is null or inactive.
+        /// </summary>
+        public void ShowGrabHoldAfterVfx(Vector2 worldPos, int facingDirection, PooledVfx waitForVfx)
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            uint token = waitForVfx != null ? waitForVfx.PlaybackToken : 0u;
+            if (waitForVfx == null || !waitForVfx.IsPlayingToken(token))
+            {
+                ShowGrabHold(worldPos, facingDirection);
+                return;
+            }
+
+            _pendingGrabVfx = waitForVfx;
+            _pendingGrabVfxToken = token;
+            _pendingGrabPos = worldPos;
+            _pendingGrabFacing = facingDirection;
+            _grabHoldPending = true;
+            _grabHoldVisible = false;
+
+            if (_grabHoldRenderer != null)
+            {
+                _grabHoldRenderer.enabled = false;
+            }
+
+            SetGrabAuraActive(false);
+        }
+
         public void HideGrabHold()
         {
             _grabHoldVisible = false;
+            _grabHoldPending = false;
+            _pendingGrabVfx = null;
+            _pendingGrabVfxToken = 0u;
             if (_grabHoldRenderer != null)
             {
                 _grabHoldRenderer.enabled = false;
@@ -336,14 +390,17 @@ namespace DeadCells.BossDeath
 
         private void Update()
         {
-            if (_grabHoldVisible)
-            {
-                StepGrabAuraPulse(Time.deltaTime);
-            }
-
             if (AutoTickInUnityLifecycle && _initialized && _isActive && !_isDisposed)
             {
                 Tick(Time.deltaTime);
+            }
+            else if (_grabHoldPending)
+            {
+                TryCompletePendingGrabHold(_pendingGrabPos);
+            }
+            else if (_grabHoldVisible && !_hasGrabbed)
+            {
+                StepGrabAuraPulse(Time.deltaTime);
             }
         }
 
@@ -365,6 +422,12 @@ namespace DeadCells.BossDeath
             if (_hasGrabbed)
             {
                 _tipPosition = targetWorld;
+                if (_grabHoldPending)
+                {
+                    _pendingGrabPos = targetWorld;
+                    TryCompletePendingGrabHold(targetWorld);
+                }
+
                 UpdateChainVisuals();
                 StepGrabAuraPulse(dt);
                 return;
@@ -432,13 +495,14 @@ namespace DeadCells.BossDeath
 
                 if (!SuppressGrabEffects)
                 {
+                    int facing = _target != null && _target.localScale.x < 0f ? -1 : 1;
+                    PooledVfx grabVfxHandle = null;
                     if (_vfxSpawner != null && _grabVfx != null)
                     {
-                        _vfxSpawner.Play(_grabVfx, new Vector3(_tipPosition.x, _tipPosition.y, transform.position.z));
+                        grabVfxHandle = _vfxSpawner.PlayHandle(_grabVfx, _tipPosition, flipX: facing < 0);
                     }
 
-                    int facing = _target != null && _target.localScale.x < 0f ? -1 : 1;
-                    ShowGrabHold(_tipPosition, facing);
+                    ShowGrabHoldAfterVfx(_tipPosition, facing, grabVfxHandle);
                 }
 
                 Action<DeathChainEntity, Vector2> callback = _onTargetGrabbed;
@@ -587,7 +651,13 @@ namespace DeadCells.BossDeath
                 }
 
                 _grabAuraHalo.enabled = active;
-                if (!active)
+                if (active)
+                {
+                    Color c = _grabAuraHalo.color;
+                    c.a = Mathf.Min(c.a, MaxGrabAuraAlpha);
+                    _grabAuraHalo.color = c;
+                }
+                else
                 {
                     _grabAuraHalo.transform.localScale = _grabAuraBaseScale;
                 }
@@ -609,6 +679,22 @@ namespace DeadCells.BossDeath
             }
         }
 
+        private void TryCompletePendingGrabHold(Vector2 worldPos)
+        {
+            if (!_grabHoldPending)
+            {
+                return;
+            }
+
+            if (_pendingGrabVfx == null || !_pendingGrabVfx.IsPlayingToken(_pendingGrabVfxToken))
+            {
+                _grabHoldPending = false;
+                _pendingGrabVfx = null;
+                _pendingGrabVfxToken = 0u;
+                ShowGrabHold(worldPos, _pendingGrabFacing);
+            }
+        }
+
         private void StepGrabAuraPulse(float dt)
         {
             if (!_grabHoldVisible || _grabAuraHalo == null || dt <= 0f)
@@ -616,10 +702,15 @@ namespace DeadCells.BossDeath
                 return;
             }
 
+            GrabAuraPulseTickCount++;
             _grabAuraPulseElapsed += dt;
             float wave = 0.5f + 0.5f * Mathf.Sin(_grabAuraPulseElapsed * 5.2f);
-            float factor = Mathf.Lerp(0.92f, 1.12f, wave);
+            float factor = Mathf.Lerp(0.92f, 1.08f, wave);
             _grabAuraHalo.transform.localScale = _grabAuraBaseScale * factor;
+
+            Color c = _grabAuraHalo.color;
+            c.a = Mathf.Lerp(0.08f, MaxGrabAuraAlpha, wave);
+            _grabAuraHalo.color = c;
         }
 
         private bool HasAnyLinkSprite()
@@ -667,6 +758,7 @@ namespace DeadCells.BossDeath
             {
                 _handRenderer.transform.position = new Vector3(_tipPosition.x, _tipPosition.y, transform.position.z);
                 _handRenderer.transform.rotation = Quaternion.Euler(0f, 0f, angleDeg);
+                _handRenderer.flipY = Mathf.Abs(angleDeg) > 90f;
             }
 
             if (_grabHoldVisible && _grabHoldRenderer != null)
@@ -715,6 +807,7 @@ namespace DeadCells.BossDeath
                 {
                     float distAlong = (i + 0.5f) * spacing;
                     Vector2 pos = _originPosition + dir * distAlong;
+                    float segAngleDeg = angleDeg;
                     Quaternion segRot = straightRot;
 
                     if (slackMagnitude > 1e-4f && needed > 1)
@@ -727,13 +820,14 @@ namespace DeadCells.BossDeath
                         Vector2 tangent = dir * length + sagNormal * dSagDt;
                         if (tangent.sqrMagnitude > 1e-6f)
                         {
-                            float segAngle = Mathf.Atan2(tangent.y, tangent.x) * Mathf.Rad2Deg;
-                            segRot = Quaternion.Euler(0f, 0f, segAngle);
+                            segAngleDeg = Mathf.Atan2(tangent.y, tangent.x) * Mathf.Rad2Deg;
+                            segRot = Quaternion.Euler(0f, 0f, segAngleDeg);
                         }
                     }
 
                     sr.transform.position = new Vector3(pos.x, pos.y, transform.position.z);
                     sr.transform.rotation = segRot;
+                    sr.flipY = Mathf.Abs(segAngleDeg) > 90f;
                     sr.enabled = true;
                 }
                 else
