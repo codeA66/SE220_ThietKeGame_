@@ -49,6 +49,8 @@ namespace DeadCells.BossDeath.Editor
         private const string BossDataPath = BossFeatureRoot + "/Data/BossDeathData.asset";
         private const string BossLitMatPath = BossFeatureRoot + "/Data/Mat_BossDeath_Lit2D.mat";
         private const string BossAddMatPath = BossFeatureRoot + "/Data/Mat_BossDeath_Additive.mat";
+        private const string BossFxAlphaMatPath = BossDeathAssetImporter.BossFxAlphaMatPath;
+        private const string BossParticle2DMatPath = BossDeathAssetImporter.BossParticle2DMatPath;
         private const string ExitDoorMatPath = BossFeatureRoot + "/Data/Mat_DeathArena_ExitDoor.mat";
         private const string GroundMistMatPath = BossFeatureRoot + "/Data/Mat_GroundMist_DeathArena.mat";
         private const string MoonRayMatPath = BossFeatureRoot + "/Data/Mat_DeathArena_MoonRay.mat";
@@ -69,6 +71,7 @@ namespace DeadCells.BossDeath.Editor
         private const string SunbeamShaftSpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_SunbeamShaft.png";
         private const string WhitePixelSpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/whitePixel_00.png";
         private const string FxGlowWhiteSpritePath = "Assets/_Project/Art/VFX/ReferenceFeedback/fxGlowWhite.png";
+        private const string FxStarSpritePath = "Assets/_Project/Art/VFX/ReferenceFeedback/fxStar.png";
         private const string FontsRoot = "Assets/_Project/Art/Fonts";
         private const string DisplayFontPath = FontsRoot + "/crimson_pro_bold.ttf";
         private const string BodyFontPath = FontsRoot + "/crimson_pro_regular.ttf";
@@ -80,7 +83,6 @@ namespace DeadCells.BossDeath.Editor
         private const string InputActionsPath = "Assets/_Project/Settings/Input/InputSystem_Actions.inputactions";
         private const string SpriteLitMatPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Sprite-Lit-Default.mat";
         private const string SpriteUnlitMatPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Sprite-Unlit-Default.mat";
-        private const string ParticlesUnlitMatPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/ParticlesUnlit.mat";
 
         private const string DeathArenaScenePath = RunSession.ThirdStagePath;
         private const string MainLevelScenePath = RunSession.SecondStagePath;
@@ -110,8 +112,81 @@ namespace DeadCells.BossDeath.Editor
             GameDebug.Log("BossDeathSceneBuilder.OverhaulDeathArenaFromCli completed cleanly (DeathArena + BossDeath prefabs only).", LogTopic.Gameplay);
         }
 
+        public static void RepairMissingMonoScriptsFromCli()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string scriptsRoot = Path.Combine(projectRoot, "Assets/_Project");
+            string[] asmdefFiles = Directory.GetFiles(scriptsRoot, "*.asmdef", SearchOption.AllDirectories);
+            string[] csFiles = Directory.GetFiles(scriptsRoot, "*.cs", SearchOption.AllDirectories);
+
+            LogMonoScriptProbe("BEFORE");
+
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                for (int i = 0; i < asmdefFiles.Length; i++)
+                {
+                    string rel = asmdefFiles[i].Substring(projectRoot.Length + 1).Replace('\\', '/');
+                    AssetDatabase.ImportAsset(rel, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+                }
+
+                for (int i = 0; i < csFiles.Length; i++)
+                {
+                    string rel = csFiles[i].Substring(projectRoot.Length + 1).Replace('\\', '/');
+                    AssetDatabase.ImportAsset(rel, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
+            LogMonoScriptProbe("AFTER");
+            GameDebug.Log($"BossDeathSceneBuilder.RepairMissingMonoScriptsFromCli: force-reimported {asmdefFiles.Length} .asmdef and {csFiles.Length} .cs files.", LogTopic.Gameplay);
+        }
+
+        private static void LogMonoScriptProbe(string phase)
+        {
+            string[] probePaths =
+            {
+                "Assets/_Project/Features/VFX/Scripts/VfxDefinition.cs",
+                "Assets/_Project/Features/VFX/Scripts/VfxSpawner.cs",
+                "Assets/_Project/Features/CameraSystem/Scripts/CameraFollow2D.cs",
+                "Assets/_Project/Core/Scripts/Audio/CombatAudioHub.cs"
+            };
+
+            for (int i = 0; i < probePaths.Length; i++)
+            {
+                string path = probePaths[i];
+                MonoScript ms = AssetDatabase.LoadAssetAtPath<MonoScript>(path);
+                string cls = ms != null ? (ms.GetClass()?.FullName ?? "<null-class>") : "<null-script>";
+                string guid = AssetDatabase.AssetPathToGUID(path);
+                GameDebug.Log($"[MonoScriptProbe:{phase}] {path} -> ms={(ms != null)} class={cls} guid={guid}", LogTopic.Gameplay);
+            }
+
+            VfxDefinition probeDef = ScriptableObject.CreateInstance<VfxDefinition>();
+            try
+            {
+                MonoScript fromSo = MonoScript.FromScriptableObject(probeDef);
+                string soPath = fromSo != null ? AssetDatabase.GetAssetPath(fromSo) : "<null>";
+                string soGuid = !string.IsNullOrEmpty(soPath) ? AssetDatabase.AssetPathToGUID(soPath) : "<none>";
+                GameDebug.Log($"[MonoScriptProbe:{phase}] FromScriptableObject(VfxDefinition) -> ms={(fromSo != null)} path={soPath} guid={soGuid}", LogTopic.Gameplay);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(probeDef);
+            }
+        }
+
         public static void ApplyPhase1PlaytestPolishFromCli()
         {
+            // Fast OOM-safe single-pass parity rebuild (materials, Boss_Death.controller transitions,
+            // split/new Vfx_Death_* assets, BossDeathData.asset) WITHOUT reimporting 3,000+ PNGs!
+            BossDeathAssetImporter.RebuildParityAssetsFromCli();
+
             BossDeathData data = LoadRequired<BossDeathData>(BossDataPath);
             Material addMat = LoadRequired<Material>(BossAddMatPath);
 
@@ -121,7 +196,7 @@ namespace DeadCells.BossDeath.Editor
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
 
-            // Rebuilds all 8 prefabs (including Death_ArenaWall.prefab without SpectralRimGlow) and re-saves DeathArena.unity cleanly.
+            // Rebuilds all 8 prefabs (including Death_Scythe BackingAura + URP 2D particle material) and re-saves DeathArena.unity cleanly.
             BuildPrefabsAndDeathArenaScene();
             WireMainLevelExitTrigger();
             EnsureBuildSettings();
@@ -133,42 +208,68 @@ namespace DeadCells.BossDeath.Editor
 
         internal static void UpgradeBossVfxDefinitions(BossDeathData data, Material addMat)
         {
-            string fxRoot = DeathArtRoot + "/FxAdele";
-            VfxDefinition preshotBeam = EnsureVfxDefinitionFromFolder(
-                "Vfx_Death_BigScythePreshotBeam",
-                fxRoot + "/fxAtkfauchage_PreshotBorders",
-                "FXAtkfauchagePreshot_border",
-                fps: 18f,
-                sortingOrder: 12);
-            VfxDefinition soulDrainEnd = EnsureVfxDefinitionFromFolder(
-                "Vfx_Death_SoulDrainEnd",
-                fxRoot + "/fxAtkdrain_end",
-                "FXAtkDrain_end",
-                fps: 24f,
-                sortingOrder: 16);
-
-            var vfxProfiles = new Dictionary<string, (Color tint, float scale, int order)>(StringComparer.Ordinal)
+            Material fxAlphaMat = AssetDatabase.LoadAssetAtPath<Material>(BossFxAlphaMatPath);
+            if (fxAlphaMat == null)
             {
-                { "Vfx_Death_ScytheSummoning", (new Color(1.55f, 1.35f, 2.20f, 1f), 1.20f, 14) },
-                { "Vfx_Death_ScytheComboSwing", (new Color(1.50f, 1.65f, 2.35f, 1f), 1.25f, 15) },
-                { "Vfx_Death_BigScytheDown", (new Color(1.60f, 1.45f, 2.35f, 1f), 1.25f, 16) },
-                { "Vfx_Death_BigScytheUp", (new Color(1.60f, 1.45f, 2.35f, 1f), 1.25f, 16) },
-                { "Vfx_Death_BigScythePreshotLoop", (new Color(1.75f, 1.30f, 2.35f, 1f), 1.25f, 13) },
-                { "Vfx_Death_BigScythePreshotBeam", (new Color(1.65f, 1.25f, 2.25f, 0.92f), 1.00f, 12) },
-                { "Vfx_Death_BigScythePreshotStrike", (new Color(1.45f, 2.15f, 2.40f, 1f), 1.30f, 16) },
-                { "Vfx_Death_SoulBlastExplosion", (new Color(1.45f, 1.95f, 2.30f, 1f), 1.30f, 16) },
-                { "Vfx_Death_SoulDrain", (new Color(1.40f, 2.05f, 2.35f, 1f), 1.35f, 15) },
-                { "Vfx_Death_SoulDrainEnd", (new Color(1.55f, 1.85f, 2.35f, 1f), 1.30f, 16) },
-                { "Vfx_Death_SoulShard", (new Color(1.40f, 2.10f, 2.35f, 1f), 1.25f, 15) },
-                { "Vfx_Death_ChainGrab", (new Color(1.70f, 1.30f, 2.30f, 1f), 1.30f, 18) },
-                { "Vfx_Death_Defeat", (new Color(1.65f, 1.45f, 2.35f, 1f), 1.25f, 18) },
-                { "Vfx_Death_ScytheDelete", (new Color(1.45f, 1.75f, 2.20f, 1f), 1.15f, 14) },
-                { "Vfx_Death_InterphaseScream", (new Color(1.65f, 1.40f, 2.35f, 1f), 1.25f, 16) },
-                { "Vfx_Death_SoulScatter", (new Color(1.35f, 2.15f, 2.35f, 1f), 1.25f, 15) },
-                { "Vfx_Death_HomingSoul", (new Color(1.40f, 2.15f, 2.35f, 1f), 1.30f, 15) }
+                fxAlphaMat = addMat;
+            }
+
+            string fxRoot = DeathArtRoot + "/FxAdele";
+            VfxDefinition preshotBeam = AssetDatabase.LoadAssetAtPath<VfxDefinition>($"{BossVfxRoot}/Vfx_Death_BigScythePreshotBeam.asset");
+            if (preshotBeam == null || preshotBeam.Frames == null || preshotBeam.Frames.Length == 0)
+            {
+                preshotBeam = EnsureVfxDefinitionFromFolder(
+                    "Vfx_Death_BigScythePreshotBeam",
+                    fxRoot + "/fxAtkfauchage_PreshotBorders",
+                    "FXAtkfauchagePreshot_border",
+                    fps: 18f,
+                    sortingOrder: 12);
+            }
+
+            VfxDefinition soulDrainEnd = AssetDatabase.LoadAssetAtPath<VfxDefinition>($"{BossVfxRoot}/Vfx_Death_SoulDrainEnd.asset");
+            if (soulDrainEnd == null || soulDrainEnd.Frames == null || soulDrainEnd.Frames.Length == 0)
+            {
+                soulDrainEnd = EnsureVfxDefinitionFromFolder(
+                    "Vfx_Death_SoulDrainEnd",
+                    fxRoot + "/fxAtkdrain_end",
+                    "FXAtkDrain_end",
+                    fps: 24f,
+                    sortingOrder: 16);
+            }
+
+            // Dead Cells Death.hx parity: all sbFx / sbFxBack boss attack atlas FX use Alpha + GlowKey (Mat_BossDeath_FxAlpha)
+            // with clean Color.white tint (no clamped fake HDR vertex colors); ONLY true additive FX bind Mat_BossDeath_Additive!
+            var vfxProfiles = new Dictionary<string, (Color tint, float scale, int order, bool useAdditive)>(StringComparer.Ordinal)
+            {
+                // Alpha + GlowKey boss attack VFX (sbFx / sbFxBack)
+                { "Vfx_Death_ScytheSummoning", (Color.white, 1.00f, 14, false) },
+                { "Vfx_Death_ScytheComboSwing", (Color.white, 1.00f, 15, false) },
+                { "Vfx_Death_ScytheDelete", (Color.white, 1.00f, 14, false) },
+                { "Vfx_Death_BigScytheDown", (Color.white, 1.00f, 16, false) },
+                { "Vfx_Death_BigScytheUp", (Color.white, 1.00f, 16, false) },
+                { "Vfx_Death_BigScytheDeleteDown", (Color.white, 1.00f, 14, false) },
+                { "Vfx_Death_BigScytheDeleteUp", (Color.white, 1.00f, 14, false) },
+                { "Vfx_Death_BigScythePreshotLoop", (Color.white, 1.00f, 13, false) },
+                { "Vfx_Death_BigScythePreshotStrike", (Color.white, 1.00f, 16, false) },
+                { "Vfx_Death_BigScythePreshotGradient", (Color.white, 1.00f, 11, false) },
+                { "Vfx_Death_BigScythePreshotBeam", (Color.white, 1.00f, 12, false) },
+                { "Vfx_Death_SoulBlastCharge", (Color.white, 1.00f, 15, false) },
+                { "Vfx_Death_SoulBlastExplosion", (Color.white, 1.00f, 16, false) },
+                { "Vfx_Death_SoulDrain", (Color.white, 1.00f, 15, false) },
+                { "Vfx_Death_SoulDrainLoop", (Color.white, 1.00f, 15, false) },
+                { "Vfx_Death_SoulDrainEnd", (Color.white, 1.00f, 16, false) },
+                { "Vfx_Death_ChainGrab", (Color.white, 1.00f, 18, false) },
+                { "Vfx_Death_Defeat", (Color.white, 1.00f, 18, false) },
+                { "Vfx_Death_SoulScatter", (Color.white, 1.00f, 15, false) },
+                { "Vfx_Death_ScytheBackingAura", (Color.white, 1.00f, 9, false) },
+
+                // True additive FX only (Death.hx / Fx.hx)
+                { "Vfx_Death_HomingSoul", (Color.white, 1.15f, 15, true) },
+                { "Vfx_Death_SoulShard", (new Color(0.55f, 0.92f, 1.00f, 1f), 1.10f, 15, true) },
+                { "Vfx_Death_InterphaseScream", (Color.white, 1.00f, 16, true) }
             };
 
-            foreach (KeyValuePair<string, (Color tint, float scale, int order)> kv in vfxProfiles)
+            foreach (KeyValuePair<string, (Color tint, float scale, int order, bool useAdditive)> kv in vfxProfiles)
             {
                 string path = $"{BossVfxRoot}/{kv.Key}.asset";
                 VfxDefinition def = AssetDatabase.LoadAssetAtPath<VfxDefinition>(path);
@@ -185,25 +286,45 @@ namespace DeadCells.BossDeath.Editor
                 SerializedProperty matProp = so.FindProperty("_materialOverride");
                 if (matProp != null)
                 {
-                    matProp.objectReferenceValue = addMat;
+                    matProp.objectReferenceValue = kv.Value.useAdditive ? addMat : fxAlphaMat;
                 }
 
                 so.ApplyModifiedPropertiesWithoutUndo();
                 EditorUtility.SetDirty(def);
             }
 
-            VfxDefinition homingDef = AssetDatabase.LoadAssetAtPath<VfxDefinition>($"{BossVfxRoot}/Vfx_Death_HomingSoul.asset");
             var soData = new SerializedObject(data);
             SerializedProperty vfxProp = soData.FindProperty("_vfx");
             if (vfxProp != null)
             {
-                if (homingDef != null) vfxProp.FindPropertyRelative("_homingSoulVfx").objectReferenceValue = homingDef;
-                if (preshotBeam != null) vfxProp.FindPropertyRelative("_bigScythePreshotBeamVfx").objectReferenceValue = preshotBeam;
-                if (soulDrainEnd != null) vfxProp.FindPropertyRelative("_soulDrainEndVfx").objectReferenceValue = soulDrainEnd;
+                AssignVfxRefIfFound(vfxProp, "_homingSoulVfx", "Vfx_Death_HomingSoul");
+                AssignVfxRefIfFound(vfxProp, "_bigScythePreshotBeamVfx", "Vfx_Death_BigScythePreshotBeam", preshotBeam);
+                AssignVfxRefIfFound(vfxProp, "_soulDrainEndVfx", "Vfx_Death_SoulDrainEnd", soulDrainEnd);
+                AssignVfxRefIfFound(vfxProp, "_soulBlastChargeVfx", "Vfx_Death_SoulBlastCharge");
+                AssignVfxRefIfFound(vfxProp, "_bigScytheDeleteDownVfx", "Vfx_Death_BigScytheDeleteDown");
+                AssignVfxRefIfFound(vfxProp, "_bigScytheDeleteUpVfx", "Vfx_Death_BigScytheDeleteUp");
+                AssignVfxRefIfFound(vfxProp, "_bigScythePreshotGradientVfx", "Vfx_Death_BigScythePreshotGradient");
+                AssignVfxRefIfFound(vfxProp, "_soulDrainLoopVfx", "Vfx_Death_SoulDrainLoop");
+                AssignVfxRefIfFound(vfxProp, "_scytheBackingAuraVfx", "Vfx_Death_ScytheBackingAura");
             }
 
             soData.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(data);
+        }
+
+        private static void AssignVfxRefIfFound(SerializedProperty vfxProp, string relativePropName, string assetName, VfxDefinition fallback = null)
+        {
+            SerializedProperty prop = vfxProp.FindPropertyRelative(relativePropName);
+            if (prop == null)
+            {
+                return;
+            }
+
+            VfxDefinition def = fallback ?? AssetDatabase.LoadAssetAtPath<VfxDefinition>($"{BossVfxRoot}/{assetName}.asset");
+            if (def != null)
+            {
+                prop.objectReferenceValue = def;
+            }
         }
 
         private static VfxDefinition EnsureVfxDefinitionFromFolder(string assetName, string folderPath, string prefix, float fps, int sortingOrder)
@@ -369,12 +490,13 @@ namespace DeadCells.BossDeath.Editor
             BossDeathData data = LoadRequired<BossDeathData>(BossDataPath);
             Material litMat = LoadRequired<Material>(BossLitMatPath);
             Material addMat = LoadRequired<Material>(BossAddMatPath);
+            Material fxAlphaMat = LoadRequired<Material>(BossFxAlphaMatPath);
             Material spriteLit = LoadRequired<Material>(SpriteLitMatPath);
-            Material particlesUnlit = LoadRequired<Material>(ParticlesUnlitMatPath);
+            Material particle2DMat = LoadRequired<Material>(BossParticle2DMatPath);
             Font displayFont = LoadRequired<Font>(DisplayFontPath);
             Font monoFont = LoadRequired<Font>(MonoFontPath);
 
-            BuildAllEightPrefabs(data, litMat, addMat, spriteLit, particlesUnlit, displayFont, monoFont);
+            BuildAllEightPrefabs(data, litMat, addMat, fxAlphaMat, spriteLit, particle2DMat, displayFont, monoFont);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
 
@@ -400,7 +522,7 @@ namespace DeadCells.BossDeath.Editor
             {
                 throw new InvalidOperationException("Death_Chain.prefab missing DeathChainEntity component.");
             }
-            LevelExitTrigger exitTrigger = UnityEngine.Object.FindAnyObjectByType<LevelExitTrigger>();
+            LevelExitTrigger exitTrigger = FindComponentInScene<LevelExitTrigger>(scene);
             if (exitTrigger == null)
             {
                 throw new InvalidOperationException("Main_Level.unity is missing LevelExitTrigger on Exit Door.");
@@ -408,15 +530,19 @@ namespace DeadCells.BossDeath.Editor
 
             RunSession runSession = exitTrigger.Session != null
                 ? exitTrigger.Session
-                : UnityEngine.Object.FindAnyObjectByType<RunSession>();
-            PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
-            CameraFollow2D cameraFollow = UnityEngine.Object.FindAnyObjectByType<CameraFollow2D>();
-            HitStop hitStop = UnityEngine.Object.FindAnyObjectByType<HitStop>();
-            VfxSpawner vfxSpawner = UnityEngine.Object.FindAnyObjectByType<VfxSpawner>();
+                : FindComponentInScene<RunSession>(scene);
+            PlayerController player = FindComponentInScene<PlayerController>(scene);
+            CameraFollow2D cameraFollow = FindComponentInScene<CameraFollow2D>(scene);
+            HitStop hitStop = FindComponentInScene<HitStop>(scene);
+            VfxSpawner vfxSpawner = FindComponentInScene<VfxSpawner>(scene);
 
             if (runSession == null || player == null || cameraFollow == null || hitStop == null || vfxSpawner == null)
             {
-                throw new InvalidOperationException("Main_Level.unity missing required core components for ExitToDeathTrigger wiring.");
+                throw new InvalidOperationException(
+                    $"Main_Level.unity missing required core components for ExitToDeathTrigger wiring " +
+                    $"(runSession={runSession != null}, player={player != null}, cameraFollow={cameraFollow != null}, " +
+                    $"hitStop={hitStop != null}, vfxSpawner={vfxSpawner != null}). " +
+                    $"If MonoScripts failed to resolve after Library copy, run RepairMissingMonoScriptsFromCli first.");
             }
 
             // Separate root Canvas for BossScreenFadeOverlay (idempotent reuse)
@@ -491,6 +617,24 @@ namespace DeadCells.BossDeath.Editor
             }
 
             GameDebug.Log("BossDeathSceneBuilder: wired ExitToDeathTrigger + BossScreenFadeOverlay onto Main_Level.unity.", LogTopic.Gameplay);
+        }
+
+        private static T FindComponentInScene<T>(Scene scene) where T : Component
+        {
+            if (scene.IsValid() && scene.isLoaded)
+            {
+                GameObject[] roots = scene.GetRootGameObjects();
+                for (int i = 0; i < roots.Length; i++)
+                {
+                    T found = roots[i].GetComponentInChildren<T>(true);
+                    if (found != null)
+                    {
+                        return found;
+                    }
+                }
+            }
+
+            return UnityEngine.Object.FindAnyObjectByType<T>(FindObjectsInactive.Include);
         }
 
         public static void EnsureBuildSettings()
@@ -791,30 +935,32 @@ namespace DeadCells.BossDeath.Editor
             BossDeathData data,
             Material litMat,
             Material addMat,
+            Material fxAlphaMat,
             Material spriteLit,
-            Material particlesUnlit,
+            Material particle2DMat,
             Font displayFont,
             Font monoFont)
         {
             var result = new BuiltPrefabs();
 
-            result.DeathScythe = BuildDeathScythePrefab(litMat, addMat);
+            result.DeathScythe = BuildDeathScythePrefab(litMat, fxAlphaMat);
             result.DeathSickle = BuildDeathSicklePrefab(data, litMat);
-            result.DeathChain = BuildDeathChainPrefab(data, spriteLit, addMat, particlesUnlit);
+            result.DeathChain = BuildDeathChainPrefab(data, spriteLit, fxAlphaMat, addMat, particle2DMat);
             result.DeathHomingSoul = BuildDeathHomingSoulPrefab(data, addMat);
             result.DeathSoulOrb = BuildDeathSoulOrbPrefab(addMat);
-            result.DeathArenaWall = BuildDeathArenaWallPrefab(data, spriteLit, particlesUnlit);
+            result.DeathArenaWall = BuildDeathArenaWallPrefab(data, spriteLit, particle2DMat);
             result.UiBossHealthBar = BuildUiBossHealthBarPrefab(displayFont, monoFont);
-            result.BossDeath = BuildBossDeathPrefab(data, litMat, addMat, particlesUnlit, result);
+            result.BossDeath = BuildBossDeathPrefab(data, litMat, addMat, particle2DMat, result);
 
             return result;
         }
 
-        private static GameObject BuildDeathScythePrefab(Material litMat, Material addMat)
+        private static GameObject BuildDeathScythePrefab(Material litMat, Material fxAlphaMat)
         {
             Sprite scytheSprite = LoadRequired<Sprite>(DeathArtRoot + "/AdeleSythe/lanceFaux_00.png");
-            Sprite fxGlowWhite = LoadRequired<Sprite>(FxGlowWhiteSpritePath);
+            Sprite backingAuraSprite = LoadRequired<Sprite>(DeathArtRoot + "/FxAdele/fxAtkCharge/FXAtkCharge_Faux_0000.png");
             AnimatorController spinController = AssetDatabase.LoadAssetAtPath<AnimatorController>(BossAnimRoot + "/DeathScythe_Spin.controller");
+            AnimatorController auraController = AssetDatabase.LoadAssetAtPath<AnimatorController>(BossDeathAssetImporter.DeathScytheAuraControllerPath);
 
             var root = new GameObject("Death_Scythe");
             try
@@ -833,19 +979,38 @@ namespace DeadCells.BossDeath.Editor
                     anim.runtimeAnimatorController = spinController;
                 }
 
-                var haloGo = new GameObject("ScytheGlowHalo");
-                haloGo.transform.SetParent(root.transform, false);
-                haloGo.transform.localScale = new Vector3(1.55f, 1.55f, 1f);
-                SpriteRenderer haloSr = haloGo.AddComponent<SpriteRenderer>();
-                haloSr.sprite = fxGlowWhite;
-                haloSr.sharedMaterial = addMat;
-                haloSr.sortingLayerName = "VFX";
-                haloSr.sortingOrder = 9;
-                haloSr.color = new Color(0.55f, 0.90f, 1.45f, 0.42f);
+                // Authentic Dead Cells DeathScythe.scytheFx backing aura (FXAtkCharge_Faux, Alpha + GlowKey, strictly behind Visual)
+                var backingAuraGo = new GameObject("BackingAura");
+                backingAuraGo.transform.SetParent(root.transform, false);
+                backingAuraGo.transform.localPosition = Vector3.zero;
+                SpriteRenderer auraSr = backingAuraGo.AddComponent<SpriteRenderer>();
+                auraSr.sprite = backingAuraSprite;
+                auraSr.sharedMaterial = fxAlphaMat;
+                auraSr.sortingLayerName = "VFX";
+                auraSr.sortingOrder = 9;
+                auraSr.color = Color.white;
+
+                if (auraController != null)
+                {
+                    Animator auraAnim = backingAuraGo.AddComponent<Animator>();
+                    auraAnim.runtimeAnimatorController = auraController;
+                }
 
                 DeathScytheEntity entity = root.AddComponent<DeathScytheEntity>();
                 var so = new SerializedObject(entity);
                 so.FindProperty("_visualTransform").objectReferenceValue = visual.transform;
+                SerializedProperty visSrProp = so.FindProperty("_visualSpriteRenderer");
+                if (visSrProp != null)
+                {
+                    visSrProp.objectReferenceValue = sr;
+                }
+
+                SerializedProperty backingAuraProp = so.FindProperty("_backingAuraRenderer");
+                if (backingAuraProp != null)
+                {
+                    backingAuraProp.objectReferenceValue = auraSr;
+                }
+
                 so.FindProperty("_hitboxWidthUnits").floatValue = DeathScytheEntity.DefaultHitboxWidthUnits;
                 so.FindProperty("_hitboxHeightUnits").floatValue = DeathScytheEntity.DefaultHitboxHeightUnits;
                 so.FindProperty("_perTargetCooldownSeconds").floatValue = DeathScytheEntity.DefaultPerTargetCooldownSeconds;
@@ -920,7 +1085,7 @@ namespace DeadCells.BossDeath.Editor
             }
         }
 
-        private static GameObject BuildDeathChainPrefab(BossDeathData data, Material spriteLit, Material addMat, Material particlesUnlit)
+        private static GameObject BuildDeathChainPrefab(BossDeathData data, Material spriteLit, Material fxAlphaMat, Material addMat, Material particle2DMat)
         {
             var linkSprites = new Sprite[5];
             for (int i = 0; i < linkSprites.Length; i++)
@@ -948,29 +1113,29 @@ namespace DeadCells.BossDeath.Editor
 
                 var grabHoldGo = new GameObject("GrabHoldVisual");
                 grabHoldGo.transform.SetParent(root.transform, false);
-                grabHoldGo.transform.localScale = new Vector3(1.22f, 1.22f, 1f);
+                grabHoldGo.transform.localScale = new Vector3(1.10f, 1.10f, 1f);
                 SpriteRenderer grabHoldSr = grabHoldGo.AddComponent<SpriteRenderer>();
                 grabHoldSr.sprite = grabHoldLastFrame;
-                grabHoldSr.sharedMaterial = addMat;
+                grabHoldSr.sharedMaterial = fxAlphaMat;
                 grabHoldSr.sortingLayerName = "VFX";
                 grabHoldSr.sortingOrder = 18;
-                grabHoldSr.color = new Color(1.45f, 1.15f, 1.95f, 1f);
+                grabHoldSr.color = Color.white;
                 grabHoldSr.enabled = false;
 
-                // Spectral violet-magenta grab ring pulsing strictly while _grabHoldVisible
+                // Subtle spectral violet grab halo so the choked Player silhouette stays 100% readable (zero triple-additive blowout!)
                 var grabAuraGo = new GameObject("GrabAuraHalo");
                 grabAuraGo.transform.SetParent(grabHoldGo.transform, false);
                 grabAuraGo.transform.localPosition = Vector3.zero;
-                grabAuraGo.transform.localScale = new Vector3(1.05f, 1.05f, 1f);
+                grabAuraGo.transform.localScale = new Vector3(0.65f, 0.65f, 1f);
                 SpriteRenderer grabAuraSr = grabAuraGo.AddComponent<SpriteRenderer>();
                 grabAuraSr.sprite = fxGlowWhite;
                 grabAuraSr.sharedMaterial = addMat;
                 grabAuraSr.sortingLayerName = "VFX";
                 grabAuraSr.sortingOrder = 17;
-                grabAuraSr.color = new Color(0.85f, 0.42f, 1.35f, 0.72f);
+                grabAuraSr.color = new Color(0.75f, 0.35f, 1.0f, 0.16f);
                 grabAuraSr.enabled = false;
 
-                // Pooled necrotic sparks pulsing around choked Hero while _grabHoldVisible
+                // Pooled necrotic sparks pulsing around choked Hero while _grabHoldVisible (native URP 2D particle material)
                 var sparksGo = new GameObject("ChainGrabSparks");
                 sparksGo.transform.SetParent(grabHoldGo.transform, false);
                 sparksGo.transform.localPosition = Vector3.zero;
@@ -984,8 +1149,8 @@ namespace DeadCells.BossDeath.Editor
                 sMain.startSpeed = new ParticleSystem.MinMaxCurve(1.0f, 2.35f);
                 sMain.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.16f);
                 sMain.startColor = new ParticleSystem.MinMaxGradient(
-                    new Color(0.95f, 0.35f, 0.85f, 0.95f),
-                    new Color(0.55f, 0.98f, 1.0f, 0.92f));
+                    new Color(0.95f, 0.35f, 0.85f, 0.85f),
+                    new Color(0.55f, 0.98f, 1.0f, 0.82f));
                 sMain.gravityModifier = -0.08f;
                 var sEmit = sparksPs.emission;
                 sEmit.enabled = true;
@@ -997,7 +1162,7 @@ namespace DeadCells.BossDeath.Editor
                 ParticleSystemRenderer sparksRenderer = sparksGo.GetComponent<ParticleSystemRenderer>();
                 if (sparksRenderer != null)
                 {
-                    sparksRenderer.sharedMaterial = particlesUnlit;
+                    sparksRenderer.sharedMaterial = particle2DMat;
                     sparksRenderer.sortingLayerName = "VFX";
                     sparksRenderer.sortingOrder = 19;
                 }
@@ -1050,27 +1215,42 @@ namespace DeadCells.BossDeath.Editor
 
                 var visual = new GameObject("Visual");
                 visual.transform.SetParent(root.transform, false);
-                visual.transform.localScale = new Vector3(1.22f, 1.22f, 1f);
+                visual.transform.localScale = new Vector3(1.15f, 1.15f, 1f);
                 SpriteRenderer sr = visual.AddComponent<SpriteRenderer>();
                 sr.sprite = soulSprite;
                 sr.sharedMaterial = addMat;
                 sr.sortingLayerName = "VFX";
                 sr.sortingOrder = 20;
-                sr.color = new Color(1.35f, 1.65f, 2.05f, 1f);
+                sr.color = Color.white;
 
                 Animator anim = visual.AddComponent<Animator>();
                 anim.runtimeAnimatorController = idleController;
 
+                // Dead Cells Death.hx:1745 electric cyan-blue (#0077FF -> #4CC8FF) slender comet ribbon
                 TrailRenderer trail = root.AddComponent<TrailRenderer>();
                 trail.sharedMaterial = addMat;
                 trail.sortingLayerName = "VFX";
                 trail.sortingOrder = 19;
-                trail.time = 0.24f;
-                trail.minVertexDistance = 0.08f;
-                trail.startWidth = 0.34f;
-                trail.endWidth = 0.03f;
-                trail.startColor = new Color(0.55f, 0.95f, 1.0f, 0.78f);
-                trail.endColor = new Color(0.45f, 0.20f, 0.95f, 0f);
+                trail.time = 0.22f;
+                trail.minVertexDistance = 0.06f;
+                trail.startWidth = 0.16f;
+                trail.endWidth = 0.01f;
+                trail.widthCurve = new AnimationCurve(
+                    new Keyframe(0f, 0.16f),
+                    new Keyframe(1f, 0.01f));
+                var homingGrad = new Gradient();
+                homingGrad.SetKeys(
+                    new[]
+                    {
+                        new GradientColorKey(new Color32(0, 119, 255, 255), 0f),   // #0077FF
+                        new GradientColorKey(new Color32(76, 200, 255, 255), 1f)   // #4CC8FF
+                    },
+                    new[]
+                    {
+                        new GradientAlphaKey(0.85f, 0f),
+                        new GradientAlphaKey(0.0f, 1f)
+                    });
+                trail.colorGradient = homingGrad;
 
                 HomingSoulProjectile proj = root.AddComponent<HomingSoulProjectile>();
                 var so = new SerializedObject(proj);
@@ -1109,28 +1289,28 @@ namespace DeadCells.BossDeath.Editor
                 Animator anim = visual.AddComponent<Animator>();
                 anim.runtimeAnimatorController = idleController;
 
-                // Additive spectral halo pulsing gently around each orb
+                // Subtle additive spectral halo (toned down so FXAmes/soulShard pixel art stays razor-sharp)
                 var haloGo = new GameObject("OrbHalo");
                 haloGo.transform.SetParent(root.transform, false);
                 haloGo.transform.localPosition = Vector3.zero;
-                haloGo.transform.localScale = new Vector3(0.38f, 0.38f, 1f);
+                haloGo.transform.localScale = new Vector3(0.45f, 0.45f, 1f);
                 SpriteRenderer haloSr = haloGo.AddComponent<SpriteRenderer>();
                 haloSr.sprite = fxGlowWhite;
                 haloSr.sharedMaterial = addMat;
                 haloSr.sortingLayerName = "VFX";
                 haloSr.sortingOrder = 24;
-                haloSr.color = new Color(0.424f, 0.910f, 1.0f, 0.48f); // #6CE8FF
+                haloSr.color = new Color(0.424f, 0.910f, 1.0f, 0.20f); // #6CE8FF subtle glow
 
-                // Lightweight glowing cyan-to-violet comet trail (0.28s normal -> 0.45s spiral)
+                // Slender short comet trail (disabled by default during steady circular orbit so orbs never draw a geometric purple ring!)
                 TrailRenderer trail = root.AddComponent<TrailRenderer>();
-                trail.time = SoulOrbEntity.DefaultNormalTrailTimeSeconds;
-                trail.minVertexDistance = 0.12f;
+                trail.time = 0.08f;
+                trail.emitting = false;
+                trail.minVertexDistance = 0.08f;
                 trail.widthCurve = new AnimationCurve(
-                    new Keyframe(0f, 0.24f),
-                    new Keyframe(0.45f, 0.12f),
+                    new Keyframe(0f, 0.09f),
                     new Keyframe(1f, 0.0f));
-                trail.numCornerVertices = 2;
-                trail.numCapVertices = 2;
+                trail.numCornerVertices = 0;
+                trail.numCapVertices = 0;
                 trail.sharedMaterial = addMat;
                 trail.sortingLayerName = "VFX";
                 trail.sortingOrder = 23;
@@ -1144,17 +1324,23 @@ namespace DeadCells.BossDeath.Editor
                     },
                     new[]
                     {
-                        new GradientAlphaKey(0.74f, 0f),
-                        new GradientAlphaKey(0.32f, 0.55f),
+                        new GradientAlphaKey(0.48f, 0f),
+                        new GradientAlphaKey(0.20f, 0.55f),
                         new GradientAlphaKey(0.0f, 1f)
                     });
                 trail.colorGradient = grad;
 
                 SoulOrbEntity orb = root.AddComponent<SoulOrbEntity>();
                 var soOrb = new SerializedObject(orb);
+                SerializedProperty orbVisProp = soOrb.FindProperty("_visualRenderer");
+                if (orbVisProp != null)
+                {
+                    orbVisProp.objectReferenceValue = sr;
+                }
+
                 soOrb.FindProperty("_orbHaloTransform").objectReferenceValue = haloGo.transform;
                 soOrb.FindProperty("_trailRenderer").objectReferenceValue = trail;
-                soOrb.FindProperty("_normalTrailTimeSeconds").floatValue = SoulOrbEntity.DefaultNormalTrailTimeSeconds;
+                soOrb.FindProperty("_normalTrailTimeSeconds").floatValue = 0.08f;
                 soOrb.FindProperty("_spiralTrailTimeSeconds").floatValue = SoulOrbEntity.DefaultSpiralTrailTimeSeconds;
                 soOrb.ApplyModifiedPropertiesWithoutUndo();
 
@@ -1166,7 +1352,7 @@ namespace DeadCells.BossDeath.Editor
             }
         }
 
-        private static GameObject BuildDeathArenaWallPrefab(BossDeathData data, Material spriteLit, Material particlesUnlit)
+        private static GameObject BuildDeathArenaWallPrefab(BossDeathData data, Material spriteLit, Material particle2DMat)
         {
             var wallCorps = new Sprite[5];
             for (int i = 0; i < wallCorps.Length; i++)
@@ -1253,7 +1439,7 @@ namespace DeadCells.BossDeath.Editor
                 ParticleSystemRenderer dustRenderer = dustGo.GetComponent<ParticleSystemRenderer>();
                 if (dustRenderer != null)
                 {
-                    dustRenderer.sharedMaterial = particlesUnlit;
+                    dustRenderer.sharedMaterial = particle2DMat;
                     dustRenderer.sortingLayerName = "Ground";
                     dustRenderer.sortingOrder = 2;
                 }
@@ -1443,11 +1629,11 @@ namespace DeadCells.BossDeath.Editor
             BossDeathData data,
             Material litMat,
             Material addMat,
-            Material particlesUnlit,
+            Material particle2DMat,
             BuiltPrefabs prefabs)
         {
             Sprite idleSprite = LoadRequired<Sprite>(DeathArtRoot + "/Adele/idle_00.png");
-            Sprite fxGlowWhite = LoadRequired<Sprite>(FxGlowWhiteSpritePath);
+            Sprite fxStar = LoadRequired<Sprite>(FxStarSpritePath);
             AnimatorController controller = LoadRequired<AnimatorController>(BossControllerPath);
 
             var root = new GameObject("Boss_Death") { layer = EnemyLayer };
@@ -1486,10 +1672,10 @@ namespace DeadCells.BossDeath.Editor
                 Animator animator = visual.AddComponent<Animator>();
                 animator.runtimeAnimatorController = controller;
 
-                // Trailing dark-violet / spectral cyan cloak wisps drifting right behind Boss sprite (Actors order 9)
+                // Subtle pixel-crisp dark-violet / spectral cyan cloak wisps drifting around Death's silhouette (Actors order 9, native URP 2D particle material)
                 var wispsGo = new GameObject("CloakWisps");
                 wispsGo.transform.SetParent(root.transform, false);
-                wispsGo.transform.localPosition = new Vector3(0f, -1.2f, 0f);
+                wispsGo.transform.localPosition = new Vector3(0f, -1.1f, 0f);
                 ParticleSystem wispsPs = wispsGo.AddComponent<ParticleSystem>();
                 var wMain = wispsPs.main;
                 wMain.loop = true;
@@ -1498,30 +1684,30 @@ namespace DeadCells.BossDeath.Editor
                 wMain.simulationSpace = ParticleSystemSimulationSpace.World;
                 wMain.maxParticles = 28;
                 wMain.startLifetime = new ParticleSystem.MinMaxCurve(0.85f, 1.45f);
-                wMain.startSpeed = new ParticleSystem.MinMaxCurve(0.28f, 0.72f);
-                wMain.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.36f);
-                wMain.gravityModifier = -0.05f;
+                wMain.startSpeed = new ParticleSystem.MinMaxCurve(0.32f, 0.78f);
+                wMain.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.26f);
+                wMain.gravityModifier = -0.06f;
                 wMain.startColor = new ParticleSystem.MinMaxGradient(
-                    new Color(0.58f, 0.32f, 0.85f, 0.76f),
-                    new Color(0.52f, 0.96f, 1.00f, 0.70f));
+                    new Color(0.58f, 0.34f, 0.90f, 0.52f),
+                    new Color(0.48f, 0.90f, 1.00f, 0.46f));
                 var wEmit = wispsPs.emission;
                 wEmit.enabled = true;
                 wEmit.rateOverTime = 8f;
                 var wShape = wispsPs.shape;
                 wShape.enabled = true;
                 wShape.shapeType = ParticleSystemShapeType.Circle;
-                wShape.radius = 0.85f;
+                wShape.radius = 1.15f;
                 var wColLife = wispsPs.colorOverLifetime;
                 wColLife.enabled = true;
                 var wGrad = new Gradient();
                 wGrad.SetKeys(
                     new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.55f, 0.88f, 1f), 1f) },
-                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.85f, 0.25f), new GradientAlphaKey(0f, 1f) });
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.62f, 0.25f), new GradientAlphaKey(0f, 1f) });
                 wColLife.color = wGrad;
                 ParticleSystemRenderer wispsRenderer = wispsGo.GetComponent<ParticleSystemRenderer>();
                 if (wispsRenderer != null)
                 {
-                    wispsRenderer.sharedMaterial = particlesUnlit;
+                    wispsRenderer.sharedMaterial = particle2DMat;
                     wispsRenderer.sortingLayerName = "Actors";
                     wispsRenderer.sortingOrder = 9;
                 }
@@ -1530,20 +1716,20 @@ namespace DeadCells.BossDeath.Editor
                 chestAnchor.transform.SetParent(root.transform, false);
                 chestAnchor.transform.localPosition = new Vector3(0f, 0.75f, 0f);
 
-                // SoulUltimate chest-drain vortex halo (disabled by default; driven by DeathContext.SetUltiDarknessAlpha)
+                // Crisp pixel-star SoulUltimate chest vortex halo (no smooth milky spotlight sticker over Death's cloak!)
                 var chestVortexGo = new GameObject("ChestVortexHalo");
                 chestVortexGo.transform.SetParent(chestAnchor.transform, false);
                 chestVortexGo.transform.localPosition = Vector3.zero;
-                chestVortexGo.transform.localScale = new Vector3(0.20f, 0.20f, 1f);
+                chestVortexGo.transform.localScale = new Vector3(0.38f, 0.38f, 1f);
                 SpriteRenderer chestVortexSr = chestVortexGo.AddComponent<SpriteRenderer>();
-                chestVortexSr.sprite = fxGlowWhite;
+                chestVortexSr.sprite = fxStar;
                 chestVortexSr.sharedMaterial = addMat;
                 chestVortexSr.sortingLayerName = "VFX";
                 chestVortexSr.sortingOrder = 26;
-                chestVortexSr.color = new Color(0.451f, 0.949f, 1.0f, 0f); // #73F2FF
+                chestVortexSr.color = new Color(0.48f, 0.26f, 1.0f, 0f); // electric violet (peak alpha <= 0.20)
                 chestVortexSr.enabled = false;
 
-                // Dynamic stage-shifting rim Light2D affecting strictly Actors (Stage 0-1 cyan -> Stage 2 violet -> Stage 3 magenta-cyan)
+                // Refined rim Light2D affecting strictly Actors (intensity >= 1.1f with crisp falloff so matte cloak & white bones pop cleanly)
                 var rimGo = new GameObject("BossRimLight");
                 rimGo.transform.SetParent(root.transform, false);
                 rimGo.transform.localPosition = new Vector3(0f, 0.45f, 0f);
@@ -1551,9 +1737,9 @@ namespace DeadCells.BossDeath.Editor
                 rimLight.lightType = Light2D.LightType.Point;
                 rimLight.color = new Color32(126, 239, 255, 255); // #7EEFFF
                 rimLight.intensity = 1.15f;
-                rimLight.pointLightInnerRadius = 0.90f;
+                rimLight.pointLightInnerRadius = 0.65f;
                 rimLight.pointLightOuterRadius = 4.20f;
-                rimLight.falloffIntensity = 0.62f;
+                rimLight.falloffIntensity = 0.72f;
                 ConfigureLightSortingLayers(rimLight, new[] { SortingLayer.NameToID("Actors") });
 
                 DeathBossController boss = root.AddComponent<DeathBossController>();
@@ -1599,7 +1785,7 @@ namespace DeadCells.BossDeath.Editor
             Material vertexSwayMat = LoadRequired<Material>(VertexSwayMatPath);
             Material spriteLit = LoadRequired<Material>(SpriteLitMatPath);
             Material spriteUnlit = LoadRequired<Material>(SpriteUnlitMatPath);
-            Material particlesUnlit = LoadRequired<Material>(ParticlesUnlitMatPath);
+            Material particle2DMat = LoadRequired<Material>(BossParticle2DMatPath);
             Font displayFont = LoadRequired<Font>(DisplayFontPath);
             Font bodyFont = LoadRequired<Font>(BodyFontPath);
             var prefabs = new BuiltPrefabs
@@ -1648,12 +1834,12 @@ namespace DeadCells.BossDeath.Editor
             BuildAdeleArenaArchitectureAndColliders(spriteLit, exitDoorMat, emissiveAmberMat);
 
             // 4. Sculpted chiaroscuro Brasero sconces (TorchFlicker2D + HDR flames), volumetric god-rays, ambient soul motes, GroundMist
-            BuildArenaLightingAndMist(spriteLit, addMat, emissiveCyanMat, moonRayMat, exitRayMat, particlesUnlit, mistMat);
+            SpriteRenderer mistArenaFloorSr = BuildArenaLightingAndMist(spriteLit, addMat, emissiveCyanMat, moonRayMat, exitRayMat, particle2DMat, mistMat);
 
             // 5. Full 19-layer 038---DeathArena.json Parallax, Spine Sky_Skeleton vortex, 6 FxGhost layers, and swaying Foreground framing
             BuildParallaxSkyAndFxLayers(camGo.transform, addMat, spriteLit, spriteUnlit, vertexSwayMat);
 
-            // 6. World-space UltiDarknessBackdrop on Background/100 (strictly BEHIND Ground, Actors, VFX, and all UI)
+            // 6. World-space UltiDarknessBackdrop on Actors/-20 (in front of Background/Mist/Ground, behind Chains/Player/Boss/VFX/UI!)
             SpriteRenderer ultiDarknessBackdrop = CreateUltiDarknessBackdrop(spriteUnlit);
 
             // 7. VfxSpawner, HitStop, CombatAudioHub, Systems
@@ -1848,6 +2034,12 @@ namespace DeadCells.BossDeath.Editor
             soBoss.FindProperty("_screenFlashOverlay").objectReferenceValue = flashOverlay;
             soBoss.FindProperty("_ultiDarkness").objectReferenceValue = null;
             soBoss.FindProperty("_ultiDarknessBackdrop").objectReferenceValue = ultiDarknessBackdrop;
+            SerializedProperty arenaMistProp = soBoss.FindProperty("_arenaFloorMist");
+            if (arenaMistProp != null)
+            {
+                arenaMistProp.objectReferenceValue = mistArenaFloorSr;
+            }
+
             soBoss.FindProperty("_ultiEdgeVignette").objectReferenceValue = ultiEdgeVignette;
             soBoss.FindProperty("_cinematicLetterbox").objectReferenceValue = cinematicLetterbox;
             soBoss.FindProperty("_defeatLightningFx").objectReferenceValue = defeatLightningFx;
@@ -1919,9 +2111,9 @@ namespace DeadCells.BossDeath.Editor
             SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = whitePixel;
             sr.sharedMaterial = spriteUnlit;
-            sr.sortingLayerName = "Background";
-            sr.sortingOrder = 100; // Strictly in front of all Parallax/Background, strictly behind Ground/Actors/VFX/UI
-            sr.color = new Color(0.11f, 0.09f, 0.22f, 0f); // Deep nocturnal amethyst #1C1738 (dramatic void without crushed black)
+            sr.sortingLayerName = "Actors";
+            sr.sortingOrder = -20; // Strictly in front of Parallax/Background/Mist/Ground, strictly behind Death_Chain (-2), Player (0), Boss (10), VFX, UI!
+            sr.color = new Color(0.03f, 0.02f, 0.07f, 0f); // Deep Dead Cells nocturnal blackout void
             sr.enabled = false;
             return sr;
         }
@@ -2119,18 +2311,18 @@ namespace DeadCells.BossDeath.Editor
                 -6,
                 new Color(0.84f, 0.88f, 0.94f, 1f));
 
-            // Soft golden-amber HDR pulsing portal glow aura inside the exit archway
+            // Tightly clamped golden-amber portal glow framed strictly INSIDE the exit archway (never bleeding onto right masonry!)
             Sprite fxGlowWhite = LoadRequired<Sprite>(FxGlowWhiteSpritePath);
             CreateSceneSprite(
                 exitArchRoot.transform,
                 "DAExit_PortalHalo",
                 fxGlowWhite,
                 emissiveAmberMat,
-                new Vector3(21.4f, FloorY + 2.3f, 0f),
-                new Vector3(0.95f, 1.15f, 1f),
+                new Vector3(21.4f, FloorY + 2.1f, 0f),
+                new Vector3(0.52f, 0.78f, 1f),
                 "Background",
                 -4,
-                new Color(1.0f, 1.0f, 1.0f, 0.58f));
+                new Color(1.0f, 1.0f, 1.0f, 0.26f));
         }
 
         private static void BuildOneWayWoodenPlatform(
@@ -2260,13 +2452,13 @@ namespace DeadCells.BossDeath.Editor
             return door;
         }
 
-        private static void BuildArenaLightingAndMist(
+        private static SpriteRenderer BuildArenaLightingAndMist(
             Material spriteLit,
             Material addMat,
             Material emissiveCyanMat,
             Material moonRayMat,
             Material exitRayMat,
-            Material particlesUnlit,
+            Material particle2DMat,
             Material mistMat)
         {
             var lightsRoot = new GameObject("DeathArena_Lights");
@@ -2310,7 +2502,7 @@ namespace DeadCells.BossDeath.Editor
                     fxGlowSprite,
                     spriteLit,
                     emissiveCyanMat,
-                    particlesUnlit,
+                    particle2DMat,
                     turquoiseLight,
                     s.intensity,
                     s.outer,
@@ -2397,7 +2589,7 @@ namespace DeadCells.BossDeath.Editor
                 colorStart: new Color32(115, 242, 255, 255), // #73F2FF
                 colorEnd: new Color32(133, 204, 194, 255),   // #85CCC2
                 peakAlpha: 0.55f,
-                material: particlesUnlit,
+                material: particle2DMat,
                 sortingLayer: "Background",
                 sortingOrder: -3);
 
@@ -2418,11 +2610,12 @@ namespace DeadCells.BossDeath.Editor
                 colorStart: new Color32(255, 204, 122, 255), // #FFCC7A
                 colorEnd: new Color32(236, 190, 86, 255),    // #ECBE56
                 peakAlpha: 0.72f,
-                material: particlesUnlit,
+                material: particle2DMat,
                 sortingLayer: "Background",
                 sortingOrder: -3);
 
-            // Low-lying spectral GroundMist hugging FloorY (matching NhaGiamGiengChuong's DeadCells/GroundMist2D)
+            // Low-lying spectral GroundMist hugging FloorY (pixel-snapped chartreuse mist; fades out during SoulUltimate!)
+            SpriteRenderer mistArenaFloorSr = null;
             if (mistMat != null)
             {
                 Sprite whitePixel = LoadRequired<Sprite>(WhitePixelSpritePath);
@@ -2431,13 +2624,15 @@ namespace DeadCells.BossDeath.Editor
                 strip.transform.SetParent(mistRoot.transform, false);
                 strip.transform.position = new Vector3(0f, FloorY + 1.35f, 0f);
                 strip.transform.localScale = new Vector3(56f * 24f, 2.7f * 24f, 1f);
-                SpriteRenderer mistSr = strip.AddComponent<SpriteRenderer>();
-                mistSr.sprite = whitePixel;
-                mistSr.sharedMaterial = mistMat;
-                mistSr.sortingLayerName = "Background";
-                mistSr.sortingOrder = 105;
-                mistSr.color = new Color(0.84f, 0.94f, 1.0f, 0.72f);
+                mistArenaFloorSr = strip.AddComponent<SpriteRenderer>();
+                mistArenaFloorSr.sprite = whitePixel;
+                mistArenaFloorSr.sharedMaterial = mistMat;
+                mistArenaFloorSr.sortingLayerName = "Background";
+                mistArenaFloorSr.sortingOrder = 105;
+                mistArenaFloorSr.color = new Color(0.84f, 0.94f, 1.0f, 0.72f);
             }
+
+            return mistArenaFloorSr;
         }
 
         private static void CreateVolumetricGodRay(
@@ -2827,62 +3022,63 @@ namespace DeadCells.BossDeath.Editor
             fogBgGo.AddComponent<ParallaxLayer2D>().Configure(cameraTransform, new Vector2(0.35f, 0.25f), 0f, pixelSnap: false, pixelsPerUnit: 24f);
             CreateSceneSprite(fogBgGo.transform, "FogBand", fogBgSprite, spriteUnlit, Vector3.zero, new Vector3(1440f, 1.05f, 1f), "ParallaxFar", -22, new Color(0.36f, 0.64f, 0.76f, 0.70f), localCoords: true);
 
-            // Layers 4-9: All 6 FxGhost layers strictly BEHIND parallax_skeleton* & parallax_ruins* (ParallaxFar -18..-10)
-            // One-shot cooldown layers (fx_fog1/2, fx_spectre1/2) start hidden between bursts — ZERO permanent neon smudges!
+            // Layers 4-9: All 6 FxGhost layers on ParallaxFar (-18..-10), scaled 0.95..1.05 with compensated negative X anchors
+            // (1373x366 sheets store visible art at x=521..1373px right of center!) and authentic Dead Cells alphas so ghosts/spectres/fog
+            // read unmistakably across the open mid-upper emerald sky above the bone ridge!
             CreateAnimatedParallaxFxLayer(
                 parallaxRoot.transform, "DeathArena_glowFX", cameraTransform,
-                scrollX: 0.37f, alpha: 0.16f, animSpeed: 0.2f, material: addMat,
-                sortingLayer: "ParallaxFar", sortingOrderBase: -18, position: new Vector3(0f, 6.4f, 0f),
+                scrollX: 0.37f, alpha: 0.26f, animSpeed: 0.2f, material: addMat,
+                sortingLayer: "ParallaxFar", sortingOrderBase: -18, position: new Vector3(-11.5f, 7.2f, 0f), scale: 1.00f,
                 clipGroups: new[] { "fx_glow" },
                 mode: DeathArenaFxGhostController.PlaybackMode.Continuous, minCd: 4f, maxCd: 6f, secMin: 0f, secMax: 0f);
 
             CreateAnimatedParallaxFxLayer(
                 parallaxRoot.transform, "DeathArena_fogFX", cameraTransform,
-                scrollX: 0.36f, alpha: 0.20f, animSpeed: 0.2f, material: spriteUnlit,
-                sortingLayer: "ParallaxFar", sortingOrderBase: -17, position: new Vector3(0f, 5.8f, 0f),
+                scrollX: 0.36f, alpha: 0.42f, animSpeed: 0.2f, material: spriteUnlit,
+                sortingLayer: "ParallaxFar", sortingOrderBase: -17, position: new Vector3(-13.0f, 7.6f, 0f), scale: 1.05f,
                 clipGroups: new[] { "fx_fog1", "fx_fog2" },
                 mode: DeathArenaFxGhostController.PlaybackMode.OneShotCooldown, minCd: 4.0f, maxCd: 6.0f, secMin: 0.0f, secMax: 1.5f);
 
             CreateAnimatedParallaxFxLayer(
                 parallaxRoot.transform, "DeathArena_ghostFX", cameraTransform,
-                scrollX: 0.37f, alpha: 0.22f, animSpeed: 0.4f, material: spriteUnlit,
-                sortingLayer: "ParallaxFar", sortingOrderBase: -15, position: new Vector3(0f, 6.2f, 0f),
+                scrollX: 0.37f, alpha: 0.68f, animSpeed: 0.4f, material: spriteUnlit,
+                sortingLayer: "ParallaxFar", sortingOrderBase: -15, position: new Vector3(-15.5f, 8.6f, 0f), scale: 1.00f,
                 clipGroups: new[] { "fx_ghost1" },
                 mode: DeathArenaFxGhostController.PlaybackMode.Continuous, minCd: 4f, maxCd: 6f, secMin: 0f, secMax: 0f);
 
             CreateAnimatedParallaxFxLayer(
                 parallaxRoot.transform, "DeathArena_phantomFX", cameraTransform,
-                scrollX: 0.38f, alpha: 0.20f, animSpeed: 0.3f, material: spriteUnlit,
-                sortingLayer: "ParallaxFar", sortingOrderBase: -14, position: new Vector3(0f, 6.4f, 0f),
+                scrollX: 0.38f, alpha: 0.58f, animSpeed: 0.3f, material: spriteUnlit,
+                sortingLayer: "ParallaxFar", sortingOrderBase: -14, position: new Vector3(-21.0f, 8.4f, 0f), scale: 1.00f,
                 clipGroups: new[] { "fx_phantom" },
                 mode: DeathArenaFxGhostController.PlaybackMode.Continuous, minCd: 4f, maxCd: 6f, secMin: 0f, secMax: 0f);
 
             CreateAnimatedParallaxFxLayer(
                 parallaxRoot.transform, "DeathArena_spectreFX", cameraTransform,
-                scrollX: 0.39f, alpha: 0.14f, animSpeed: 0.3f, material: addMat,
-                sortingLayer: "ParallaxFar", sortingOrderBase: -13, position: new Vector3(0f, 6.5f, 0f),
+                scrollX: 0.39f, alpha: 0.28f, animSpeed: 0.3f, material: addMat,
+                sortingLayer: "ParallaxFar", sortingOrderBase: -13, position: new Vector3(-14.0f, 8.8f, 0f), scale: 0.98f,
                 clipGroups: new[] { "fx_spectre1", "fx_spectre2" },
                 mode: DeathArenaFxGhostController.PlaybackMode.OneShotCooldown, minCd: 1.0f, maxCd: 1.5f, secMin: 0.0f, secMax: 0.5f);
 
             CreateAnimatedParallaxFxLayer(
                 parallaxRoot.transform, "DeathArena_spectreLoopFX", cameraTransform,
-                scrollX: 0.39f, alpha: 0.18f, animSpeed: 0.2f, material: spriteUnlit,
-                sortingLayer: "ParallaxFar", sortingOrderBase: -11, position: new Vector3(0f, 6.5f, 0f),
+                scrollX: 0.39f, alpha: 0.50f, animSpeed: 0.2f, material: spriteUnlit,
+                sortingLayer: "ParallaxFar", sortingOrderBase: -11, position: new Vector3(-17.5f, 8.5f, 0f), scale: 1.00f,
                 clipGroups: new[] { "fx_spectre3" },
                 mode: DeathArenaFxGhostController.PlaybackMode.Continuous, minCd: 4f, maxCd: 6f, secMin: 0f, secMax: 0f);
 
-            // Layers 10-11: Far ossuary bone hills & gothic tracery windows (ParallaxMid -20..-15)
+            // Layers 10-11: Far ossuary bone hills & gothic tracery windows (ParallaxMid -20..-15, seated low so spectral sky layers read clearly above ridge!)
             Sprite skel2 = LoadRequired<Sprite>(ArenaBgRoot + "/parallax_skeleton2.png");
             var skel2Go = new GameObject("DeathArena_skeletons2");
             skel2Go.transform.SetParent(parallaxRoot.transform, false);
-            skel2Go.transform.position = new Vector3(0f, 3.6f, 0f);
+            skel2Go.transform.position = new Vector3(0f, 2.85f, 0f);
             skel2Go.AddComponent<ParallaxLayer2D>().Configure(cameraTransform, new Vector2(0.40f, 0.32f), 0f, pixelSnap: true, pixelsPerUnit: 24f);
-            CreateSceneSprite(skel2Go.transform, "SkeletonRidge", skel2, spriteUnlit, Vector3.zero, Vector3.one, "ParallaxMid", -20, new Color(0.62f, 0.78f, 0.86f, 0.96f), localCoords: true);
+            CreateSceneSprite(skel2Go.transform, "SkeletonRidge", skel2, spriteUnlit, Vector3.zero, Vector3.one, "ParallaxMid", -20, new Color(0.62f, 0.78f, 0.86f, 0.94f), localCoords: true);
 
             Sprite skel1 = LoadRequired<Sprite>(ArenaBgRoot + "/parallax_skeleton1.png");
             var skel1Go = new GameObject("DeathArena_skeletons1");
             skel1Go.transform.SetParent(parallaxRoot.transform, false);
-            skel1Go.transform.position = new Vector3(0f, 3.8f, 0f);
+            skel1Go.transform.position = new Vector3(0f, 3.4f, 0f);
             skel1Go.AddComponent<ParallaxLayer2D>().Configure(cameraTransform, new Vector2(0.50f, 0.40f), 0f, pixelSnap: true, pixelsPerUnit: 24f);
             // Tuck gothic tracery windows neatly behind the flanking cathedral ruins so zero rectangular edges cut into open center sky
             float[] skel1Xs = { -21.0f, 21.5f };
@@ -2891,12 +3087,12 @@ namespace DeadCells.BossDeath.Editor
                 CreateSceneSprite(skel1Go.transform, $"CathedralWindow_{i}", skel1, spriteUnlit, new Vector3(skel1Xs[i], 0f, 0f), Vector3.one, "ParallaxMid", -15, new Color(0.46f, 0.60f, 0.72f, 0.72f), localCoords: true);
             }
 
-            // Layers 12-15: Midground ruined cathedral arches pushed cooler indigo-slate for crisp aerial depth separation!
+            // Layers 12-15: Midground ruined cathedral arches pushed cooler indigo-slate for crisp aerial depth separation (clear upper sky gap!)
             Color ruinsFarTint = new Color(0.52f, 0.60f, 0.76f, 1.0f);
             Color ruinsMidTint = new Color(0.48f, 0.56f, 0.72f, 1.0f);
-            CreateParallaxPropLayer(parallaxRoot.transform, "DeathArena_ruins5", cameraTransform, ArenaBgRoot + "/parallax_ruins5.png", spriteUnlit, new Vector2(0.60f, 0.46f), "ParallaxMid", -10, ruinsFarTint, new[] { new Vector3(-2.0f, 4.2f, 0f), new Vector3(20.0f, 4.2f, 0f) });
-            CreateParallaxPropLayer(parallaxRoot.transform, "DeathArena_ruins3", cameraTransform, ArenaBgRoot + "/parallax_ruins3.png", spriteUnlit, new Vector2(0.55f, 0.44f), "ParallaxMid", -8, ruinsFarTint, new[] { new Vector3(-22.0f, 4.2f, 0f), new Vector3(11.0f, 4.2f, 0f) });
-            CreateParallaxPropLayer(parallaxRoot.transform, "DeathArena_ruins2", cameraTransform, ArenaBgRoot + "/parallax_ruins2.png", spriteUnlit, new Vector2(0.60f, 0.46f), "ParallaxMid", -6, ruinsMidTint, new[] { new Vector3(-13.5f, 4.2f, 0f), new Vector3(14.0f, 4.2f, 0f) });
+            CreateParallaxPropLayer(parallaxRoot.transform, "DeathArena_ruins5", cameraTransform, ArenaBgRoot + "/parallax_ruins5.png", spriteUnlit, new Vector2(0.60f, 0.46f), "ParallaxMid", -10, ruinsFarTint, new[] { new Vector3(-2.0f, 3.55f, 0f), new Vector3(20.0f, 3.55f, 0f) });
+            CreateParallaxPropLayer(parallaxRoot.transform, "DeathArena_ruins3", cameraTransform, ArenaBgRoot + "/parallax_ruins3.png", spriteUnlit, new Vector2(0.55f, 0.44f), "ParallaxMid", -8, ruinsFarTint, new[] { new Vector3(-22.0f, 3.55f, 0f), new Vector3(11.0f, 3.55f, 0f) });
+            CreateParallaxPropLayer(parallaxRoot.transform, "DeathArena_ruins2", cameraTransform, ArenaBgRoot + "/parallax_ruins2.png", spriteUnlit, new Vector2(0.60f, 0.46f), "ParallaxMid", -6, ruinsMidTint, new[] { new Vector3(-13.5f, 3.55f, 0f), new Vector3(14.0f, 3.55f, 0f) });
             // Tall cathedral arch ruins1 placed strictly on the outer wings so DAMiddle center sky stays completely open!
             CreateParallaxPropLayer(parallaxRoot.transform, "DeathArena_ruins1", cameraTransform, ArenaBgRoot + "/parallax_ruins1.png", spriteUnlit, new Vector2(0.60f, 0.46f), "ParallaxMid", -4, new Color(0.58f, 0.66f, 0.80f, 1.0f), new[] { new Vector3(-20.5f, 3.8f, 0f), new Vector3(21.5f, 3.8f, 0f) });
 
@@ -3105,6 +3301,7 @@ namespace DeadCells.BossDeath.Editor
             string sortingLayer,
             int sortingOrderBase,
             Vector3 position,
+            float scale,
             string[] clipGroups,
             DeathArenaFxGhostController.PlaybackMode mode,
             float minCd,
@@ -3158,15 +3355,15 @@ namespace DeadCells.BossDeath.Editor
                 var fxChild = new GameObject(group);
                 fxChild.transform.SetParent(layerGo.transform, false);
                 fxChild.transform.localPosition = new Vector3((i - (clipGroups.Length - 1) * 0.5f) * 2.0f, 0f, 0f);
-                fxChild.transform.localScale = Vector3.one * 0.55f;
+                fxChild.transform.localScale = Vector3.one * scale;
 
                 SpriteRenderer sr = fxChild.AddComponent<SpriteRenderer>();
                 sr.sprite = firstFrame;
                 sr.sharedMaterial = material;
                 sr.sortingLayerName = sortingLayer;
                 sr.sortingOrder = sortingOrderBase + i;
-                // Cool spectral tint matching gothic moonlight (NEVER jarring raw neon green)
-                sr.color = new Color(0.50f, 0.76f, 0.86f, alpha);
+                // Luminous spectral emerald-cyan tint matching gothic cathedral sky readability
+                sr.color = new Color(0.76f, 0.95f, 0.92f, alpha);
                 if (mode == DeathArenaFxGhostController.PlaybackMode.OneShotCooldown)
                 {
                     sr.enabled = false;
@@ -3667,12 +3864,15 @@ namespace DeadCells.BossDeath.Editor
             var root = new GameObject("DeathDefeatLightningFx");
             root.transform.position = new Vector3(4.5f, 5.75f, 0f);
 
-            LineRenderer outerGlowBolt = CreateLightningLine(root.transform, "OuterGlowBolt", addMat, sortingOrder: 36, startWidth: 1.0f, endWidth: 0.45f);
-            LineRenderer primaryBolt = CreateLightningLine(root.transform, "PrimaryBolt", addMat, sortingOrder: 38, startWidth: 1.0f, endWidth: 0.42f);
-            LineRenderer branchLeft = CreateLightningLine(root.transform, "BranchLeft", addMat, sortingOrder: 37, startWidth: 0.9f, endWidth: 0.15f);
-            LineRenderer branchRight = CreateLightningLine(root.transform, "BranchRight", addMat, sortingOrder: 37, startWidth: 0.9f, endWidth: 0.15f);
+            Color violetEdge = new Color32(123, 30, 255, 255); // #7B1EFF
+            Color whiteCore = Color.white;                     // #FFFFFF
 
-            // Soft feathered radial glow stretched into an elliptical atmospheric halo along the strike (zero rectangular hard edges!)
+            LineRenderer outerGlowBolt = CreateLightningLine(root.transform, "OuterGlowBolt", addMat, sortingOrder: 36, startWidth: 0.46f, endWidth: 0.26f, startColor: violetEdge, endColor: new Color(0.482f, 0.118f, 1.0f, 0.62f));
+            LineRenderer primaryBolt = CreateLightningLine(root.transform, "PrimaryBolt", addMat, sortingOrder: 38, startWidth: 0.20f, endWidth: 0.10f, startColor: whiteCore, endColor: new Color(0.92f, 0.86f, 1.0f, 1.0f));
+            LineRenderer branchLeft = CreateLightningLine(root.transform, "BranchLeft", addMat, sortingOrder: 37, startWidth: 0.14f, endWidth: 0.05f, startColor: whiteCore, endColor: violetEdge);
+            LineRenderer branchRight = CreateLightningLine(root.transform, "BranchRight", addMat, sortingOrder: 37, startWidth: 0.14f, endWidth: 0.05f, startColor: whiteCore, endColor: violetEdge);
+
+            // Subtle atmospheric strike beam (capped at low alpha so pixel-art Death & fx_adeleDeath stay razor-clear)
             var beamGo = new GameObject("BeamGlow");
             beamGo.transform.SetParent(root.transform, false);
             SpriteRenderer beamSr = beamGo.AddComponent<SpriteRenderer>();
@@ -3680,28 +3880,29 @@ namespace DeadCells.BossDeath.Editor
             beamSr.sharedMaterial = addMat;
             beamSr.sortingLayerName = "VFX";
             beamSr.sortingOrder = 35;
-            beamSr.color = new Color(0.42f, 0.88f, 1.0f, 0f);
+            beamSr.color = new Color(0.482f, 0.118f, 1.0f, 0f); // #7B1EFF (peak alpha 0.24 driven at strike)
             beamSr.enabled = false;
 
             var impactGo = new GameObject("ImpactHalo");
             impactGo.transform.SetParent(root.transform, false);
+            impactGo.transform.localScale = new Vector3(0.50f, 0.50f, 1f);
             SpriteRenderer impactSr = impactGo.AddComponent<SpriteRenderer>();
             impactSr.sprite = fxGlowWhite;
             impactSr.sharedMaterial = addMat;
             impactSr.sortingLayerName = "VFX";
             impactSr.sortingOrder = 39;
-            impactSr.color = new Color(0.75f, 0.97f, 1.0f, 0f);
+            impactSr.color = new Color(0.85f, 0.72f, 1.0f, 0f); // tight violet-white core (peak alpha 0.32)
             impactSr.enabled = false;
 
             var lightGo = new GameObject("StrikeLight");
             lightGo.transform.SetParent(root.transform, false);
             Light2D strikeLight = lightGo.AddComponent<Light2D>();
             strikeLight.lightType = Light2D.LightType.Point;
-            strikeLight.color = new Color32(156, 246, 255, 255); // #9CF6FF spectral sky lightning
+            strikeLight.color = new Color32(198, 174, 255, 255); // crisp violet-white cathedral flash
             strikeLight.intensity = 0f;
-            strikeLight.pointLightInnerRadius = 2.5f;
-            strikeLight.pointLightOuterRadius = 14.0f;
-            strikeLight.falloffIntensity = 0.55f;
+            strikeLight.pointLightInnerRadius = 2.0f;
+            strikeLight.pointLightOuterRadius = 12.0f;
+            strikeLight.falloffIntensity = 0.60f;
             ConfigureLightSortingLayers(strikeLight, new[]
             {
                 SortingLayer.NameToID("Background"),
@@ -3721,7 +3922,7 @@ namespace DeadCells.BossDeath.Editor
             so.FindProperty("_impactHalo").objectReferenceValue = impactSr;
             so.FindProperty("_strikeLight").objectReferenceValue = strikeLight;
             so.FindProperty("_hitStop").objectReferenceValue = hitStop;
-            so.FindProperty("_lightPeakIntensity").floatValue = 3.2f;
+            so.FindProperty("_lightPeakIntensity").floatValue = 2.8f;
             so.ApplyModifiedPropertiesWithoutUndo();
 
             return fx;
@@ -3733,7 +3934,9 @@ namespace DeadCells.BossDeath.Editor
             Material addMat,
             int sortingOrder,
             float startWidth,
-            float endWidth)
+            float endWidth,
+            Color startColor,
+            Color endColor)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -3743,14 +3946,19 @@ namespace DeadCells.BossDeath.Editor
             lr.sharedMaterial = addMat;
             lr.sortingLayerName = "VFX";
             lr.sortingOrder = sortingOrder;
-            lr.numCapVertices = 4;
-            lr.numCornerVertices = 2;
+            lr.numCapVertices = 0;
+            lr.numCornerVertices = 0;
             lr.shadowCastingMode = ShadowCastingMode.Off;
             lr.receiveShadows = false;
             lr.textureMode = LineTextureMode.Stretch;
             lr.widthCurve = new AnimationCurve(
                 new Keyframe(0f, startWidth),
                 new Keyframe(1f, endWidth));
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(startColor, 0f), new GradientColorKey(endColor, 1f) },
+                new[] { new GradientAlphaKey(startColor.a, 0f), new GradientAlphaKey(endColor.a, 1f) });
+            lr.colorGradient = grad;
             lr.enabled = false;
             return lr;
         }
