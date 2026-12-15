@@ -32,6 +32,15 @@ namespace DeadCells.BossDeath.Tests
         public void TearDown()
         {
             BossDamagePopup.ClearPoolForTests();
+            if (_root != null)
+            {
+                DeathBossController[] bosses = _root.GetComponentsInChildren<DeathBossController>(true);
+                for (int i = 0; i < bosses.Length; i++)
+                {
+                    bosses[i]?.Context?.DestroyPools();
+                }
+            }
+
             for (int i = _created.Count - 1; i >= 0; i--)
             {
                 if (_created[i] != null)
@@ -41,6 +50,14 @@ namespace DeadCells.BossDeath.Tests
             }
 
             _created.Clear();
+
+            // Clean up any stray scene-root BossSubEntityPools from un-awoken EditMode bosses
+            GameObject strayPool;
+            while ((strayPool = GameObject.Find("BossSubEntityPools")) != null)
+            {
+                UnityEngine.Object.DestroyImmediate(strayPool);
+            }
+
             Time.timeScale = 1f;
             DarkFantasyHud.SetVisible(true);
         }
@@ -1065,49 +1082,51 @@ namespace DeadCells.BossDeath.Tests
             _created.Add(sp);
 
             VfxDefinition loopDef = VfxDefinition.Create("TestSweepLoop", new[] { sp }, fps: 1f, scale: 1f, sortingOrder: 5, prewarmCount: 3);
-            VfxDefinition beamDef = VfxDefinition.Create("TestSweepBeam", new[] { sp }, fps: 1f, scale: 1f, sortingOrder: 6, prewarmCount: 3);
+            VfxDefinition gradDef = VfxDefinition.Create("TestSweepGrad", new[] { sp }, fps: 24f, scale: 1f, sortingOrder: 4, prewarmCount: 3);
+            VfxDefinition beamDef = VfxDefinition.Create("TestSweepBeam", new[] { sp }, fps: 18f, scale: 1f, sortingOrder: 6, prewarmCount: 3);
             _created.Add(loopDef);
+            _created.Add(gradDef);
             _created.Add(beamDef);
 
             var soData = new UnityEditor.SerializedObject(data);
-            soData.FindProperty("_vfx").FindPropertyRelative("_bigScythePreshotLoopVfx").objectReferenceValue = loopDef;
-            soData.FindProperty("_vfx").FindPropertyRelative("_bigScythePreshotBeamVfx").objectReferenceValue = beamDef;
+            UnityEditor.SerializedProperty vfxProp = soData.FindProperty("_vfx");
+            vfxProp.FindPropertyRelative("_bigScythePreshotLoopVfx").objectReferenceValue = loopDef;
+            vfxProp.FindPropertyRelative("_bigScythePreshotGradientVfx").objectReferenceValue = gradDef;
+            vfxProp.FindPropertyRelative("_bigScythePreshotBeamVfx").objectReferenceValue = beamDef;
             soData.ApplyModifiedPropertiesWithoutUndo();
             boss.Context.Vfx = vfxSpawner;
 
             boss.BeginCombat();
-            boss.SetStageForTests(2, clearForcedAction: true);
+            boss.SetStageForTests(3, clearForcedAction: true);
             Assert.IsTrue(boss.TryDispatchActionState(DeathAction.BigScytheAttack));
             StepUntil(() => boss.BigScytheSweepState.CurrentSubPhase == DeathBigScytheSweepState.SubPhase.ChargeDown, boss, maxSteps: 120, dt: 0.05f);
 
             PooledVfx initialPillar0 = boss.BigScytheSweepState.ActiveWarningPillarVfx[0];
-            PooledVfx initialBeam0 = boss.BigScytheSweepState.ActiveWarningBeamVfx[0];
-            Assert.IsNotNull(initialPillar0);
-            Assert.IsNotNull(initialBeam0);
-            Assert.Greater(initialPillar0.transform.localScale.sqrMagnitude, 0.1f);
-            Assert.Greater(initialBeam0.transform.localScale.sqrMagnitude, 0.1f);
+            Assert.IsNotNull(initialPillar0, "ChargeDown must spawn looping ground preshot bubble handles.");
+            Assert.IsTrue(initialPillar0.gameObject.activeSelf, "Looping warning pillar must stay active during ChargeDown.");
 
-            // Step past 0.55s repulse interval -> prior pillar & beam must be suppressed before respawning
+            // Step 0.60s past the old 0.55s repulse flicker interval -> looping pillar persists smoothly WITHOUT strobing/respawning
             for (int i = 0; i < 12; i++)
             {
                 boss.Tick(0.05f);
             }
 
-            PooledVfx repulsedPillar0 = boss.BigScytheSweepState.ActiveWarningPillarVfx[0];
-            PooledVfx repulsedBeam0 = boss.BigScytheSweepState.ActiveWarningBeamVfx[0];
-            Assert.AreEqual(Vector3.zero, initialPillar0.transform.localScale, "Prior warning pillar must be suppressed on repulse.");
-            Assert.AreEqual(Vector3.zero, initialBeam0.transform.localScale, "Prior warning beam must be suppressed on repulse.");
-            Assert.IsNotNull(repulsedPillar0);
-            Assert.IsNotNull(repulsedBeam0);
-            Assert.AreNotSame(initialPillar0, repulsedPillar0);
-            Assert.AreNotSame(initialBeam0, repulsedBeam0);
-            Assert.Greater(repulsedPillar0.transform.localScale.sqrMagnitude, 0.1f);
-            Assert.Greater(repulsedBeam0.transform.localScale.sqrMagnitude, 0.1f);
+            Assert.AreSame(initialPillar0, boss.BigScytheSweepState.ActiveWarningPillarVfx[0],
+                "Looping preshot bubble handle must persist continuously across 0.60s without flicker-respawning.");
+            Assert.IsTrue(initialPillar0.gameObject.activeSelf, "Looping preshot bubble must stay active throughout ChargeDown.");
 
-            // Exiting the state cleanly suppresses all active warning pillars and beams
+            // Step into ExecuteDown -> charge bubbles cleanly release via StopAndRelease() and vertical gradient danger column spawns!
+            StepUntil(() => boss.BigScytheSweepState.ExecutedDownSweep, boss, maxSteps: 80, dt: 0.05f);
+            Assert.IsFalse(initialPillar0.gameObject.activeSelf, "ExecuteDown must release looping preshot bubbles via StopAndRelease().");
+            Assert.IsNull(boss.BigScytheSweepState.ActiveWarningPillarVfx[0]);
+
+            PooledVfx activeGradColumn = boss.BigScytheSweepState.ActiveWarningBeamVfx[0];
+            Assert.IsNotNull(activeGradColumn, "ExecuteDown must spawn vertical gradient danger column into ActiveWarningBeamVfx[0].");
+            Assert.IsTrue(activeGradColumn.gameObject.activeSelf);
+
+            // Exiting the state cleanly releases all active warning pillars and danger column handles via StopAndRelease()
             boss.AbortAndCleanup();
-            Assert.AreEqual(Vector3.zero, repulsedPillar0.transform.localScale, "State exit must suppress active warning pillars.");
-            Assert.AreEqual(Vector3.zero, repulsedBeam0.transform.localScale, "State exit must suppress active warning beams.");
+            Assert.IsFalse(activeGradColumn.gameObject.activeSelf, "State exit must release active danger column via StopAndRelease().");
             Assert.IsNull(boss.BigScytheSweepState.ActiveWarningPillarVfx[0]);
             Assert.IsNull(boss.BigScytheSweepState.ActiveWarningBeamVfx[0]);
         }
@@ -1158,6 +1177,300 @@ namespace DeadCells.BossDeath.Tests
             boss.AbortAndCleanup();
             Assert.AreEqual(4.6f, rimLight.pointLightOuterRadius, 1e-4f);
             Assert.AreEqual(16f, cloakWisps.emission.rateOverTime.constant, 1e-4f);
+        }
+
+        [Test]
+        public void BossSubEntityPools_CreatedAtSceneRoot_NotParentedUnderMovingBoss()
+        {
+            DeathBossController boss = CreateBoss(
+                player: null,
+                bossPos: new Vector2(0f, 3.5f),
+                out _,
+                out _,
+                out GameObject bossGo);
+
+            DeathSickleEntity sickle = boss.Context.SpawnSickle(new Vector2(2f, 3f));
+            Assert.IsNotNull(sickle);
+
+            Transform poolRootTr = sickle.transform.parent;
+            Assert.IsNotNull(poolRootTr, "DeathContext must allocate BossSubEntityPools container for pooled sub-entities.");
+            GameObject poolRoot = poolRootTr.gameObject;
+            Assert.AreEqual("BossSubEntityPools", poolRoot.name);
+            Assert.IsNull(poolRootTr.parent,
+                "BossSubEntityPools MUST live at scene root (parent == null) so moving Boss_Death never drags paused sub-entities (VFX-14).");
+            Assert.AreNotSame(bossGo.transform, poolRootTr.parent);
+
+            boss.Context.DestroyPools();
+            Assert.IsTrue(poolRoot == null, "DestroyPools must cleanly destroy scene-root BossSubEntityPools.");
+        }
+
+        [Test]
+        public void DeathSoulShotState_DoesNotDoubleFlipMuzzleVfxWhenFacingLeft()
+        {
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(-6f, 0f));
+            BossDeathPlayerTestHarness.InvokePrivateMethod(player.Controller, "Start");
+            DeathBossController boss = CreateBoss(
+                player: player.Controller,
+                bossPos: new Vector2(0f, 3.5f),
+                out BossDeathData data,
+                out _,
+                out _);
+
+            GameObject vfxGo = CreateObject("SoulShotVfxSpawner");
+            VfxSpawner vfxSpawner = vfxGo.AddComponent<VfxSpawner>();
+            Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            _created.Add(tex);
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f), 32f);
+            _created.Add(sp);
+            VfxDefinition homingVfx = VfxDefinition.Create("TestHomingMuzzle", new[] { sp }, fps: 24f, scale: 1f, sortingOrder: 15, prewarmCount: 2);
+            _created.Add(homingVfx);
+
+            var soData = new UnityEditor.SerializedObject(data);
+            soData.FindProperty("_vfx").FindPropertyRelative("_homingSoulVfx").objectReferenceValue = homingVfx;
+            soData.ApplyModifiedPropertiesWithoutUndo();
+            boss.Context.Vfx = vfxSpawner;
+
+            boss.BeginCombat();
+            boss.SetStageForTests(1, clearForcedAction: true);
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.SoulShot));
+
+            StepUntil(() => boss.SoulShotState.ShotsFiredThisCast >= 1, boss, maxSteps: 120, dt: 0.05f);
+            Assert.GreaterOrEqual(boss.SoulShotState.ShotsFiredThisCast, 1);
+            Assert.AreEqual(-1, boss.Context.Motor.FacingDirection, "Boss must face left toward Player at x=-6.");
+            Assert.IsFalse(boss.SoulShotState.LastMuzzleVfxFlipX,
+                "DeathSoulShotState must pass flipX=false when rotating by ~180 deg fan angle so muzzle VFX never double-flips backward (VFX-11).");
+            Assert.Greater(boss.SoulShotState.LastMuzzleVfxAngleDeg, 90f);
+            Assert.Less(boss.SoulShotState.LastMuzzleVfxAngleDeg, 270f);
+        }
+
+        [Test]
+        public void DeathSoulUltimateState_AppliesSlowMo0Point25sAt0Point1Scale_AndFadesArenaFloorMist()
+        {
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(-3f, 0f));
+            BossDeathPlayerTestHarness.InvokePrivateMethod(player.Controller, "Start");
+            DeathBossController boss = CreateBoss(
+                player: player.Controller,
+                bossPos: new Vector2(2f, 3.5f),
+                out _,
+                out _,
+                out _);
+
+            GameObject hitStopGo = CreateObject("UltiSlowMoHitStop");
+            HitStop hitStop = hitStopGo.AddComponent<HitStop>();
+            boss.Context.HitStop = hitStop;
+
+            GameObject mistGo = CreateObject("Mist_ArenaFloor");
+            SpriteRenderer mistSr = mistGo.AddComponent<SpriteRenderer>();
+            mistSr.color = new Color(0.84f, 0.94f, 1.0f, 0.72f);
+            boss.Context.ArenaFloorMist = mistSr;
+
+            GameObject backdropGo = CreateObject("UltiBackdropSlowTest");
+            SpriteRenderer backdropSr = backdropGo.AddComponent<SpriteRenderer>();
+            backdropSr.color = new Color(0.03f, 0.02f, 0.07f, 0f);
+            backdropSr.enabled = false;
+            boss.Context.UltiDarknessBackdrop = backdropSr;
+
+            boss.BeginCombat();
+            boss.SetStageForTests(3, clearForcedAction: true);
+            boss.Context.Souls.StealSoul(6, boss.Context.HeroHeadPosition, boss.Context.CenterPosition);
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.SoulUltimate));
+
+            StepUntil(() => boss.SoulUltimateState.HasGrabbedPlayer, boss, maxSteps: 200, dt: 0.05f);
+            for (int i = 0; i < 20; i++)
+            {
+                boss.Tick(0.05f);
+                boss.FixedTick(0.05f);
+            }
+
+            Assert.Less(mistSr.color.a, 0.72f,
+                "ArenaFloorMist must fade out cleanly in sync with UltiDarkness during SoulUltimate drain.");
+
+            StepUntil(() => boss.SoulUltimateState.Detonated, boss, maxSteps: 220, dt: 0.05f);
+            Assert.IsTrue(boss.SoulUltimateState.Detonated);
+            Assert.AreEqual(0.1f, Time.timeScale, 1e-3f,
+                "SoulUltimate detonation must call HitStop.Slow(0.25f, 0.1f) -> Time.timeScale == 0.1f, NOT swapped 0.25f (VFX-16).");
+
+            System.Reflection.FieldInfo slowUntilField = typeof(HitStop).GetField(
+                "_slowUntil",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(slowUntilField);
+            float remainingSlow = (float)slowUntilField.GetValue(hitStop) - Time.unscaledTime;
+            Assert.GreaterOrEqual(remainingSlow, 0.20f,
+                $"SoulUltimate slow-mo duration must be ~0.25s (not swapped 0.10s), measured remaining={remainingSlow:F3}s.");
+            Assert.AreEqual(0.72f, mistSr.color.a, 1e-3f,
+                "ArenaFloorMist alpha must restore cleanly to base alpha after SoulUltimate detonation.");
+        }
+
+        [Test]
+        public void SetBossCorpseOnGround_KeepsSortingOrderAboveGrass_AndZeroRotation_WhilePreservingPhase2Hook()
+        {
+            BossDeathData data = ScriptableObject.CreateInstance<BossDeathData>();
+            _created.Add(data);
+
+            GameObject boundsGo = CreateObject("ArenaBoundsCorpse");
+            DeathArenaBounds bounds = boundsGo.AddComponent<DeathArenaBounds>();
+            bounds.ConfigureFallbackBounds(-12.75f, 12.75f, 0f, 15f);
+
+            GameObject bossGo = CreateObject("BossDeathCorpse");
+            bossGo.transform.position = new Vector3(1f, 4.0f, 0f);
+            bossGo.AddComponent<Health>();
+
+            GameObject visualGo = new GameObject("Visual");
+            visualGo.transform.SetParent(bossGo.transform, false);
+            visualGo.transform.localPosition = new Vector3(0f, -2.0625f, 0f);
+            SpriteRenderer visualSr = visualGo.AddComponent<SpriteRenderer>();
+            visualSr.sortingLayerName = "Actors";
+            visualSr.sortingOrder = 10;
+
+            DeathBossController boss = bossGo.AddComponent<DeathBossController>();
+            boss.AutoStepInUnityLifecycle = false;
+            BossDeathPlayerTestHarness.SetPrivateField(boss, "_visualRenderer", visualSr);
+            boss.InitializeForTests(data, bounds, player: null);
+
+            Assert.AreSame(visualSr, boss.Context.Animator.SpriteRenderer,
+                "InitializeForTests must bind _visualRenderer onto DeathAnimatorBridge.");
+            boss.Context.Animator.PlayState("death_loop");
+
+            boss.Context.SetBossCorpseOnGround(true, bounds.FloorY);
+
+            Assert.IsTrue(boss.Context.IsBossCorpseOnGround, "Phase 2 hook IsBossCorpseOnGround must be true.");
+            Assert.AreEqual(bounds.FloorY + 0.55f, bossGo.transform.position.y, 0.05f,
+                "Fallen corpse root Y must preserve FloorY + 0.55f contract.");
+            Assert.AreEqual("death_loop", boss.Context.Animator.CurrentClipName,
+                "Fallen corpse must preserve death_loop clip contract.");
+            Assert.GreaterOrEqual(visualSr.sortingOrder, 10,
+                "Corpse SpriteRenderer sortingOrder must stay >= 10 (strictly above floor grass/foliage, VFX-07).");
+            Assert.AreEqual(0f, Quaternion.Angle(Quaternion.identity, visualGo.transform.localRotation), 1e-3f,
+                "Corpse Visual localRotation must stay Quaternion.identity (zero rigid -82 deg tilt hack, VFX-07).");
+        }
+
+        [Test]
+        public void BigScytheSweep_Stage2SoloDown_PreservesDangerColumnAfterNormalFinish_WhileAbortReleasesIt()
+        {
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(6f, 0f));
+            BossDeathPlayerTestHarness.InvokePrivateMethod(player.Controller, "Start");
+            DeathBossController boss = CreateBoss(
+                player: player.Controller,
+                bossPos: new Vector2(0f, 3.5f),
+                out BossDeathData data,
+                out _,
+                out _);
+
+            GameObject vfxGo = CreateObject("Stage2ColumnVfxSpawner");
+            VfxSpawner vfxSpawner = vfxGo.AddComponent<VfxSpawner>();
+            Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            _created.Add(tex);
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f), 32f);
+            _created.Add(sp);
+
+            // Long-lived clip in EditMode (fps=1f, 3 frames) so only explicit StopAndRelease() can deactivate it
+            VfxDefinition loopDef = VfxDefinition.Create("Stage2Loop", new[] { sp }, fps: 1f, scale: 1f, sortingOrder: 5, prewarmCount: 3);
+            VfxDefinition gradDef = VfxDefinition.Create("Stage2Grad", new[] { sp, sp, sp }, fps: 1f, scale: 1f, sortingOrder: 4, prewarmCount: 3);
+            VfxDefinition beamDef = VfxDefinition.Create("Stage2Beam", new[] { sp, sp, sp }, fps: 1f, scale: 1f, sortingOrder: 6, prewarmCount: 3);
+            _created.Add(loopDef);
+            _created.Add(gradDef);
+            _created.Add(beamDef);
+
+            var soData = new UnityEditor.SerializedObject(data);
+            UnityEditor.SerializedProperty vfxProp = soData.FindProperty("_vfx");
+            vfxProp.FindPropertyRelative("_bigScythePreshotLoopVfx").objectReferenceValue = loopDef;
+            vfxProp.FindPropertyRelative("_bigScythePreshotGradientVfx").objectReferenceValue = gradDef;
+            vfxProp.FindPropertyRelative("_bigScythePreshotBeamVfx").objectReferenceValue = beamDef;
+            soData.ApplyModifiedPropertiesWithoutUndo();
+            boss.Context.Vfx = vfxSpawner;
+
+            // 1. Stage 2 solo BigScytheAtkDown: normal FinishSweep() must NOT kill vertical danger column on Frame 0 (P0-1)
+            boss.BeginCombat();
+            boss.SetStageForTests(2, clearForcedAction: true);
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.BigScytheAttack));
+            StepUntil(() => boss.BigScytheSweepState.ExecutedDownSweep, boss, maxSteps: 160, dt: 0.05f);
+            Assert.IsTrue(boss.BigScytheSweepState.ExecutedDownSweep);
+
+            PooledVfx soloGradColumn = boss.BigScytheSweepState.ActiveWarningBeamVfx[0];
+            if (soloGradColumn == null)
+            {
+                PooledVfx[] pooled = vfxSpawner.GetComponentsInChildren<PooledVfx>(true);
+                for (int i = 0; i < pooled.Length; i++)
+                {
+                    if (pooled[i] != null && pooled[i].Definition == gradDef && pooled[i].gameObject.activeSelf)
+                    {
+                        soloGradColumn = pooled[i];
+                        break;
+                    }
+                }
+            }
+
+            Assert.IsNotNull(soloGradColumn, "Stage 2 ExecuteDownSweep must leave an active vertical danger column VFX.");
+            Assert.IsTrue(soloGradColumn.gameObject.activeSelf, "Danger column must stay active on ExecuteDownSweep.");
+
+            StepUntil(() => !(boss.ActiveState is DeathBigScytheSweepState), boss, maxSteps: 160, dt: 0.05f);
+            Assert.IsInstanceOf<DeathActionSelectState>(boss.ActiveState);
+            Assert.AreEqual("fauchageDown_deleteSythe", boss.BigScytheSweepState.LastDeleteClipName);
+            Assert.IsTrue(soloGradColumn.gameObject.activeSelf,
+                "Normal Stage 2 FinishSweep() exit must let the vertical danger column play out instead of killing it on Frame 0 (P0-1).");
+
+            // 2. Negative control: AbortAndCleanup() / stun interrupt MUST still release active danger column immediately
+            vfxSpawner.ReleaseAllActive();
+            boss.Context.ResetAllCooldowns();
+            boss.Context.ClearAiLock();
+            boss.SetStageForTests(3, clearForcedAction: true);
+            Assert.IsTrue(boss.TryDispatchActionState(DeathAction.BigScytheAttack));
+            StepUntil(() => boss.BigScytheSweepState.ExecutedDownSweep, boss, maxSteps: 160, dt: 0.05f);
+
+            PooledVfx abortGradColumn = boss.BigScytheSweepState.ActiveWarningBeamVfx[0];
+            Assert.IsNotNull(abortGradColumn);
+            Assert.IsTrue(abortGradColumn.gameObject.activeSelf);
+
+            boss.AbortAndCleanup();
+            Assert.IsFalse(abortGradColumn.gameObject.activeSelf,
+                "AbortAndCleanup() / interrupt must immediately release active danger column VFX.");
+        }
+
+        [Test]
+        public void PooledVfx_PlaybackToken_StaleStopAndReleaseIsNoOpAfterPoolReuse()
+        {
+            GameObject vfxGo = CreateObject("TokenVfxSpawner");
+            VfxSpawner spawner = vfxGo.AddComponent<VfxSpawner>();
+            Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            _created.Add(tex);
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f), 32f);
+            _created.Add(sp);
+            VfxDefinition def = VfxDefinition.Create("TokenTestVfx", new[] { sp, sp }, fps: 12f, scale: 1f, sortingOrder: 5, prewarmCount: 1);
+            _created.Add(def);
+
+            PooledVfx first = spawner.PlayHandle(def, Vector2.zero);
+            Assert.IsNotNull(first);
+            uint oldToken = first.PlaybackToken;
+            Assert.AreNotEqual(0u, oldToken, "Active PooledVfx must carry a non-zero PlaybackToken.");
+            Assert.IsTrue(first.IsPlayingToken(oldToken));
+
+            first.StopAndRelease(oldToken);
+            Assert.IsFalse(first.IsPlaying);
+            Assert.IsFalse(first.IsPlayingToken(oldToken));
+
+            // Re-pop the exact same pooled instance -> new monotonic token must reject stale StopAndRelease(oldToken)
+            PooledVfx reused = spawner.PlayHandle(def, new Vector2(3f, 1f));
+            Assert.AreSame(first, reused, "Pool of size 1 must return the same PooledVfx instance on reuse.");
+            uint newToken = reused.PlaybackToken;
+            Assert.AreNotEqual(oldToken, newToken, "Reused PooledVfx must increment PlaybackToken.");
+            Assert.IsTrue(reused.IsPlayingToken(newToken));
+            Assert.IsFalse(reused.IsPlayingToken(oldToken));
+
+            first.StopAndRelease(oldToken);
+            Assert.IsTrue(reused.IsPlaying && reused.gameObject.activeSelf,
+                "Stale handle StopAndRelease(oldToken) must be a safe no-op after pool reuse (P1-4).");
+
+            reused.StopAndRelease(newToken);
+            Assert.IsFalse(reused.IsPlaying);
+            Assert.IsFalse(reused.gameObject.activeSelf);
+
+            // ReleaseAllActive must cleanly stop every active pooled VFX without leaving bleed
+            PooledVfx a = spawner.PlayHandle(def, Vector2.left);
+            PooledVfx b = spawner.PlayHandle(def, Vector2.right);
+            Assert.IsTrue(a.IsPlaying && b.IsPlaying);
+            spawner.ReleaseAllActive();
+            Assert.IsFalse(a.IsPlaying || a.gameObject.activeSelf);
+            Assert.IsFalse(b.IsPlaying || b.gameObject.activeSelf);
         }
 
         private DeathBossController CreateBoss(

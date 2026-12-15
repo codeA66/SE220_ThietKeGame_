@@ -520,6 +520,175 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(0, BossDamagePopup.ActiveCount, "OnDestroy must remove destroyed popup from s_active.");
         }
 
+        [Test]
+        public void DeathScytheAndSickle_DoNotApplyProceduralZRotationDuringSpinTicks()
+        {
+            // 1. DeathScytheEntity: multi-frame DeathScythe_Spin.anim drives rotation; Visual localRotation stays identity!
+            var scytheGo = Track(new GameObject("DeathScythe_NoProceduralSpin"));
+            var visualGo = new GameObject("Visual");
+            visualGo.transform.SetParent(scytheGo.transform, false);
+            visualGo.transform.localRotation = Quaternion.Euler(0f, 0f, 33f);
+            SpriteRenderer visualSr = visualGo.AddComponent<SpriteRenderer>();
+
+            var backingAuraGo = new GameObject("BackingAura");
+            backingAuraGo.transform.SetParent(scytheGo.transform, false);
+            SpriteRenderer backingAuraSr = backingAuraGo.AddComponent<SpriteRenderer>();
+
+            var scythe = scytheGo.AddComponent<DeathScytheEntity>();
+            scythe.AutoTickInUnityLifecycle = false;
+            SetPrivateField(scythe, "_visualTransform", visualGo.transform);
+            SetPrivateField(scythe, "_backingAuraRenderer", backingAuraSr);
+
+            // Facing left (-1): both Visual and BackingAura flip cleanly without procedural Z rotation
+            scythe.Initialize(new Vector2(6f, 3f), new Vector2(-6f, 3f), DeathScytheEntity.DefaultSpeedUnitsPerSec, 20, 0);
+            for (int i = 0; i < 20; i++)
+            {
+                scythe.Tick(0.05f);
+            }
+
+            Assert.AreEqual(0f, Quaternion.Angle(Quaternion.identity, visualGo.transform.localRotation), 1e-3f,
+                "DeathScytheEntity must NOT apply procedural Z rotation on top of DeathScythe_Spin.anim.");
+            Assert.IsTrue(visualSr.flipX, "DeathScytheEntity Visual must flipX when thrown left.");
+            Assert.IsTrue(backingAuraSr.flipX, "DeathScytheEntity BackingAura must sync flipX with facing direction.");
+
+            // 2. DeathSickleEntity: Initialize resets any stale rotation to identity and never rotates Z during fade-in/dash
+            var targetGo = Track(new GameObject("SickleTarget"));
+            targetGo.transform.position = new Vector3(8f, 2f, 0f);
+
+            var sickleGo = Track(new GameObject("DeathSickle_NoProceduralSpin"));
+            var sickleVisGo = new GameObject("Visual");
+            sickleVisGo.transform.SetParent(sickleGo.transform, false);
+            sickleVisGo.transform.localRotation = Quaternion.Euler(0f, 0f, 75f);
+            SpriteRenderer sickleSr = sickleVisGo.AddComponent<SpriteRenderer>();
+
+            var sickle = sickleGo.AddComponent<DeathSickleEntity>();
+            sickle.AutoTickInUnityLifecycle = false;
+            sickle.DestroyGameObjectOnDeath = false;
+            sickle.RandomRange = (min, max) => (min + max) * 0.5f;
+            SetPrivateField(sickle, "_spriteRenderer", sickleSr);
+
+            sickle.Initialize(Vector2.zero, targetGo.transform, DeathSickleEntity.DefaultSpeedUnitsPerSec, 14, 0);
+            Assert.AreEqual(0f, Quaternion.Angle(Quaternion.identity, sickleVisGo.transform.localRotation), 1e-3f,
+                "DeathSickleEntity.Initialize must reset localRotation to identity for pooled reuse.");
+
+            for (int i = 0; i < 60; i++)
+            {
+                sickle.Tick(0.05f);
+            }
+
+            Assert.AreEqual(0f, Quaternion.Angle(Quaternion.identity, sickleVisGo.transform.localRotation), 1e-3f,
+                "DeathSickleEntity must NOT apply procedural Z rotation on top of DeathSickle_Spin.anim.");
+        }
+
+        [Test]
+        public void DeathSickleEntity_SyncsWorldTransformEveryTickDuringFadeInAndPause()
+        {
+            var targetGo = Track(new GameObject("SickleSyncTarget"));
+            targetGo.transform.position = new Vector3(4f, 3f, 0f);
+
+            var sickleGo = Track(new GameObject("DeathSickle_SyncTest"));
+            var sickle = sickleGo.AddComponent<DeathSickleEntity>();
+            sickle.AutoTickInUnityLifecycle = false;
+            sickle.DestroyGameObjectOnDeath = false;
+            sickle.RandomRange = (min, max) => (min + max) * 0.5f;
+
+            Vector2 spawnPos = new Vector2(-2f, 3f);
+            sickle.Initialize(spawnPos, targetGo.transform, DeathSickleEntity.DefaultSpeedUnitsPerSec, 14, 0);
+            Assert.IsTrue(sickle.IsFadingIn);
+
+            // Perturb transform during fade-in -> Tick must resync transform to logical _position
+            sickleGo.transform.position = new Vector3(99f, -42f, 0f);
+            sickle.Tick(0.10f);
+            Assert.IsTrue(sickle.IsFadingIn);
+            Assert.AreEqual(sickle.Position.x, sickleGo.transform.position.x, 1e-4f,
+                "DeathSickleEntity must sync transform.position during fade-in (VFX-14).");
+            Assert.AreEqual(sickle.Position.y, sickleGo.transform.position.y, 1e-4f,
+                "DeathSickleEntity must sync transform.position during fade-in (VFX-14).");
+
+            // Advance past 1.0s fade-in into pause phase (!IsFadingIn && !IsDashing)
+            for (int i = 0; i < 20 && sickle.IsFadingIn; i++)
+            {
+                sickle.Tick(0.05f);
+            }
+
+            Assert.IsFalse(sickle.IsFadingIn);
+            Assert.IsFalse(sickle.IsDashing, "Sickle should enter initial pause delay before first dash.");
+
+            // Perturb transform during pause -> Tick must resync transform to logical _position
+            sickleGo.transform.position = new Vector3(-77f, 55f, 0f);
+            sickle.Tick(0.05f);
+            Assert.AreEqual(sickle.Position.x, sickleGo.transform.position.x, 1e-4f,
+                "DeathSickleEntity must sync transform.position during pause between dashes (VFX-14).");
+            Assert.AreEqual(sickle.Position.y, sickleGo.transform.position.y, 1e-4f,
+                "DeathSickleEntity must sync transform.position during pause between dashes (VFX-14).");
+        }
+
+        [Test]
+        public void SoulOrbAndDeathChain_DoNotDoubleTickHaloPulses()
+        {
+            // 1. SoulOrbEntity with AutoTickInUnityLifecycle == false: Update() must NOT tick halo pulse a second time!
+            var bossCenterGo = Track(new GameObject("OrbPulseBossCenter"));
+            bossCenterGo.transform.position = new Vector3(4f, 3f, 0f);
+
+            var orbGo = Track(new GameObject("SoulOrb_HaloPulseTest"));
+            var orbHaloGo = new GameObject("OrbHalo");
+            orbHaloGo.transform.SetParent(orbGo.transform, false);
+            var orb = orbGo.AddComponent<SoulOrbEntity>();
+            orb.AutoTickInUnityLifecycle = false;
+            SetPrivateField(orb, "_orbHaloTransform", orbHaloGo.transform);
+
+            orb.Initialize(bossCenterGo.transform, Vector2.zero, 0f, SoulOrbEntity.DefaultOrbitRadiusUnits, SoulOrbEntity.DefaultNormalAngularSpeedRadPerSec, easeDurationSeconds: 0f);
+            orb.TickOrb(0.02f, bossCenterGo.transform.position, bossCenterGo.transform.position);
+            int orbTicksAfterTickOrb = orb.HaloPulseTickCount;
+            Assert.AreEqual(1, orbTicksAfterTickOrb, "Single TickOrb call should increment HaloPulseTickCount exactly once.");
+
+            MethodInfo orbUpdate = typeof(SoulOrbEntity).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(orbUpdate);
+            orbUpdate.Invoke(orb, null);
+            Assert.AreEqual(orbTicksAfterTickOrb, orb.HaloPulseTickCount,
+                "SoulOrbEntity.Update() must NOT double-tick StepHaloPulse when AutoTickInUnityLifecycle is false (VFX-17).");
+
+            // 2. DeathChainEntity with AutoTickInUnityLifecycle == true & GrabHold visible: single Update() ticks pulse at most once!
+            var targetGo = Track(new GameObject("ChainPulseTarget"));
+            targetGo.transform.position = Vector3.zero;
+
+            var chainGo = Track(new GameObject("DeathChain_HaloPulseTest"));
+            var grabHoldGo = new GameObject("GrabHoldVisual");
+            grabHoldGo.transform.SetParent(chainGo.transform, false);
+            SpriteRenderer grabHoldSr = grabHoldGo.AddComponent<SpriteRenderer>();
+
+            var grabAuraGo = new GameObject("GrabAuraHalo");
+            grabAuraGo.transform.SetParent(grabHoldGo.transform, false);
+            SpriteRenderer grabAuraSr = grabAuraGo.AddComponent<SpriteRenderer>();
+
+            var chain = chainGo.AddComponent<DeathChainEntity>();
+            chain.AutoTickInUnityLifecycle = true;
+            chain.SelfCleanWhenTargetDead = false;
+            chain.SuppressGrabEffects = true;
+            SetPrivateField(chain, "_grabHoldRenderer", grabHoldSr);
+            SetPrivateField(chain, "_grabAuraHalo", grabAuraSr);
+
+            chain.Initialize(new Vector2(0.1f, 0f), targetGo.transform, 0f, null, Vector2.zero);
+            chain.Tick(0.05f);
+            Assert.IsTrue(chain.HasGrabbed);
+            chain.ShowGrabHold(Vector2.zero, 1);
+
+            int chainTicksBefore = chain.GrabAuraPulseTickCount;
+            MethodInfo chainUpdate = typeof(DeathChainEntity).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(chainUpdate);
+            chainUpdate.Invoke(chain, null);
+            int delta = chain.GrabAuraPulseTickCount - chainTicksBefore;
+            Assert.LessOrEqual(delta, 1,
+                $"DeathChainEntity.Update() must tick StepGrabAuraPulse at most once per frame, observed {delta} (VFX-17).");
+        }
+
+        private static void SetPrivateField(object target, string fieldName, object value)
+        {
+            FieldInfo field = target.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(field, $"Missing private field '{fieldName}' on {target.GetType().Name}.");
+            field.SetValue(target, value);
+        }
+
         private GameObject CreateTargetWithHealth(Vector2 pos, int maxHp, out Health health)
         {
             var go = Track(new GameObject("TestTarget"));

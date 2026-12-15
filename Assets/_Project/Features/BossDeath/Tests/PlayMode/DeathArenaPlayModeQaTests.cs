@@ -8,6 +8,7 @@ using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.RunFlow;
+using DeadCells.VFX;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -80,6 +81,7 @@ namespace DeadCells.BossDeath.Tests.Play
             RunSession runSession = UnityEngine.Object.FindAnyObjectByType<RunSession>();
             DarkFantasyHud darkHud = UnityEngine.Object.FindAnyObjectByType<DarkFantasyHud>(FindObjectsInactive.Include);
             DeathArenaSkyRig skyRig = UnityEngine.Object.FindAnyObjectByType<DeathArenaSkyRig>();
+            VfxSpawner vfxSpawner = UnityEngine.Object.FindAnyObjectByType<VfxSpawner>();
             ParallaxLayer2D[] parallaxLayers = UnityEngine.Object.FindObjectsByType<ParallaxLayer2D>(FindObjectsInactive.Include);
             BossArenaContactShadow[] contactShadows = UnityEngine.Object.FindObjectsByType<BossArenaContactShadow>(FindObjectsInactive.Include);
 
@@ -101,6 +103,7 @@ namespace DeadCells.BossDeath.Tests.Play
             Assert.IsNotNull(runSession, "RunSession missing in DeathArena Play Mode.");
             Assert.IsNotNull(darkHud, "PlayerHUD DarkFantasyHud missing in DeathArena Play Mode.");
             Assert.IsNotNull(skyRig, "DeathArenaSkyRig missing in DeathArena Play Mode.");
+            Assert.IsNotNull(vfxSpawner, "VfxSpawner missing in DeathArena Play Mode.");
             Assert.IsNotNull(boss.Context?.UltiDarknessBackdrop, "UltiDarknessBackdrop missing on DeathContext in Play Mode.");
 
             // Verify PlayerHUD Start() activated live weapon icons (zero empty black boxes!)
@@ -261,7 +264,12 @@ namespace DeadCells.BossDeath.Tests.Play
                 FrameCameraAndParallax(cam, parallaxLayers, new Vector3(0.0f, 4.8f, -10f), 7.6f);
                 boss.Context.SetUltiDarknessAlpha(0.85f);
                 Assert.IsTrue(boss.Context.UltiDarknessBackdrop.enabled, "UltiDarknessBackdrop must enable at alpha=0.85.");
-                Assert.AreEqual("Background", boss.Context.UltiDarknessBackdrop.sortingLayerName);
+                Assert.AreEqual("Actors", boss.Context.UltiDarknessBackdrop.sortingLayerName,
+                    "UltiDarknessBackdrop must sit on Actors (in front of Background/Mist/Ground, behind Chains/Player/Boss/VFX).");
+                Assert.AreEqual(-20, boss.Context.UltiDarknessBackdrop.sortingOrder,
+                    "UltiDarknessBackdrop must sit at Actors sortingOrder -20.");
+                Assert.Less(boss.Context.UltiDarknessBackdrop.sortingOrder, -2,
+                    "UltiDarknessBackdrop sortingOrder must be strictly < -2 (behind Death_Chain).");
 
                 // Step live frames while orbiting SoulOrbs + spinning ChestVortexHalo so distinct comet tails & sparks render crisply
                 for (int step = 0; step < 5; step++)
@@ -361,8 +369,9 @@ namespace DeadCells.BossDeath.Tests.Play
 
                 // =========================================================================
                 // SHOT 6: Cathedral Defeat Finale — 0.85x wide cathedral zoom-out + widescreen letterbox +
-                // Jagged HDR Sky-Vortex Lightning Bolt + 2 Forks + Volumetric Beam + Dynamic Light2D Strike!
+                // Pixel-Stepped Violet Lightning Strike + dripping pure-white fx_adeleDeath spectral skull!
                 // =========================================================================
+                vfxSpawner.ReleaseAllActive();
                 Vector2 defeatHover = bounds.BossSpotPosition + new Vector2(0f, DeathDefeatState.BossSpotHoverOffsetY);
                 boss.transform.position = new Vector3(defeatHover.x, defeatHover.y, 0f);
                 boss.ApplyStageVisualAura(3);
@@ -375,6 +384,19 @@ namespace DeadCells.BossDeath.Tests.Play
                 PlacePlayerGrounded(player, new Vector3(-4.2f, bounds.FloorY, 0f));
 
                 letterbox.SetImmediate(1f, showSkipPrompt: true, skipProgress01: 0f);
+
+                // Trigger official fx_adeleDeath dripping spectral skull at FootWorldPosition and advance ~12 frames (~0.40s)
+                PooledVfx defeatSkullVfx = boss.Context.Data?.Vfx?.DeathDefeatVfx != null
+                    ? vfxSpawner.PlayHandle(boss.Context.Data.Vfx.DeathDefeatVfx, boss.Context.FootWorldPosition, flipX: false, scale: 1.0f)
+                    : null;
+                defeatSkullVfx?.SetUnscaledTime(true);
+                float defeatVfxElapsed = 0f;
+                for (int frameGuard = 0; frameGuard < 90 && defeatVfxElapsed < 0.40f; frameGuard++)
+                {
+                    yield return null;
+                    defeatVfxElapsed += Time.unscaledDeltaTime;
+                }
+
                 Vector2 lightningSky = new Vector2(defeatHover.x + 3.0f, defeatHover.y + 6.0f);
                 lightningFx.PlayStrike(defeatHover, lightningSky, DeathDefeatLightningFx.DefaultStrikeDurationSeconds);
 
@@ -383,6 +405,7 @@ namespace DeadCells.BossDeath.Tests.Play
                 yield return null;
                 RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "06_cutscene_defeat_lightning.png"));
 
+                vfxSpawner.ReleaseAllActive();
                 lightningFx.ClearImmediate();
                 letterbox.ResetImmediate();
 
@@ -391,6 +414,7 @@ namespace DeadCells.BossDeath.Tests.Play
                 // Boss corpse rests visibly on FloorY with hurtbox disabled, scorched tint,
                 // dim ember rim, and BossArenaContactShadow Stage 3 floor rim suppressed!
                 // =========================================================================
+                vfxSpawner.ReleaseAllActive();
                 DarkFantasyHud.SetVisible(true);
                 bossHud.SetVisible(false, immediate: true);
                 boss.Context.SetBossRimIntensityMultiplier(1f);
@@ -435,7 +459,203 @@ namespace DeadCells.BossDeath.Tests.Play
 
                 RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "07_boss_corpse_ground.png"));
 
-                // Verify all 7 PNGs exist and are non-trivial
+                // =========================================================================
+                // SHOT 8: Live BigScytheSweep VFX — Ground preshot bursts + vertical gradient
+                // column + FXAtkfauchageDown pitch-black void crescent & razor-white arc!
+                // =========================================================================
+                vfxSpawner.ReleaseAllActive();
+                boss.Context.SetBossCorpseOnGround(false, bounds.FloorY);
+                boss.AbortAndCleanup();
+                boss.gameObject.SetActive(true);
+                boss.Context.SetBossVisualVisible(true);
+                boss.Health.Initialize(boss.Health.Max, 0f);
+                DarkFantasyHud.SetVisible(true);
+                bossHud.Bind(boss.Health, boss.DisplayName);
+                bossHud.SetVisible(true, immediate: true);
+                leftWall?.Close(animate: false);
+                rightWall?.Close(animate: false);
+                PlacePlayerGrounded(player, new Vector3(-3.5f, bounds.FloorY, 0f));
+                boss.transform.position = new Vector3(3.5f, 3.5f, 0f);
+                boss.BeginCombat();
+                boss.SetStageForTests(3, clearForcedAction: true);
+                Assert.IsTrue(boss.TryDispatchActionState(DeathAction.BigScytheAttack));
+                for (int step = 0; step < 160 && !boss.BigScytheSweepState.ExecutedDownSweep; step++)
+                {
+                    boss.Tick(0.025f);
+                    boss.FixedTick(0.025f);
+                }
+
+                Assert.IsTrue(boss.BigScytheSweepState.ExecutedDownSweep,
+                    "Shot 08 must reach BigScytheSweep ExecuteDown to capture preshot bursts + gradient column + FXAtkfauchageDown.");
+                HideActiveDamagePopups();
+                FrameCameraAndParallax(cam, parallaxLayers, new Vector3(0.0f, 4.4f, -10f), 7.2f);
+                SyncContactShadows(contactShadows, 7.0f);
+                yield return null;
+                yield return null;
+                RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "08_vfx_big_scythe_sweep.png"));
+
+                // =========================================================================
+                // SHOT 9: Live ScytheCombo dash (attached FXAtkHacheMenu) + thrown Death_Scythe
+                // with FXAtkCharge_Faux BackingAura!
+                // =========================================================================
+                boss.AbortAndCleanup();
+                vfxSpawner.ReleaseAllActive();
+                PlacePlayerGrounded(player, new Vector3(-5.5f, bounds.FloorY, 0f));
+                boss.transform.position = new Vector3(7.5f, 3.2f, 0f);
+                boss.BeginCombat();
+                boss.SetStageForTests(3, clearForcedAction: true);
+                Assert.IsTrue(boss.TryDispatchActionState(DeathAction.ScytheCombo));
+                for (int step = 0; step < 180 && boss.ScytheComboState.CurrentSubPhase != DeathScytheComboState.SubPhase.Execute; step++)
+                {
+                    boss.Tick(0.03f);
+                    boss.FixedTick(0.03f);
+                }
+
+                Assert.AreEqual(DeathScytheComboState.SubPhase.Execute, boss.ScytheComboState.CurrentSubPhase,
+                    "Shot 09 must reach ScytheCombo Execute dash with attached FXAtkHacheMenu.");
+                for (int step = 0; step < 4; step++)
+                {
+                    boss.Tick(0.03f);
+                    boss.FixedTick(0.03f);
+                }
+
+                DeathScytheEntity scythePrefab = GetPrivateField<DeathScytheEntity>(boss, "_scythePrefab");
+                Assert.IsNotNull(scythePrefab, "Boss_Death missing _scythePrefab.");
+                DeathScytheEntity thrownScythe = UnityEngine.Object.Instantiate(scythePrefab, new Vector3(-0.8f, 3.1f, 0f), Quaternion.identity);
+                thrownScythe.AutoTickInUnityLifecycle = false;
+                thrownScythe.Initialize(new Vector2(-0.8f, 3.1f), new Vector2(-8.0f, 3.1f), DeathScytheEntity.DefaultSpeedUnitsPerSec, 20, 0);
+                thrownScythe.Tick(0.03f);
+                _tempSpawned.Add(thrownScythe.gameObject);
+
+                HideActiveDamagePopups();
+                FrameCameraAndParallax(cam, parallaxLayers, new Vector3(0.5f, 4.2f, -10f), 7.0f);
+                SyncContactShadows(contactShadows, 8.0f);
+                yield return null;
+                yield return null;
+                RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "09_vfx_scythe_combo_and_throw.png"));
+                DestroyTempSpawned();
+
+                // =========================================================================
+                // SHOT 10: Live SoulBlast detonation (translucent split 12f FXAtkExplosion +
+                // 12 head-first flying SoulScatter ghosts on left-center) + 3 HomingSoul skulls
+                // with electric cyan #0077FF trails streaming unobstructed across open right sky!
+                // =========================================================================
+                boss.AbortAndCleanup();
+                vfxSpawner.ReleaseAllActive();
+                PlacePlayerGrounded(player, new Vector3(-3.0f, bounds.FloorY, 0f));
+                boss.transform.position = new Vector3(-2.2f, 3.6f, 0f);
+                boss.BeginCombat();
+                boss.SetStageForTests(3, clearForcedAction: true);
+                Assert.IsTrue(boss.TryDispatchActionState(DeathAction.SoulBlast));
+                for (int step = 0; step < 120 && !boss.SoulBlastState.DetonatedThisCast; step++)
+                {
+                    boss.Tick(0.03f);
+                    boss.FixedTick(0.03f);
+                }
+
+                Assert.IsTrue(boss.SoulBlastState.DetonatedThisCast,
+                    "Shot 10 must trigger SoulBlast detonation for instant translucent FXAtkExplosion + head-first SoulScatter.");
+
+                HomingSoulProjectile homingPrefab = GetPrivateField<HomingSoulProjectile>(boss, "_homingSoulPrefab");
+                Assert.IsNotNull(homingPrefab, "Boss_Death missing _homingSoulPrefab.");
+                GameObject homingTargetGo = new GameObject("__Shot10HomingTarget");
+                homingTargetGo.transform.position = new Vector3(10.5f, 4.4f, 0f);
+                _tempSpawned.Add(homingTargetGo);
+
+                var shotHoming = new List<HomingSoulProjectile>(3);
+                float[] fanAnglesDeg = { -16f, 0f, 16f };
+                Vector2 homingOrigin = new Vector2(1.0f, 4.3f);
+                for (int h = 0; h < fanAnglesDeg.Length; h++)
+                {
+                    HomingSoulProjectile proj = UnityEngine.Object.Instantiate(homingPrefab, new Vector3(homingOrigin.x, homingOrigin.y, 0f), Quaternion.identity);
+                    proj.AutoTickInUnityLifecycle = false;
+                    proj.DestroyGameObjectOnFinish = false;
+                    proj.Initialize(homingOrigin, fanAnglesDeg[h] * Mathf.Deg2Rad, HomingSoulProjectile.DefaultInitialSpeedUnitsPerSec, 2.0f, 16, homingTargetGo.transform, 0);
+                    _tempSpawned.Add(proj.gameObject);
+                    shotHoming.Add(proj);
+                }
+
+                // Advance 14 ticks (~0.35s) with live frames so cyan #0077FF comet ribbons arc cleanly across the open right sky
+                for (int step = 0; step < 14; step++)
+                {
+                    for (int h = 0; h < shotHoming.Count; h++)
+                    {
+                        shotHoming[h].Tick(0.025f);
+                    }
+
+                    if ((step & 1) == 1)
+                    {
+                        yield return null;
+                    }
+                }
+
+                HideActiveDamagePopups();
+                FrameCameraAndParallax(cam, parallaxLayers, new Vector3(1.2f, 4.2f, -10f), 7.2f);
+                SyncContactShadows(contactShadows, 9.0f);
+                yield return null;
+                RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "10_vfx_soul_blast_and_shot.png"));
+                DestroyTempSpawned();
+                vfxSpawner.ReleaseAllActive();
+
+                // =========================================================================
+                // SHOT 11: Stage 0 Death_Sickle swarm (materialized, zero procedural Z-spin) +
+                // live StageScream expanding razor-sharp concentric additive rings!
+                // =========================================================================
+                boss.AbortAndCleanup();
+                vfxSpawner.ReleaseAllActive();
+                boss.Health.Initialize(boss.Health.Max, 0f);
+                PlacePlayerGrounded(player, new Vector3(-4.8f, bounds.FloorY, 0f));
+                boss.transform.position = new Vector3(2.5f, 4.0f, 0f);
+                boss.BeginCombat();
+                boss.SetStageForTests(0, clearForcedAction: true);
+
+                // Trigger authentic Stage 0 -> Stage 1 escalation scream FIRST (StageScreamState spawns staggered concentric rings!)
+                int stage1Damage = Mathf.CeilToInt(boss.Health.Max * 0.25f);
+                Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(stage1Damage, 1, 0f, 0f, false, player.gameObject, bypassDamageFilter: true)));
+                Assert.IsInstanceOf<DeathStageScreamState>(boss.ActiveState,
+                    "Shot 11 must enter live DeathStageScreamState to capture concentric additive rings.");
+                boss.Context.Animator?.ClearHitFlash();
+                HideActiveDamagePopups();
+
+                for (int step = 0; step < 5; step++)
+                {
+                    boss.Tick(0.05f);
+                    boss.FixedTick(0.05f);
+                }
+
+                // Spawn 3 materialized Death_Sickle prefabs cleanly around the arena
+                DeathSickleEntity sicklePrefab = GetPrivateField<DeathSickleEntity>(boss, "_sicklePrefab");
+                Assert.IsNotNull(sicklePrefab, "Boss_Death missing _sicklePrefab.");
+                Vector2[] sicklePositions =
+                {
+                    new Vector2(-2.0f, 4.9f),
+                    new Vector2(-0.2f, 2.4f),
+                    new Vector2(6.0f, 4.6f)
+                };
+                for (int s = 0; s < sicklePositions.Length; s++)
+                {
+                    DeathSickleEntity sickle = UnityEngine.Object.Instantiate(sicklePrefab, new Vector3(sicklePositions[s].x, sicklePositions[s].y, 0f), Quaternion.identity);
+                    sickle.AutoTickInUnityLifecycle = false;
+                    sickle.DestroyGameObjectOnDeath = false;
+                    sickle.Initialize(sicklePositions[s], player.transform, DeathSickleEntity.DefaultSpeedUnitsPerSec, 18, 0);
+                    for (int f = 0; f < 5; f++)
+                    {
+                        sickle.Tick(0.25f); // materialize past 1.0s fade-in
+                    }
+
+                    _tempSpawned.Add(sickle.gameObject);
+                }
+
+                FrameCameraAndParallax(cam, parallaxLayers, new Vector3(0.5f, 4.4f, -10f), 7.0f);
+                SyncContactShadows(contactShadows, 10.0f);
+                yield return null;
+                yield return null;
+                RenderPlayModeFrameToPng(cam, Path.Combine(outDir, "11_vfx_sickles_and_scream.png"));
+                DestroyTempSpawned();
+                vfxSpawner.ReleaseAllActive();
+                boss.AbortAndCleanup();
+
+                // Verify all 11 PNGs (01..07 baseline + 08..11 live combat VFX) exist and are non-trivial
                 string[] expectedFiles =
                 {
                     "01_da_entrance.png",
@@ -444,7 +664,11 @@ namespace DeadCells.BossDeath.Tests.Play
                     "04_da_exit_defeat.png",
                     "05_cutscene_boss_intro.png",
                     "06_cutscene_defeat_lightning.png",
-                    "07_boss_corpse_ground.png"
+                    "07_boss_corpse_ground.png",
+                    "08_vfx_big_scythe_sweep.png",
+                    "09_vfx_scythe_combo_and_throw.png",
+                    "10_vfx_soul_blast_and_shot.png",
+                    "11_vfx_sickles_and_scream.png"
                 };
                 for (int i = 0; i < expectedFiles.Length; i++)
                 {
@@ -763,6 +987,19 @@ namespace DeadCells.BossDeath.Tests.Play
             Canvas.ForceUpdateCanvases();
         }
 
+        private void DestroyTempSpawned()
+        {
+            for (int i = _tempSpawned.Count - 1; i >= 0; i--)
+            {
+                if (_tempSpawned[i] != null)
+                {
+                    UnityEngine.Object.Destroy(_tempSpawned[i]);
+                }
+            }
+
+            _tempSpawned.Clear();
+        }
+
         private static void RenderPlayModeFrameToPng(Camera cam, string outputPath)
         {
             var rt = new RenderTexture(CaptureWidth, CaptureHeight, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
@@ -770,7 +1007,6 @@ namespace DeadCells.BossDeath.Tests.Play
             rt.Create();
 
             RenderTexture prevTarget = cam.targetTexture;
-            RenderTexture prevActive = RenderTexture.active;
             var tex = new Texture2D(CaptureWidth, CaptureHeight, TextureFormat.RGBA32, mipChain: false, linear: false);
 
             try
@@ -785,7 +1021,7 @@ namespace DeadCells.BossDeath.Tests.Play
             finally
             {
                 cam.targetTexture = prevTarget;
-                RenderTexture.active = prevActive;
+                RenderTexture.active = null;
                 rt.Release();
                 UnityEngine.Object.Destroy(rt);
                 UnityEngine.Object.Destroy(tex);

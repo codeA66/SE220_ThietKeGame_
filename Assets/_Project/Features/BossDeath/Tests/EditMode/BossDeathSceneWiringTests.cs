@@ -28,7 +28,10 @@ namespace DeadCells.BossDeath.Tests
         private const string BossDeathDataPath = "Assets/_Project/Features/BossDeath/Data/BossDeathData.asset";
         private const string BossLitMatPath = "Assets/_Project/Features/BossDeath/Data/Mat_BossDeath_Lit2D.mat";
         private const string BossAddMatPath = "Assets/_Project/Features/BossDeath/Data/Mat_BossDeath_Additive.mat";
+        private const string BossFxAlphaMatPath = "Assets/_Project/Features/BossDeath/Data/Mat_BossDeath_FxAlpha.mat";
+        private const string BossParticle2DMatPath = "Assets/_Project/Features/BossDeath/Data/Mat_BossDeath_Particle2D.mat";
         private const string BossControllerPath = "Assets/_Project/Features/BossDeath/Animations/Boss_Death.controller";
+        private const string DeathScytheAuraControllerPath = "Assets/_Project/Features/BossDeath/Animations/DeathScythe_Aura.controller";
         private const string DisplayFontPath = "Assets/_Project/Art/Fonts/crimson_pro_bold.ttf";
         private const string MonoFontPath = "Assets/_Project/Art/Fonts/jetbrains_mono_regular.ttf";
         private const string MoonRayMatPath = "Assets/_Project/Features/BossDeath/Data/Mat_DeathArena_MoonRay.mat";
@@ -217,7 +220,10 @@ namespace DeadCells.BossDeath.Tests
         {
             BossDeathData expectedData = AssetDatabase.LoadAssetAtPath<BossDeathData>(BossDeathDataPath);
             Material expectedLitMat = AssetDatabase.LoadAssetAtPath<Material>(BossLitMatPath);
+            Material expectedFxAlphaMat = AssetDatabase.LoadAssetAtPath<Material>(BossFxAlphaMatPath);
+            Material expectedParticle2DMat = AssetDatabase.LoadAssetAtPath<Material>(BossParticle2DMatPath);
             AnimatorController expectedController = AssetDatabase.LoadAssetAtPath<AnimatorController>(BossControllerPath);
+            AnimatorController expectedScytheAuraController = AssetDatabase.LoadAssetAtPath<AnimatorController>(DeathScytheAuraControllerPath);
             Font expectedFont = AssetDatabase.LoadAssetAtPath<Font>(DisplayFontPath);
 
             Assert.IsNotNull(expectedData);
@@ -225,7 +231,13 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual("DeadCells/MobFleshSwapLit2D", expectedLitMat.shader.name);
             Color32 litFlesh = expectedLitMat.GetColor("_FleshColor");
             Assert.AreEqual(new Color32(237, 251, 255, 255), litFlesh, "_FleshColor must equal #EDFBFF.");
+            Assert.IsNotNull(expectedFxAlphaMat, "Missing Mat_BossDeath_FxAlpha.mat for Alpha + GlowKey boss attack VFX.");
+            Assert.AreEqual("DeadCells/BossDeathFxAlpha2D", expectedFxAlphaMat.shader.name);
+            Assert.IsNotNull(expectedParticle2DMat, "Missing Mat_BossDeath_Particle2D.mat for native URP 2D particle systems.");
+            Assert.AreNotEqual("Universal Render Pipeline/Particles/Unlit", expectedParticle2DMat.shader.name,
+                "BossDeath particles must use a URP 2D shader, never URP 3D ParticlesUnlit.");
             Assert.IsNotNull(expectedController);
+            Assert.IsNotNull(expectedScytheAuraController, "Missing DeathScythe_Aura.controller for Death_Scythe BackingAura.");
             Assert.IsNotNull(expectedFont);
 
             var prefabs = new Dictionary<string, GameObject>(StringComparer.Ordinal);
@@ -295,7 +307,12 @@ namespace DeadCells.BossDeath.Tests
 
             Assert.IsNotNull(bossPrefab.transform.Find("ChestAnchor"), "Boss_Death.prefab missing ChestAnchor child.");
             Assert.IsNotNull(bossPrefab.transform.Find("ChestAnchor/ChestVortexHalo"), "Boss_Death.prefab missing ChestVortexHalo child.");
-            Assert.IsNotNull(bossPrefab.transform.Find("CloakWisps")?.GetComponent<ParticleSystem>(), "Boss_Death.prefab missing CloakWisps ParticleSystem.");
+            Transform cloakWispsTr = bossPrefab.transform.Find("CloakWisps");
+            Assert.IsNotNull(cloakWispsTr?.GetComponent<ParticleSystem>(), "Boss_Death.prefab missing CloakWisps ParticleSystem.");
+            ParticleSystemRenderer cloakWispsPsr = cloakWispsTr.GetComponent<ParticleSystemRenderer>();
+            Assert.IsNotNull(cloakWispsPsr);
+            Assert.AreSame(expectedParticle2DMat, cloakWispsPsr.sharedMaterial,
+                "Boss_Death CloakWisps must use Mat_BossDeath_Particle2D (URP 2D), never URP 3D ParticlesUnlit.");
             Transform rimLightTr = bossPrefab.transform.Find("BossRimLight");
             Assert.IsNotNull(rimLightTr, "Boss_Death.prefab missing BossRimLight child.");
             Light2D rimLight = rimLightTr.GetComponent<Light2D>();
@@ -303,14 +320,28 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(Light2D.LightType.Point, rimLight.lightType);
             Assert.GreaterOrEqual(rimLight.intensity, 1.1f, "BossRimLight intensity must be >= 1.1f for GOTY silhouette separation.");
 
-            // 2. Death_Scythe.prefab
+            // 2. Death_Scythe.prefab (Visual on VFX 10 + BackingAura on VFX 9 with Mat_BossDeath_FxAlpha)
             GameObject scythePrefab = prefabs["Death_Scythe.prefab"];
-            Assert.IsNotNull(scythePrefab.GetComponent<DeathScytheEntity>());
-            SpriteRenderer scytheSr = scythePrefab.GetComponentInChildren<SpriteRenderer>(true);
+            DeathScytheEntity scytheEntity = scythePrefab.GetComponent<DeathScytheEntity>();
+            Assert.IsNotNull(scytheEntity);
+            SpriteRenderer scytheSr = scythePrefab.transform.Find("Visual")?.GetComponent<SpriteRenderer>();
             Assert.IsNotNull(scytheSr);
             Assert.IsNotNull(scytheSr.sprite);
             Assert.AreSame(expectedLitMat, scytheSr.sharedMaterial,
                 "Death_Scythe.prefab must use Mat_BossDeath_Lit2D.mat to remap #FF00FF mask texels.");
+            Transform backingAuraTr = scythePrefab.transform.Find("BackingAura");
+            Assert.IsNotNull(backingAuraTr, "Death_Scythe.prefab must carry BackingAura child (FXAtkCharge_Faux).");
+            SpriteRenderer backingAuraSr = backingAuraTr.GetComponent<SpriteRenderer>();
+            Assert.IsNotNull(backingAuraSr);
+            Assert.AreEqual("VFX", backingAuraSr.sortingLayerName);
+            Assert.AreEqual(9, backingAuraSr.sortingOrder, "BackingAura must sit strictly behind Death_Scythe Visual (VFX 10).");
+            Assert.AreSame(expectedFxAlphaMat, backingAuraSr.sharedMaterial, "BackingAura must bind Mat_BossDeath_FxAlpha.");
+            Animator backingAuraAnim = backingAuraTr.GetComponent<Animator>();
+            Assert.IsNotNull(backingAuraAnim, "Death_Scythe BackingAura must carry an Animator.");
+            Assert.AreSame(expectedScytheAuraController, backingAuraAnim.runtimeAnimatorController);
+            var soScythe = new SerializedObject(scytheEntity);
+            Assert.AreSame(backingAuraSr, soScythe.FindProperty("_backingAuraRenderer").objectReferenceValue,
+                "Death_Scythe.prefab must wire _backingAuraRenderer onto DeathScytheEntity.");
 
             // 3. Death_Sickle.prefab
             GameObject sicklePrefab = prefabs["Death_Sickle.prefab"];
@@ -337,9 +368,17 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(soChain.FindProperty("_linkMaterial").objectReferenceValue, "Death_Chain must wire 2D lit _linkMaterial.");
             Assert.IsNotNull(soChain.FindProperty("_handSprite").objectReferenceValue);
             Assert.IsNotNull(soChain.FindProperty("_grabHoldRenderer").objectReferenceValue, "Death_Chain must wire _grabHoldRenderer.");
+            var grabHoldSr = soChain.FindProperty("_grabHoldRenderer").objectReferenceValue as SpriteRenderer;
+            Assert.AreSame(expectedFxAlphaMat, grabHoldSr.sharedMaterial,
+                "Death_Chain GrabHoldVisual must use Mat_BossDeath_FxAlpha (Alpha blend, eliminating triple-additive blowout).");
             Assert.IsNotNull(soChain.FindProperty("_grabHoldLastFrameSprite").objectReferenceValue, "Death_Chain must wire fx_AdelechainGrab last frame.");
-            Assert.IsNotNull(soChain.FindProperty("_grabAuraHalo").objectReferenceValue, "Death_Chain must wire GrabAuraHalo.");
-            Assert.IsNotNull(soChain.FindProperty("_chainGrabSparks").objectReferenceValue, "Death_Chain must wire ChainGrabSparks.");
+            var grabAuraSr = soChain.FindProperty("_grabAuraHalo").objectReferenceValue as SpriteRenderer;
+            Assert.IsNotNull(grabAuraSr, "Death_Chain must wire GrabAuraHalo.");
+            Assert.LessOrEqual(grabAuraSr.color.a, 0.25f, "Death_Chain GrabAuraHalo alpha must stay subtle so Player stays readable.");
+            var chainSparksPs = soChain.FindProperty("_chainGrabSparks").objectReferenceValue as ParticleSystem;
+            Assert.IsNotNull(chainSparksPs, "Death_Chain must wire ChainGrabSparks.");
+            Assert.AreSame(expectedParticle2DMat, chainSparksPs.GetComponent<ParticleSystemRenderer>()?.sharedMaterial,
+                "ChainGrabSparks must use Mat_BossDeath_Particle2D (URP 2D).");
             Assert.AreEqual("Actors", soChain.FindProperty("_sortingLayerName").stringValue);
             Assert.AreEqual(-2, soChain.FindProperty("_sortingOrder").intValue);
             Assert.IsNotNull(soChain.FindProperty("_sfxSource").objectReferenceValue);
@@ -368,14 +407,20 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(orbAnim, "Death_SoulOrb.prefab must carry a live Animator.");
             Assert.IsNotNull(orbAnim.runtimeAnimatorController, "Death_SoulOrb Animator must wire looping controller.");
             Assert.IsNotNull(orbPrefab.transform.Find("OrbHalo"), "Death_SoulOrb.prefab must carry additive OrbHalo child.");
-            Assert.IsNotNull(orbPrefab.GetComponent<TrailRenderer>(), "Death_SoulOrb.prefab must carry glowing TrailRenderer.");
+            TrailRenderer orbTrail = orbPrefab.GetComponent<TrailRenderer>();
+            Assert.IsNotNull(orbTrail, "Death_SoulOrb.prefab must carry glowing TrailRenderer.");
+            Assert.IsFalse(orbTrail.emitting, "Death_SoulOrb TrailRenderer must default emitting=false so orbiting orbs never form a geometric circle.");
+            Assert.LessOrEqual(orbTrail.time, 0.12f, "Death_SoulOrb TrailRenderer must stay a slender short comet (<=0.12s).");
 
             // 7. Death_ArenaWall.prefab
             GameObject wallPrefab = prefabs["Death_ArenaWall.prefab"];
             Assert.AreEqual(DeathArenaWall.GroundLayer, wallPrefab.layer, "Death_ArenaWall.prefab must be on layer Ground (6).");
             Assert.IsNotNull(wallPrefab.GetComponent<DeathArenaWall>());
             Assert.IsNull(wallPrefab.transform.Find("Visual/SpectralRimGlow"), "Death_ArenaWall.prefab must omit SpectralRimGlow.");
-            Assert.IsNotNull(wallPrefab.transform.Find("WallSlamDust")?.GetComponent<ParticleSystem>(), "Death_ArenaWall.prefab must include WallSlamDust.");
+            Transform wallDustTr = wallPrefab.transform.Find("WallSlamDust");
+            Assert.IsNotNull(wallDustTr?.GetComponent<ParticleSystem>(), "Death_ArenaWall.prefab must include WallSlamDust.");
+            Assert.AreSame(expectedParticle2DMat, wallDustTr.GetComponent<ParticleSystemRenderer>()?.sharedMaterial,
+                "WallSlamDust must use Mat_BossDeath_Particle2D (URP 2D).");
             BoxCollider2D wallCol = wallPrefab.GetComponent<BoxCollider2D>();
             Assert.IsNotNull(wallCol);
             Assert.IsFalse(wallCol.isTrigger, "Death_ArenaWall BoxCollider2D must be solid.");
@@ -656,12 +701,25 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(exitPortalGo, "DAExit missing PortalBackOut_0 monument.");
             Assert.AreEqual("PortalBackOut_0", exitPortalGo.GetComponent<SpriteRenderer>()?.sprite?.name);
 
-            // 3c. World-space UltiDarknessBackdrop strictly on Background behind Actors/VFX/UI (NO ScreenSpaceOverlay UltiDarkness!)
+            GameObject exitHaloGo = GameObject.Find("DAExit_PortalHalo");
+            Assert.IsNotNull(exitHaloGo, "DAExit missing DAExit_PortalHalo.");
+            SpriteRenderer exitHaloSr = exitHaloGo.GetComponent<SpriteRenderer>();
+            Assert.IsNotNull(exitHaloSr);
+            Assert.LessOrEqual(exitHaloGo.transform.localScale.x, 0.60f, "DAExit_PortalHalo X scale must stay clamped inside portal arch.");
+            Assert.LessOrEqual(exitHaloGo.transform.localScale.y, 0.85f, "DAExit_PortalHalo Y scale must stay clamped inside portal arch.");
+            Assert.LessOrEqual(exitHaloSr.color.a, 0.35f, "DAExit_PortalHalo alpha must stay subtle (<=0.35).");
+
+            // 3c. World-space UltiDarknessBackdrop on Actors/-20 (in front of Background/Mist/Ground, strictly behind Death_Chain -2, Player 0, Boss 10, VFX/UI!)
             GameObject ultiBackdropGo = GameObject.Find("UltiDarknessBackdrop");
             Assert.IsNotNull(ultiBackdropGo, "DeathArena missing world-space UltiDarknessBackdrop.");
             SpriteRenderer ultiBackdropSr = ultiBackdropGo.GetComponent<SpriteRenderer>();
             Assert.IsNotNull(ultiBackdropSr);
-            Assert.AreEqual("Background", ultiBackdropSr.sortingLayerName, "UltiDarknessBackdrop must sit on Background behind Actors/VFX/UI.");
+            Assert.AreEqual("Actors", ultiBackdropSr.sortingLayerName,
+                "UltiDarknessBackdrop must sit on Actors (strictly in front of Background/Mist/Ground and behind Chains/Player/Boss/VFX).");
+            Assert.AreEqual(-20, ultiBackdropSr.sortingOrder,
+                "UltiDarknessBackdrop must sit at Actors sortingOrder -20 (strictly behind Death_Chain at -2).");
+            Assert.Less(ultiBackdropSr.sortingOrder, -2,
+                "UltiDarknessBackdrop sortingOrder must be strictly < -2 (behind Death_Chain).");
             Assert.IsFalse(ultiBackdropSr.enabled, "UltiDarknessBackdrop must start disabled.");
             Assert.IsNull(GameObject.Find("BossCinematicOverlays")?.transform.Find("UltiDarkness"),
                 "Legacy ScreenSpaceOverlay UltiDarkness must be removed so SoulUltimate never blacks out Actors/UI.");
@@ -673,6 +731,10 @@ namespace DeadCells.BossDeath.Tests
             var soSceneBoss = new SerializedObject(sceneBoss);
             Assert.AreSame(ultiBackdropSr, soSceneBoss.FindProperty("_ultiDarknessBackdrop").objectReferenceValue);
             Assert.IsNull(soSceneBoss.FindProperty("_ultiDarkness").objectReferenceValue);
+            SpriteRenderer sceneMistSr = GameObject.Find("Mist_ArenaFloor")?.GetComponent<SpriteRenderer>();
+            Assert.IsNotNull(sceneMistSr, "DeathArena missing Mist_ArenaFloor SpriteRenderer.");
+            Assert.AreSame(sceneMistSr, soSceneBoss.FindProperty("_arenaFloorMist").objectReferenceValue,
+                "Boss_Death must wire Mist_ArenaFloor into _arenaFloorMist so SoulUltimate fades floor mist cleanly in sync.");
 
             var exitTrigger = soEnc.FindProperty("_exitTrigger").objectReferenceValue as LevelExitTrigger;
             Assert.IsNotNull(exitTrigger);
@@ -707,6 +769,8 @@ namespace DeadCells.BossDeath.Tests
                 foreach (SpriteRenderer sr in renderers)
                 {
                     Assert.AreEqual("ParallaxFar", sr.sortingLayerName, $"'{fxName}' must sit on ParallaxFar strictly behind parallax_ruins*.");
+                    Assert.GreaterOrEqual(sr.transform.localScale.x, 0.90f,
+                        $"'{fxName}/{sr.name}' localScale ({sr.transform.localScale.x:F2}) must be >= 0.90 so spectral sky layers stay visible.");
                 }
 
                 Animator[] animators = fxGo.GetComponentsInChildren<Animator>(true);
@@ -929,7 +993,12 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(2, shadows.Length, "DeathArena must wire grounded contact shadows for Player and Boss Death.");
 
             Assert.IsNotNull(GameObject.Find("CathedralSoulMotes")?.GetComponent<ParticleSystem>(), "Missing CathedralSoulMotes.");
-            Assert.IsNotNull(GameObject.Find("DAExit_GoldenDust")?.GetComponent<ParticleSystem>(), "Missing DAExit_GoldenDust.");
+            GameObject goldenDustGo = GameObject.Find("DAExit_GoldenDust");
+            Assert.IsNotNull(goldenDustGo?.GetComponent<ParticleSystem>(), "Missing DAExit_GoldenDust.");
+            Material sceneParticle2DMat = AssetDatabase.LoadAssetAtPath<Material>(BossParticle2DMatPath);
+            Assert.IsNotNull(sceneParticle2DMat);
+            Assert.AreSame(sceneParticle2DMat, goldenDustGo.GetComponent<ParticleSystemRenderer>()?.sharedMaterial,
+                "DAExit_GoldenDust must use Mat_BossDeath_Particle2D (URP 2D).");
             int totalAmbientParticles = 0;
             foreach (ParticleSystem ps in UnityEngine.Object.FindObjectsByType<ParticleSystem>(FindObjectsInactive.Include))
             {

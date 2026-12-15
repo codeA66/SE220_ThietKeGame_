@@ -595,9 +595,29 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(2.5f, asset.SoulUltimate.Speed, 1e-4f,
                 "SoulUltimate speed must preserve data.cdb props.speed == 2.5.");
 
-            // Every generated VfxDefinition in DeathVfxConfigs (including Vfx_Death_HomingSoul + PreshotBeam + SoulDrainEnd) must have > 0 frames and additive HDR material
+            // Every generated VfxDefinition in DeathVfxConfigs must have > 0 frames and bind its exact parity material:
+            // sbFx/sbFxBack boss attack VFX -> Mat_BossDeath_FxAlpha (DeadCells/BossDeathFxAlpha2D);
+            // true additive FX (HomingSoul, SoulShard, InterphaseScream) -> Mat_BossDeath_Additive!
+            Material expectedFxAlphaMat = AssetDatabase.LoadAssetAtPath<Material>(
+                "Assets/_Project/Features/BossDeath/Data/Mat_BossDeath_FxAlpha.mat");
+            Material expectedAddMat = AssetDatabase.LoadAssetAtPath<Material>(
+                "Assets/_Project/Features/BossDeath/Data/Mat_BossDeath_Additive.mat");
+            Material expectedParticle2DMat = AssetDatabase.LoadAssetAtPath<Material>(
+                "Assets/_Project/Features/BossDeath/Data/Mat_BossDeath_Particle2D.mat");
+            Assert.IsNotNull(expectedFxAlphaMat, "Missing Mat_BossDeath_FxAlpha.mat.");
+            Assert.AreEqual("DeadCells/BossDeathFxAlpha2D", expectedFxAlphaMat.shader.name);
+            Assert.IsNotNull(expectedAddMat, "Missing Mat_BossDeath_Additive.mat.");
+            Assert.IsNotNull(expectedParticle2DMat, "Missing Mat_BossDeath_Particle2D.mat.");
+
+            var trueAdditiveVfxNames = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "Vfx_Death_HomingSoul",
+                "Vfx_Death_SoulShard",
+                "Vfx_Death_InterphaseScream"
+            };
+
             string[] vfxGuids = AssetDatabase.FindAssets("t:VfxDefinition", new[] { "Assets/_Project/Features/BossDeath/Data/DeathVfxConfigs" });
-            Assert.GreaterOrEqual(vfxGuids.Length, 17);
+            Assert.GreaterOrEqual(vfxGuids.Length, 23, "Expected >= 23 VfxDefinitions (17 existing + 6 parity split/new VFX).");
             for (int i = 0; i < vfxGuids.Length; i++)
             {
                 string vfxPath = AssetDatabase.GUIDToAssetPath(vfxGuids[i]);
@@ -605,14 +625,39 @@ namespace DeadCells.BossDeath.Tests
                 Assert.IsNotNull(vfxDef, $"Failed to load VfxDefinition at {vfxPath}");
                 Assert.IsNotNull(vfxDef.Frames, $"Null Frames array on VfxDefinition at {vfxPath}");
                 Assert.Greater(vfxDef.Frames.Length, 0, $"VfxDefinition at {vfxPath} has 0 frames!");
-                Assert.IsNotNull(vfxDef.MaterialOverride, $"Boss VFX '{vfxPath}' must bind Mat_BossDeath_Additive for clear cathedral readability.");
+                Assert.IsNotNull(vfxDef.MaterialOverride, $"Boss VFX '{vfxPath}' must bind an explicit parity material override.");
+
+                if (trueAdditiveVfxNames.Contains(vfxDef.name))
+                {
+                    Assert.AreSame(expectedAddMat, vfxDef.MaterialOverride,
+                        $"True additive VFX '{vfxDef.name}' must bind Mat_BossDeath_Additive.");
+                }
+                else
+                {
+                    Assert.AreSame(expectedFxAlphaMat, vfxDef.MaterialOverride,
+                        $"sbFx/sbFxBack attack VFX '{vfxDef.name}' must bind Mat_BossDeath_FxAlpha (DeadCells/BossDeathFxAlpha2D).");
+                }
             }
+
             Assert.IsNotNull(asset.SoulShot.ExecuteVfx);
             Assert.IsNotNull(asset.SoulShot.ExecuteVfx.Frames);
             Assert.AreEqual(8, asset.SoulShot.ExecuteVfx.Frames.Length,
                 "Vfx_Death_HomingSoul must contain all 8 FXAmesChercheuse0..7 sprite frames.");
             Assert.IsNotNull(asset.Vfx.BigScythePreshotBeamVfx);
             Assert.IsNotNull(asset.Vfx.SoulDrainEndVfx);
+
+            // Split fxAtkexplosion_end: 27-frame implosion charge (0007..0033) vs 12-frame instant detonation blast (0034..0045)
+            Assert.IsNotNull(asset.Vfx.SoulBlastChargeVfx, "BossDeathData.Vfx missing split SoulBlastChargeVfx.");
+            Assert.AreEqual(27, asset.Vfx.SoulBlastChargeVfx.Frames.Length,
+                "Vfx_Death_SoulBlastCharge must contain exactly 27 charge frames (FXAtkExplosion_0007..0033).");
+            Assert.IsNotNull(asset.Vfx.SoulBlastExplosionVfx, "BossDeathData.Vfx missing SoulBlastExplosionVfx.");
+            Assert.AreEqual(12, asset.Vfx.SoulBlastExplosionVfx.Frames.Length,
+                "Vfx_Death_SoulBlastExplosion must contain exactly 12 instant blast frames (FXAtkExplosion_0034..0045).");
+            Assert.IsNotNull(asset.Vfx.BigScytheDeleteDownVfx, "BossDeathData.Vfx missing BigScytheDeleteDownVfx.");
+            Assert.IsNotNull(asset.Vfx.BigScytheDeleteUpVfx, "BossDeathData.Vfx missing BigScytheDeleteUpVfx.");
+            Assert.IsNotNull(asset.Vfx.BigScythePreshotGradientVfx, "BossDeathData.Vfx missing BigScythePreshotGradientVfx.");
+            Assert.IsNotNull(asset.Vfx.SoulDrainLoopVfx, "BossDeathData.Vfx missing SoulDrainLoopVfx.");
+            Assert.IsNotNull(asset.Vfx.ScytheBackingAuraVfx, "BossDeathData.Vfx missing ScytheBackingAuraVfx.");
 
             DeathSkillId[] normalSkills =
             {
@@ -765,6 +810,26 @@ namespace DeadCells.BossDeath.Tests
                 "Assets/_Project/Features/BossDeath/Animations/Boss_Death.controller");
             Assert.IsNotNull(controller);
             Assert.GreaterOrEqual(controller.animationClips.Length, 25);
+
+            // Boss_Death.controller must carry real exit-time state-to-state transitions (zero frozen load/end clips!)
+            int exitTimeTransitionCount = 0;
+            ChildAnimatorState[] bossStates = controller.layers[0].stateMachine.states;
+            for (int s = 0; s < bossStates.Length; s++)
+            {
+                AnimatorStateTransition[] transitions = bossStates[s].state.transitions;
+                for (int t = 0; t < transitions.Length; t++)
+                {
+                    if (transitions[t].hasExitTime)
+                    {
+                        exitTimeTransitionCount++;
+                    }
+                }
+            }
+
+            Assert.Greater(exitTimeTransitionCount, 0,
+                "Boss_Death.controller must define exit-time state-to-state transitions (load->charge, end->delete->idle, implosion->loop).");
+            Assert.GreaterOrEqual(exitTimeTransitionCount, 12,
+                $"Expected >= 12 exit-time transitions on Boss_Death.controller, found {exitTimeTransitionCount}.");
 
             // Curated Vietnamese OFL fonts + global WebGL Stage 1-3 bootstrap (HudFontCatalog + PlayerHUD.prefab)
             Font displayFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Art/Fonts/crimson_pro_bold.ttf");
