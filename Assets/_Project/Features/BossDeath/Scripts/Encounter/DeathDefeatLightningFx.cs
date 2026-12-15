@@ -18,21 +18,24 @@ namespace DeadCells.BossDeath
         private const int BranchPointCount = 6;
         private const float SkyTopExtraHeightUnits = 5.5f;
         private const float DefaultLightPeakIntensity = 3.2f;
-        private const float BeamBaseWidthUnits = 3.2f;
-        private const float ImpactHaloStartScale = 0.45f;
-        private const float ImpactHaloEndScale = 1.95f;
+        private const float BeamBaseWidthUnits = 1.35f;
+        private const float ImpactHaloStartScale = 0.28f;
+        private const float ImpactHaloEndScale = 0.55f;
+        private const float PixelGridPpu = 32f;
 
-        private static readonly Color CoreBoltStartColor = new Color(0.95f, 1.00f, 1.00f, 1f);
-        private static readonly Color CoreBoltEndColor = new Color(0.55f, 0.96f, 1.00f, 1f);
-        private static readonly Color OuterCoronaStartColor = new Color(0.35f, 0.90f, 1.00f, 0.34f);
-        private static readonly Color OuterCoronaEndColor = new Color(0.55f, 0.42f, 1.00f, 0.16f);
-        private static readonly Color BranchStartColor = new Color(0.45f, 0.95f, 1.00f, 0.92f);
-        private static readonly Color BranchEndColor = new Color(0.62f, 0.47f, 1.00f, 0.0f);
-        private static readonly Color BeamBaseColor = new Color(0.42f, 0.88f, 1.00f, 0.34f);
-        private static readonly Color ImpactHaloBaseColor = new Color(0.72f, 0.96f, 1.00f, 0.72f);
+        private static readonly Color CoreBoltStartColor = Color.white;                                  // #FFFFFF razor core
+        private static readonly Color CoreBoltEndColor = new Color32(224, 248, 255, 255);                // #E0F8FF
+        private static readonly Color OuterCoronaStartColor = new Color32(123, 30, 255, 212);            // #7B1EFF crisp corona
+        private static readonly Color OuterCoronaEndColor = new Color32(123, 30, 255, 92);               // #7B1EFF
+        private static readonly Color BranchStartColor = new Color32(220, 245, 255, 242);
+        private static readonly Color BranchEndColor = new Color32(123, 30, 255, 0);
+        private static readonly Color BeamBaseColor = new Color32(123, 30, 255, 61);                     // alpha <= 0.24
+        private static readonly Color ImpactHaloBaseColor = new Color32(180, 145, 255, 82);              // alpha <= 0.32
 
-        private static readonly float[] PrimaryOffsetsA = { 0f, -0.52f, 0.44f, -0.78f, 0.56f, -0.36f, 0.68f, -0.48f, 0.34f, -0.26f, 0.14f, 0f };
-        private static readonly float[] PrimaryOffsetsB = { 0f, -0.34f, 0.62f, -0.46f, 0.74f, -0.58f, 0.38f, -0.62f, 0.42f, -0.18f, 0.08f, 0f };
+        // 12-point pixel-stepped staircase zig-zag profile: paired horizontal ledges & crisp vertical drops
+        private static readonly float[] StaircaseFractions = { 0.00f, 0.16f, 0.16f, 0.36f, 0.36f, 0.56f, 0.56f, 0.74f, 0.74f, 0.88f, 0.88f, 1.00f };
+        private static readonly float[] PrimaryOffsetsA = { 0f, -0.44f, 0.38f, 0.38f, -0.56f, -0.56f, 0.47f, 0.47f, -0.31f, -0.31f, 0.16f, 0f };
+        private static readonly float[] PrimaryOffsetsB = { 0f, 0.34f, -0.47f, -0.47f, 0.53f, 0.53f, -0.41f, -0.41f, 0.28f, 0.28f, -0.12f, 0f };
 
         [Header("Procedural Bolt Renderers")]
         [SerializeField] private LineRenderer _primaryBolt;
@@ -214,46 +217,47 @@ namespace DeadCells.BossDeath
         private void BuildBoltGeometry(bool useVariantB)
         {
             float[] offsets = useVariantB ? PrimaryOffsetsB : PrimaryOffsetsA;
-            Vector2 delta = _impactTarget - _skyOrigin;
-            float length = Mathf.Max(0.1f, delta.magnitude);
-            Vector2 dir = delta / length;
-            Vector2 perp = new Vector2(-dir.y, dir.x);
+            float baseX = _impactTarget.x;
 
             for (int i = 0; i < MainBoltPointCount; i++)
             {
-                float frac = i / (float)(MainBoltPointCount - 1);
-                Vector2 p = Vector2.Lerp(_skyOrigin, _impactTarget, frac) + perp * offsets[i];
+                float frac = StaircaseFractions[i];
+                float worldY = Mathf.Lerp(_skyOrigin.y, _impactTarget.y, frac);
+                float driftX = Mathf.Lerp(_skyOrigin.x, baseX, frac) + offsets[i];
+                Vector2 p = SnapToPixelGrid(new Vector2(driftX, worldY));
                 _mainPoints[i] = new Vector3(p.x, p.y, 0f);
             }
 
             ApplyLinePoints(_primaryBolt, _mainPoints);
             ApplyLinePoints(_outerGlowBolt, _mainPoints);
 
-            // Left fork splits from index 3 downward-left
+            // Left fork splits from index 3 downward-left in crisp pixel staircase jogs
             Vector2 leftRoot = _mainPoints[3];
-            Vector2 leftEnd = leftRoot + new Vector2(-2.75f, -4.10f);
-            for (int i = 0; i < BranchPointCount; i++)
-            {
-                float frac = i / (float)(BranchPointCount - 1);
-                float jag = (i == 0 || i == BranchPointCount - 1) ? 0f : ((i % 2 == 0 ? 0.34f : -0.32f) * (useVariantB ? -1f : 1f));
-                Vector2 p = Vector2.Lerp(leftRoot, leftEnd, frac) + new Vector2(jag, 0f);
-                _branchLeftPoints[i] = new Vector3(p.x, p.y, 0f);
-            }
-
+            float sign = useVariantB ? -1f : 1f;
+            BuildSteppedBranch(leftRoot, new Vector2(-2.35f, -3.50f), sign, _branchLeftPoints);
             ApplyLinePoints(_branchLeft, _branchLeftPoints);
 
-            // Right fork splits from index 5 downward-right
+            // Right fork splits from index 5 downward-right in crisp pixel staircase jogs
             Vector2 rightRoot = _mainPoints[5];
-            Vector2 rightEnd = rightRoot + new Vector2(2.60f, -3.65f);
-            for (int i = 0; i < BranchPointCount; i++)
-            {
-                float frac = i / (float)(BranchPointCount - 1);
-                float jag = (i == 0 || i == BranchPointCount - 1) ? 0f : ((i % 2 == 0 ? -0.28f : 0.30f) * (useVariantB ? -1f : 1f));
-                Vector2 p = Vector2.Lerp(rightRoot, rightEnd, frac) + new Vector2(jag, 0f);
-                _branchRightPoints[i] = new Vector3(p.x, p.y, 0f);
-            }
-
+            BuildSteppedBranch(rightRoot, new Vector2(2.25f, -3.15f), -sign, _branchRightPoints);
             ApplyLinePoints(_branchRight, _branchRightPoints);
+        }
+
+        private static void BuildSteppedBranch(Vector2 root, Vector2 delta, float jagSign, Vector3[] buffer)
+        {
+            Vector2 p0 = SnapToPixelGrid(root);
+            Vector2 p1 = SnapToPixelGrid(new Vector2(root.x + delta.x * 0.32f, root.y + delta.y * 0.14f));
+            Vector2 p2 = SnapToPixelGrid(new Vector2(p1.x, root.y + delta.y * 0.46f));
+            Vector2 p3 = SnapToPixelGrid(new Vector2(root.x + delta.x * 0.72f + jagSign * 0.18f, p2.y));
+            Vector2 p4 = SnapToPixelGrid(new Vector2(p3.x, root.y + delta.y * 0.80f));
+            Vector2 p5 = SnapToPixelGrid(root + delta);
+
+            buffer[0] = new Vector3(p0.x, p0.y, 0f);
+            buffer[1] = new Vector3(p1.x, p1.y, 0f);
+            buffer[2] = new Vector3(p2.x, p2.y, 0f);
+            buffer[3] = new Vector3(p3.x, p3.y, 0f);
+            buffer[4] = new Vector3(p4.x, p4.y, 0f);
+            buffer[5] = new Vector3(p5.x, p5.y, 0f);
         }
 
         private void PositionBeamAndImpact()
@@ -299,7 +303,9 @@ namespace DeadCells.BossDeath
             if (_primaryBolt != null)
             {
                 _primaryBolt.enabled = clamped > 0.01f;
-                _primaryBolt.widthMultiplier = Mathf.Lerp(0.08f, 0.34f, clamped);
+                _primaryBolt.numCornerVertices = 0;
+                _primaryBolt.numCapVertices = 0;
+                _primaryBolt.widthMultiplier = Mathf.Lerp(0.10f, 0.20f, clamped);
                 Color s = CoreBoltStartColor;
                 Color e = CoreBoltEndColor;
                 s.a *= coreIntensity;
@@ -311,7 +317,9 @@ namespace DeadCells.BossDeath
             if (_outerGlowBolt != null)
             {
                 _outerGlowBolt.enabled = glareIntensity > 0.01f;
-                _outerGlowBolt.widthMultiplier = Mathf.Lerp(0.45f, 1.35f, clamped);
+                _outerGlowBolt.numCornerVertices = 0;
+                _outerGlowBolt.numCapVertices = 0;
+                _outerGlowBolt.widthMultiplier = Mathf.Lerp(0.26f, 0.46f, clamped);
                 Color s = OuterCoronaStartColor;
                 Color e = OuterCoronaEndColor;
                 s.a *= glareIntensity;
@@ -321,13 +329,13 @@ namespace DeadCells.BossDeath
             }
 
             ApplyBranchVisual(_branchLeft, coreIntensity * 0.90f);
-            ApplyBranchVisual(_branchRight, coreIntensity * 0.85f);
+            ApplyBranchVisual(_branchRight, coreIntensity * 0.86f);
 
             if (_beamGlow != null)
             {
                 _beamGlow.enabled = glareIntensity > 0.01f;
                 Color c = BeamBaseColor;
-                c.a = BeamBaseColor.a * glareIntensity;
+                c.a = Mathf.Min(0.24f, BeamBaseColor.a * glareIntensity);
                 _beamGlow.color = c;
             }
 
@@ -337,7 +345,7 @@ namespace DeadCells.BossDeath
                 float scale = Mathf.Lerp(ImpactHaloStartScale, ImpactHaloEndScale, 1f - Mathf.Pow(1f - normalizedTime, 2f));
                 _impactHalo.transform.localScale = new Vector3(scale, scale, 1f);
                 Color c = ImpactHaloBaseColor;
-                c.a = ImpactHaloBaseColor.a * glareIntensity;
+                c.a = Mathf.Min(0.32f, ImpactHaloBaseColor.a * glareIntensity);
                 _impactHalo.color = c;
             }
 
@@ -356,12 +364,21 @@ namespace DeadCells.BossDeath
             }
 
             line.enabled = alpha01 > 0.01f;
-            line.widthMultiplier = Mathf.Lerp(0.05f, 0.19f, alpha01);
+            line.numCornerVertices = 0;
+            line.numCapVertices = 0;
+            line.widthMultiplier = Mathf.Lerp(0.05f, 0.14f, alpha01);
             Color s = BranchStartColor;
             Color e = BranchEndColor;
             s.a *= alpha01;
             line.startColor = s;
             line.endColor = e;
+        }
+
+        private static Vector2 SnapToPixelGrid(Vector2 p)
+        {
+            return new Vector2(
+                Mathf.Round(p.x * PixelGridPpu) / PixelGridPpu,
+                Mathf.Round(p.y * PixelGridPpu) / PixelGridPpu);
         }
 
         private static void ApplyLinePoints(LineRenderer line, Vector3[] points)

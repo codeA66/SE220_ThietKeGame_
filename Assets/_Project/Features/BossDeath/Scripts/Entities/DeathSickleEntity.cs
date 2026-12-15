@@ -25,7 +25,8 @@ namespace DeadCells.BossDeath
         public const float MinOvershootUnits = 1.875f;
         public const float MaxOvershootUnits = 2.625f;
         public const float DefaultPerTargetCooldownSeconds = 1.0f;
-        private const float SpinDegreesPerSecond = 540f;
+        private const int BreakShardCount = 6;
+        private static readonly Color SickleBreakSlateBlue = new Color32(71, 98, 131, 255); // #476283
 
         private struct TargetCooldown
         {
@@ -209,6 +210,12 @@ namespace DeadCells.BossDeath
             _health.Died += OnSickleDied;
 
             SetHurtboxEnabled(false);
+            if (_spriteRenderer != null)
+            {
+                _spriteRenderer.transform.localRotation = Quaternion.identity;
+                _spriteRenderer.flipX = false;
+            }
+
             ApplyFadeAlpha(0f);
             SyncTransform();
             PlaySfx(_spawnSfx);
@@ -251,13 +258,10 @@ namespace DeadCells.BossDeath
                     SetHurtboxEnabled(true);
                 }
 
+                SyncTransform();
+
                 // Untargetable and harmless during the 1.0s fade-in window
                 return;
-            }
-
-            if (_spriteRenderer != null)
-            {
-                _spriteRenderer.transform.Rotate(0f, 0f, -SpinDegreesPerSecond * dt);
             }
 
             if (_isDashing)
@@ -276,9 +280,11 @@ namespace DeadCells.BossDeath
                 {
                     _velocity = (toTarget / dist) * _speedUnitsPerSec;
                     _position += _velocity * dt;
+                    if (_spriteRenderer != null && Mathf.Abs(_velocity.x) > 0.05f)
+                    {
+                        _spriteRenderer.flipX = _velocity.x < 0f;
+                    }
                 }
-
-                SyncTransform();
             }
             else
             {
@@ -289,6 +295,7 @@ namespace DeadCells.BossDeath
                 }
             }
 
+            SyncTransform();
             EvaluateHitbox();
         }
 
@@ -332,7 +339,23 @@ namespace DeadCells.BossDeath
 
             if (_vfxSpawner != null && _breakVfx != null)
             {
-                _vfxSpawner.Play(_breakVfx, new Vector3(_position.x, _position.y, transform.position.z));
+                Vector2 breakPos = _position;
+                PooledVfx centerBurst = _vfxSpawner.PlayHandle(_breakVfx, breakPos, flipX: false, scale: 0.55f);
+                centerBurst?.SetTintOverride(SickleBreakSlateBlue);
+
+                float stepDeg = 360f / BreakShardCount;
+                for (int i = 0; i < BreakShardCount; i++)
+                {
+                    float angleDeg = i * stepDeg;
+                    float rad = angleDeg * Mathf.Deg2Rad;
+                    Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+                    PooledVfx shard = _vfxSpawner.PlayHandle(_breakVfx, breakPos, flipX: false, angle: angleDeg, scale: 0.30f);
+                    if (shard != null)
+                    {
+                        shard.SetTintOverride(SickleBreakSlateBlue);
+                        shard.SetVelocity(dir * 9.5f, drag: 0.28f, orientToVelocity: true);
+                    }
+                }
             }
 
             _onDestroyed?.Invoke(this);

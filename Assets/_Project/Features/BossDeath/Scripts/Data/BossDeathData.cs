@@ -394,6 +394,12 @@ namespace DeadCells.BossDeath
             [SerializeField] private VfxDefinition _homingSoulVfx = null;
             [SerializeField] private VfxDefinition _bigScythePreshotBeamVfx = null;
             [SerializeField] private VfxDefinition _soulDrainEndVfx = null;
+            [SerializeField] private VfxDefinition _soulBlastChargeVfx = null;
+            [SerializeField] private VfxDefinition _bigScytheDeleteDownVfx = null;
+            [SerializeField] private VfxDefinition _bigScytheDeleteUpVfx = null;
+            [SerializeField] private VfxDefinition _bigScythePreshotGradientVfx = null;
+            [SerializeField] private VfxDefinition _soulDrainLoopVfx = null;
+            [SerializeField] private VfxDefinition _scytheBackingAuraVfx = null;
 
             public VfxDefinition ScytheSummoningVfx => _scytheSummoningVfx;
             public VfxDefinition ScytheComboSwingVfx => _scytheComboSwingVfx;
@@ -412,6 +418,12 @@ namespace DeadCells.BossDeath
             public VfxDefinition HomingSoulVfx => _homingSoulVfx;
             public VfxDefinition BigScythePreshotBeamVfx => _bigScythePreshotBeamVfx;
             public VfxDefinition SoulDrainEndVfx => _soulDrainEndVfx;
+            public VfxDefinition SoulBlastChargeVfx => _soulBlastChargeVfx != null ? _soulBlastChargeVfx : _soulBlastExplosionVfx;
+            public VfxDefinition BigScytheDeleteDownVfx => _bigScytheDeleteDownVfx != null ? _bigScytheDeleteDownVfx : _scytheDeleteVfx;
+            public VfxDefinition BigScytheDeleteUpVfx => _bigScytheDeleteUpVfx != null ? _bigScytheDeleteUpVfx : _scytheDeleteVfx;
+            public VfxDefinition BigScythePreshotGradientVfx => _bigScythePreshotGradientVfx != null ? _bigScythePreshotGradientVfx : _bigScythePreshotBeamVfx;
+            public VfxDefinition SoulDrainLoopVfx => _soulDrainLoopVfx != null ? _soulDrainLoopVfx : _soulDrainVfx;
+            public VfxDefinition ScytheBackingAuraVfx => _scytheBackingAuraVfx != null ? _scytheBackingAuraVfx : _interphaseScreamVfx;
 
 #if UNITY_EDITOR
             public void SetEditorDefinitions(
@@ -431,7 +443,13 @@ namespace DeadCells.BossDeath
                 VfxDefinition soulScatterVfx,
                 VfxDefinition homingSoulVfx = null,
                 VfxDefinition bigScythePreshotBeamVfx = null,
-                VfxDefinition soulDrainEndVfx = null)
+                VfxDefinition soulDrainEndVfx = null,
+                VfxDefinition soulBlastChargeVfx = null,
+                VfxDefinition bigScytheDeleteDownVfx = null,
+                VfxDefinition bigScytheDeleteUpVfx = null,
+                VfxDefinition bigScythePreshotGradientVfx = null,
+                VfxDefinition soulDrainLoopVfx = null,
+                VfxDefinition scytheBackingAuraVfx = null)
             {
                 _scytheSummoningVfx = scytheSummoningVfx;
                 _scytheComboSwingVfx = scytheComboSwingVfx;
@@ -450,6 +468,12 @@ namespace DeadCells.BossDeath
                 if (homingSoulVfx != null) _homingSoulVfx = homingSoulVfx;
                 if (bigScythePreshotBeamVfx != null) _bigScythePreshotBeamVfx = bigScythePreshotBeamVfx;
                 if (soulDrainEndVfx != null) _soulDrainEndVfx = soulDrainEndVfx;
+                if (soulBlastChargeVfx != null) _soulBlastChargeVfx = soulBlastChargeVfx;
+                if (bigScytheDeleteDownVfx != null) _bigScytheDeleteDownVfx = bigScytheDeleteDownVfx;
+                if (bigScytheDeleteUpVfx != null) _bigScytheDeleteUpVfx = bigScytheDeleteUpVfx;
+                if (bigScythePreshotGradientVfx != null) _bigScythePreshotGradientVfx = bigScythePreshotGradientVfx;
+                if (soulDrainLoopVfx != null) _soulDrainLoopVfx = soulDrainLoopVfx;
+                if (scytheBackingAuraVfx != null) _scytheBackingAuraVfx = scytheBackingAuraVfx;
             }
 #endif
         }

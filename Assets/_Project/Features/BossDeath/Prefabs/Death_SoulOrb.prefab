@@ -84,7 +84,7 @@ TrailRenderer:
   m_SortingLayer: 6
   m_SortingOrder: 23
   m_MaskInteraction: 0
-  m_Time: 0.28
+  m_Time: 0.08
   m_PreviewTimeScale: 1
   m_Parameters:
     serializedVersion: 3
@@ -94,16 +94,7 @@ TrailRenderer:
       m_Curve:
       - serializedVersion: 3
         time: 0
-        value: 0.24
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 0.45
-        value: 0.12
+        value: 0.09
         inSlope: 0
         outSlope: 0
         tangentMode: 0
@@ -124,8 +115,8 @@ TrailRenderer:
       m_RotationOrder: 4
     colorGradient:
       serializedVersion: 2
-      key0: {r: 0.4509804, g: 0.9490196, b: 1, a: 0.74}
-      key1: {r: 0.4862745, g: 0.28235295, b: 0.9098039, a: 0.32}
+      key0: {r: 0.4509804, g: 0.9490196, b: 1, a: 0.48}
+      key1: {r: 0.4862745, g: 0.28235295, b: 0.9098039, a: 0.2}
       key2: {r: 0.2509804, g: 0.0627451, b: 0.59607846, a: 0}
       key3: {r: 0, g: 0, b: 0, a: 0}
       key4: {r: 0, g: 0, b: 0, a: 0}
@@ -152,16 +143,16 @@ TrailRenderer:
       m_ColorSpace: -1
       m_NumColorKeys: 3
       m_NumAlphaKeys: 3
-    numCornerVertices: 2
-    numCapVertices: 2
+    numCornerVertices: 0
+    numCapVertices: 0
     alignment: 0
     textureMode: 0
     textureScale: {x: 1, y: 1}
     shadowBias: 0.5
     generateLightingData: 0
-  m_MinVertexDistance: 0.12
+  m_MinVertexDistance: 0.08
   m_Autodestruct: 0
-  m_Emitting: 1
+  m_Emitting: 0
   m_ApplyActiveColorSpace: 1
 --- !u!114 &1816224600235027522
 MonoBehaviour:
@@ -175,10 +166,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8a8090d32cd824948a27014f04fd5b19, type: 3}
   m_Name: 
   m_EditorClassIdentifier: BossDeath::DeadCells.BossDeath.SoulOrbEntity
+  _visualRenderer: {fileID: 3118485883127896230}
   _orbHaloTransform: {fileID: 5329908412266458448}
   _trailRenderer: {fileID: 2050595039917010333}
-  _normalTrailTimeSeconds: 0.28
-  _spiralTrailTimeSeconds: 0.45
+  _normalTrailTimeSeconds: 0.08
+  _spiralTrailTimeSeconds: 0.22
 --- !u!1 &1075425013032359451
 GameObject:
   m_ObjectHideFlags: 0
@@ -206,7 +198,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.38, y: 0.38, z: 1}
+  m_LocalScale: {x: 0.45, y: 0.45, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 516381629390485504}
@@ -261,7 +253,7 @@ SpriteRenderer:
   m_SortingOrder: 24
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 34b5620a8ac580f4195b30902a5ad147, type: 3}
-  m_Color: {r: 0.424, g: 0.91, b: 1, a: 0.48}
+  m_Color: {r: 0.424, g: 0.91, b: 1, a: 0.2}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0

@@ -224,7 +224,7 @@ MonoBehaviour:
     _sfxCharge: {fileID: 8300000, guid: d368e7f7d8b4dc74c844c0ce11f74aca, type: 3}
     _sfxRelease: {fileID: 8300000, guid: 97c465ddf7b91e94d9b12e4f2b07a88c, type: 3}
     _sfxHit: {fileID: 0}
-    _chargeVfx: {fileID: 11400000, guid: e96cfd295a4d62c46bff45360ae9c780, type: 2}
+    _chargeVfx: {fileID: 11400000, guid: bb3d243dc5b8cca4d8c412c81eebd629, type: 2}
     _executeVfx: {fileID: 11400000, guid: 4d7cee9d4cdd3b94aa3704731cdf0161, type: 2}
   _soulUltimate:
     _dcId: soulUltimate
@@ -1365,6 +1365,12 @@ MonoBehaviour:
     _homingSoulVfx: {fileID: 11400000, guid: afcd7d8d33cccb44eada9a5070700215, type: 2}
     _bigScythePreshotBeamVfx: {fileID: 11400000, guid: 4e299db02b4be014c9442c3d0dd65723, type: 2}
     _soulDrainEndVfx: {fileID: 11400000, guid: 29de4ea5a1ed762498b073f72a3415e7, type: 2}
+    _soulBlastChargeVfx: {fileID: 11400000, guid: bb3d243dc5b8cca4d8c412c81eebd629, type: 2}
+    _bigScytheDeleteDownVfx: {fileID: 11400000, guid: 78711653e5721fe49aafeb4c5669f040, type: 2}
+    _bigScytheDeleteUpVfx: {fileID: 11400000, guid: a3dd3272b037bfe47bf0373c01e2bd86, type: 2}
+    _bigScythePreshotGradientVfx: {fileID: 11400000, guid: 1e837aad5f1554f4cb555f28cc6cb902, type: 2}
+    _soulDrainLoopVfx: {fileID: 11400000, guid: 7f54113a5e8d49d4dae80078f74649fc, type: 2}
+    _scytheBackingAuraVfx: {fileID: 11400000, guid: d5123d8c934b7964ca1fd1992b77816d, type: 2}
   _fleshColor: {r: 0.92941177, g: 0.9843137, b: 1, a: 1}
   _glowInnerColor: {r: 1, g: 1, b: 1, a: 1}
   _glowOuterColor: {r: 0.07450981, g: 0, b: 1, a: 1}

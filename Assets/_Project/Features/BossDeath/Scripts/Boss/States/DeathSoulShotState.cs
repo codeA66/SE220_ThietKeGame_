@@ -31,12 +31,15 @@ namespace DeadCells.BossDeath
         private const float DefaultShootDurationSeconds = 0.8f;
         private const float DefaultShotIntervalSeconds = 0.19f;
         private const float DefaultInterruptLockSeconds = 0.6f;
+        private const float HitFrameLeadSeconds = 6f / 60f;
 
         private readonly DeathContext _ctx;
         private readonly List<float> _lastFiredAnglesRad = new List<float>(ShotCount);
         private readonly List<float> _lastFiredTimestamps = new List<float>(ShotCount);
         private readonly List<HomingSoulProjectile> _lastFiredProjectiles = new List<HomingSoulProjectile>(ShotCount);
 
+        private PooledVfx _activeChargeVfx;
+        private uint _activeChargeVfxToken;
         private SubPhase _subPhase;
         private float _phaseTimer;
         private float _chargeDuration;
@@ -44,6 +47,8 @@ namespace DeadCells.BossDeath
         private float _shotInterval;
         private int _shotsFired;
         private int _lockedFacing = 1;
+        private bool _chargeLoopStarted;
+        private bool _endAnimTriggered;
         private bool _isFollowUp;
         private Action _followUpComplete;
 
@@ -52,6 +57,9 @@ namespace DeadCells.BossDeath
         public IReadOnlyList<float> LastFiredAnglesRad => _lastFiredAnglesRad;
         public IReadOnlyList<float> LastFiredTimestamps => _lastFiredTimestamps;
         public IReadOnlyList<HomingSoulProjectile> LastFiredProjectiles => _lastFiredProjectiles;
+        public bool LastMuzzleVfxFlipX { get; private set; }
+        public bool LastMuzzleVfxFlipY { get; private set; }
+        public float LastMuzzleVfxAngleDeg { get; private set; }
 
         public DeathSoulShotState(DeathContext context)
         {
@@ -84,6 +92,7 @@ namespace DeadCells.BossDeath
 
         public void Exit()
         {
+            ReleaseHandle(ref _activeChargeVfx, ref _activeChargeVfxToken);
             _ctx.IsChargingSkill = false;
             _ctx.ActiveSkillInterruptCallback = null;
             _subPhase = SubPhase.None;
@@ -155,21 +164,23 @@ namespace DeadCells.BossDeath
 
             _subPhase = SubPhase.Charge;
             _phaseTimer = 0f;
+            _chargeLoopStarted = false;
+            _endAnimTriggered = false;
             _chargeDuration = (skill != null && skill.ChargeSeconds > 0f ? skill.ChargeSeconds : DefaultChargeSeconds) / speedMul;
 
             _ctx.Motor.FaceTarget(_ctx.HeroCenterPosition.x);
             _lockedFacing = _ctx.Motor.FacingDirection;
-            _ctx.Animator.PlayState("teteChercheuse_charge", skill != null ? skill.ChargeAnimSpeed : 1f);
+            _ctx.Animator.PlayState("teteChercheuse_load", skill != null ? skill.ChargeAnimSpeed : 1f);
             _ctx.BurstCloakWisps(12);
-            if (_ctx.Vfx != null && _ctx.Data != null)
+            ReleaseHandle(ref _activeChargeVfx, ref _activeChargeVfxToken);
+            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.SoulDrainVfx != null)
             {
-                VfxDefinition chargeVfx = _ctx.Data.Vfx.SoulDrainVfx != null
-                    ? _ctx.Data.Vfx.SoulDrainVfx
-                    : _ctx.Data.Vfx.InterphaseScreamVfx;
-                if (chargeVfx != null)
-                {
-                    _ctx.Vfx.Play(chargeVfx, _ctx.ShootPosition, flipX: _lockedFacing < 0, scale: 1.25f);
-                }
+                _activeChargeVfx = _ctx.Vfx.PlayHandle(
+                    _ctx.Data.Vfx.SoulDrainVfx,
+                    _ctx.ShootPosition,
+                    flipX: _lockedFacing < 0,
+                    scale: 1.15f);
+                _activeChargeVfxToken = _activeChargeVfx != null ? _activeChargeVfx.PlaybackToken : 0u;
             }
 
             if (skill != null)
@@ -183,6 +194,28 @@ namespace DeadCells.BossDeath
             _phaseTimer += dt;
             _ctx.Motor.FaceTarget(_ctx.HeroCenterPosition.x);
             _lockedFacing = _ctx.Motor.FacingDirection;
+
+            if (_activeChargeVfx != null && _activeChargeVfx.IsPlayingToken(_activeChargeVfxToken))
+            {
+                Vector2 shootPos = _ctx.ShootPosition;
+                Vector3 cur = _activeChargeVfx.transform.position;
+                _activeChargeVfx.transform.position = new Vector3(shootPos.x, shootPos.y, cur.z);
+            }
+
+            BossDeathData.BossSkillConfig skill = _ctx.Data != null ? _ctx.Data.SoulShot : null;
+            float remaining = _chargeDuration - _phaseTimer;
+            if (!_endAnimTriggered && remaining <= HitFrameLeadSeconds)
+            {
+                _endAnimTriggered = true;
+                ReleaseHandle(ref _activeChargeVfx, ref _activeChargeVfxToken);
+                _ctx.Animator.PlayState("teteChercheuse_end", skill != null ? skill.ExecAnimSpeed : 1f);
+            }
+            else if (!_endAnimTriggered && !_chargeLoopStarted && _ctx.Animator.IsCurrentStateFinished())
+            {
+                _chargeLoopStarted = true;
+                _ctx.Animator.PlayState("teteChercheuse_charge", skill != null ? skill.ChargeAnimSpeed : 1f);
+            }
+
             if (_phaseTimer >= _chargeDuration)
             {
                 EnterShooting();
@@ -191,6 +224,7 @@ namespace DeadCells.BossDeath
 
         private void EnterShooting()
         {
+            ReleaseHandle(ref _activeChargeVfx, ref _activeChargeVfxToken);
             BossDeathData.BossSkillConfig skill = _ctx.Data != null ? _ctx.Data.SoulShot : null;
             float speedMul = _ctx.SpeedMultiplier;
 
@@ -205,7 +239,12 @@ namespace DeadCells.BossDeath
             _ctx.PutSkillOnCooldown(DeathSkillId.SoulShot);
 
             _ctx.Motor.SetFacing(_lockedFacing);
-            _ctx.Animator.PlayState("teteChercheuse_end", skill != null ? skill.ExecAnimSpeed : 1f);
+            if (!_endAnimTriggered)
+            {
+                _endAnimTriggered = true;
+                _ctx.Animator.PlayState("teteChercheuse_end", skill != null ? skill.ExecAnimSpeed : 1f);
+            }
+
             if (skill != null)
             {
                 _ctx.PlaySfx(skill.SfxRelease);
@@ -249,6 +288,12 @@ namespace DeadCells.BossDeath
             Transform target = _ctx.Player != null ? _ctx.Player.transform : null;
 
             Vector2 shootPos = _ctx.ShootPosition;
+            float angleDeg = fanAngleRad * Mathf.Rad2Deg;
+            bool flipY = _lockedFacing < 0;
+            LastMuzzleVfxFlipX = false;
+            LastMuzzleVfxFlipY = flipY;
+            LastMuzzleVfxAngleDeg = angleDeg;
+
             if (_ctx.Vfx != null && _ctx.Data != null)
             {
                 VfxDefinition muzzleVfx = _ctx.Data.Vfx.HomingSoulVfx != null
@@ -256,7 +301,8 @@ namespace DeadCells.BossDeath
                     : _ctx.Data.Vfx.SoulScatterVfx;
                 if (muzzleVfx != null)
                 {
-                    _ctx.Vfx.Play(muzzleVfx, shootPos, flipX: _lockedFacing < 0, angle: fanAngleRad * Mathf.Rad2Deg, scale: 1.25f);
+                    PooledVfx muzzleHandle = _ctx.Vfx.PlayHandle(muzzleVfx, shootPos, flipX: false, angle: angleDeg, scale: 1.20f);
+                    muzzleHandle?.SetFlipY(flipY);
                 }
             }
 
@@ -304,12 +350,24 @@ namespace DeadCells.BossDeath
 
         private void OnInterrupted()
         {
+            ReleaseHandle(ref _activeChargeVfx, ref _activeChargeVfxToken);
             _ctx.PutSkillOnCooldown(DeathSkillId.SoulShot);
             BossDeathData.BossSkillConfig skill = _ctx.Data != null ? _ctx.Data.SoulShot : null;
             float interruptLock = skill != null && skill.InterruptAiLockSeconds > 0f
                 ? skill.InterruptAiLockSeconds
                 : DefaultInterruptLockSeconds;
             _ctx.LockAi(interruptLock);
+        }
+
+        private static void ReleaseHandle(ref PooledVfx handle, ref uint token)
+        {
+            if (handle != null)
+            {
+                handle.StopAndRelease(token);
+                handle = null;
+            }
+
+            token = 0u;
         }
     }
 }

@@ -39,11 +39,13 @@ namespace DeadCells.BossDeath
         private Vector3 _closedVisualLocalPos;
         private bool _hasVisualBaseline;
         private bool _isSliding;
+        private bool _isRetracting;
         private bool _pendingSlamBurst;
         private Color _spectralRimBaseColor = new Color(0.243f, 0.839f, 0.604f, 0.34f);
         private bool _hasSpectralRimBaseColor;
 
         public bool IsClosed { get; private set; }
+        public bool IsRetracting => _isSliding && _isRetracting;
         public float SlideProgress { get; private set; }
         public float SlideDuration => _slideDuration;
         public int InwardSign => _inwardSign < 0 ? -1 : 1;
@@ -60,7 +62,7 @@ namespace DeadCells.BossDeath
             }
             else
             {
-                Open();
+                Open(animate: false);
             }
         }
 
@@ -122,6 +124,7 @@ namespace DeadCells.BossDeath
                 {
                     SlideProgress = 0f;
                     _isSliding = true;
+                    _isRetracting = false;
                     _pendingSlamBurst = true;
                     ApplyVisualSlide(SlideProgress);
                     UpdateSpectralRim(SlideProgress, visible: true);
@@ -135,6 +138,7 @@ namespace DeadCells.BossDeath
             {
                 SlideProgress = 1f;
                 _isSliding = false;
+                _isRetracting = false;
                 _pendingSlamBurst = false;
                 ApplyVisualSlide(1f);
                 UpdateSpectralRim(1f, visible: true);
@@ -143,24 +147,46 @@ namespace DeadCells.BossDeath
 
         public void Open()
         {
+            Open(animate: Application.isPlaying);
+        }
+
+        public void Open(bool animate)
+        {
             EnsureSetup();
+            bool wasClosed = IsClosed;
             IsClosed = false;
-            _isSliding = false;
             _pendingSlamBurst = false;
-            SlideProgress = 0f;
 
             if (_wallCollider != null)
             {
                 _wallCollider.enabled = false;
             }
 
-            ApplyVisualSlide(0f);
-            UpdateSpectralRim(0f, visible: false);
             if (_wallSlamDust != null)
             {
                 _wallSlamDust.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             }
 
+            if (animate && wasClosed && _slideDuration > 0f && _visualRoot != null)
+            {
+                if (SlideProgress <= 0f)
+                {
+                    SlideProgress = 1f;
+                }
+
+                _isSliding = true;
+                _isRetracting = true;
+                _visualRoot.gameObject.SetActive(true);
+                ApplyVisualSlide(SlideProgress);
+                UpdateSpectralRim(SlideProgress, visible: true);
+                return;
+            }
+
+            _isSliding = false;
+            _isRetracting = false;
+            SlideProgress = 0f;
+            ApplyVisualSlide(0f);
+            UpdateSpectralRim(0f, visible: false);
             if (_visualRoot != null)
             {
                 _visualRoot.gameObject.SetActive(false);
@@ -169,12 +195,48 @@ namespace DeadCells.BossDeath
 
         public void Tick(float unscaledDeltaTime)
         {
-            if (!_isSliding || !IsClosed)
+            if (!_isSliding)
             {
                 return;
             }
 
             float dt = Mathf.Max(0f, unscaledDeltaTime);
+
+            if (_isRetracting)
+            {
+                if (_slideDuration <= 0f)
+                {
+                    SlideProgress = 0f;
+                    _isSliding = false;
+                    _isRetracting = false;
+                }
+                else
+                {
+                    SlideProgress = Mathf.Clamp01(SlideProgress - dt / _slideDuration);
+                    if (SlideProgress <= 0f)
+                    {
+                        _isSliding = false;
+                        _isRetracting = false;
+                    }
+                }
+
+                ApplyVisualSlide(SlideProgress);
+                bool stillVisible = _isSliding && SlideProgress > 0.001f;
+                UpdateSpectralRim(SlideProgress, visible: stillVisible);
+                if (!stillVisible && _visualRoot != null)
+                {
+                    _visualRoot.gameObject.SetActive(false);
+                }
+
+                return;
+            }
+
+            if (!IsClosed)
+            {
+                _isSliding = false;
+                return;
+            }
+
             if (_slideDuration <= 0f)
             {
                 SlideProgress = 1f;

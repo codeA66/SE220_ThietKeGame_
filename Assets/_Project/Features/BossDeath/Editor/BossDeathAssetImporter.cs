@@ -42,8 +42,13 @@ namespace DeadCells.BossDeath.Editor
         private const string BossDataRoot = BossFeatureRoot + "/Data";
         private const string BossVfxDataRoot = BossDataRoot + "/DeathVfxConfigs";
         private const string BossAnimRoot = BossFeatureRoot + "/Animations";
+        private const string ReferenceFeedbackVfxRoot = "Assets/_Project/Art/VFX/ReferenceFeedback";
         private const string HudResourcesRoot = "Assets/_Project/Features/HUD/Resources";
         private const string PlayerHudPrefabPath = "Assets/_Project/Features/HUD/Prefabs/PlayerHUD.prefab";
+
+        public const string BossFxAlphaMatPath = BossDataRoot + "/Mat_BossDeath_FxAlpha.mat";
+        public const string BossParticle2DMatPath = BossDataRoot + "/Mat_BossDeath_Particle2D.mat";
+        public const string DeathScytheAuraControllerPath = BossAnimRoot + "/DeathScythe_Aura.controller";
 
         private const string CleanVictoryHeading = "Tử Thần gục ngã!";
         private const string CleanVictoryDescription = "Tử Thần đã bị đánh bại. Chọn Chơi lại để bắt đầu lượt mới.";
@@ -174,6 +179,31 @@ namespace DeadCells.BossDeath.Editor
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             UnloadEditorMemory();
             GameDebug.Log("BossDeathAssetImporter.ImportUiAndMaterials completed cleanly.", LogTopic.Gameplay);
+        }
+
+        /// <summary>
+        /// Fast OOM-safe parity rebuild path (ZERO 3,000-PNG reimport): rebuilds materials, Boss_Death.controller
+        /// exit-time transitions and DeathScythe_Aura controller, split/alpha VfxDefinitions, and BossDeathData.asset.
+        /// </summary>
+        public static void RebuildParityAssetsFromCli()
+        {
+            EnsureFolderHierarchy(BossDataRoot);
+            EnsureFolderHierarchy(BossVfxDataRoot);
+            EnsureFolderHierarchy(BossAnimRoot);
+
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
+            Dictionary<string, object> cdbExtract = LoadCdbExtract();
+            Color32 fleshColor = ExtractFleshColor(cdbExtract);
+
+            BuildMaterials(fleshColor);
+            BuildAnimations();
+            Dictionary<string, VfxDefinition> vfxMap = BuildVfxDefinitions();
+            BuildBossDeathDataAsset(cdbExtract, fleshColor, vfxMap);
+
+            AssetDatabase.SaveAssets();
+            UnloadEditorMemory();
+            GameDebug.Log("BossDeathAssetImporter.RebuildParityAssetsFromCli completed cleanly.", LogTopic.Gameplay);
         }
 
         private static void ConfigureTexturesAndNormals()
@@ -746,10 +776,52 @@ namespace DeadCells.BossDeath.Editor
             }
 
             litMat.SetColor("_FleshColor", fleshColor);
-            litMat.SetFloat("_SelfLitWeight", 0.45f);
+            litMat.SetFloat("_SelfLitWeight", 0.55f);
             litMat.SetFloat("_Flash", 0f);
             litMat.SetColor("_FlashColor", Color.white);
+            litMat.SetColor("_GlowInnerColor", new Color(1.35f, 1.35f, 1.45f, 1f));
+            litMat.SetColor("_GlowOuterColor", new Color(0.20f, 0.05f, 1.85f, 1f));
+            litMat.SetFloat("_GlowIntensity", 1.0f);
+            litMat.SetFloat("_GlowSpread", 1.5f);
             EditorUtility.SetDirty(litMat);
+
+            Shader fxAlphaShader = Shader.Find("DeadCells/BossDeathFxAlpha2D");
+            if (fxAlphaShader == null)
+            {
+                throw new InvalidOperationException("Missing required shader 'DeadCells/BossDeathFxAlpha2D'.");
+            }
+
+            Material fxAlphaMat = CreateOrUpdateMaterial(BossFxAlphaMatPath, "Mat_BossDeath_FxAlpha", fxAlphaShader);
+            fxAlphaMat.SetColor("_GlowInnerColor", new Color(1.35f, 1.35f, 1.45f, 1f));
+            fxAlphaMat.SetColor("_GlowOuterColor", new Color(0.20f, 0.05f, 1.85f, 1f));
+            fxAlphaMat.SetFloat("_GlowIntensity", 1.0f);
+            fxAlphaMat.SetFloat("_GlowSpread", 1.5f);
+            fxAlphaMat.SetFloat("_WhiteHdrBoost", 1.25f);
+            fxAlphaMat.SetFloat("_WhiteThreshold", 0.85f);
+            EditorUtility.SetDirty(fxAlphaMat);
+
+            Shader particle2DShader = Shader.Find("DeadCells/SpawnSpark2D");
+            bool usesSpawnSpark = particle2DShader != null;
+            if (particle2DShader == null)
+            {
+                particle2DShader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+            }
+
+            if (particle2DShader == null)
+            {
+                throw new InvalidOperationException("Missing URP 2D particle shader ('DeadCells/SpawnSpark2D' or 'Universal Render Pipeline/2D/Sprite-Unlit-Default').");
+            }
+
+            Material particle2DMat = CreateOrUpdateMaterial(BossParticle2DMatPath, "Mat_BossDeath_Particle2D", particle2DShader);
+            if (usesSpawnSpark)
+            {
+                particle2DMat.SetFloat("_Intensity", 1.25f);
+                particle2DMat.SetFloat("_Pixels", 6f);
+                particle2DMat.SetFloat("_CoreSize", 0.36f);
+                particle2DMat.SetFloat("_HaloStrength", 0.30f);
+                particle2DMat.SetFloat("_CoreWhiten", 0.45f);
+            }
+            EditorUtility.SetDirty(particle2DMat);
 
             Shader additiveShader = Shader.Find("DeadCells/EmissiveHdr2D");
             if (additiveShader == null)
@@ -792,9 +864,10 @@ namespace DeadCells.BossDeath.Editor
             exitDoorMat.SetFloat("_SelfLitWeight", 0.55f);
             exitDoorMat.SetFloat("_Flash", 0f);
             exitDoorMat.SetColor("_FlashColor", Color.white);
+            exitDoorMat.SetFloat("_GlowIntensity", 0f);
             EditorUtility.SetDirty(exitDoorMat);
 
-            // Subtle nocturnal spectral ground mist matching NhaGiamGiengChuong's DeadCells/GroundMist2D
+            // Authentic Dead Cells DeathArena chartreuse-lime pixel-snapped ground mist (#A6D924)
             Shader mistShader = Shader.Find("DeadCells/GroundMist2D");
             if (mistShader != null)
             {
@@ -810,9 +883,10 @@ namespace DeadCells.BossDeath.Editor
                     mistMat.shader = mistShader;
                 }
 
-                mistMat.SetColor("_MistColor", new Color(0.36f, 0.72f, 0.80f, 0.54f));
+                mistMat.SetColor("_MistColor", new Color(0.65f, 0.85f, 0.14f, 0.46f));
                 mistMat.SetFloat("_ScrollSpeed", 0.035f);
                 mistMat.SetFloat("_NoiseScale", 3.2f);
+                mistMat.SetFloat("_PixelSnap", 24f);
                 EditorUtility.SetDirty(mistMat);
             }
 
@@ -907,6 +981,14 @@ namespace DeadCells.BossDeath.Editor
                 CreateOrUpdateSingleClipController($"{BossAnimRoot}/DeathScythe_Spin.controller", "DeathScythe_Spin", scytheClip);
             }
 
+            // DeathScythe BackingAura loop (FXAtkCharge_Faux_0000..0011, 12f @ 30fps)
+            List<Sprite> scytheAuraFrames = LoadSpritesMatching(DeathArtRoot + "/FxAdele/fxAtkCharge", "FXAtkCharge_Faux_");
+            if (scytheAuraFrames.Count > 0)
+            {
+                AnimationClip auraClip = CreateOrUpdateSpriteClip($"{BossAnimRoot}/DeathScythe_Aura.anim", "DeathScythe_Aura", scytheAuraFrames, AnimationFps, loop: true);
+                CreateOrUpdateSingleClipController(DeathScytheAuraControllerPath, "DeathScythe_Aura", auraClip);
+            }
+
             List<Sprite> sickleFrames = LoadSortedSpritesInFolder(DeathArtRoot + "/AdeleSytheProjectile");
             if (sickleFrames.Count > 0)
             {
@@ -964,9 +1046,13 @@ namespace DeadCells.BossDeath.Editor
                 if (!existingStates.TryGetValue(kv.Key, out AnimatorState state))
                 {
                     state = sm.AddState(kv.Key, new Vector3(260f + (row % 4) * 220f, (row / 4) * 65f, 0f));
+                    existingStates[kv.Key] = state;
                 }
 
                 state.motion = kv.Value;
+                // Keep every AnimatorState at 1.0x so DeathAnimatorBridge.PlayState(state, speed) is the sole speed authority.
+                state.speed = 1.0f;
+
                 if (string.Equals(kv.Key, "idle", StringComparison.OrdinalIgnoreCase))
                 {
                     idleState = state;
@@ -980,31 +1066,58 @@ namespace DeadCells.BossDeath.Editor
                 sm.defaultState = idleState;
             }
 
-            if (existingStates.TryGetValue("death_start", out AnimatorState deathStartState) &&
-                existingStates.TryGetValue("death_loop", out AnimatorState deathLoopState))
-            {
-                bool hasTransition = false;
-                AnimatorStateTransition[] transitions = deathStartState.transitions;
-                for (int i = 0; i < transitions.Length; i++)
-                {
-                    if (transitions[i].destinationState == deathLoopState)
-                    {
-                        hasTransition = true;
-                        break;
-                    }
-                }
+            // Exit-time transitions eliminating mid-charge animation freezes and end-clip snapping (VFX-03)
+            EnsureExitTransition(existingStates, "fauchageDown_load", "fauchageDown_charge");
+            EnsureExitTransition(existingStates, "fauchageUp_load", "fauchageUp_charge");
+            EnsureExitTransition(existingStates, "explosion_load", "explosion_charge");
+            EnsureExitTransition(existingStates, "teteChercheuse_load", "teteChercheuse_charge");
+            EnsureExitTransition(existingStates, "lanceFaux_load", "lanceFaux_charge");
+            EnsureExitTransition(existingStates, "implosion", "implosion_loop");
+            EnsureExitTransition(existingStates, "death_start", "death_loop");
+            EnsureExitTransition(existingStates, "walk_toIdle", "idle");
+            EnsureExitTransition(existingStates, "walkBack_toIdle", "idle");
+            EnsureExitTransition(existingStates, "fauchageDown_end", "fauchageDown_deleteSythe");
+            EnsureExitTransition(existingStates, "fauchageUp_end", "fauchageUp_deleteSythe");
+            EnsureExitTransition(existingStates, "fauchageDown_deleteSythe", "idle");
+            EnsureExitTransition(existingStates, "fauchageUp_deleteSythe", "idle");
+            EnsureExitTransition(existingStates, "hacheMenu_deleteSythe", "idle");
+            EnsureExitTransition(existingStates, "lanceFaux_end", "lanceFaux_endNoSythe");
+            EnsureExitTransition(existingStates, "lanceFaux_endNoSythe", "idle");
+            EnsureExitTransition(existingStates, "explosion_end", "idle");
+            EnsureExitTransition(existingStates, "teteChercheuse_end", "idle");
 
-                if (!hasTransition)
+            EditorUtility.SetDirty(controller);
+        }
+
+        private static void EnsureExitTransition(
+            Dictionary<string, AnimatorState> states,
+            string fromStateName,
+            string toStateName)
+        {
+            if (!states.TryGetValue(fromStateName, out AnimatorState fromState) ||
+                !states.TryGetValue(toStateName, out AnimatorState toState))
+            {
+                return;
+            }
+
+            AnimatorStateTransition[] transitions = fromState.transitions;
+            for (int i = 0; i < transitions.Length; i++)
+            {
+                if (transitions[i].destinationState == toState)
                 {
-                    AnimatorStateTransition t = deathStartState.AddTransition(deathLoopState);
-                    t.hasExitTime = true;
-                    t.exitTime = 1f;
-                    t.duration = 0f;
-                    t.hasFixedDuration = true;
+                    transitions[i].hasExitTime = true;
+                    transitions[i].exitTime = 1f;
+                    transitions[i].duration = 0f;
+                    transitions[i].hasFixedDuration = true;
+                    return;
                 }
             }
 
-            EditorUtility.SetDirty(controller);
+            AnimatorStateTransition t = fromState.AddTransition(toState);
+            t.hasExitTime = true;
+            t.exitTime = 1f;
+            t.duration = 0f;
+            t.hasFixedDuration = true;
         }
 
         private static AnimatorController CreateOrUpdateSingleClipController(
@@ -1081,26 +1194,81 @@ namespace DeadCells.BossDeath.Editor
             var map = new Dictionary<string, VfxDefinition>(StringComparer.Ordinal);
             string fxRoot = DeathArtRoot + "/FxAdele";
 
-            map["ScytheSummoning"] = CreateOrUpdateVfx("Vfx_Death_ScytheSummoning", LoadSpritesMatching(fxRoot + "/fxAtksytheSummoning", "fxSytheSummoning_"), 24f, 3);
-            map["ScytheComboSwing"] = CreateOrUpdateVfx("Vfx_Death_ScytheComboSwing", LoadSpritesMatching(fxRoot + "/fxAtkHacheMenu", "FXAtkHacheMenu_"), 24f, 4);
-            map["BigScytheDown"] = CreateOrUpdateVfx("Vfx_Death_BigScytheDown", LoadSpritesMatching(fxRoot + "/fxAtkfauchage_Down", "FXAtkfauchageDown_"), 24f, 4);
-            map["BigScytheUp"] = CreateOrUpdateVfx("Vfx_Death_BigScytheUp", LoadSpritesMatching(fxRoot + "/fxAtkfauchage_Up", "FXAtkfauchageUp_"), 24f, 4);
-            map["BigScythePreshotLoop"] = CreateOrUpdateVfx("Vfx_Death_BigScythePreshotLoop", LoadSpritesMatching(fxRoot + "/fxAtkfauchage_PreshotBubble", "FXAtkfauchagePreshot_loop_"), 24f, 2);
-            map["BigScythePreshotStrike"] = CreateOrUpdateVfx("Vfx_Death_BigScythePreshotStrike", LoadSpritesMatching(fxRoot + "/fxAtkfauchage_PreshotBubble", "FXAtkfauchagePreshot_0"), 24f, 3);
-            map["SoulBlastExplosion"] = CreateOrUpdateVfx("Vfx_Death_SoulBlastExplosion", LoadSpritesMatching(fxRoot + "/fxAtkexplosion_end", "FXAtkExplosion_"), 24f, 4);
-            map["SoulDrain"] = CreateOrUpdateVfx("Vfx_Death_SoulDrain", LoadSpritesMatching(fxRoot + "/fxAtkdrain", "FXAtkDrain_0"), 24f, 3);
-            map["SoulShard"] = CreateOrUpdateVfx("Vfx_Death_SoulShard", LoadSpritesMatching(fxRoot, "soulShard_"), 24f, 4);
-            map["ChainGrab"] = CreateOrUpdateVfx("Vfx_Death_ChainGrab", LoadSpritesMatching(fxRoot + "/fx_AdelechainGrab", "fx_AdelechainGrab_"), 24f, 5);
-            map["DeathDefeat"] = CreateOrUpdateVfx("Vfx_Death_Defeat", LoadSpritesMatching(fxRoot + "/fx_adeleDeath", "fx_adeleDeath_"), 24f, 5);
-            map["ScytheDelete"] = CreateOrUpdateVfx("Vfx_Death_ScytheDelete", LoadSpritesMatching(fxRoot + "/fxAtkhacheMenu_deleteSythe", "fxAtkhacheMenu_deleteSythe_"), 24f, 3);
-            map["InterphaseScream"] = CreateOrUpdateVfx("Vfx_Death_InterphaseScream", LoadSpritesMatching(fxRoot + "/fxAtkCharge", "FXAtkCharge_Faux_"), 24f, 4);
-            map["SoulScatter"] = CreateOrUpdateVfx("Vfx_Death_SoulScatter", LoadSpritesMatching(fxRoot + "/fxAmes", "FXAmes_"), 24f, 3);
-            map["HomingSoul"] = CreateOrUpdateVfx("Vfx_Death_HomingSoul", LoadSpritesMatching(fxRoot, "FXAmesChercheuse"), 24f, 4);
+            Material fxAlphaMat = AssetDatabase.LoadAssetAtPath<Material>(BossFxAlphaMatPath);
+            Material addMat = AssetDatabase.LoadAssetAtPath<Material>(BossDataRoot + "/Mat_BossDeath_Additive.mat");
+            if (fxAlphaMat == null)
+            {
+                throw new InvalidOperationException($"Missing required material '{BossFxAlphaMatPath}'. Run BuildMaterials first.");
+            }
+
+            if (addMat == null)
+            {
+                throw new InvalidOperationException($"Missing required material '{BossDataRoot}/Mat_BossDeath_Additive.mat'. Run BuildMaterials first.");
+            }
+
+            // sbFx / sbFxBack boss attack VFX: Alpha blend + #FF00FF GlowKey (Mat_BossDeath_FxAlpha) + neutral Color.white tint
+            map["ScytheSummoning"] = CreateOrUpdateVfx("Vfx_Death_ScytheSummoning", LoadSpritesMatching(fxRoot + "/fxAtksytheSummoning", "fxSytheSummoning_"), 30f, 14, fxAlphaMat);
+            map["ScytheComboSwing"] = CreateOrUpdateVfx("Vfx_Death_ScytheComboSwing", LoadSpritesMatching(fxRoot + "/fxAtkHacheMenu", "FXAtkHacheMenu_"), 30f, 15, fxAlphaMat);
+            map["ScytheDelete"] = CreateOrUpdateVfx("Vfx_Death_ScytheDelete", LoadSpritesMatching(fxRoot + "/fxAtkhacheMenu_deleteSythe", "fxAtkhacheMenu_deleteSythe_"), 30f, 14, fxAlphaMat);
+            map["BigScytheDown"] = CreateOrUpdateVfx("Vfx_Death_BigScytheDown", LoadSpritesMatching(fxRoot + "/fxAtkfauchage_Down", "FXAtkfauchageDown_"), 30f, 16, fxAlphaMat);
+            map["BigScytheUp"] = CreateOrUpdateVfx("Vfx_Death_BigScytheUp", LoadSpritesMatching(fxRoot + "/fxAtkfauchage_Up", "FXAtkfauchageUp_"), 30f, 16, fxAlphaMat);
+            map["BigScytheDeleteDown"] = CreateOrUpdateVfx("Vfx_Death_BigScytheDeleteDown", LoadSpritesMatching(fxRoot + "/fxAtkfauchageDown_deleteSythe", "fxAtkfauchageDown_deleteSythe_"), 30f, 14, fxAlphaMat);
+            map["BigScytheDeleteUp"] = CreateOrUpdateVfx("Vfx_Death_BigScytheDeleteUp", LoadSpritesMatching(fxRoot + "/fxAtkfauchageUp_deleteSythe", "fxAtkfauchageUp_deleteSythe_"), 30f, 14, fxAlphaMat);
+            map["BigScythePreshotLoop"] = CreateOrUpdateVfx("Vfx_Death_BigScythePreshotLoop", LoadSpritesMatching(fxRoot + "/fxAtkfauchage_PreshotBubble", "FXAtkfauchagePreshot_loop_"), 24f, 13, fxAlphaMat, prewarmCount: 6);
+            map["BigScythePreshotStrike"] = CreateOrUpdateVfx("Vfx_Death_BigScythePreshotStrike", LoadSpritesMatching(fxRoot + "/fxAtkfauchage_PreshotBubble", "FXAtkfauchagePreshot_0"), 30f, 16, fxAlphaMat, prewarmCount: 6);
+            map["BigScythePreshotGradient"] = CreateOrUpdateVfx("Vfx_Death_BigScythePreshotGradient", LoadSpritesMatching(fxRoot + "/fxAtkfauchage_Preshot", "FXAtkfauchagePreshot_gradient_"), 24f, 11, fxAlphaMat, prewarmCount: 2);
+            map["BigScythePreshotBeam"] = CreateOrUpdateVfx("Vfx_Death_BigScythePreshotBeam", LoadSpritesMatching(fxRoot + "/fxAtkfauchage_PreshotBorders", "FXAtkfauchagePreshot_gradientBorder_"), 18f, 12, fxAlphaMat, prewarmCount: 4);
+
+            // Split fxAtkexplosion_end: charge implosion (0007..0033, 27f) vs instant detonation blast (0034..0045, 12f) (VFX-02)
+            map["SoulBlastCharge"] = CreateOrUpdateVfx("Vfx_Death_SoulBlastCharge", LoadSpritesMatchingFrameRange(fxRoot + "/fxAtkexplosion_end", "FXAtkExplosion_", 7, 33), 30f, 15, fxAlphaMat);
+            map["SoulBlastExplosion"] = CreateOrUpdateVfx("Vfx_Death_SoulBlastExplosion", LoadSpritesMatchingFrameRange(fxRoot + "/fxAtkexplosion_end", "FXAtkExplosion_", 34, 45), 30f, 16, fxAlphaMat);
+
+            map["SoulDrain"] = CreateOrUpdateVfx("Vfx_Death_SoulDrain", LoadSpritesMatching(fxRoot + "/fxAtkdrain", "FXAtkDrain_0"), 30f, 15, fxAlphaMat);
+            map["SoulDrainLoop"] = CreateOrUpdateVfx("Vfx_Death_SoulDrainLoop", LoadSpritesMatching(fxRoot + "/fxAtkdrain", "FXAtkDrain_loop_"), 30f, 15, fxAlphaMat);
+            map["SoulDrainEnd"] = CreateOrUpdateVfx("Vfx_Death_SoulDrainEnd", LoadSpritesMatching(fxRoot + "/fxAtkdrain_end", "FXAtkDrain_end_"), 30f, 16, fxAlphaMat);
+            map["ChainGrab"] = CreateOrUpdateVfx("Vfx_Death_ChainGrab", LoadSpritesMatching(fxRoot + "/fx_AdelechainGrab", "fx_AdelechainGrab_"), 15f, 18, fxAlphaMat);
+            map["DeathDefeat"] = CreateOrUpdateVfx("Vfx_Death_Defeat", LoadSpritesMatching(fxRoot + "/fx_adeleDeath", "fx_adeleDeath_"), 24f, 18, fxAlphaMat);
+            map["SoulScatter"] = CreateOrUpdateVfx("Vfx_Death_SoulScatter", LoadSpritesMatching(fxRoot + "/fxAmes", "FXAmes_"), 24f, 15, fxAlphaMat, prewarmCount: 14);
+            map["ScytheBackingAura"] = CreateOrUpdateVfx("Vfx_Death_ScytheBackingAura", LoadSpritesMatching(fxRoot + "/fxAtkCharge", "FXAtkCharge_Faux_"), 30f, 9, fxAlphaMat);
+
+            // True additive FX only: HomingSoul, SoulShard, and InterphaseScream (crisp star/halo rings, NOT FXAtkCharge_Faux!)
+            map["HomingSoul"] = CreateOrUpdateVfx("Vfx_Death_HomingSoul", LoadSpritesMatching(fxRoot, "FXAmesChercheuse"), 24f, 15, addMat, prewarmCount: 6);
+            map["SoulShard"] = CreateOrUpdateVfx("Vfx_Death_SoulShard", LoadSpritesMatching(fxRoot, "soulShard_"), 24f, 15, addMat, prewarmCount: 8);
+            map["InterphaseScream"] = CreateOrUpdateVfx("Vfx_Death_InterphaseScream", LoadInterphaseScreamSprites(), 24f, 16, addMat, prewarmCount: 10);
 
             return map;
         }
 
-        private static VfxDefinition CreateOrUpdateVfx(string assetName, List<Sprite> frames, float fps, int sortingOrder)
+        private static List<Sprite> LoadInterphaseScreamSprites()
+        {
+            string[] candidates =
+            {
+                ReferenceFeedbackVfxRoot + "/fxStar.png",
+                ReferenceFeedbackVfxRoot + "/fxGlowWhite.png",
+                ReferenceFeedbackVfxRoot + "/fxSmallStar.png"
+            };
+
+            var sprites = new List<Sprite>(candidates.Length);
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                Sprite sp = AssetDatabase.LoadAssetAtPath<Sprite>(candidates[i]);
+                if (sp != null)
+                {
+                    sprites.Add(sp);
+                }
+            }
+
+            return sprites;
+        }
+
+        private static VfxDefinition CreateOrUpdateVfx(
+            string assetName,
+            List<Sprite> frames,
+            float fps,
+            int sortingOrder,
+            Material materialOverride,
+            float scale = 1f,
+            int prewarmCount = 3)
         {
             if (frames == null || frames.Count == 0)
             {
@@ -1126,10 +1294,16 @@ namespace DeadCells.BossDeath.Editor
 
             so.FindProperty("_fps").floatValue = fps;
             so.FindProperty("_tint").colorValue = Color.white;
-            so.FindProperty("_scale").floatValue = 1f;
+            so.FindProperty("_scale").floatValue = scale;
             so.FindProperty("_sortingOrder").intValue = sortingOrder;
-            so.FindProperty("_prewarmCount").intValue = 3;
+            so.FindProperty("_prewarmCount").intValue = Mathf.Max(1, prewarmCount);
             so.FindProperty("_unlit").boolValue = true;
+            SerializedProperty matProp = so.FindProperty("_materialOverride");
+            if (matProp != null)
+            {
+                matProp.objectReferenceValue = materialOverride;
+            }
+
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(def);
             return def;
@@ -1180,7 +1354,7 @@ namespace DeadCells.BossDeath.Editor
             PopulateSkillFromCdb(data.BigScytheAtkUp, cdbSkillsById, "bigScytheAtkUp", vfxMap["ScytheSummoning"], vfxMap["BigScytheUp"]);
             PopulateSkillFromCdb(data.ScytheThrow, cdbSkillsById, "scytheThrow", vfxMap["ScytheSummoning"], null);
             PopulateSkillFromCdb(data.SoulShot, cdbSkillsById, "soulShot", vfxMap["SoulShard"], vfxMap["HomingSoul"]);
-            PopulateSkillFromCdb(data.SoulBlast, cdbSkillsById, "soulBlast", vfxMap["InterphaseScream"], vfxMap["SoulBlastExplosion"]);
+            PopulateSkillFromCdb(data.SoulBlast, cdbSkillsById, "soulBlast", vfxMap["SoulBlastCharge"], vfxMap["SoulBlastExplosion"]);
             PopulateSkillFromCdb(data.SoulUltimate, cdbSkillsById, "soulUltimate", vfxMap["SoulDrain"], vfxMap["SoulBlastExplosion"]);
 
             data.Audio.SetEditorClips(
@@ -1214,17 +1388,35 @@ namespace DeadCells.BossDeath.Editor
                 deathDefeatVfx: vfxMap["DeathDefeat"],
                 scytheDeleteVfx: vfxMap["ScytheDelete"],
                 interphaseScreamVfx: vfxMap["InterphaseScream"],
-                soulScatterVfx: vfxMap["SoulScatter"]);
+                soulScatterVfx: vfxMap["SoulScatter"],
+                homingSoulVfx: vfxMap["HomingSoul"],
+                bigScythePreshotBeamVfx: vfxMap["BigScythePreshotBeam"],
+                soulDrainEndVfx: vfxMap["SoulDrainEnd"]);
 
             var soData = new SerializedObject(data);
             SerializedProperty vhProp = soData.FindProperty("_victoryHeading");
             SerializedProperty vdProp = soData.FindProperty("_victoryDescription");
             if (vhProp != null) vhProp.stringValue = CleanVictoryHeading;
             if (vdProp != null) vdProp.stringValue = CleanVictoryDescription;
+
+            SerializedProperty vfxProp = soData.FindProperty("_vfx");
+            if (vfxProp != null)
+            {
+                SetObjectRefRelative(vfxProp, "_soulBlastChargeVfx", vfxMap["SoulBlastCharge"]);
+                SetObjectRefRelative(vfxProp, "_bigScytheDeleteDownVfx", vfxMap["BigScytheDeleteDown"]);
+                SetObjectRefRelative(vfxProp, "_bigScytheDeleteUpVfx", vfxMap["BigScytheDeleteUp"]);
+                SetObjectRefRelative(vfxProp, "_bigScythePreshotGradientVfx", vfxMap["BigScythePreshotGradient"]);
+                SetObjectRefRelative(vfxProp, "_soulDrainLoopVfx", vfxMap["SoulDrainLoop"]);
+                SetObjectRefRelative(vfxProp, "_scytheBackingAuraVfx", vfxMap["ScytheBackingAura"]);
+                SetObjectRefRelative(vfxProp, "_homingSoulVfx", vfxMap["HomingSoul"]);
+                SetObjectRefRelative(vfxProp, "_bigScythePreshotBeamVfx", vfxMap["BigScythePreshotBeam"]);
+                SetObjectRefRelative(vfxProp, "_soulDrainEndVfx", vfxMap["SoulDrainEnd"]);
+            }
+
             soData.ApplyModifiedPropertiesWithoutUndo();
 
             // Apply canonical Phase 1 rebalanced combat profile (1950 HP / fair SoulUltimate) and
-            // 17 additive HDR VFX upgrades so running ImportAll() never reverts playtest polish.
+            // VFX upgrades so running ImportAll() or RebuildParityAssetsFromCli() never reverts playtest polish.
             Material addMat = AssetDatabase.LoadAssetAtPath<Material>(BossDataRoot + "/Mat_BossDeath_Additive.mat");
             if (addMat != null)
             {
@@ -1234,6 +1426,27 @@ namespace DeadCells.BossDeath.Editor
             BossDeathSceneBuilder.ApplyTunedPhase1CombatProfile(data);
             EditorUtility.SetDirty(data);
         }
+
+        private static void SetObjectRefRelative(SerializedProperty parent, string relativePath, UnityEngine.Object value)
+        {
+            SerializedProperty prop = parent.FindPropertyRelative(relativePath);
+            if (prop != null)
+            {
+                prop.objectReferenceValue = value;
+            }
+        }
+
+        private static readonly Dictionary<string, (string Charge, string Release, string Hit)> CanonicalSkillSfxFiles =
+            new Dictionary<string, (string Charge, string Release, string Hit)>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "scytheCombo", ("purpleDLC_Death_scytheCharge01.wav", "purpleDLC_Death_scytheCombo_release.wav", null) },
+                { "bigScytheAtkDown", ("purpleDLC_Death_scytheCharge01.wav", "purpleDLC_Death_scytheDown_release.wav", null) },
+                { "bigScytheAtkUp", ("purpleDLC_Death_scytheCharge01.wav", "purpleDLC_Death_scytheUp_release.wav", null) },
+                { "scytheThrow", ("purpleDLC_Death_scytheCharge01.wav", "purpleDLC_Death_scytheThrow_release.wav", null) },
+                { "soulShot", ("purpleDLC_Death_soulShot_charge.wav", "purpleDLC_Death_soulShot_release.wav", "purpleDLC_Death_soulShot_hit.wav") },
+                { "soulBlast", ("purpleDLC_Death_soulBlast_load.wav", "purpleDLC_Death_soulBlast_end.wav", null) },
+                { "soulUltimate", ("purpleDLC_Death_soulUltimate_release.wav", null, null) }
+            };
 
         private static void PopulateSkillFromCdb(
             BossDeathData.BossSkillConfig target,
@@ -1247,9 +1460,14 @@ namespace DeadCells.BossDeath.Editor
                 return;
             }
 
+            CanonicalSkillSfxFiles.TryGetValue(cdbId, out (string Charge, string Release, string Hit) fallbackSfx);
+
             if (!cdbSkills.TryGetValue(cdbId, out Dictionary<string, object> row) || row == null)
             {
-                target.SetEditorAssets(null, null, null, chargeVfx, executeVfx);
+                AudioClip preservedCharge = target.SfxCharge != null ? target.SfxCharge : LoadAudio(fallbackSfx.Charge);
+                AudioClip preservedRelease = target.SfxRelease != null ? target.SfxRelease : LoadAudio(fallbackSfx.Release);
+                AudioClip preservedHit = target.SfxHit != null ? target.SfxHit : LoadAudio(fallbackSfx.Hit);
+                target.SetEditorAssets(preservedCharge, preservedRelease, preservedHit, chargeVfx, executeVfx);
                 return;
             }
 
@@ -1310,10 +1528,17 @@ namespace DeadCells.BossDeath.Editor
                 chargeAnimSpeed: chargeAnimSpd > 0f ? chargeAnimSpd : 1f,
                 execAnimSpeed: execAnimSpd > 0f ? execAnimSpd : 1f);
 
-            AudioClip sfxCharge = LoadAudioFromCdbRelPath(GetString(row, "sfxCharge"));
-            AudioClip sfxRelease = LoadAudioFromCdbRelPath(GetString(row, "sfxRelease"));
-            AudioClip sfxHit = LoadAudioFromCdbRelPath(GetString(row, "sfxHit"));
+            AudioClip sfxCharge = FirstNonNullAudio(LoadAudioFromCdbRelPath(GetString(row, "sfxCharge")), target.SfxCharge, LoadAudio(fallbackSfx.Charge));
+            AudioClip sfxRelease = FirstNonNullAudio(LoadAudioFromCdbRelPath(GetString(row, "sfxRelease")), target.SfxRelease, LoadAudio(fallbackSfx.Release));
+            AudioClip sfxHit = FirstNonNullAudio(LoadAudioFromCdbRelPath(GetString(row, "sfxHit")), target.SfxHit, LoadAudio(fallbackSfx.Hit));
             target.SetEditorAssets(sfxCharge, sfxRelease, sfxHit, chargeVfx, executeVfx);
+        }
+
+        private static AudioClip FirstNonNullAudio(AudioClip primary, AudioClip secondary, AudioClip tertiary)
+        {
+            if (primary != null) return primary;
+            if (secondary != null) return secondary;
+            return tertiary;
         }
 
         private static BossDeathData.ChestTrackClip[] ParseSpine2ChestTracks(out Vector2 defaultOffsetFromCenter)
@@ -1556,6 +1781,15 @@ namespace DeadCells.BossDeath.Editor
 
         private static List<Sprite> LoadSpritesMatching(string assetFolder, string filePrefix)
         {
+            return LoadSpritesMatchingFrameRange(assetFolder, filePrefix, int.MinValue, int.MaxValue);
+        }
+
+        private static List<Sprite> LoadSpritesMatchingFrameRange(
+            string assetFolder,
+            string filePrefix,
+            int minFrameIndex,
+            int maxFrameIndex)
+        {
             List<string> pngs = CollectAssetPngs(assetFolder);
             var pairs = new List<(int index, string name, Sprite sprite)>();
 
@@ -1583,14 +1817,19 @@ namespace DeadCells.BossDeath.Editor
                     }
                 }
 
+                Match m = FrameSuffixRegex.Match(fileName);
+                int idx = m.Success ? int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) : i;
+                if (idx < minFrameIndex || idx > maxFrameIndex)
+                {
+                    continue;
+                }
+
                 Sprite sp = AssetDatabase.LoadAssetAtPath<Sprite>(path);
                 if (sp == null)
                 {
                     continue;
                 }
 
-                Match m = FrameSuffixRegex.Match(fileName);
-                int idx = m.Success ? int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) : i;
                 pairs.Add((idx, fileName, sp));
             }
 

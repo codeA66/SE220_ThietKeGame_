@@ -24,6 +24,11 @@ namespace DeadCells.BossDeath
         private const float MaxTurnAngleRad = MaxTurnAngleDeg * Mathf.Deg2Rad;
         private const float DeadCellsTickHz = 30f;
         private const float HomingAccelSpeedRatio = 0.12f;
+        private const float CometTrailDurationSeconds = 0.18f;
+
+        private static readonly Color CometTrailStartColor = new Color32(0, 119, 255, 242); // #0077FF crisp cyan
+        private static readonly Color CometTrailEndColor = new Color32(0, 119, 255, 0);
+        private static readonly Color DissipateCyanColor = new Color32(0, 174, 255, 255);   // #00AEFF electric cyan
 
         [Header("Defaults & Feedback")]
         [SerializeField] private float _radiusUnits = DefaultRadiusUnits;
@@ -166,6 +171,7 @@ namespace DeadCells.BossDeath
             // so pooled TrailRenderers never draw a full-arena streak from the previous death position.
             SyncTransform();
             TrailRenderer trail = ResolveTrailRenderer();
+            ConfigureCometTrail(trail);
             trail?.Clear();
 
             if (gameObject != null && !gameObject.activeSelf)
@@ -331,10 +337,18 @@ namespace DeadCells.BossDeath
                 }
             }
 
-            if (_vfxSpawner != null && _hitVfx != null)
+            SpawnDissipateVfx();
+        }
+
+        private void SpawnDissipateVfx()
+        {
+            if (_vfxSpawner == null || _hitVfx == null)
             {
-                _vfxSpawner.Play(_hitVfx, new Vector3(_position.x, _position.y, transform.position.z));
+                return;
             }
+
+            PooledVfx vfx = _vfxSpawner.PlayHandle(_hitVfx, _position, flipX: false, scale: 0.95f);
+            vfx?.SetTintOverride(DissipateCyanColor);
         }
 
         private void Finish(bool hitTarget)
@@ -347,6 +361,11 @@ namespace DeadCells.BossDeath
             HasHitTarget = hitTarget;
             IsExpired = !hitTarget;
             _initialized = false;
+
+            if (!hitTarget)
+            {
+                SpawnDissipateVfx();
+            }
 
             Action<HomingSoulProjectile> callback = _onExpiredOrHit;
             _onExpiredOrHit = null;
@@ -387,6 +406,23 @@ namespace DeadCells.BossDeath
             }
 
             return col.GetComponentInParent<Health>();
+        }
+
+        private static void ConfigureCometTrail(TrailRenderer trail)
+        {
+            if (trail == null)
+            {
+                return;
+            }
+
+            trail.time = CometTrailDurationSeconds;
+            trail.startColor = CometTrailStartColor;
+            trail.endColor = CometTrailEndColor;
+            trail.widthCurve = new AnimationCurve(
+                new Keyframe(0f, 0.20f),
+                new Keyframe(0.45f, 0.11f),
+                new Keyframe(1f, 0.0f));
+            trail.widthMultiplier = 1f;
         }
 
         private TrailRenderer ResolveTrailRenderer()

@@ -18,7 +18,6 @@ namespace DeadCells.BossDeath
         public const float DefaultHitboxWidthUnits = 7.5f;
         public const float DefaultHitboxHeightUnits = 3.0f;
         public const float DefaultPerTargetCooldownSeconds = 1.0f;
-        private const float SpinDegreesPerSecond = 720f;
 
         private struct TargetCooldown
         {
@@ -28,6 +27,8 @@ namespace DeadCells.BossDeath
 
         [Header("Visual & Hitbox Defaults")]
         [SerializeField] private Transform _visualTransform;
+        [SerializeField] private SpriteRenderer _visualSpriteRenderer;
+        [SerializeField] private SpriteRenderer _backingAuraRenderer;
         [SerializeField] private float _hitboxWidthUnits = DefaultHitboxWidthUnits;
         [SerializeField] private float _hitboxHeightUnits = DefaultHitboxHeightUnits;
         [SerializeField] private float _perTargetCooldownSeconds = DefaultPerTargetCooldownSeconds;
@@ -55,6 +56,13 @@ namespace DeadCells.BossDeath
         public float HitboxHeightUnits => _hitboxHeightUnits;
         public bool HasReachedTarget { get; private set; }
         public int Damage => _damage;
+        public SpriteRenderer VisualSpriteRenderer => _visualSpriteRenderer;
+        public SpriteRenderer BackingAuraRenderer => _backingAuraRenderer;
+
+        private void Awake()
+        {
+            ResolveVisualRenderers();
+        }
 
         public void Initialize(
             Vector2 startPos,
@@ -105,6 +113,8 @@ namespace DeadCells.BossDeath
                 _velocity = (toTarget / dist) * _speedUnitsPerSec;
             }
 
+            ResolveVisualRenderers();
+            ResetVisualRotationAndSyncFacing();
             SyncTransform();
             _initialized = true;
         }
@@ -146,12 +156,73 @@ namespace DeadCells.BossDeath
                 SyncTransform();
             }
 
-            if (_visualTransform != null)
+            SyncVisualFlipAndVisibility();
+            EvaluateHitbox();
+        }
+
+        private void ResolveVisualRenderers()
+        {
+            if (_backingAuraRenderer == null)
             {
-                _visualTransform.Rotate(0f, 0f, -_facingDirection * SpinDegreesPerSecond * dt);
+                Transform auraTr = transform.Find("BackingAura");
+                if (auraTr != null)
+                {
+                    auraTr.TryGetComponent(out _backingAuraRenderer);
+                }
             }
 
-            EvaluateHitbox();
+            if (_visualSpriteRenderer == null && _visualTransform != null)
+            {
+                _visualTransform.TryGetComponent(out _visualSpriteRenderer);
+            }
+
+            if (_visualSpriteRenderer == null)
+            {
+                SpriteRenderer[] renderers = GetComponentsInChildren<SpriteRenderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    if (renderers[i] != null && renderers[i] != _backingAuraRenderer)
+                    {
+                        _visualSpriteRenderer = renderers[i];
+                        if (_visualTransform == null)
+                        {
+                            _visualTransform = _visualSpriteRenderer.transform;
+                        }
+
+                        break;
+                    }
+                }
+            }
+        }
+
+        private void ResetVisualRotationAndSyncFacing()
+        {
+            if (_visualTransform != null)
+            {
+                _visualTransform.localRotation = Quaternion.identity;
+            }
+
+            if (_backingAuraRenderer != null)
+            {
+                _backingAuraRenderer.transform.localRotation = Quaternion.identity;
+            }
+
+            SyncVisualFlipAndVisibility();
+        }
+
+        private void SyncVisualFlipAndVisibility()
+        {
+            bool flipX = _facingDirection < 0;
+            if (_visualSpriteRenderer != null)
+            {
+                _visualSpriteRenderer.flipX = flipX;
+            }
+
+            if (_backingAuraRenderer != null)
+            {
+                _backingAuraRenderer.flipX = flipX;
+                _backingAuraRenderer.enabled = _visualSpriteRenderer == null || _visualSpriteRenderer.enabled;
+            }
         }
 
         public bool IsTargetOnCooldown(Health target)

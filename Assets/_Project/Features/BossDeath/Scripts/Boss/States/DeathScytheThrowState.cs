@@ -1,4 +1,6 @@
+using System;
 using DeadCells.Core.StateMachine;
+using DeadCells.VFX;
 using UnityEngine;
 
 namespace DeadCells.BossDeath
@@ -45,6 +47,8 @@ namespace DeadCells.BossDeath
 
         private readonly DeathContext _ctx;
 
+        private PooledVfx _activeSummonVfx;
+        private uint _activeSummonVfxToken;
         private SubPhase _subPhase;
         private bool _fromComboChain;
         private float _chargeMultiplier = 1f;
@@ -54,6 +58,8 @@ namespace DeadCells.BossDeath
         private float _phaseTimer;
         private float _chargeDuration;
         private float _waitDuration;
+        private int _chargeAnimStage;
+        private bool _endNoSythePlayed;
         private bool _followUpFinished;
 
         public SubPhase CurrentSubPhase => _subPhase;
@@ -119,6 +125,7 @@ namespace DeadCells.BossDeath
 
         public void Exit()
         {
+            ReleaseHandle(ref _activeSummonVfx, ref _activeSummonVfxToken);
             if (_subPhase == SubPhase.RunningFollowUp)
             {
                 if (SelectedFollowUp == DeathAction.SoulBlast)
@@ -203,14 +210,38 @@ namespace DeadCells.BossDeath
             _ctx.HasSuperArmor = false;
             _ctx.ActiveSkillInterruptCallback = OnInterruptedDuringCharge;
 
-            string chargeClip = _fromComboChain ? "lanceFaux_charge" : "invocation_start";
-            _ctx.Animator.PlayState(chargeClip, skill != null ? skill.ChargeAnimSpeed : 1f);
-            _ctx.BurstCloakWisps(14);
-            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.ScytheSummoningVfx != null)
+            float chargeAnimSpeed = skill != null ? skill.ChargeAnimSpeed : 1f;
+            ReleaseHandle(ref _activeSummonVfx, ref _activeSummonVfxToken);
+
+            if (_fromComboChain)
             {
-                _ctx.Vfx.Play(_ctx.Data.Vfx.ScytheSummoningVfx, _ctx.CenterPosition, flipX: _throwDirection < 0, scale: 1.15f);
+                _chargeAnimStage = 1;
+                _ctx.Animator.PlayState("lanceFaux_load", chargeAnimSpeed);
+            }
+            else
+            {
+                _chargeAnimStage = 0;
+                _ctx.Animator.PlayState("invocation_start", chargeAnimSpeed);
+                if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.ScytheSummoningVfx != null)
+                {
+                    _activeSummonVfx = _ctx.Vfx.PlayHandle(
+                        _ctx.Data.Vfx.ScytheSummoningVfx,
+                        _ctx.FootWorldPosition,
+                        flipX: _throwDirection < 0,
+                        scale: 1.0f);
+                    _activeSummonVfxToken = _activeSummonVfx != null ? _activeSummonVfx.PlaybackToken : 0u;
+                    if (_activeSummonVfx != null && _ctx.BossVisualTransform != null)
+                    {
+                        _activeSummonVfx.AttachTo(
+                            _ctx.BossVisualTransform,
+                            _ctx.BossVisualFootLocalOffset,
+                            syncFlip: true,
+                            flipSource: _ctx.BossSpriteRenderer);
+                    }
+                }
             }
 
+            _ctx.BurstCloakWisps(14);
             if (skill != null)
             {
                 _ctx.PlaySfx(skill.SfxCharge);
@@ -220,6 +251,21 @@ namespace DeadCells.BossDeath
         private void TickCharge(float dt)
         {
             _phaseTimer += dt;
+            BossDeathData.BossSkillConfig skill = _ctx.Data != null ? _ctx.Data.ScytheThrow : null;
+            float chargeAnimSpeed = skill != null ? skill.ChargeAnimSpeed : 1f;
+
+            if (_chargeAnimStage == 0 && _ctx.Animator.IsCurrentStateFinished())
+            {
+                _chargeAnimStage = 1;
+                ReleaseHandle(ref _activeSummonVfx, ref _activeSummonVfxToken);
+                _ctx.Animator.PlayState("lanceFaux_load", chargeAnimSpeed);
+            }
+            else if (_chargeAnimStage == 1 && _ctx.Animator.IsCurrentStateFinished())
+            {
+                _chargeAnimStage = 2;
+                _ctx.Animator.PlayState("lanceFaux_charge", chargeAnimSpeed);
+            }
+
             if (_phaseTimer >= _chargeDuration)
             {
                 ExecuteThrow();
@@ -228,6 +274,7 @@ namespace DeadCells.BossDeath
 
         private void ExecuteThrow()
         {
+            ReleaseHandle(ref _activeSummonVfx, ref _activeSummonVfxToken);
             BossDeathData.BossSkillConfig skill = _ctx.Data != null ? _ctx.Data.ScytheThrow : null;
 
             _ctx.IsChargingSkill = false;
@@ -237,11 +284,8 @@ namespace DeadCells.BossDeath
             _ctx.PutSkillOnCooldown(DeathSkillId.ScytheThrow);
 
             _ctx.Motor.SetFacing(_throwDirection);
+            _endNoSythePlayed = false;
             _ctx.Animator.PlayState("lanceFaux_end", skill != null ? skill.ExecAnimSpeed : 1f);
-            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.ScytheComboSwingVfx != null)
-            {
-                _ctx.Vfx.Play(_ctx.Data.Vfx.ScytheComboSwingVfx, _ctx.CenterPosition, flipX: _throwDirection < 0, scale: 1.15f);
-            }
 
             _ctx.BurstCloakWisps(14);
             _ctx.CameraFollow?.Shake(0.20f, 0.16f);
@@ -312,6 +356,14 @@ namespace DeadCells.BossDeath
         private void TickPreFollowUpWait(float dt)
         {
             _phaseTimer += dt;
+            if (!_endNoSythePlayed &&
+                string.Equals(_ctx.Animator.CurrentClipName, "lanceFaux_end", StringComparison.Ordinal) &&
+                _ctx.Animator.IsCurrentStateFinished())
+            {
+                _endNoSythePlayed = true;
+                _ctx.Animator.PlayState("lanceFaux_endNoSythe");
+            }
+
             if (_phaseTimer < _waitDuration)
             {
                 return;
@@ -411,10 +463,6 @@ namespace DeadCells.BossDeath
             _ctx.Motor.MoveConstantTo(scythePos, dashSpeed, _ctx.SpeedMultiplier);
             _ctx.Animator.PlayState("lanceFauxDash_charge");
             _ctx.BurstCloakWisps(14);
-            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.InterphaseScreamVfx != null)
-            {
-                _ctx.Vfx.Play(_ctx.Data.Vfx.InterphaseScreamVfx, _ctx.CenterPosition, scale: 0.90f);
-            }
         }
 
         private void TickDashingToScythe(float dt)
@@ -446,11 +494,8 @@ namespace DeadCells.BossDeath
 
         private void CompleteThrowAndCleanup()
         {
-            if (_ctx.Vfx != null && _ctx.Data != null && _ctx.Data.Vfx.SoulScatterVfx != null)
-            {
-                _ctx.Vfx.Play(_ctx.Data.Vfx.SoulScatterVfx, _ctx.CenterPosition, scale: 1.15f);
-            }
-
+            ReleaseHandle(ref _activeSummonVfx, ref _activeSummonVfxToken);
+            _ctx.BurstCloakWisps(10);
             _ctx.DestroyActiveScythe();
             _ctx.Motor.StopImmediate();
             _ctx.HasSuperArmor = false;
@@ -465,12 +510,24 @@ namespace DeadCells.BossDeath
 
         private void OnInterruptedDuringCharge()
         {
+            ReleaseHandle(ref _activeSummonVfx, ref _activeSummonVfxToken);
             _ctx.HasSuperArmor = false;
             _fromComboChain = false;
             _chargeMultiplier = 1f;
             _ctx.PutSkillOnCooldown(DeathSkillId.ScytheThrow);
             BossDeathData.BossSkillConfig skill = _ctx.Data != null ? _ctx.Data.ScytheThrow : null;
             _ctx.LockAi(skill != null ? skill.InterruptAiLockSeconds : 0.4f);
+        }
+
+        private static void ReleaseHandle(ref PooledVfx handle, ref uint token)
+        {
+            if (handle != null)
+            {
+                handle.StopAndRelease(token);
+                handle = null;
+            }
+
+            token = 0u;
         }
 
         private Vector2 GetScythePosition()

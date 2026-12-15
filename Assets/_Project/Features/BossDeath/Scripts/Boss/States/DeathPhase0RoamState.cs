@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using DeadCells.Core.StateMachine;
 using UnityEngine;
@@ -11,12 +12,15 @@ namespace DeadCells.BossDeath
     public sealed class DeathPhase0RoamState : IState
     {
         private const float ArenaEdgeMarginUnits = 0.6f;
+        private const float LocomotionVelocityThreshold = 0.35f;
 
         private readonly DeathContext _ctx;
         private readonly List<Vector2> _validScratch = new List<Vector2>(12);
 
         private float _sickleWaveTimer;
         private int _swaySign = 1;
+        private int _lastFacing = -1;
+        private bool _isPlayingFlipSide;
 
         public Vector2 CurrentDestination { get; private set; }
         public bool IsPaused { get; private set; }
@@ -32,9 +36,15 @@ namespace DeadCells.BossDeath
             IsPaused = false;
             PauseRemaining = 0f;
             _swaySign = 1;
+            _lastFacing = _ctx.Motor.FacingDirection != 0 ? _ctx.Motor.FacingDirection : -1;
+            _isPlayingFlipSide = false;
             Vector2 waveRange = _ctx.Data != null ? _ctx.Data.SickleWaveIntervalRange : new Vector2(5f, 8f);
             _sickleWaveTimer = _ctx.Controller.NextRandom(waveRange.x, waveRange.y);
-            _ctx.Animator.PlayState("idle");
+            if (!_ctx.Animator.IsRecoveryClipActive || _ctx.Animator.IsCurrentStateFinished())
+            {
+                _ctx.Animator.PlayState("idle");
+            }
+
             PickNextDestination();
         }
 
@@ -42,6 +52,7 @@ namespace DeadCells.BossDeath
         {
             IsPaused = false;
             PauseRemaining = 0f;
+            _isPlayingFlipSide = false;
         }
 
         public void Tick()
@@ -53,6 +64,7 @@ namespace DeadCells.BossDeath
             }
 
             TickSickleWaves(dt);
+            UpdateLocomotionAnimation();
 
             if (IsPaused)
             {
@@ -76,6 +88,54 @@ namespace DeadCells.BossDeath
         }
 
         public void FixedTick() { }
+
+        private void UpdateLocomotionAnimation()
+        {
+            int facing = _ctx.Motor.FacingDirection != 0 ? _ctx.Motor.FacingDirection : 1;
+
+            if (_ctx.Animator.IsRecoveryClipActive && !_ctx.Animator.IsCurrentStateFinished())
+            {
+                _lastFacing = facing;
+                return;
+            }
+
+            if (_isPlayingFlipSide)
+            {
+                if (string.Equals(_ctx.Animator.CurrentClipName, "walk_flipSide", StringComparison.Ordinal) &&
+                    !_ctx.Animator.IsCurrentStateFinished())
+                {
+                    _lastFacing = facing;
+                    return;
+                }
+
+                _isPlayingFlipSide = false;
+            }
+
+            float vx = IsPaused ? 0f : _ctx.Motor.Velocity.x;
+            float signedVx = vx * facing;
+            string currentClip = _ctx.Animator.CurrentClipName;
+
+            if (facing != _lastFacing &&
+                Mathf.Abs(vx) > LocomotionVelocityThreshold &&
+                (string.Equals(currentClip, "walk", StringComparison.Ordinal) ||
+                 string.Equals(currentClip, "walkBack", StringComparison.Ordinal)))
+            {
+                _lastFacing = facing;
+                _isPlayingFlipSide = true;
+                _ctx.Animator.PlayState("walk_flipSide");
+                return;
+            }
+
+            _lastFacing = facing;
+            string desiredClip = signedVx > LocomotionVelocityThreshold
+                ? "walk"
+                : (signedVx < -LocomotionVelocityThreshold ? "walkBack" : "idle");
+
+            if (!string.Equals(currentClip, desiredClip, StringComparison.Ordinal))
+            {
+                _ctx.Animator.PlayState(desiredClip);
+            }
+        }
 
         private void PickNextDestination()
         {
