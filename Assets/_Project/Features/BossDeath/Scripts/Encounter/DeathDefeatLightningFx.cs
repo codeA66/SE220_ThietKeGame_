@@ -4,9 +4,16 @@ using UnityEngine.Rendering.Universal;
 
 namespace DeadCells.BossDeath
 {
+    public enum DeathLightningPalette
+    {
+        Phase1SpectralCyan = 0,
+        Phase2CrimsonGoldEclipse = 1
+    }
+
     /// <summary>
-    /// World-space cathedral sky-vortex lightning strike for DeathDefeatState Beat 7 (Death.hx:2482-2490).
-    /// Renders a jagged HDR cyan-white main bolt, two secondary fork branches, a vertical volumetric
+    /// World-space cathedral sky-vortex lightning strike for DeathDefeatState Beat 7 (Death.hx:2482-2490)
+    /// and Phase 2 Awakening Sequence E Beat E4 (Crimson-Gold Eclipse palette).
+    /// Renders a jagged HDR main bolt, two secondary fork branches, a vertical volumetric
     /// light column, an expanding disintegration halo, and a dynamic Point Light2D illuminating the arena
     /// with TEaseIn quadratic decay strictly on unscaled time. Zero per-frame allocations.
     /// </summary>
@@ -22,6 +29,7 @@ namespace DeadCells.BossDeath
         private const float ImpactHaloStartScale = 0.45f;
         private const float ImpactHaloEndScale = 1.95f;
 
+        // Phase 1 Spectral Cyan palette (default — 100% preserved)
         private static readonly Color CoreBoltStartColor = new Color(0.95f, 1.00f, 1.00f, 1f);
         private static readonly Color CoreBoltEndColor = new Color(0.55f, 0.96f, 1.00f, 1f);
         private static readonly Color OuterCoronaStartColor = new Color(0.35f, 0.90f, 1.00f, 0.34f);
@@ -30,6 +38,18 @@ namespace DeadCells.BossDeath
         private static readonly Color BranchEndColor = new Color(0.62f, 0.47f, 1.00f, 0.0f);
         private static readonly Color BeamBaseColor = new Color(0.42f, 0.88f, 1.00f, 0.34f);
         private static readonly Color ImpactHaloBaseColor = new Color(0.72f, 0.96f, 1.00f, 0.72f);
+        private static readonly Color Phase1StrikeLightDefaultColor = new Color32(156, 246, 255, 255); // #9CF6FF
+
+        // Phase 2 Crimson-Gold Eclipse palette (#FFF6D6 core, #D9A74A/#D12F3F corona & forks)
+        private static readonly Color Phase2CoreBoltStartColor = new Color32(255, 246, 214, 255);      // #FFF6D6
+        private static readonly Color Phase2CoreBoltEndColor = new Color32(255, 209, 102, 255);        // #FFD166
+        private static readonly Color Phase2OuterCoronaStartColor = new Color(0.851f, 0.655f, 0.290f, 0.42f); // #D9A74A
+        private static readonly Color Phase2OuterCoronaEndColor = new Color(0.820f, 0.184f, 0.247f, 0.24f);   // #D12F3F
+        private static readonly Color Phase2BranchStartColor = new Color(0.851f, 0.655f, 0.290f, 0.94f);      // #D9A74A
+        private static readonly Color Phase2BranchEndColor = new Color(0.820f, 0.184f, 0.247f, 0.0f);         // #D12F3F
+        private static readonly Color Phase2BeamBaseColor = new Color(0.86f, 0.44f, 0.24f, 0.36f);
+        private static readonly Color Phase2ImpactHaloBaseColor = new Color(0.96f, 0.68f, 0.28f, 0.78f);
+        private static readonly Color Phase2StrikeLightColor = new Color32(255, 212, 122, 255);        // #FFD47A
 
         private static readonly float[] PrimaryOffsetsA = { 0f, -0.52f, 0.44f, -0.78f, 0.56f, -0.36f, 0.68f, -0.48f, 0.34f, -0.26f, 0.14f, 0f };
         private static readonly float[] PrimaryOffsetsB = { 0f, -0.34f, 0.62f, -0.46f, 0.74f, -0.58f, 0.38f, -0.62f, 0.42f, -0.18f, 0.08f, 0f };
@@ -59,11 +79,15 @@ namespace DeadCells.BossDeath
         private bool _usedVariantB;
         private Vector2 _skyOrigin;
         private Vector2 _impactTarget;
+        private DeathLightningPalette _activePalette = DeathLightningPalette.Phase1SpectralCyan;
+        private Color _cachedPhase1LightColor = Phase1StrikeLightDefaultColor;
+        private bool _hasCachedPhase1LightColor;
 
         public bool IsActive => _active;
         public float CurrentIntensity { get; private set; }
         public Vector2 LastStrikeOrigin => _skyOrigin;
         public Vector2 LastStrikeTarget => _impactTarget;
+        public DeathLightningPalette ActivePalette => _activePalette;
         public LineRenderer PrimaryBolt => _primaryBolt;
         public LineRenderer OuterGlowBolt => _outerGlowBolt;
         public LineRenderer BranchLeft => _branchLeft;
@@ -79,6 +103,7 @@ namespace DeadCells.BossDeath
                 _hitStop = FindAnyObjectByType<HitStop>();
             }
 
+            CachePhase1LightColor();
             ClearImmediate();
         }
 
@@ -115,11 +140,24 @@ namespace DeadCells.BossDeath
             _strikeLight = strikeLight;
             _hitStop = hitStop;
             _lightPeakIntensity = Mathf.Max(0.5f, lightPeakIntensity);
+            _hasCachedPhase1LightColor = false;
+            CachePhase1LightColor();
             ClearImmediate();
         }
 
         public void PlayStrike(Vector2 bossCenter, Vector2 lightningSkyPos, float durationSeconds = DefaultStrikeDurationSeconds)
         {
+            PlayStrike(bossCenter, lightningSkyPos, durationSeconds, DeathLightningPalette.Phase1SpectralCyan);
+        }
+
+        public void PlayStrike(
+            Vector2 bossCenter,
+            Vector2 lightningSkyPos,
+            float durationSeconds,
+            DeathLightningPalette palette)
+        {
+            CachePhase1LightColor();
+            _activePalette = palette;
             float topY = Mathf.Max(lightningSkyPos.y + SkyTopExtraHeightUnits, bossCenter.y + 10.0f);
             _skyOrigin = new Vector2(lightningSkyPos.x, topY);
             _impactTarget = bossCenter;
@@ -207,6 +245,10 @@ namespace DeadCells.BossDeath
             if (_strikeLight != null)
             {
                 _strikeLight.intensity = 0f;
+                if (_hasCachedPhase1LightColor)
+                {
+                    _strikeLight.color = _cachedPhase1LightColor;
+                }
                 _strikeLight.enabled = false;
             }
         }
@@ -296,12 +338,23 @@ namespace DeadCells.BossDeath
             float glareIntensity = clamped * flashScale;
             CurrentIntensity = clamped;
 
+            bool isPhase2 = _activePalette == DeathLightningPalette.Phase2CrimsonGoldEclipse;
+            Color coreStart = isPhase2 ? Phase2CoreBoltStartColor : CoreBoltStartColor;
+            Color coreEnd = isPhase2 ? Phase2CoreBoltEndColor : CoreBoltEndColor;
+            Color coronaStart = isPhase2 ? Phase2OuterCoronaStartColor : OuterCoronaStartColor;
+            Color coronaEnd = isPhase2 ? Phase2OuterCoronaEndColor : OuterCoronaEndColor;
+            Color branchStart = isPhase2 ? Phase2BranchStartColor : BranchStartColor;
+            Color branchEnd = isPhase2 ? Phase2BranchEndColor : BranchEndColor;
+            Color beamBase = isPhase2 ? Phase2BeamBaseColor : BeamBaseColor;
+            Color impactHaloBase = isPhase2 ? Phase2ImpactHaloBaseColor : ImpactHaloBaseColor;
+            Color lightColor = isPhase2 ? Phase2StrikeLightColor : (_hasCachedPhase1LightColor ? _cachedPhase1LightColor : Phase1StrikeLightDefaultColor);
+
             if (_primaryBolt != null)
             {
                 _primaryBolt.enabled = clamped > 0.01f;
                 _primaryBolt.widthMultiplier = Mathf.Lerp(0.08f, 0.34f, clamped);
-                Color s = CoreBoltStartColor;
-                Color e = CoreBoltEndColor;
+                Color s = coreStart;
+                Color e = coreEnd;
                 s.a *= coreIntensity;
                 e.a *= coreIntensity;
                 _primaryBolt.startColor = s;
@@ -312,22 +365,22 @@ namespace DeadCells.BossDeath
             {
                 _outerGlowBolt.enabled = glareIntensity > 0.01f;
                 _outerGlowBolt.widthMultiplier = Mathf.Lerp(0.45f, 1.35f, clamped);
-                Color s = OuterCoronaStartColor;
-                Color e = OuterCoronaEndColor;
+                Color s = coronaStart;
+                Color e = coronaEnd;
                 s.a *= glareIntensity;
                 e.a *= glareIntensity;
                 _outerGlowBolt.startColor = s;
                 _outerGlowBolt.endColor = e;
             }
 
-            ApplyBranchVisual(_branchLeft, coreIntensity * 0.90f);
-            ApplyBranchVisual(_branchRight, coreIntensity * 0.85f);
+            ApplyBranchVisual(_branchLeft, coreIntensity * 0.90f, branchStart, branchEnd);
+            ApplyBranchVisual(_branchRight, coreIntensity * 0.85f, branchStart, branchEnd);
 
             if (_beamGlow != null)
             {
                 _beamGlow.enabled = glareIntensity > 0.01f;
-                Color c = BeamBaseColor;
-                c.a = BeamBaseColor.a * glareIntensity;
+                Color c = beamBase;
+                c.a = beamBase.a * glareIntensity;
                 _beamGlow.color = c;
             }
 
@@ -336,19 +389,29 @@ namespace DeadCells.BossDeath
                 _impactHalo.enabled = glareIntensity > 0.01f;
                 float scale = Mathf.Lerp(ImpactHaloStartScale, ImpactHaloEndScale, 1f - Mathf.Pow(1f - normalizedTime, 2f));
                 _impactHalo.transform.localScale = new Vector3(scale, scale, 1f);
-                Color c = ImpactHaloBaseColor;
-                c.a = ImpactHaloBaseColor.a * glareIntensity;
+                Color c = impactHaloBase;
+                c.a = impactHaloBase.a * glareIntensity;
                 _impactHalo.color = c;
             }
 
             if (_strikeLight != null)
             {
                 _strikeLight.enabled = glareIntensity > 0.01f;
+                _strikeLight.color = lightColor;
                 _strikeLight.intensity = _lightPeakIntensity * glareIntensity;
             }
         }
 
-        private static void ApplyBranchVisual(LineRenderer line, float alpha01)
+        private void CachePhase1LightColor()
+        {
+            if (!_hasCachedPhase1LightColor && _strikeLight != null)
+            {
+                _cachedPhase1LightColor = _strikeLight.color;
+                _hasCachedPhase1LightColor = true;
+            }
+        }
+
+        private static void ApplyBranchVisual(LineRenderer line, float alpha01, Color startColor, Color endColor)
         {
             if (line == null)
             {
@@ -357,8 +420,8 @@ namespace DeadCells.BossDeath
 
             line.enabled = alpha01 > 0.01f;
             line.widthMultiplier = Mathf.Lerp(0.05f, 0.19f, alpha01);
-            Color s = BranchStartColor;
-            Color e = BranchEndColor;
+            Color s = startColor;
+            Color e = endColor;
             s.a *= alpha01;
             line.startColor = s;
             line.endColor = e;

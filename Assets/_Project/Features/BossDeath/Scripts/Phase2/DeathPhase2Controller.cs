@@ -28,6 +28,13 @@ namespace DeadCells.BossDeath
         private const float HitImpactSfxCooldownSeconds = 0.045f;
         private const float HitImpactPitchMin = 0.95f;
         private const float HitImpactPitchMax = 1.05f;
+        private const float VisualHoverBobSpeed2A = 2.65f;
+        private const float VisualHoverBobSpeed2B = 3.25f;
+        private const float VisualHoverBobAmp2A = 0.13f;
+        private const float VisualHoverBobAmp2B = 0.16f;
+        private const float VisualMaxBankAngleDeg = 9.5f;
+        private const float VisualBankVelocityFactor = 0.85f;
+        private const float VisualTeleportSnapDistanceSq = 4.0f;
 
         [Header("Configuration & Scene References")]
         [SerializeField] private BossDeathPhase2Data _data;
@@ -78,6 +85,24 @@ namespace DeadCells.BossDeath
         private float _lastHitImpactSfxTime = float.NegativeInfinity;
         private AudioSource _hitImpactSfxSource;
 
+        // Presentation-only visual motion polish (strictly on Visual child, never mutates Motor/Hitbox/Root!)
+        private Transform _visualTransform;
+        private Vector3 _visualBaseLocalPos;
+        private Quaternion _visualBaseLocalRot = Quaternion.identity;
+        private Vector3 _visualBaseLocalScale = Vector3.one;
+        private bool _hasVisualBaseTransform;
+        private Vector2 _prevMotorPos;
+        private Vector2 _curMotorPos;
+        private Vector2 _smoothedVisualVelocity;
+        private float _prevVisualSpeed;
+        private float _visualHoverPhase;
+        private float _visualBreathPhase;
+        private float _visualScaleX = 1f;
+        private float _visualScaleY = 1f;
+        private float _currentVisualBobOffsetY;
+        private float _currentVisualBankAngleDeg;
+        private bool _wasChargingSkill;
+
         public Func<float> Clock { get; set; }
         public Func<CancellationToken, Awaitable> DefeatSequenceRunner { get; set; }
         public bool AutoStepInUnityLifecycle { get; set; } = true;
@@ -108,6 +133,9 @@ namespace DeadCells.BossDeath
             (_fsm.Current is IDeathPhase2State p2State && p2State.GrantsSuperArmor);
         public int HitImpactSfxPlayCount { get; private set; }
         public float LastHitImpactSfxPitch { get; private set; } = 1f;
+        public float CurrentVisualBobOffsetY => _currentVisualBobOffsetY;
+        public float CurrentVisualBankAngleDeg => _currentVisualBankAngleDeg;
+        public Vector2 CurrentVisualSquashScale => new Vector2(_visualScaleX, _visualScaleY);
 
         public string PhaseId => _data != null ? _data.PhaseId : "death-phase-2";
         public string DisplayName => _data != null ? _data.DisplayName : "DEATH, STORM-CROWNED";
@@ -127,8 +155,16 @@ namespace DeadCells.BossDeath
             }
         }
 
+        private void OnDisable()
+        {
+            CrossRendState?.CancelReturnRibbon();
+            BlinkReapState?.ClearPresentation();
+            ResetVisualMotionImmediate();
+        }
+
         private void OnDestroy()
         {
+            BlinkReapState?.DisposePresentation();
             UnhookHealthEvents();
             if (Context != null)
             {
@@ -278,6 +314,8 @@ namespace DeadCells.BossDeath
             Context.Pools.ReturnAllToPool();
             Context.Pools.Prewarm(transform);
             Context.Motor.SnapTo(transform.position);
+            ResetVisualMotionImmediate();
+            Context.SuppressPhase1LingeringFx(clearActiveVfxPool: true);
             Context.ApplyStageVisuals(DeathPhase2Stage.Stage2A);
             Context.SetBossVisualVisible(true);
 
@@ -292,6 +330,7 @@ namespace DeadCells.BossDeath
         public void BeginCombat()
         {
             EnsureInitialized();
+            CrossRendState.CancelReturnRibbon();
             _combatActive = true;
             _phaseCompletedRaised = false;
             _pendingPhaseCompleted = false;
@@ -319,6 +358,8 @@ namespace DeadCells.BossDeath
             }
 
             Context.Motor.SnapTo(transform.position);
+            ResetVisualMotionImmediate();
+            Context.SuppressPhase1LingeringFx(clearActiveVfxPool: true);
             Context.ApplyStageVisuals(Context.CurrentStage);
             _fsm.ForceChangeState(ActionSelectState);
         }
@@ -365,6 +406,8 @@ namespace DeadCells.BossDeath
                 Context.Pools?.ReturnAllToPool();
                 Context.Motor?.StopImmediate();
                 Context.Animator?.ClearHitFlash();
+                ResetVisualMotionImmediate();
+                Context.RestoreSuppressedPhase1Fx();
                 if (Context.CameraFollow != null)
                 {
                     Context.CameraFollow.SetCombatOrthoMultiplier(1f, 0f);
@@ -389,6 +432,7 @@ namespace DeadCells.BossDeath
             CurrentTickDt = dt;
             Context.Animator?.Tick(dt);
             Context.Pools?.TickAll(dt);
+            CrossRendState.TickReturnRibbon(dt);
 
             if (_combatActive || _fsm.Current == DormantState || _fsm.Current == TrueDefeatState)
             {
@@ -399,6 +443,8 @@ namespace DeadCells.BossDeath
             {
                 Context.Animator?.SetFacing(Context.Motor.FacingDirection);
             }
+
+            UpdateVisualMotion(dt);
         }
 
         public void FixedTick(float dt)
@@ -416,12 +462,19 @@ namespace DeadCells.BossDeath
 
             if (_combatActive && !_phaseCompletedRaised && Context.Motor != null)
             {
+                _prevMotorPos = Context.Motor.Position;
                 Context.Motor.Step(
                     dt,
                     Context.HeroHeadPosition,
                     Context.FloorY,
                     Context.ArenaLeftX,
                     Context.ArenaRightX);
+                _curMotorPos = Context.Motor.Position;
+                if ((_curMotorPos - _prevMotorPos).sqrMagnitude > VisualTeleportSnapDistanceSq)
+                {
+                    _prevMotorPos = _curMotorPos;
+                }
+
                 SyncTransformToMotor();
             }
         }
@@ -456,6 +509,7 @@ namespace DeadCells.BossDeath
             }
 
             ActionSelected?.Invoke(decision.Action);
+            TriggerVisualSquash(0.95f, 1.06f);
             _fsm.ForceChangeState(state);
             return true;
         }
@@ -568,6 +622,8 @@ namespace DeadCells.BossDeath
                 return 0f;
             }
 
+            // A prior Cross-Rend can still own a pending return during ActionSelect or a follow-up.
+            CrossRendState.CancelReturnRibbon();
             if (_fsm.Current is IDeathPhase2State activePhase2State)
             {
                 activePhase2State.OnInterrupted();
@@ -578,6 +634,7 @@ namespace DeadCells.BossDeath
             Context.HasSuperArmor = false;
             Context.ActiveDecision = default;
             Context.Motor.ResetForSkillCharge(zeroVelocity: true);
+            ResetVisualMotionImmediate();
             StunnedState.Configure(effectiveStun);
             _fsm.ForceChangeState(StunnedState);
             return effectiveStun;
@@ -588,8 +645,150 @@ namespace DeadCells.BossDeath
             if (Context != null && Context.Motor != null)
             {
                 Vector2 pos = Context.Motor.Position;
+                if ((pos - _curMotorPos).sqrMagnitude > VisualTeleportSnapDistanceSq)
+                {
+                    _prevMotorPos = pos;
+                }
+
+                _curMotorPos = pos;
                 transform.position = new Vector3(pos.x, pos.y, transform.position.z);
             }
+        }
+
+        public void TriggerVisualSquash(float scaleX, float scaleY)
+        {
+            if (_visualTransform == null)
+            {
+                return;
+            }
+
+            _visualScaleX = Mathf.Clamp(scaleX, 0.80f, 1.22f);
+            _visualScaleY = Mathf.Clamp(scaleY, 0.80f, 1.22f);
+        }
+
+        public void ResetVisualMotionImmediate()
+        {
+            _visualHoverPhase = 0f;
+            _visualBreathPhase = 0f;
+            _smoothedVisualVelocity = Vector2.zero;
+            _prevVisualSpeed = 0f;
+            _wasChargingSkill = false;
+            _visualScaleX = 1f;
+            _visualScaleY = 1f;
+            _currentVisualBobOffsetY = 0f;
+            _currentVisualBankAngleDeg = 0f;
+
+            Vector2 anchorPos = Context != null && Context.Motor != null
+                ? Context.Motor.Position
+                : (Vector2)transform.position;
+            _prevMotorPos = anchorPos;
+            _curMotorPos = anchorPos;
+
+            if (_visualTransform != null && _hasVisualBaseTransform)
+            {
+                _visualTransform.localPosition = _visualBaseLocalPos;
+                _visualTransform.localRotation = _visualBaseLocalRot;
+                _visualTransform.localScale = _visualBaseLocalScale;
+            }
+        }
+
+        private void UpdateVisualMotion(float dt)
+        {
+            if (_visualTransform == null || !_hasVisualBaseTransform || Context == null)
+            {
+                return;
+            }
+
+            bool suppressMotion =
+                !_combatActive ||
+                _phaseCompletedRaised ||
+                Context.IsCinematicActive ||
+                Context.IsBossVisualHidden ||
+                _fsm.Current == DormantState ||
+                _fsm.Current == TrueDefeatState ||
+                _fsm.Current == StunnedState;
+
+            if (suppressMotion)
+            {
+                ResetVisualMotionImmediate();
+                return;
+            }
+
+            if (dt <= 0f)
+            {
+                return;
+            }
+
+            bool is2B = Context.CurrentStage == DeathPhase2Stage.Stage2B;
+            Vector2 rawVel = Context.Motor != null ? Context.Motor.Velocity : Vector2.zero;
+            float curSpeed = rawVel.magnitude;
+
+            // Detect anticipation / dash commit / landing impact for subtle squash-stretch
+            bool chargingNow = Context.IsChargingSkill;
+            if (chargingNow && !_wasChargingSkill)
+            {
+                TriggerVisualSquash(0.94f, 1.07f);
+            }
+            else if (curSpeed - _prevVisualSpeed > 8.5f)
+            {
+                if (Mathf.Abs(rawVel.y) > Mathf.Abs(rawVel.x))
+                {
+                    TriggerVisualSquash(0.92f, 1.09f);
+                }
+                else
+                {
+                    TriggerVisualSquash(1.07f, 0.94f);
+                }
+            }
+            else if (_prevVisualSpeed > 9.0f && curSpeed < 2.2f)
+            {
+                TriggerVisualSquash(1.09f, 0.92f);
+            }
+
+            _wasChargingSkill = chargingNow;
+            _prevVisualSpeed = curSpeed;
+
+            // Exponentially smooth velocity and relax squash-stretch toward neutral (1, 1)
+            float velLerp = 1f - Mathf.Exp(-14f * dt);
+            _smoothedVisualVelocity = Vector2.Lerp(_smoothedVisualVelocity, rawVel, velLerp);
+
+            float springLerp = 1f - Mathf.Exp(-13f * dt);
+            _visualScaleX = Mathf.Lerp(_visualScaleX, 1f, springLerp);
+            _visualScaleY = Mathf.Lerp(_visualScaleY, 1f, springLerp);
+
+            // Smooth organic hover bob (damped during active high-speed commits so slams/telegraphs stay crisp)
+            _visualHoverPhase += dt * (is2B ? VisualHoverBobSpeed2B : VisualHoverBobSpeed2A);
+            _visualBreathPhase += dt * (is2B ? 2.2f : 1.75f);
+            float baseBobAmp = is2B ? VisualHoverBobAmp2B : VisualHoverBobAmp2A;
+            float bobAtten = CurrentAction == DeathPhase2Action.None
+                ? 1f
+                : (curSpeed > 8f ? 0.15f : 0.35f);
+            _currentVisualBobOffsetY = Mathf.Sin(_visualHoverPhase) * baseBobAmp * bobAtten;
+
+            // Velocity-banked lean/tilt into flight direction
+            float targetBank = Mathf.Clamp(-_smoothedVisualVelocity.x * VisualBankVelocityFactor, -VisualMaxBankAngleDeg, VisualMaxBankAngleDeg);
+            _currentVisualBankAngleDeg = Mathf.Lerp(_currentVisualBankAngleDeg, targetBank, velLerp);
+
+            // Sub-frame FixedUpdate -> Update visual interpolation (eliminates 50Hz step micro-stutter on 60/120Hz displays)
+            Vector2 interpOffset = Vector2.zero;
+            if (AutoStepInUnityLifecycle && Application.isPlaying && Time.fixedDeltaTime > 1e-5f)
+            {
+                float alpha = Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
+                Vector2 interpPos = Vector2.Lerp(_prevMotorPos, _curMotorPos, alpha);
+                interpOffset = interpPos - _curMotorPos;
+            }
+
+            // Subtle volume-preserving breathing rhythm so finished non-looping clips still feel alive
+            float breath = Mathf.Sin(_visualBreathPhase) * (is2B ? 0.020f : 0.015f);
+            float finalScaleX = _visualBaseLocalScale.x * _visualScaleX * (1f - breath);
+            float finalScaleY = _visualBaseLocalScale.y * _visualScaleY * (1f + breath);
+
+            _visualTransform.localPosition = new Vector3(
+                _visualBaseLocalPos.x + interpOffset.x,
+                _visualBaseLocalPos.y + interpOffset.y + _currentVisualBobOffsetY,
+                _visualBaseLocalPos.z);
+            _visualTransform.localRotation = _visualBaseLocalRot * Quaternion.Euler(0f, 0f, _currentVisualBankAngleDeg);
+            _visualTransform.localScale = new Vector3(finalScaleX, finalScaleY, _visualBaseLocalScale.z);
         }
 
         private void EnsureInitialized()
@@ -611,6 +810,7 @@ namespace DeadCells.BossDeath
             PlayerController player,
             IGameRandom rng)
         {
+            BlinkReapState?.DisposePresentation();
             UnhookHealthEvents();
             if (Context != null)
             {
@@ -631,6 +831,8 @@ namespace DeadCells.BossDeath
             {
                 _visualRenderer = GetComponentInChildren<SpriteRenderer>(true);
             }
+
+            CacheVisualBaseTransform();
 
             if (_visualAnimator == null)
             {
@@ -685,9 +887,11 @@ namespace DeadCells.BossDeath
 
             if (_cloakEmbers == null)
             {
-                Transform embersTr = transform.Find("BossP2_CloakEmbers") ?? transform.Find("CloakWisps");
+                Transform embersTr = transform.Find("BossP2_CloakEmbers") ?? transform.Find("CloakEmbers") ?? transform.Find("CloakWisps");
                 if (embersTr != null) embersTr.TryGetComponent(out _cloakEmbers);
             }
+
+            ConfigureSoftCloakEmbers(_cloakEmbers);
 
             Context = new DeathPhase2Context(
                 this,
@@ -761,7 +965,55 @@ namespace DeadCells.BossDeath
             HitImpactSfxPlayCount = 0;
             LastHitImpactSfxPitch = 1f;
 
+            ResetVisualMotionImmediate();
             _fsm.ForceChangeState(DormantState);
+        }
+
+        private void CacheVisualBaseTransform()
+        {
+            if (_visualRenderer != null && _visualRenderer.transform != transform)
+            {
+                if (_visualTransform != _visualRenderer.transform || !_hasVisualBaseTransform)
+                {
+                    _visualTransform = _visualRenderer.transform;
+                    _visualBaseLocalPos = _visualTransform.localPosition;
+                    _visualBaseLocalRot = _visualTransform.localRotation;
+                    _visualBaseLocalScale = _visualTransform.localScale;
+                    _hasVisualBaseTransform = true;
+                }
+            }
+            else
+            {
+                _visualTransform = null;
+                _hasVisualBaseTransform = false;
+            }
+        }
+
+        private static void ConfigureSoftCloakEmbers(ParticleSystem cloakEmbers)
+        {
+            if (cloakEmbers == null)
+            {
+                return;
+            }
+
+            // Apply feathered radial glow texture via MPB so untextured additive ember particles never render as solid yellow squares.
+            if (cloakEmbers.TryGetComponent(out ParticleSystemRenderer psr))
+            {
+                Sprite glowSprite = Phase2VfxProceduralSprites.SoftGlow;
+                if (glowSprite != null && glowSprite.texture != null)
+                {
+                    var mpb = new MaterialPropertyBlock();
+                    psr.GetPropertyBlock(mpb);
+                    mpb.SetTexture("_MainTex", glowSprite.texture);
+                    psr.SetPropertyBlock(mpb);
+                }
+            }
+
+            var main = cloakEmbers.main;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.14f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1.0f, 0.68f, 0.24f, 0.68f),
+                new Color(0.86f, 0.22f, 0.28f, 0.52f));
         }
 
         private void UnhookHealthEvents()
@@ -853,6 +1105,7 @@ namespace DeadCells.BossDeath
             }
 
             Context.Animator?.PulseHitFlash(0.08f);
+            TriggerVisualSquash(1.06f, 0.95f);
             PlayMeleeHitImpactSfx(info.IsCritical);
             Vector3 popupPos = new Vector3(
                 Context.CenterPosition.x,
@@ -979,6 +1232,7 @@ namespace DeadCells.BossDeath
                 Context.Pools?.ReturnAllToPool();
                 Context.Motor?.StopImmediate();
                 Context.Animator?.ClearHitFlash();
+                ResetVisualMotionImmediate();
                 if (Context.CameraFollow != null)
                 {
                     Context.CameraFollow.SetCombatOrthoMultiplier(1f, 0f);

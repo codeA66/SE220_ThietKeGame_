@@ -11,6 +11,32 @@ using UnityEngine.Rendering.Universal;
 
 namespace DeadCells.BossDeath
 {
+#if UNITY_EDITOR
+    // Read-only projection for the opt-in DeathArena study. No clip clock or hit authority.
+    public enum P2PreviewKey { None, Tell, Commit, Active, Recover }
+
+    public readonly struct P2PreviewPose
+    {
+        public readonly P2PreviewKey Key;
+        public readonly Vector2 Target;
+        public readonly int Facing;
+        public readonly float Remaining;
+        public readonly int Beat;
+        public readonly bool Chimed;
+
+        public P2PreviewPose(P2PreviewKey key, Vector2 target, int facing, float remaining,
+            int beat = 1, bool chimed = false)
+        {
+            Key = key;
+            Target = target;
+            Facing = facing;
+            Remaining = remaining;
+            Beat = beat;
+            Chimed = chimed;
+        }
+    }
+#endif
+
     /// <summary>
     /// Zero-allocation runtime blackboard for Boss Death Phase 2 ("Storm-Crowned Eclipse Reaper").
     /// Holds cached scene/HUD/rig/audio references, preallocated Physics2D scratch buffers,
@@ -24,21 +50,31 @@ namespace DeadCells.BossDeath
         private const float MaxUltiDarknessVeilAlpha = 0.28f;
 
         private static readonly Color Stage2ASkyTint = new Color32(240, 92, 118, 255);
-        private static readonly Color Stage2ASkyWash = new Color32(66, 28, 52, 144);
-        private static readonly Color Stage2AFog = new Color32(172, 74, 96, 210);
-        private static readonly Color Stage2AGlobal = new Color32(196, 126, 142, 255);
+        private static readonly Color Stage2ASkyWash = new Color32(66, 28, 52, 126);
+        private static readonly Color Stage2AFog = new Color32(182, 86, 108, 215);
+        private static readonly Color Stage2AGlobal = new Color32(214, 146, 162, 255);
         private static readonly Color Stage2ABrazier = new Color32(246, 159, 0, 255);
-        private static readonly Color Stage2AMoonRayTint = new Color32(234, 138, 144, 255);
-        private static readonly Color Stage2AParallaxMidTint = new Color32(170, 94, 122, 255);
-        private static readonly Color Stage2AGroundMistTint = new Color32(166, 82, 108, 210);
+        private static readonly Color Stage2AMoonRayTint = new Color32(238, 146, 152, 255);
+        private static readonly Color Stage2AParallaxMidTint = new Color32(182, 106, 134, 255);
+        private static readonly Color Stage2AGroundMistTint = new Color32(194, 112, 136, 232);
         private static readonly Color Stage2BSkyTint = new Color32(255, 84, 88, 255);
-        private static readonly Color Stage2BSkyWash = new Color32(96, 30, 46, 124);
-        private static readonly Color Stage2BFog = new Color32(206, 74, 68, 220);
-        private static readonly Color Stage2BGlobal = new Color32(218, 128, 126, 255);
+        private static readonly Color Stage2BSkyWash = new Color32(96, 30, 46, 112);
+        private static readonly Color Stage2BFog = new Color32(214, 86, 80, 224);
+        private static readonly Color Stage2BGlobal = new Color32(230, 146, 142, 255);
         private static readonly Color Stage2BBrazier = new Color32(255, 136, 42, 255);
-        private static readonly Color Stage2BMoonRayTint = new Color32(255, 144, 104, 255);
-        private static readonly Color Stage2BParallaxMidTint = new Color32(198, 82, 88, 255);
-        private static readonly Color Stage2BGroundMistTint = new Color32(204, 86, 78, 215);
+        private static readonly Color Stage2BMoonRayTint = new Color32(255, 154, 114, 255);
+        private static readonly Color Stage2BParallaxMidTint = new Color32(208, 94, 100, 255);
+        private static readonly Color Stage2BGroundMistTint = new Color32(224, 108, 98, 235);
+
+        private static readonly string[] Phase1SkyBurstFxNames =
+        {
+            "DeathArena_fogFX",
+            "DeathArena_spectreFX",
+            "DeathArena_glowFX"
+        };
+
+        private readonly GameObject[] _cachedPhase1FxRoots = new GameObject[3];
+        private bool _hasSuppressedPhase1Fx;
 
         private readonly float[] _skillReadyAt;
         private readonly Collider2D[] _overlapScratch = new Collider2D[16];
@@ -101,6 +137,23 @@ namespace DeadCells.BossDeath
         public event Action OnOverdriveEntered;
         public event Action<int, int> OnStormChargeChanged;
 
+#if UNITY_EDITOR
+        public P2PreviewPose PreviewPose
+        {
+            get
+            {
+                if (Controller == null || !Controller.isActiveAndEnabled || !Controller.IsCombatActive)
+                    return default;
+                if (Controller.ActiveState is P2GuillotineDiveState dive) return dive.PreviewPose;
+                if (Controller.ActiveState is P2BlinkReapState blink) return blink.PreviewPose;
+                return default;
+            }
+        }
+
+        // Counts attempts even when the player dodges or is out of reach.
+        public event Action<Vector2, Vector2, int> PreviewBoxAttempt;
+#endif
+
         public DeathPhase2Context(
             DeathPhase2Controller controller,
             BossDeathPhase2Data data,
@@ -161,6 +214,17 @@ namespace DeadCells.BossDeath
         public bool IsPlayerAlive => Player != null && Player.Health != null && Player.Health.IsAlive;
         public float SpeedMultiplier => Data != null ? Data.GetStageSpeedMultiplier(CurrentStage) : 1.15f;
         public int HeroFacingDirection => Player != null && Player.Context != null ? Player.Context.FacingDirection : 1;
+        public Transform VisualTransform => Animator != null && Animator.SpriteRenderer != null ? Animator.SpriteRenderer.transform : null;
+
+        public void TriggerVisualSquash(float scaleX, float scaleY)
+        {
+            Controller?.TriggerVisualSquash(scaleX, scaleY);
+        }
+
+        public void ResetVisualMotion()
+        {
+            Controller?.ResetVisualMotionImmediate();
+        }
 
         public void ResetAllCooldowns()
         {
@@ -281,6 +345,8 @@ namespace DeadCells.BossDeath
                 }
             }
 
+            SuppressPhase1LingeringFx(clearActiveVfxPool: false);
+
             if (SkyRig != null)
             {
                 if (is2B)
@@ -291,9 +357,9 @@ namespace DeadCells.BossDeath
                         Stage2BSkyWash,
                         Stage2BFog,
                         Stage2BGlobal,
-                        0.64f,
+                        0.72f,
                         Stage2BBrazier,
-                        0.34f,
+                        0.38f,
                         Stage2BMoonRayTint,
                         Stage2BParallaxMidTint,
                         Stage2BGroundMistTint,
@@ -307,9 +373,9 @@ namespace DeadCells.BossDeath
                         Stage2ASkyWash,
                         Stage2AFog,
                         Stage2AGlobal,
-                        0.56f,
+                        0.66f,
                         Stage2ABrazier,
-                        0.30f,
+                        0.34f,
                         Stage2AMoonRayTint,
                         Stage2AParallaxMidTint,
                         Stage2AGroundMistTint,
@@ -449,6 +515,9 @@ namespace DeadCells.BossDeath
             bool hitAny = false;
             bool hitPlayerFromPhysics = false;
 
+#if UNITY_EDITOR
+            PreviewBoxAttempt?.Invoke(center, size, damage);
+#endif
             int count = Physics2D.OverlapBox(center, size, angleDeg, _playerContactFilter, _overlapScratch);
             for (int i = 0; i < count; i++)
             {
@@ -756,6 +825,61 @@ namespace DeadCells.BossDeath
         public void SetCorpseOnGroundFlag(bool onGround)
         {
             IsBossCorpseOnGround = onGround;
+        }
+
+        /// <summary>
+        /// Suppresses Phase 1 ambient cyan sky-burst layers (fogFX, spectreFX, glowFX) and optionally
+        /// clears any lingering Phase 1 one-shot PooledVfx (e.g. SoulBlastExplosionVfx left active
+        /// after a skipped Phase 1 defeat) so ZERO cyan starburst orb washes out Phase 2 or cutscenes E/F.
+        /// </summary>
+        public void SuppressPhase1LingeringFx(bool clearActiveVfxPool = false)
+        {
+            for (int i = 0; i < Phase1SkyBurstFxNames.Length; i++)
+            {
+                if (_cachedPhase1FxRoots[i] == null)
+                {
+                    _cachedPhase1FxRoots[i] = GameObject.Find(Phase1SkyBurstFxNames[i]);
+                }
+
+                GameObject fxGo = _cachedPhase1FxRoots[i];
+                if (fxGo != null && fxGo.activeSelf)
+                {
+                    fxGo.SetActive(false);
+                }
+            }
+
+            _hasSuppressedPhase1Fx = true;
+
+            if (clearActiveVfxPool && Vfx != null)
+            {
+                Transform vfxRoot = Vfx.transform;
+                int childCount = vfxRoot.childCount;
+                for (int i = 0; i < childCount; i++)
+                {
+                    Transform child = vfxRoot.GetChild(i);
+                    if (child != null && child.gameObject.activeSelf && child.GetComponent<PooledVfx>() != null)
+                    {
+                        child.gameObject.SetActive(false);
+                    }
+                }
+            }
+        }
+
+        public void RestoreSuppressedPhase1Fx()
+        {
+            if (!_hasSuppressedPhase1Fx)
+            {
+                return;
+            }
+
+            _hasSuppressedPhase1Fx = false;
+            for (int i = 0; i < _cachedPhase1FxRoots.Length; i++)
+            {
+                if (_cachedPhase1FxRoots[i] != null && !_cachedPhase1FxRoots[i].activeSelf)
+                {
+                    _cachedPhase1FxRoots[i].SetActive(true);
+                }
+            }
         }
 
         public float ComputeStereoPan(float worldX)
