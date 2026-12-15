@@ -602,11 +602,14 @@ namespace DeadCells.BossDeath.Tests
                 "Assets/_Project/Features/BossDeath/Data/Mat_BossDeath_FxAlpha.mat");
             Material expectedAddMat = AssetDatabase.LoadAssetAtPath<Material>(
                 "Assets/_Project/Features/BossDeath/Data/Mat_BossDeath_Additive.mat");
+            Material expectedP2AddMat = AssetDatabase.LoadAssetAtPath<Material>(
+                "Assets/_Project/Features/BossDeath/Data/Mat_BossDeathP2_Additive.mat");
             Material expectedParticle2DMat = AssetDatabase.LoadAssetAtPath<Material>(
                 "Assets/_Project/Features/BossDeath/Data/Mat_BossDeath_Particle2D.mat");
             Assert.IsNotNull(expectedFxAlphaMat, "Missing Mat_BossDeath_FxAlpha.mat.");
             Assert.AreEqual("DeadCells/BossDeathFxAlpha2D", expectedFxAlphaMat.shader.name);
             Assert.IsNotNull(expectedAddMat, "Missing Mat_BossDeath_Additive.mat.");
+            Assert.IsNotNull(expectedP2AddMat, "Missing Mat_BossDeathP2_Additive.mat.");
             Assert.IsNotNull(expectedParticle2DMat, "Missing Mat_BossDeath_Particle2D.mat.");
 
             var trueAdditiveVfxNames = new HashSet<string>(StringComparer.Ordinal)
@@ -617,7 +620,7 @@ namespace DeadCells.BossDeath.Tests
             };
 
             string[] vfxGuids = AssetDatabase.FindAssets("t:VfxDefinition", new[] { "Assets/_Project/Features/BossDeath/Data/DeathVfxConfigs" });
-            Assert.GreaterOrEqual(vfxGuids.Length, 23, "Expected >= 23 VfxDefinitions (17 existing + 6 parity split/new VFX).");
+            Assert.GreaterOrEqual(vfxGuids.Length, 28, "Expected >= 28 VfxDefinitions (23 Phase 1 parity + 5 Phase 2 VFX).");
             for (int i = 0; i < vfxGuids.Length; i++)
             {
                 string vfxPath = AssetDatabase.GUIDToAssetPath(vfxGuids[i]);
@@ -627,7 +630,12 @@ namespace DeadCells.BossDeath.Tests
                 Assert.Greater(vfxDef.Frames.Length, 0, $"VfxDefinition at {vfxPath} has 0 frames!");
                 Assert.IsNotNull(vfxDef.MaterialOverride, $"Boss VFX '{vfxPath}' must bind an explicit parity material override.");
 
-                if (trueAdditiveVfxNames.Contains(vfxDef.name))
+                if (vfxDef.name.StartsWith("Vfx_P2_", StringComparison.Ordinal))
+                {
+                    Assert.AreSame(expectedP2AddMat, vfxDef.MaterialOverride,
+                        $"Phase 2 VFX '{vfxDef.name}' must bind Mat_BossDeathP2_Additive.");
+                }
+                else if (trueAdditiveVfxNames.Contains(vfxDef.name))
                 {
                     Assert.AreSame(expectedAddMat, vfxDef.MaterialOverride,
                         $"True additive VFX '{vfxDef.name}' must bind Mat_BossDeath_Additive.");
@@ -689,10 +697,11 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(asset.ScytheCombo.SfxRelease);
             Assert.IsNotNull(asset.SoulShot.SfxHit);
 
-            // All 23 .wav clips must deserialize with valid 44.1 kHz PCM samples
+            // All 23 Phase 1 .wav clips (+ 26 Phase 2 .wav clips) must deserialize with valid 44.1 kHz PCM samples
             string[] wavGuids = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/_Project/Features/BossDeath/Audio" });
             Assert.GreaterOrEqual(wavGuids.Length, 26);
             int wavCount = 0;
+            int phase2WavCount = 0;
             for (int i = 0; i < wavGuids.Length; i++)
             {
                 string clipPath = AssetDatabase.GUIDToAssetPath(wavGuids[i]);
@@ -701,12 +710,21 @@ namespace DeadCells.BossDeath.Tests
                 Assert.Greater(clip.samples, 0, $"Zero PCM samples in {clipPath}");
                 if (clipPath.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
                 {
-                    wavCount++;
+                    if (clipPath.StartsWith("Assets/_Project/Features/BossDeath/Audio/Phase2/", StringComparison.OrdinalIgnoreCase))
+                    {
+                        phase2WavCount++;
+                    }
+                    else
+                    {
+                        wavCount++;
+                    }
+
                     Assert.AreEqual(44100, clip.frequency, $"Expected 44.1 kHz PCM WAV at {clipPath}");
                 }
             }
 
             Assert.AreEqual(23, wavCount);
+            Assert.AreEqual(26, phase2WavCount);
 
             // 32 PPU + Point filter + _NormalMap secondary texture on key character & sub-entity sprites
             string[] keySprites =

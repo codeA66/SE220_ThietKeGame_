@@ -3152,5 +3152,63 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Assets
             Assert.AreEqual(max.y, z.MaxBounds.y, GeometryAuditHelper.Eps, $"[A07/Zone/{id}/maxY]");
             CollectionAssert.AreEquivalent(enemyNames, z.Enemies.Select(e => e.name).ToArray(), $"[A07/Zone/{id}/Members]");
         }
+
+        [Test]
+        public void A23_RoomSFlaskCapacityPickupAndHealingChestFlaskPromptWiring()
+        {
+            EditorSceneManager.OpenScene(GeometryAuditHelper.ScenePath, OpenSceneMode.Single);
+
+            var chests = Object.FindObjectsByType<HealingChest>(FindObjectsInactive.Include);
+            Assert.AreEqual(1, chests.Length, "[A23/ChestSingleton] NhaGiamGiengChuong.unity must contain exactly 1 HealingChest.");
+            Text chestPrompt = chests[0].PromptIndicator != null
+                ? chests[0].PromptIndicator.GetComponentInChildren<Text>(true)
+                : null;
+            Assert.IsNotNull(chestPrompt);
+            Assert.AreEqual("[E] Nạp đầy Bình Máu", chestPrompt.text);
+
+            var pickups = Object.FindObjectsByType<FlaskCapacityPickup>(FindObjectsInactive.Include);
+            Assert.AreEqual(1, pickups.Length, "[A23/PickupSingleton] Expected exactly 1 FlaskCapacityPickup in Room S.");
+            FlaskCapacityPickup pickup = pickups[0];
+            Assert.AreEqual("I28_FlaskCapacityPickup", pickup.name);
+            Assert.AreEqual(54.25f, pickup.transform.position.x, GeometryAuditHelper.Eps);
+            Assert.AreEqual(24.0f, pickup.transform.position.y, GeometryAuditHelper.Eps);
+
+            var soPickup = new SerializedObject(pickup);
+            Assert.IsNotNull(soPickup.FindProperty("_run").objectReferenceValue, "[A23/_run]");
+            Assert.IsNotNull(soPickup.FindProperty("_player").objectReferenceValue, "[A23/_player]");
+            Assert.IsNotNull(soPickup.FindProperty("_playerHealth").objectReferenceValue, "[A23/_playerHealth]");
+            Assert.IsNotNull(soPickup.FindProperty("_playerCollider").objectReferenceValue, "[A23/_playerCollider]");
+            Assert.IsNotNull(soPickup.FindProperty("_triggerZone").objectReferenceValue, "[A23/_triggerZone]");
+            Assert.IsNotNull(soPickup.FindProperty("_inputActions").objectReferenceValue, "[A23/_inputActions]");
+            Assert.IsNotNull(soPickup.FindProperty("_promptIndicator").objectReferenceValue, "[A23/_promptIndicator]");
+            Assert.IsNotNull(soPickup.FindProperty("_glowHighlight").objectReferenceValue, "[A23/_glowHighlight]");
+            Assert.IsNotNull(soPickup.FindProperty("_visualObject").objectReferenceValue, "[A23/_visualObject]");
+            Assert.IsNotNull(soPickup.FindProperty("_visualRenderer").objectReferenceValue, "[A23/_visualRenderer]");
+            Assert.IsNotNull(soPickup.FindProperty("_vfx").objectReferenceValue, "[A23/_vfx]");
+            Assert.IsNotNull(soPickup.FindProperty("_pickupVfx").objectReferenceValue, "[A23/_pickupVfx]");
+
+            Font bannedLegacy = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Text pickupPrompt = pickup.GetComponentInChildren<Text>(true);
+            Assert.IsNotNull(pickupPrompt);
+            Assert.AreEqual(FlaskCapacityPickup.DefaultPromptText, pickupPrompt.text);
+            Assert.IsNotNull(pickupPrompt.font);
+            Assert.AreNotSame(bannedLegacy, pickupPrompt.font);
+
+            Light2D pickupLight = pickup.GetComponentInChildren<Light2D>(true);
+            Assert.IsNotNull(pickupLight, "[A23/PickupLight]");
+            SerializedProperty shadowsProp = new SerializedObject(pickupLight).FindProperty("m_ShadowsEnabled");
+            Assert.IsNotNull(shadowsProp);
+            Assert.IsFalse(shadowsProp.boolValue, "[A23/PickupLightShadows] m_ShadowsEnabled must be false.");
+
+            PlayerFlaskHud flaskHud = Object.FindAnyObjectByType<PlayerFlaskHud>(FindObjectsInactive.Include);
+            Assert.IsNotNull(flaskHud, "[A23/PlayerFlaskHud]");
+            Assert.IsNotNull(new SerializedObject(flaskHud).FindProperty("_player").objectReferenceValue, "[A23/FlaskHudPlayer]");
+            foreach (Text text in flaskHud.GetComponentsInChildren<Text>(true))
+            {
+                Assert.IsNotNull(text.font);
+                Assert.AreNotSame(bannedLegacy, text.font);
+                Assert.GreaterOrEqual(text.fontSize, 16);
+            }
+        }
     }
 }

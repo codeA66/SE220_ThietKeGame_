@@ -246,10 +246,13 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             var chestTrigger = chestGo.AddComponent<BoxCollider2D>();
             chestTrigger.isTrigger = true;
             chestTrigger.size = new Vector2(2f, 2f);
+            var flasks = new PlayerFlaskInventory(playerHealth);
             var chest = chestGo.AddComponent<HealingChest>();
-            chest.Configure(run, player, chestTrigger, playerHealth: playerHealth, playerCollider: playerCol);
+            chest.Configure(run, player, chestTrigger, playerHealth: playerHealth, playerCollider: playerCol, playerFlasks: flasks);
 
             Assert.IsTrue(playerHealth.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null)));
+            Assert.IsTrue(flasks.TryStartDrink(false));
+            Assert.IsTrue(flasks.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
             Physics2D.SyncTransforms();
 
             var scanner = new MinimapWorldScanner(0.5f);

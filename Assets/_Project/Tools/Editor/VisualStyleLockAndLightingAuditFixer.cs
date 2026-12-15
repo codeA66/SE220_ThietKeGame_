@@ -53,6 +53,9 @@ namespace DeadCells.Tools.Editor
             "Assets/_Project/Features/NhaGiamGiengChuong/Rooms/W2_SewerCistern.prefab",
             "Assets/_Project/Features/NhaGiamGiengChuong/Rooms/W3_WestBastion.prefab",
             "Assets/_Project/Features/BossDeath/Prefabs/Boss_Death.prefab",
+            "Assets/_Project/Features/BossDeath/Prefabs/Boss_Death_Phase2.prefab",
+            "Assets/_Project/Features/BossDeath/Prefabs/DeathP2_StormShard.prefab",
+            "Assets/_Project/Features/BossDeath/Prefabs/DeathP2_LightningPillar.prefab",
         };
 
         private static readonly string[] Bc7Textures =
@@ -64,6 +67,7 @@ namespace DeadCells.Tools.Editor
         private static readonly string[] AlwaysIncludedShaderNames =
         {
             "DeadCells/AdditiveGodRay2D",
+            "DeadCells/BossDeathFxAlpha2D",
             "DeadCells/EmissiveHdr2D",
             "DeadCells/GroundMist2D",
             "DeadCells/MobFleshSwapLit2D",
@@ -71,6 +75,8 @@ namespace DeadCells.Tools.Editor
             "DeadCells/PaletteSwapLit2D",
             "DeadCells/ParallaxGradientMap2D",
             "DeadCells/SpawnSpark2D",
+            "DeadCells/BossMetamorphosisDissolve2D",
+            "DeadCells/StormLightningArc2D",
             "DeadCells/VertexSway2D",
             "DeadCells/VaultACandleFlame2D",
             "DeadCells/VaultASanctuaryGodRay2D",
@@ -416,7 +422,11 @@ namespace DeadCells.Tools.Editor
             {
                 if (TryAddVariant(svc, shader, PassType.ScriptableRenderPipeline))
                     svcDirty = true;
-                if (TryAddVariant(svc, shader, PassType.Normal))
+                if (TryAddVariant(svc, shader, PassType.ScriptableRenderPipeline, "INSTANCING_ON"))
+                    svcDirty = true;
+                if (TryAddVariant(svc, shader, PassType.ScriptableRenderPipeline, "USE_SHAPE_LIGHT_TYPE_0"))
+                    svcDirty = true;
+                if (TryAddVariant(svc, shader, PassType.ScriptableRenderPipeline, "USE_SHAPE_LIGHT_TYPE_0", "INSTANCING_ON"))
                     svcDirty = true;
             }
             if (svcDirty)
@@ -482,17 +492,19 @@ namespace DeadCells.Tools.Editor
             return addedCount;
         }
 
-        private static bool TryAddVariant(ShaderVariantCollection svc, Shader shader, PassType passType)
+        private static bool TryAddVariant(ShaderVariantCollection svc, Shader shader, PassType passType, params string[] keywords)
         {
             try
             {
-                var variant = new ShaderVariantCollection.ShaderVariant(shader, passType);
+                var variant = keywords != null && keywords.Length > 0
+                    ? new ShaderVariantCollection.ShaderVariant(shader, passType, keywords)
+                    : new ShaderVariantCollection.ShaderVariant(shader, passType);
                 if (!svc.Contains(variant))
                     return svc.Add(variant);
             }
             catch
             {
-                // Ignore pass types not declared on a specific URP 2D shader.
+                // Ignore pass types or keywords not declared on a specific URP 2D shader.
             }
             return false;
         }

@@ -14,10 +14,13 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
+using UnityEditor.U2D;
 using UnityEngine;
+using UnityEngine.Audio;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
+using UnityEngine.U2D;
 using UnityEngine.UI;
 
 namespace DeadCells.BossDeath.Tests
@@ -167,7 +170,9 @@ namespace DeadCells.BossDeath.Tests
         [Test]
         public void BossDeathAudioClips_All26HavePreloadAudioDataAndCorrectLoadTypes()
         {
-            string[] guids = AssetDatabase.FindAssets("t:AudioClip", new[] { AudioRoot });
+            string[] guids = AssetDatabase.FindAssets("t:AudioClip", new[] { AudioRoot })
+                .Where(g => !AssetDatabase.GUIDToAssetPath(g).StartsWith(AudioRoot + "/Phase2/", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
             Assert.AreEqual(26, guids.Length, "Expected exactly 26 BossDeath audio clips under Features/BossDeath/Audio.");
 
             for (int i = 0; i < guids.Length; i++)
@@ -1129,6 +1134,446 @@ namespace DeadCells.BossDeath.Tests
             for (int i = 0; i < roots.Length; i++)
             {
                 AssertZeroMissingScriptsRecursive(roots[i], scene.path);
+            }
+        }
+
+        [Test]
+        public void BossDeathPhase2AudioClips_All30HavePreloadAndValidWebGlLoadTypes()
+        {
+            string phase2AudioRoot = AudioRoot + "/Phase2";
+            string[] guids = AssetDatabase.FindAssets("t:AudioClip", new[] { phase2AudioRoot });
+            Assert.AreEqual(30, guids.Length, "Expected exactly 30 BossDeath Phase 2 audio clips under Features/BossDeath/Audio/Phase2.");
+
+            var shortP2Sfx = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "sfx_boss2_plunge_warn_01.wav",
+                "sfx_boss2_plunge_slam_01.wav",
+                "sfx_boss2_shockwave_crawl_01.wav",
+                "sfx_boss2_lightning_warn_01.wav",
+                "sfx_boss2_lightning_strike_01.wav",
+                "sfx_boss2_lightning_strike_02.wav",
+                "sfx_boss2_blink_charge_01.wav",
+                "sfx_boss2_blink_slash_01.wav",
+                "sfx_boss2_crossrend_cast_01.wav",
+                "sfx_boss2_shard_shatter_01.wav",
+                "sfx_boss2_interrupt_stagger_01.wav",
+                "sfx_boss2_door_slam_01.wav",
+                "sfx_boss2_crown_drop_01.wav"
+            };
+            var streamP2Loops = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "mus_boss2_eclipse_loop_01.ogg",
+                "mus_boss2_overdrive_stem_01.ogg",
+                "amb_boss2_eclipse_storm_01.ogg"
+            };
+
+            for (int i = 0; i < guids.Length; i++)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                string fileName = Path.GetFileName(path);
+                var importer = AssetImporter.GetAtPath(path) as AudioImporter;
+                Assert.IsNotNull(importer, $"Missing AudioImporter for '{path}'.");
+
+                AudioImporterSampleSettings defaults = importer.defaultSampleSettings;
+                Assert.IsTrue(defaults.preloadAudioData, $"preloadAudioData must be true on Phase 2 clip '{fileName}'.");
+
+                if (streamP2Loops.Contains(fileName))
+                {
+                    Assert.IsTrue(importer.ContainsSampleSettingsOverride("Standalone"),
+                        $"Phase 2 stream loop '{fileName}' must define a Standalone Streaming override.");
+                    AudioImporterSampleSettings standalone = importer.GetOverrideSampleSettings("Standalone");
+                    Assert.AreEqual(AudioClipLoadType.Streaming, standalone.loadType,
+                        $"Phase 2 music/ambience loop '{fileName}' must use Streaming on Standalone.");
+                    Assert.IsTrue(standalone.preloadAudioData);
+
+                    AudioImporterSampleSettings webgl = importer.GetOverrideSampleSettings("WebGL");
+                    Assert.AreEqual(AudioClipLoadType.CompressedInMemory, webgl.loadType,
+                        $"Phase 2 loop '{fileName}' WebGL loadType must be CompressedInMemory.");
+                    Assert.IsTrue(webgl.preloadAudioData);
+                }
+                else if (shortP2Sfx.Contains(fileName))
+                {
+                    Assert.IsFalse(importer.loadInBackground, $"Short Phase 2 combat SFX '{fileName}' must set loadInBackground = false.");
+                    Assert.AreEqual(AudioClipLoadType.DecompressOnLoad, defaults.loadType,
+                        $"Short Phase 2 combat SFX '{fileName}' must use DecompressOnLoad.");
+                    Assert.IsTrue(
+                        defaults.compressionFormat == AudioCompressionFormat.PCM ||
+                        defaults.compressionFormat == AudioCompressionFormat.ADPCM,
+                        $"Short Phase 2 combat SFX '{fileName}' must use PCM or ADPCM, got {defaults.compressionFormat}.");
+                }
+                else
+                {
+                    Assert.IsFalse(importer.loadInBackground, $"Medium Phase 2 clip '{fileName}' must set loadInBackground = false.");
+                    Assert.AreEqual(AudioClipLoadType.CompressedInMemory, defaults.loadType,
+                        $"Medium Phase 2 clip '{fileName}' must use CompressedInMemory.");
+                    Assert.AreEqual(AudioCompressionFormat.Vorbis, defaults.compressionFormat,
+                        $"Medium Phase 2 clip '{fileName}' must use Vorbis compression.");
+                }
+            }
+        }
+
+        [Test]
+        public void BossDeathPhase2DataAndPrefabs_AllSixExist_WithValidMaterialsAnimStatesAndNoMissingScripts()
+        {
+            const string phase2DataPath = "Assets/_Project/Features/BossDeath/Data/BossDeathPhase2Data.asset";
+            const string phase2ControllerPath = "Assets/_Project/Features/BossDeath/Animations/Phase2/BossDeathP2.controller";
+            const string phase2AtlasPath = "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Atlas_BossDeath_Phase2.spriteatlasv2";
+            const string phase2ArtRoot = "Assets/_Project/Art/Characters/Bosses/Death/Phase2";
+
+            BossDeathPhase2Data p2Data = AssetDatabase.LoadAssetAtPath<BossDeathPhase2Data>(phase2DataPath);
+            Assert.IsNotNull(p2Data, $"Missing BossDeathPhase2Data asset at '{phase2DataPath}'.");
+
+            // 1. Verify all 30 audio slots non-null
+            BossDeathPhase2Data.Phase2AudioBlock audio = p2Data.Audio;
+            Assert.IsNotNull(audio.EclipseIntroMusic);
+            Assert.IsNotNull(audio.EclipseLoopMusic);
+            Assert.IsNotNull(audio.OverdriveStemMusic);
+            Assert.IsNotNull(audio.EclipseStormAmbience);
+            Assert.IsNotNull(audio.AmbushMockVo);
+            Assert.IsNotNull(audio.AwakeningRoarVo);
+            Assert.IsNotNull(audio.OverdriveScreamVo);
+            Assert.IsNotNull(audio.FinalDeathVo);
+            Assert.IsNotNull(audio.FalseVictoryTremorSfx);
+            Assert.IsNotNull(audio.DoorSlamSfx);
+            Assert.IsNotNull(audio.CorpseLevitateSfx);
+            Assert.IsNotNull(audio.HeartbeatRiserSfx);
+            Assert.IsNotNull(audio.EclipseDropSfx);
+            Assert.IsNotNull(audio.OverdriveShiftSfx);
+            Assert.IsNotNull(audio.EclipseShatterSfx);
+            Assert.IsNotNull(audio.CrownDropSfx);
+            Assert.IsNotNull(audio.TrueVictorySfx);
+            Assert.IsNotNull(audio.PlungeWarnSfx);
+            Assert.IsNotNull(audio.PlungeSlamSfx);
+            Assert.IsNotNull(audio.ShockwaveCrawlSfx);
+            Assert.IsNotNull(audio.LightningWarnSfx);
+            Assert.IsNotNull(audio.LightningStrikeSfxA);
+            Assert.IsNotNull(audio.LightningStrikeSfxB);
+            Assert.IsNotNull(audio.BlinkChargeSfx);
+            Assert.IsNotNull(audio.BlinkSlashSfx);
+            Assert.IsNotNull(audio.CrossRendCastSfx);
+            Assert.IsNotNull(audio.ShardShatterSfx);
+            Assert.IsNotNull(audio.SupernovaChargeSfx);
+            Assert.IsNotNull(audio.SupernovaReleaseSfx);
+            Assert.IsNotNull(audio.InterruptStaggerSfx);
+
+            // 2. Verify all 4 materials & 5 VFX definitions (each binding MaterialOverride) & 6 skills
+            BossDeathPhase2Data.Phase2VfxBlock vfxBlock = p2Data.Vfx;
+            Assert.IsNotNull(vfxBlock.DissolveLitMaterial);
+            Assert.AreEqual("DeadCells/BossMetamorphosisDissolve2D", vfxBlock.DissolveLitMaterial.shader.name);
+            Assert.IsNotNull(vfxBlock.LightningArcMaterial);
+            Assert.AreEqual("DeadCells/StormLightningArc2D", vfxBlock.LightningArcMaterial.shader.name);
+            Assert.IsNotNull(vfxBlock.AdditiveMaterial);
+            Assert.AreEqual("DeadCells/EmissiveHdr2D", vfxBlock.AdditiveMaterial.shader.name);
+            Assert.IsNotNull(vfxBlock.ShardsLutMaterial);
+            Assert.AreEqual("DeadCells/PaletteSwapLit2D", vfxBlock.ShardsLutMaterial.shader.name);
+
+            VfxDefinition[] p2Vfx =
+            {
+                vfxBlock.LightningSparksVfx,
+                vfxBlock.DissolveAshVfx,
+                vfxBlock.TrueShatterVfx,
+                vfxBlock.SlashesVfx,
+                vfxBlock.TelegraphsVfx
+            };
+            for (int i = 0; i < p2Vfx.Length; i++)
+            {
+                Assert.IsNotNull(p2Vfx[i], $"Phase 2 VFX index {i} must not be null.");
+                Assert.IsNotNull(p2Vfx[i].Frames);
+                Assert.Greater(p2Vfx[i].Frames.Length, 0);
+                Assert.IsNotNull(p2Vfx[i].MaterialOverride, $"Phase 2 VFX '{p2Vfx[i].name}' must bind MaterialOverride.");
+            }
+
+            foreach (DeathPhase2SkillId id in (DeathPhase2SkillId[])Enum.GetValues(typeof(DeathPhase2SkillId)))
+            {
+                BossDeathPhase2Data.Phase2SkillConfig skill = p2Data.GetSkill(id);
+                Assert.IsNotNull(skill);
+                Assert.IsNotNull(skill.SfxWarn, $"Skill {id} missing SfxWarn.");
+                Assert.IsNotNull(skill.SfxRelease, $"Skill {id} missing SfxRelease.");
+                Assert.IsNotNull(skill.SfxHit, $"Skill {id} missing SfxHit.");
+                Assert.IsNotNull(skill.TelegraphVfx, $"Skill {id} missing TelegraphVfx.");
+                Assert.IsNotNull(skill.ExecuteVfx, $"Skill {id} missing ExecuteVfx.");
+            }
+
+            // 3. Verify 14 animation clips in BossDeathP2.controller
+            AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(phase2ControllerPath);
+            Assert.IsNotNull(controller, $"Missing AnimatorController at '{phase2ControllerPath}'.");
+            AnimatorStateMachine sm = controller.layers[0].stateMachine;
+            Assert.IsNotNull(sm.defaultState);
+            Assert.AreEqual("p2_idle", sm.defaultState.name);
+            var stateNames = new HashSet<string>(sm.states.Select(s => s.state.name), StringComparer.Ordinal);
+            string[] requiredStates =
+            {
+                "p2_idle", "p2_move", "p2_awaken", "p2_dive", "p2_spire", "p2_blink_reap", "p2_cross_rend",
+                "p2_lance_load", "p2_lance_strike", "p2_overdrive_scream", "p2_ult_conduct", "p2_ult_overheat",
+                "p2_stun", "p2_true_defeat"
+            };
+            foreach (string stateName in requiredStates)
+            {
+                Assert.IsTrue(stateNames.Contains(stateName), $"BossDeathP2.controller missing state '{stateName}'.");
+                ChildAnimatorState child = sm.states.First(s => s.state.name == stateName);
+                Assert.IsNotNull(child.state.motion, $"State '{stateName}' missing AnimationClip motion.");
+            }
+
+            // 4. Verify Atlas_BossDeath_Phase2.spriteatlasv2 packs ONLY sRGB VFX sheets and NEVER dissolve or linear LUT sheets
+            Assert.IsTrue(File.Exists(phase2AtlasPath), $"Missing SpriteAtlasV2 at '{phase2AtlasPath}'.");
+            SpriteAtlasAsset atlasAsset = SpriteAtlasAsset.Load(phase2AtlasPath);
+            Assert.IsNotNull(atlasAsset);
+            string atlasYaml = File.ReadAllText(phase2AtlasPath);
+            string[] expectedAtlasSheets =
+            {
+                "vfx_bossdeath_p2_slashes_01.png",
+                "vfx_bossdeath_p2_telegraphs_01.png",
+                "vfx_bossdeath_p2_judgement_01.png"
+            };
+            foreach (string sheet in expectedAtlasSheets)
+            {
+                string guid = AssetDatabase.AssetPathToGUID($"{phase2ArtRoot}/{sheet}");
+                Assert.IsFalse(string.IsNullOrEmpty(guid));
+                StringAssert.Contains(guid, atlasYaml, $"Atlas_BossDeath_Phase2 must pack '{sheet}'.");
+            }
+
+            string[] forbiddenNonSrgbAtlasSheets =
+            {
+                "spr_bossdeath_p2_shards_01.png",
+                "spr_bossdeath_p2_idle_01.png",
+                "spr_bossdeath_p2_move_01.png",
+                "spr_bossdeath_p2_awaken_01.png",
+                "spr_bossdeath_p2_dive_01.png",
+                "spr_bossdeath_p2_spire_01.png",
+                "spr_bossdeath_p2_blinkreap_01.png",
+                "spr_bossdeath_p2_crossrend_01.png",
+                "spr_bossdeath_p2_lance_01.png",
+                "spr_bossdeath_p2_ult_overdrive_01.png",
+                "spr_bossdeath_p2_stun_defeat_01.png"
+            };
+            foreach (string sheet in forbiddenNonSrgbAtlasSheets)
+            {
+                string guid = AssetDatabase.AssetPathToGUID($"{phase2ArtRoot}/{sheet}");
+                Assert.IsFalse(string.IsNullOrEmpty(guid));
+                StringAssert.DoesNotContain(guid, atlasYaml,
+                    $"Atlas_BossDeath_Phase2 must NOT pack dissolve-shader or linear LUT sheet '{sheet}'.");
+            }
+
+            string atlasMeta = File.ReadAllText(phase2AtlasPath + ".meta");
+            StringAssert.Contains("filterMode: 0", atlasMeta, "Atlas_BossDeath_Phase2.spriteatlasv2 must use Point filtering.");
+            StringAssert.Contains("enableRotation: 0", atlasMeta, "Atlas_BossDeath_Phase2.spriteatlasv2 must disable sprite rotation.");
+
+            // 5. Verify all 6 Phase 2 prefabs
+            string[] requiredPhase2Prefabs =
+            {
+                "Boss_Death_Phase2.prefab",
+                "DeathP2_StormShard.prefab",
+                "DeathP2_LightningPillar.prefab",
+                "DeathP2_EclipseBlade.prefab",
+                "DeathP2_Afterimage.prefab",
+                "DeathP2_SafeRing.prefab"
+            };
+            foreach (string prefabName in requiredPhase2Prefabs)
+            {
+                string path = $"{PrefabsRoot}/{prefabName}";
+                GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                Assert.IsNotNull(prefab, $"Missing Phase 2 prefab '{path}'.");
+                AssertZeroMissingScriptsRecursive(prefab, path);
+
+                foreach (Light2D light in prefab.GetComponentsInChildren<Light2D>(true))
+                {
+                    var soLight = new SerializedObject(light);
+                    SerializedProperty shadowsProp = soLight.FindProperty("m_ShadowsEnabled");
+                    Assert.IsNotNull(shadowsProp);
+                    Assert.IsFalse(shadowsProp.boolValue, $"Light2D '{light.name}' on '{prefabName}' must disable m_ShadowsEnabled.");
+                }
+
+                foreach (AudioSource src in prefab.GetComponentsInChildren<AudioSource>(true))
+                {
+                    Assert.AreEqual(0f, src.spatialBlend, 1e-4f, $"{prefabName}/{src.name} must be 2D.");
+                    Assert.IsNotNull(src.outputAudioMixerGroup, $"{prefabName}/{src.name} must route through MasterAudioMixer.");
+                }
+            }
+
+            GameObject bossP2Prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabsRoot}/Boss_Death_Phase2.prefab");
+            ParticleSystem embers = bossP2Prefab.transform.Find("CloakEmbers")?.GetComponent<ParticleSystem>();
+            Assert.IsNotNull(embers, "Boss_Death_Phase2.prefab missing CloakEmbers ParticleSystem.");
+            Assert.LessOrEqual(embers.main.maxParticles, 24);
+
+            AudioSource p2Sfx = bossP2Prefab.transform.Find("SfxSource")?.GetComponent<AudioSource>();
+            AudioSource p2Vo = bossP2Prefab.transform.Find("VoSource")?.GetComponent<AudioSource>();
+            Assert.IsNotNull(p2Sfx);
+            Assert.IsNotNull(p2Vo);
+            Assert.AreEqual(AudioSettingsService.GroupSfxGameplay, p2Sfx.outputAudioMixerGroup.name);
+            Assert.AreEqual(AudioSettingsService.GroupVo, p2Vo.outputAudioMixerGroup.name);
+        }
+
+        [Test]
+        public void DeathArenaScene_WiresPhase2EncounterAmbushVoOverdriveHudAndPsoPrewarm()
+        {
+            Scene scene = EditorSceneManager.OpenScene(RunSession.ThirdStagePath, OpenSceneMode.Single);
+            AssertZeroMissingScriptsInScene(scene);
+
+            BossEncounterController encounter = UnityEngine.Object.FindAnyObjectByType<BossEncounterController>(FindObjectsInactive.Include);
+            Assert.IsNotNull(encounter);
+            var soEnc = new SerializedObject(encounter);
+            SerializedProperty phasesProp = soEnc.FindProperty("_phaseBehaviours");
+            Assert.AreEqual(2, phasesProp.arraySize, "BossEncounterController._phaseBehaviours must wire [Phase1, Phase2].");
+            Assert.IsInstanceOf<DeathBossController>(phasesProp.GetArrayElementAtIndex(0).objectReferenceValue);
+            Assert.IsInstanceOf<DeathPhase2Controller>(phasesProp.GetArrayElementAtIndex(1).objectReferenceValue);
+            Assert.AreEqual((int)EncounterPhaseHandoffMode.FakeVictoryExitAmbush, soEnc.FindProperty("_phaseHandoffMode").intValue);
+
+            BoxCollider2D ambushCol = soEnc.FindProperty("_phase2AmbushTrigger").objectReferenceValue as BoxCollider2D;
+            Assert.IsNotNull(ambushCol, "Missing _phase2AmbushTrigger on BossEncounterController.");
+            Assert.AreEqual(11.25f, ambushCol.transform.position.x, 1e-3f);
+            Assert.AreEqual(7.50f, ambushCol.transform.position.y, 1e-3f);
+            Assert.AreEqual(2.50f, ambushCol.size.x, 1e-3f);
+            Assert.AreEqual(15.00f, ambushCol.size.y, 1e-3f);
+            Assert.IsTrue(ambushCol.isTrigger);
+            Assert.IsFalse(ambushCol.enabled, "Phase2AmbushTrigger must start disabled until Phase 1 defeat.");
+
+            AudioSource voSource = soEnc.FindProperty("_voSource").objectReferenceValue as AudioSource;
+            AudioSource overdriveSource = soEnc.FindProperty("_musicOverdriveSource").objectReferenceValue as AudioSource;
+            Assert.IsNotNull(voSource);
+            Assert.IsNotNull(overdriveSource);
+            Assert.AreEqual(AudioSettingsService.GroupVo, voSource.outputAudioMixerGroup?.name);
+            Assert.AreEqual(AudioSettingsService.GroupMusic, overdriveSource.outputAudioMixerGroup?.name);
+            Assert.IsNotNull(soEnc.FindProperty("_skyRig").objectReferenceValue as DeathArenaSkyRig);
+            Assert.IsNotNull(soEnc.FindProperty("_phase2Data").objectReferenceValue as BossDeathPhase2Data);
+
+            DeathPhase2Controller phase2Ctrl = phasesProp.GetArrayElementAtIndex(1).objectReferenceValue as DeathPhase2Controller;
+            Assert.IsNotNull(phase2Ctrl);
+            Assert.IsFalse(phase2Ctrl.gameObject.activeSelf, "Boss_Death_Phase2 must start inactive before Sequence E awakening.");
+
+            var soP2 = new SerializedObject(phase2Ctrl);
+            Assert.IsNotNull(soP2.FindProperty("_bounds").objectReferenceValue);
+            Assert.IsNotNull(soP2.FindProperty("_player").objectReferenceValue);
+            Assert.IsNotNull(soP2.FindProperty("_vfx").objectReferenceValue);
+            Assert.IsNotNull(soP2.FindProperty("_cameraFollow").objectReferenceValue);
+            Assert.IsNotNull(soP2.FindProperty("_skyRig").objectReferenceValue);
+            Assert.IsNotNull(soP2.FindProperty("_contactShadow").objectReferenceValue);
+            Assert.IsNotNull(soP2.FindProperty("_bossDoor").objectReferenceValue);
+
+            BossArenaContactShadow bossShadow = GameObject.Find("BossContactShadow")?.GetComponent<BossArenaContactShadow>();
+            Assert.IsNotNull(bossShadow);
+            Assert.AreEqual(phase2Ctrl, new SerializedObject(bossShadow).FindProperty("_phase2StageSource").objectReferenceValue);
+
+            PlayerFlaskHud flaskHud = UnityEngine.Object.FindAnyObjectByType<PlayerFlaskHud>(FindObjectsInactive.Include);
+            Assert.IsNotNull(flaskHud, "PlayerHUD in DeathArena must contain PlayerFlaskHud.");
+            Assert.IsNotNull(new SerializedObject(flaskHud).FindProperty("_player").objectReferenceValue);
+            Font bannedLegacy = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            foreach (Text text in flaskHud.GetComponentsInChildren<Text>(true))
+            {
+                Assert.IsNotNull(text.font);
+                Assert.AreNotSame(bannedLegacy, text.font);
+                Assert.GreaterOrEqual(text.fontSize, 16);
+            }
+
+            // Verify both Phase 2 shaders in PrewarmShaders.shadervariants and GraphicsSettings.m_AlwaysIncludedShaders
+            ShaderVariantCollection svc = AssetDatabase.LoadAssetAtPath<ShaderVariantCollection>("Assets/_Project/Settings/PrewarmShaders.shadervariants");
+            Assert.IsNotNull(svc);
+            string svcText = File.ReadAllText("Assets/_Project/Settings/PrewarmShaders.shadervariants");
+            Shader dissolveShader = Shader.Find("DeadCells/BossMetamorphosisDissolve2D");
+            Shader lightningShader = Shader.Find("DeadCells/StormLightningArc2D");
+            Assert.IsNotNull(dissolveShader);
+            Assert.IsNotNull(lightningShader);
+            StringAssert.Contains(AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(dissolveShader)), svcText);
+            StringAssert.Contains(AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(lightningShader)), svcText);
+
+            UnityEngine.Object[] gfxAssets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+            Assert.IsNotNull(gfxAssets);
+            Assert.Greater(gfxAssets.Length, 0);
+            var alwaysProp = new SerializedObject(gfxAssets[0]).FindProperty("m_AlwaysIncludedShaders");
+            var includedShaders = new HashSet<UnityEngine.Object>();
+            for (int i = 0; i < alwaysProp.arraySize; i++)
+            {
+                includedShaders.Add(alwaysProp.GetArrayElementAtIndex(i).objectReferenceValue);
+            }
+            Assert.IsTrue(includedShaders.Contains(dissolveShader), "GraphicsSettings.m_AlwaysIncludedShaders missing DeadCells/BossMetamorphosisDissolve2D.");
+            Assert.IsTrue(includedShaders.Contains(lightningShader), "GraphicsSettings.m_AlwaysIncludedShaders missing DeadCells/StormLightningArc2D.");
+
+            Shader fxAlphaShader = Shader.Find("DeadCells/BossDeathFxAlpha2D");
+            Assert.IsNotNull(fxAlphaShader);
+            Assert.IsTrue(includedShaders.Contains(fxAlphaShader), "GraphicsSettings.m_AlwaysIncludedShaders missing DeadCells/BossDeathFxAlpha2D.");
+
+            // Verify all 6 Phase 1 FxGhost parallax layers are wired into DeathArenaSkyRig._phase1BurstFxRoots
+            DeathArenaSkyRig skyRig = UnityEngine.Object.FindAnyObjectByType<DeathArenaSkyRig>(FindObjectsInactive.Include);
+            Assert.IsNotNull(skyRig);
+            SerializedProperty burstRoots = new SerializedObject(skyRig).FindProperty("_phase1BurstFxRoots");
+            Assert.IsNotNull(burstRoots);
+            Assert.AreEqual(6, burstRoots.arraySize, "DeathArenaSkyRig._phase1BurstFxRoots must wire all 6 Phase 1 FxGhost parallax layers.");
+            var wiredBurstNames = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < burstRoots.arraySize; i++)
+            {
+                GameObject go = burstRoots.GetArrayElementAtIndex(i).objectReferenceValue as GameObject;
+                Assert.IsNotNull(go, $"Null entry at _phase1BurstFxRoots[{i}].");
+                wiredBurstNames.Add(go.name);
+            }
+
+            foreach (string requiredFx in new[] { "DeathArena_fogFX", "DeathArena_spectreFX", "DeathArena_glowFX", "DeathArena_ghostFX", "DeathArena_phantomFX", "DeathArena_spectreLoopFX" })
+            {
+                Assert.IsTrue(wiredBurstNames.Contains(requiredFx), $"DeathArenaSkyRig._phase1BurstFxRoots missing '{requiredFx}'.");
+            }
+        }
+
+        [Test]
+        public void V4OstStems_Exact150BpmSampleCountsStereoAndIntroInMemoryContract()
+        {
+            string phase2AudioRoot = AudioRoot + "/Phase2";
+            AudioClip intro = AssetDatabase.LoadAssetAtPath<AudioClip>($"{phase2AudioRoot}/mus_boss2_eclipse_intro_01.ogg");
+            AudioClip loop = AssetDatabase.LoadAssetAtPath<AudioClip>($"{phase2AudioRoot}/mus_boss2_eclipse_loop_01.ogg");
+            AudioClip overdrive = AssetDatabase.LoadAssetAtPath<AudioClip>($"{phase2AudioRoot}/mus_boss2_overdrive_stem_01.ogg");
+
+            Assert.IsNotNull(intro, "Missing V4 OST intro stem.");
+            Assert.IsNotNull(loop, "Missing V4 OST loop stem.");
+            Assert.IsNotNull(overdrive, "Missing V4 OST overdrive stem.");
+
+            // 150.000 BPM @ 44100 Hz: 4 bars = 282,240 samples (6.40s); 48 bars = 3,386,880 samples (76.80s)
+            Assert.AreEqual(44100, intro.frequency, "V4 OST intro must be 44.1 kHz.");
+            Assert.AreEqual(44100, loop.frequency, "V4 OST loop must be 44.1 kHz.");
+            Assert.AreEqual(44100, overdrive.frequency, "V4 OST overdrive stem must be 44.1 kHz.");
+            Assert.AreEqual(2, intro.channels, "V4 OST intro must be stereo.");
+            Assert.AreEqual(2, loop.channels, "V4 OST loop must be stereo.");
+            Assert.AreEqual(2, overdrive.channels, "V4 OST overdrive stem must be stereo.");
+            Assert.AreEqual(282240, intro.samples, "V4 OST intro must be exact 4 bars (282,240 samples).");
+            Assert.AreEqual(3386880, loop.samples, "V4 OST loop must be exact 48 bars (3,386,880 samples).");
+            Assert.AreEqual(3386880, overdrive.samples, "V4 OST overdrive must be exact 48 bars (3,386,880 samples).");
+            Assert.AreEqual(loop.samples, overdrive.samples, "Loop and Overdrive stem sample counts must match identically for DSP phase lock.");
+
+            // Intro (6.40s) must stay CompressedInMemory + loadInBackground=false to prevent Beat E4 +80ms DSP underrun
+            var introImporter = AssetImporter.GetAtPath($"{phase2AudioRoot}/mus_boss2_eclipse_intro_01.ogg") as AudioImporter;
+            Assert.IsNotNull(introImporter);
+            Assert.IsFalse(introImporter.loadInBackground, "mus_boss2_eclipse_intro_01.ogg must NOT load in background.");
+            Assert.AreEqual(AudioClipLoadType.CompressedInMemory, introImporter.defaultSampleSettings.loadType,
+                "mus_boss2_eclipse_intro_01.ogg must stay CompressedInMemory for zero-latency DSP PlayScheduled.");
+
+            // Preview showcase files must NEVER be imported into Assets/
+            Assert.IsFalse(File.Exists(Path.Combine(phase2AudioRoot, "boss2_full_ost_preview.wav")));
+            Assert.IsFalse(File.Exists(Path.Combine(phase2AudioRoot, "boss2_full_ost_preview.ogg")));
+        }
+
+        [Test]
+        public void PlayerHudPrefab_AndStage2MainLevel_WireFlaskHudWithoutBannedFonts()
+        {
+            const string playerHudPath = "Assets/_Project/Features/HUD/Prefabs/PlayerHUD.prefab";
+            GameObject hudPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(playerHudPath);
+            Assert.IsNotNull(hudPrefab, $"Missing PlayerHUD.prefab at '{playerHudPath}'.");
+
+            PlayerFlaskHud prefabFlaskHud = hudPrefab.GetComponentInChildren<PlayerFlaskHud>(true);
+            Assert.IsNotNull(prefabFlaskHud, "PlayerHUD.prefab must contain PlayerFlaskHud.");
+            var soPrefab = new SerializedObject(prefabFlaskHud);
+            Assert.AreEqual(4, soPrefab.FindProperty("_flaskSlotImages").arraySize, "PlayerFlaskHud must wire 4 flask slot images.");
+            Assert.AreEqual(4, soPrefab.FindProperty("_flaskLiquidImages").arraySize, "PlayerFlaskHud must wire 4 flask liquid images.");
+            Assert.IsNotNull(soPrefab.FindProperty("_countText").objectReferenceValue);
+            Assert.IsNotNull(soPrefab.FindProperty("_keycapText").objectReferenceValue);
+            Assert.IsNotNull(soPrefab.FindProperty("_feedbackText").objectReferenceValue);
+
+            Scene stage2Scene = EditorSceneManager.OpenScene("Assets/_Project/Scenes/Main_Level.unity", OpenSceneMode.Single);
+            Assert.IsTrue(stage2Scene.IsValid());
+            PlayerFlaskHud stage2FlaskHud = UnityEngine.Object.FindAnyObjectByType<PlayerFlaskHud>(FindObjectsInactive.Include);
+            Assert.IsNotNull(stage2FlaskHud, "Main_Level.unity (Stage 2) must contain PlayerFlaskHud via PlayerHUD.");
+
+            Font bannedLegacy = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            foreach (Text text in stage2FlaskHud.GetComponentsInChildren<Text>(true))
+            {
+                Assert.IsNotNull(text.font);
+                Assert.AreNotSame(bannedLegacy, text.font, "Stage 2 PlayerFlaskHud must never use LegacyRuntime.ttf.");
+                Assert.GreaterOrEqual(text.fontSize, 16);
             }
         }
     }

@@ -32,6 +32,7 @@ namespace DeadCells.BossDeath
         [SerializeField] private Transform _entranceDropTop;
         [SerializeField] private Transform[] _deathDestinations = Array.Empty<Transform>();
         [SerializeField] private Collider2D _roomDeathTrigger;
+        [SerializeField] private Collider2D _phase2AmbushTrigger;
 
         public float ArenaLeftX => _arenaLeftMarker != null ? _arenaLeftMarker.position.x : _fallbackArenaLeftX;
         public float ArenaRightX => _arenaRightMarker != null ? _arenaRightMarker.position.x : _fallbackArenaRightX;
@@ -46,6 +47,7 @@ namespace DeadCells.BossDeath
         public Transform EntranceDropTop => _entranceDropTop;
         public IReadOnlyList<Transform> DeathDestinations => _deathDestinations ?? Array.Empty<Transform>();
         public Collider2D RoomDeathTrigger => _roomDeathTrigger;
+        public Collider2D Phase2AmbushTrigger => _phase2AmbushTrigger;
 
         public Vector2 BossSpotPosition =>
             _bossSpot != null
@@ -71,7 +73,8 @@ namespace DeadCells.BossDeath
             Transform entranceSpawn,
             Transform entranceDropTop,
             Transform[] deathDestinations,
-            Collider2D roomDeathTrigger)
+            Collider2D roomDeathTrigger,
+            Collider2D phase2AmbushTrigger = null)
         {
             _arenaLeftMarker = arenaLeftMarker;
             _arenaRightMarker = arenaRightMarker;
@@ -82,6 +85,7 @@ namespace DeadCells.BossDeath
             _entranceDropTop = entranceDropTop;
             _deathDestinations = deathDestinations ?? Array.Empty<Transform>();
             _roomDeathTrigger = roomDeathTrigger;
+            _phase2AmbushTrigger = phase2AmbushTrigger;
         }
 
         public void ConfigureFallbackBounds(float arenaLeftX, float arenaRightX, float floorY, float ceilingY)

@@ -18,12 +18,17 @@ namespace DeadCells.BossDeath
         private static readonly Color Stage0RimColor = new Color(0.42f, 0.88f, 1.00f, 0.16f);
         private static readonly Color Stage2RimColor = new Color(0.62f, 0.48f, 1.00f, 0.24f);
         private static readonly Color Stage3RimColor = new Color(0.86f, 0.42f, 1.00f, 0.32f);
+        private static readonly Color Phase2Stage2ARimColor = new Color(0.820f, 0.184f, 0.247f, 0.30f); // #D12F3F Eclipse Crimson
+        private static readonly Color Phase2Stage2BRimColor = new Color(0.965f, 0.624f, 0.000f, 0.36f); // #F69F00 Molten Overdrive Gold
 
         [Header("Targets & Renderers")]
         [SerializeField] private Transform _target;
         [SerializeField] private SpriteRenderer _shadowRenderer;
         [SerializeField] private SpriteRenderer _stageRimRenderer;
         [SerializeField] private DeathBossController _bossStageSource;
+        [SerializeField] private DeathPhase2Controller _phase2StageSource;
+
+        private bool _forceHiddenOverride;
 
         [Header("Surface Anchoring")]
         [SerializeField] private float _floorY = DefaultFloorY;
@@ -98,6 +103,17 @@ namespace DeadCells.BossDeath
             SyncNow(0f);
         }
 
+        public void SetPhase2Source(DeathPhase2Controller phase2Source)
+        {
+            _phase2StageSource = phase2Source;
+        }
+
+        public void SetHiddenOverride(bool hidden)
+        {
+            _forceHiddenOverride = hidden;
+            SyncNow(0f);
+        }
+
         public void SyncNow(float unscaledTime = 0f)
         {
             if (_shadowRenderer == null)
@@ -105,8 +121,18 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            bool targetVisible = _target != null && _target.gameObject.activeInHierarchy;
-            if (targetVisible && _bossStageSource != null && _bossStageSource.Context != null && _bossStageSource.Context.IsBossVisualHidden)
+            // Dynamically switch target to Boss Death Phase 2 once Phase 2 is active and visible,
+            // without letting an unawakened/hidden Phase 2 suppress Phase 1's shadow in Beats E1-E3.
+            bool usePhase2Target = _phase2StageSource != null &&
+                _phase2StageSource.gameObject.activeInHierarchy &&
+                _phase2StageSource.Context != null &&
+                !_phase2StageSource.Context.IsBossVisualHidden;
+
+            Transform activeTarget = usePhase2Target ? _phase2StageSource.transform : _target;
+            float footOffsetY = usePhase2Target ? 2.1875f : _targetFootOffsetY;
+
+            bool targetVisible = !_forceHiddenOverride && activeTarget != null && activeTarget.gameObject.activeInHierarchy;
+            if (targetVisible && !usePhase2Target && _bossStageSource != null && _bossStageSource.Context != null && _bossStageSource.Context.IsBossVisualHidden)
             {
                 targetVisible = false;
             }
@@ -122,8 +148,8 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            Vector3 targetPos = _target.position;
-            float footY = targetPos.y - _targetFootOffsetY;
+            Vector3 targetPos = activeTarget.position;
+            float footY = targetPos.y - footOffsetY;
             float surfaceY = ResolveSurfaceY(targetPos.x, footY);
             float heightAboveSurface = Mathf.Max(0f, footY - surfaceY);
             float heightRatio = Mathf.Clamp01(heightAboveSurface / Mathf.Max(0.5f, _maxHeightUnits));
@@ -140,7 +166,7 @@ namespace DeadCells.BossDeath
             _shadowRenderer.color = col;
             _shadowRenderer.enabled = alpha > 0.01f;
 
-            UpdateStageRim(unscaledTime, heightRatio);
+            UpdateStageRim(unscaledTime, heightRatio, usePhase2Target);
         }
 
         private float ResolveSurfaceY(float worldX, float footY)
@@ -162,14 +188,23 @@ namespace DeadCells.BossDeath
             return _floorY;
         }
 
-        private void UpdateStageRim(float unscaledTime, float heightRatio)
+        private void UpdateStageRim(float unscaledTime, float heightRatio, bool usePhase2Target)
         {
             if (_stageRimRenderer == null)
             {
                 return;
             }
 
-            if (_bossStageSource != null &&
+            if (usePhase2Target && _phase2StageSource != null && _phase2StageSource.Context != null)
+            {
+                if (_phase2StageSource.Context.IsBossCorpseOnGround)
+                {
+                    _stageRimRenderer.enabled = false;
+                    return;
+                }
+            }
+            else if (!usePhase2Target &&
+                _bossStageSource != null &&
                 _bossStageSource.Context != null &&
                 _bossStageSource.Context.IsBossCorpseOnGround)
             {
@@ -177,10 +212,21 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            int stage = _bossStageSource != null ? _bossStageSource.CurrentStage : 0;
-            Color rimColor = stage >= 3
-                ? Stage3RimColor
-                : (stage >= 2 ? Stage2RimColor : Stage0RimColor);
+            int stage;
+            Color rimColor;
+            if (usePhase2Target && _phase2StageSource != null && _phase2StageSource.Context != null)
+            {
+                bool isOverdrive = _phase2StageSource.Context.CurrentStage == DeathPhase2Stage.Stage2B;
+                stage = isOverdrive ? 3 : 2;
+                rimColor = isOverdrive ? Phase2Stage2BRimColor : Phase2Stage2ARimColor;
+            }
+            else
+            {
+                stage = _bossStageSource != null ? _bossStageSource.CurrentStage : 0;
+                rimColor = stage >= 3
+                    ? Stage3RimColor
+                    : (stage >= 2 ? Stage2RimColor : Stage0RimColor);
+            }
 
             // Gentle 1.1 Hz breathing pulse (well below 3 Hz photosafe cap)
             float pulse = 0.85f + 0.15f * Mathf.Sin(unscaledTime * 6.9115f);

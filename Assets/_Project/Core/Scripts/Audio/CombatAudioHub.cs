@@ -582,7 +582,7 @@ namespace DeadCells.Core.Audio
 
         public static AudioPriority ResolvePriority(SfxId id) => id switch
         {
-            SfxId.PlayerHurt or SfxId.PlayerDeath or SfxId.PerfectDodge or SfxId.ShieldClang => AudioPriority.Critical,
+            SfxId.PlayerHurt or SfxId.PlayerDeath or SfxId.PerfectDodge or SfxId.ShieldClang or SfxId.FlaskDrink => AudioPriority.Critical,
             SfxId.SwordSlash1 or SfxId.SwordSlash2 or SfxId.SwordSlash3 or SfxId.BowRelease
                 or SfxId.StompImpact or SfxId.GrenadeExplode or SfxId.UiConfirm or SfxId.UiCancel => AudioPriority.High,
             SfxId.Land or SfxId.FootstepStone or SfxId.UiHover => AudioPriority.Low,

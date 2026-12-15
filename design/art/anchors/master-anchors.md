@@ -51,3 +51,23 @@ Generated into `production/qa/evidence/stage1-stage2/` during PlayMode visual QA
 | **Prison Masonry** | `Assets/_Project/Art/Environment/Prison/Sprites` (core 36 + props) | `24` | `Point` | `Uncompressed` | Stage 1 (`NhaGiamGiengChuong`), Stage 3 (`DeathArena`) |
 | **VaultA Sanctuary Tier** | `WallTapestry_04` + 9 `VaultA_*` props | `48–220` | `Bilinear` | `CompressedHQ` (`BC7`) | Strictly isolated inside sealed `Room_VaultA` (fade-separated) |
 | **GothicDungeon 4x Sheet** | `T_GothicDungeon_TerrainAndRuins_4x.png` | `128` | `Bilinear` | `CompressedHQ` (`BC7`) | Stage 2 (`Main_Level`) |
+
+---
+
+## 4. Boss Death Phase 1 Hero Theme Lock & Phase 2 Master Anchor Contract
+
+**Locked Baseline (`Assets/_Project/Art/Characters/Bosses/Death/Adele/`):**
+- **Reference Sheet:** [anchor_death_phase1_hero_theme.png](anchor_death_phase1_hero_theme.png) (`idle_00.png`, `scream_00.png`, `fauchageDown_load_00.png`, `lanceFaux_charge_00.png`).
+- **Measured Pixel Geometry (`32 PPU Point, Uncompressed`):**
+  - `idle_00.png`: `152x288` canvas, opaque tight silhouette `132x150` px, **`uniq_rgb = 8`**, binary alpha (`0 / 255`).
+  - `fauchageDown_load_00.png`: `360x464` canvas, opaque tight silhouette `203x262` px, **`uniq_rgb = 11`**, ornate twin-crescent bone pole-scythe.
+- **Measured Phase 1 Palette DNA:**
+  - Cloak faceted shadow/mid/rim: `#2B0B3D`, `#35104E`, `#4B1160`, `#69227F`
+  - Bone & spine-tail highlight/shadow: `#D4DEFF`, `#6154A2`, `#554089`
+  - Sockets / eyes: `#040219`, `#FF0000`
+  - Twin-crescent scythe bone & plasma cutting edge: `#CAD7B5`, `#8E846D`, `#FF00FF`
+- **Mandatory Rendering Discipline (Non-Negotiable for Phase 2):**
+  1. Dead Cells 3D-to-pixel **flat cel-shaded sharp polygonal facets** (`8–14` clean tones max, zero soft painterly airbrushing, zero noisy dithering, zero thick black cartoon outlines).
+  2. Slender exposed curved ribcage, bony claw hands, curved spine-tail peeking out through razor-sharp diagonal tattered cloak ribbons with clean **negative-space cutouts**.
+  3. Phase 2 Ascension (*Tử Thần — Lôi Thực* / *DEATH, STORM-CROWNED*): pointed hood evolves into an angular **5-prong forged-gold & obsidian Storm-Crown** (`#D9A74A`, `#FFCC7A`, `#6E4B28`), molten **Eclipse Heart** (`#D12F3F`, `#FFCC7A`) blazing inside the ribcage, cloak evolved to **obsidian-crimson war-tatters** (`#1B0B14`, `#36101C`, `#5C1628`, `#8C2036`), and scythe edge evolved to **crimson-gold storm plasma** (`#F24747`, `#FFCC7A`) while preserving Phase 1 bone (`#D4DEFF` / `#CAD7B5`) readability.
+  4. **Stage 1 Gate Rule:** No Phase 2 animation sheets enter production until [anchor_death_phase2_idle.png](anchor_death_phase2_idle.png) and [anchor_death_phase2_scythe.png](anchor_death_phase2_scythe.png) + [anchor_death_phase2_vs_phase1_compare.png](anchor_death_phase2_vs_phase1_compare.png) pass `ags media check sprite`, `VC-VISUAL-QA: APPROVE`, and explicit User approval.

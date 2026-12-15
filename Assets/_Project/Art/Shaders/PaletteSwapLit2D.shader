@@ -63,8 +63,9 @@ Shader "DeadCells/PaletteSwapLit2D"
             };
 
             TEXTURE2D(_MainTex);
-            SAMPLER(sampler_point_clamp);
+            SAMPLER(sampler_MainTex);
             TEXTURE2D(_PaletteTex);
+            SAMPLER(sampler_PaletteTex);
             TEXTURE2D(_MaskTex);
             SAMPLER(sampler_MaskTex);
             TEXTURE2D(_NormalMap);
@@ -88,20 +89,20 @@ Shader "DeadCells/PaletteSwapLit2D"
 
                 output.positionCS = TransformObjectToHClip(input.positionOS);
                 output.uv = input.uv;
-                output.lightingUV = half2(ComputeScreenPos(output.positionCS / output.positionCS.w).xy);
+                output.lightingUV = half2(ComputeScreenPos(output.positionCS / max(output.positionCS.w, 1e-5)).xy);
                 output.color = input.color * unity_SpriteColor;
                 return output;
             }
 
             half4 Frag(Varyings input) : SV_Target
             {
-                half4 index = SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, input.uv);
+                half4 index = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
                 clip(index.a - 0.001h);
 
                 // Center of the texel: (round(r * 255) + 0.5) / 256
                 float u = (round(index.r * 255.0) + 0.5) / 256.0;
                 float v = (_PaletteRow + 0.5) / max(_PaletteRows, 1.0);
-                half4 albedo = SAMPLE_TEXTURE2D(_PaletteTex, sampler_point_clamp, float2(u, v));
+                half4 albedo = SAMPLE_TEXTURE2D(_PaletteTex, sampler_PaletteTex, float2(u, v));
                 albedo.a = index.a;
                 albedo *= input.color;
 
@@ -114,8 +115,8 @@ Shader "DeadCells/PaletteSwapLit2D"
                 InitializeInputData(input.uv, input.lightingUV, inputData);
 
                 half4 lit = CombinedShapeLightShared(surfaceData, inputData);
-                half3 finalRgb = lerp(lit.rgb, albedo.rgb, _SelfLitWeight);
-                finalRgb = lerp(finalRgb, half3(1, 1, 1), _Flash);
+                half3 finalRgb = lerp(lit.rgb, albedo.rgb, saturate(_SelfLitWeight));
+                finalRgb = lerp(finalRgb, half3(1, 1, 1), saturate(_Flash));
                 return half4(finalRgb, albedo.a);
             }
             ENDHLSL
@@ -147,8 +148,6 @@ Shader "DeadCells/PaletteSwapLit2D"
             // Normals2DCommon.hlsl declares _MainTex, sampler_MainTex, _NormalMap, sampler_NormalMap.
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Normals2DCommon.hlsl"
 
-            SAMPLER(sampler_point_clamp);
-
             CBUFFER_START(UnityPerMaterial)
                 float _PaletteRow;
                 float _PaletteRows;
@@ -171,7 +170,7 @@ Shader "DeadCells/PaletteSwapLit2D"
             {
                 SetUpSpriteInstanceProperties();
 
-                half4 mainTex = input.color * SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, input.uv);
+                half4 mainTex = input.color * SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
                 clip(mainTex.a - 0.001h);
 
                 half3 normalTS = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, input.uv));

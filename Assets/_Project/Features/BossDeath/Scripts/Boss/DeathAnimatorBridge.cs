@@ -28,6 +28,8 @@ namespace DeadCells.BossDeath
 
         private const float BaseClipFps = 30f;
         private static readonly int FlashPropertyId = Shader.PropertyToID("_Flash");
+        private static readonly int DissolveAmountPropertyId = Shader.PropertyToID("_DissolveAmount");
+        private static readonly int VerticalBiasPropertyId = Shader.PropertyToID("_VerticalBias");
 
         // Canonical 40-clip Adele frame counts at 30 fps (matching BossDeathAssetImporter) so headless EditMode
         // tests without a RuntimeAnimatorController resolve exact clip durations and looping flags.
@@ -73,7 +75,23 @@ namespace DeadCells.BossDeath
             { "teteChercheuse_load", new ClipSpec(31, 31f / BaseClipFps, false) },
             { "walk_flipSide", new ClipSpec(11, 11f / BaseClipFps, false) },
             { "walk_toIdle", new ClipSpec(8, 8f / BaseClipFps, false) },
-            { "walkBack_toIdle", new ClipSpec(8, 8f / BaseClipFps, false) }
+            { "walkBack_toIdle", new ClipSpec(8, 8f / BaseClipFps, false) },
+
+            // Canonical 14-clip Phase 2 (Storm-Crowned Eclipse) frame counts at 30 fps
+            { "p2_idle", new ClipSpec(8, 8f / BaseClipFps, true) },
+            { "p2_move", new ClipSpec(18, 18f / BaseClipFps, true) },
+            { "p2_awaken", new ClipSpec(16, 16f / BaseClipFps, false) },
+            { "p2_dive", new ClipSpec(14, 14f / BaseClipFps, false) },
+            { "p2_spire", new ClipSpec(14, 14f / BaseClipFps, false) },
+            { "p2_blink_reap", new ClipSpec(16, 16f / BaseClipFps, false) },
+            { "p2_cross_rend", new ClipSpec(14, 14f / BaseClipFps, false) },
+            { "p2_lance_load", new ClipSpec(6, 6f / BaseClipFps, false) },
+            { "p2_lance_strike", new ClipSpec(6, 6f / BaseClipFps, false) },
+            { "p2_overdrive_scream", new ClipSpec(6, 6f / BaseClipFps, false) },
+            { "p2_ult_conduct", new ClipSpec(6, 6f / BaseClipFps, true) },
+            { "p2_ult_overheat", new ClipSpec(4, 4f / BaseClipFps, true) },
+            { "p2_stun", new ClipSpec(8, 8f / BaseClipFps, true) },
+            { "p2_true_defeat", new ClipSpec(10, 10f / BaseClipFps, false) }
         };
 
         private static readonly HashSet<string> RecoveryClipNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -105,6 +123,8 @@ namespace DeadCells.BossDeath
         public float CurrentFlashIntensity { get; private set; }
         public float CurrentClipDurationSeconds { get; private set; } = 51f / BaseClipFps;
         public bool IsRecoveryClipActive => RecoveryClipNames.Contains(CurrentClipName) && !IsCurrentStateFinished();
+        public float CurrentDissolveAmount { get; private set; }
+        public float CurrentVerticalBias { get; private set; } = 0.35f;
         public SpriteRenderer SpriteRenderer => _spriteRenderer;
         public Animator Animator => _animator;
 
@@ -176,6 +196,21 @@ namespace DeadCells.BossDeath
         {
             _flashRemaining = 0f;
             ApplyFlash(0f);
+        }
+
+        public void SetDissolve(float amount, float verticalBias = 0.35f)
+        {
+            CurrentDissolveAmount = Mathf.Clamp01(amount);
+            CurrentVerticalBias = Mathf.Clamp01(verticalBias);
+            if (_spriteRenderer == null)
+            {
+                return;
+            }
+
+            _spriteRenderer.GetPropertyBlock(_propertyBlock);
+            _propertyBlock.SetFloat(DissolveAmountPropertyId, CurrentDissolveAmount);
+            _propertyBlock.SetFloat(VerticalBiasPropertyId, CurrentVerticalBias);
+            _spriteRenderer.SetPropertyBlock(_propertyBlock);
         }
 
         public void Tick(float dt)

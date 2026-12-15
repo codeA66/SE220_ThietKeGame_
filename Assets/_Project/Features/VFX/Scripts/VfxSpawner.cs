@@ -17,6 +17,8 @@ namespace DeadCells.VFX
 
         private void Awake()
         {
+            if (_prewarm == null)
+                return;
             foreach (var definition in _prewarm)
             {
                 if (definition == null)

@@ -90,6 +90,8 @@ namespace DeadCells.Core.Audio
         public const float PauseAmbienceDuckMultiplier = 0.20f;
         public const float PauseVoDuckMultiplier = 0.25f;
         public const float PauseUiDuckMultiplier = 1f;
+        public const float VoMusicDuckDecibels = -4f;
+        public const float VoAmbienceDuckDecibels = -3f;
 
         private static readonly Dictionary<AudioBus, AudioMixerGroup> s_groupCache = new();
         private static AudioMixer s_mixer;
@@ -104,6 +106,7 @@ namespace DeadCells.Core.Audio
         private static float s_ambienceVolume = 1f;
         private static bool s_isMuted;
         private static bool s_isPauseDucked;
+        private static float s_voDuckNormalized;
         private static bool s_captionsEnabled;
         private static bool s_monoDownmix;
         private static bool s_userGestureUnlocked;
@@ -155,6 +158,7 @@ namespace DeadCells.Core.Audio
         }
 
         public static bool IsPauseDucked => s_isPauseDucked;
+        public static float VoDuckNormalized => s_voDuckNormalized;
 
         public static bool CaptionsEnabled
         {
@@ -216,6 +220,7 @@ namespace DeadCells.Core.Audio
             s_ambienceVolume = 1f;
             s_isMuted = false;
             s_isPauseDucked = false;
+            s_voDuckNormalized = 0f;
             s_captionsEnabled = false;
             s_monoDownmix = false;
             s_userGestureUnlocked = false;
@@ -276,6 +281,7 @@ namespace DeadCells.Core.Audio
             s_ambienceVolume = 1f;
             s_isMuted = false;
             s_isPauseDucked = false;
+            s_voDuckNormalized = 0f;
             s_captionsEnabled = false;
             s_monoDownmix = false;
 
@@ -399,8 +405,36 @@ namespace DeadCells.Core.Audio
         }
 
         /// <summary>
+        /// Applies or clears runtime VO sidechain ducking [0..1] onto Music (-4 dB) and Ambience (-3 dB).
+        /// </summary>
+        public static void SetVoDuckNormalized(float normalized)
+        {
+            EnsureInitialized();
+            float clamped = float.IsNaN(normalized) ? 0f : Mathf.Clamp01(normalized);
+            if (Mathf.Approximately(s_voDuckNormalized, clamped))
+                return;
+
+            s_voDuckNormalized = clamped;
+            ApplyAllToMixer();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static float GetVoDuckMultiplier(AudioBus bus)
+        {
+            if (s_voDuckNormalized <= 0f)
+                return 1f;
+
+            return bus switch
+            {
+                AudioBus.Music => Mathf.Lerp(1f, DecibelsToLinear(VoMusicDuckDecibels), s_voDuckNormalized),
+                AudioBus.Ambience => Mathf.Lerp(1f, DecibelsToLinear(VoAmbienceDuckDecibels), s_voDuckNormalized),
+                _ => 1f
+            };
+        }
+
+        /// <summary>
         /// Returns effective combined linear gain [0, 1] including mute, Master volume,
-        /// per-bus volume, and active pause-menu ducking.
+        /// per-bus volume, active pause-menu ducking, and VO sidechain ducking.
         /// </summary>
         public static float GetEffectiveLinearGain(AudioBus bus)
         {
@@ -409,7 +443,7 @@ namespace DeadCells.Core.Audio
                 return 0f;
 
             float busVol = bus == AudioBus.Master ? 1f : GetBusVolume(bus);
-            float duck = GetPauseDuckMultiplier(bus);
+            float duck = GetPauseDuckMultiplier(bus) * GetVoDuckMultiplier(bus);
             return Mathf.Clamp01(s_masterVolume * busVol * duck);
         }
 
@@ -486,11 +520,11 @@ namespace DeadCells.Core.Audio
 
             float masterLinear = s_isMuted ? 0f : s_masterVolume;
             mixer.SetFloat(ParamMasterVol, LinearToDecibels(masterLinear));
-            mixer.SetFloat(ParamMusicVol, LinearToDecibels(s_musicVolume * GetPauseDuckMultiplier(AudioBus.Music)));
+            mixer.SetFloat(ParamMusicVol, LinearToDecibels(s_musicVolume * GetPauseDuckMultiplier(AudioBus.Music) * GetVoDuckMultiplier(AudioBus.Music)));
             mixer.SetFloat(ParamSfxVol, LinearToDecibels(s_sfxVolume * GetPauseDuckMultiplier(AudioBus.SfxGameplay)));
             mixer.SetFloat(ParamUiVol, LinearToDecibels(s_uiVolume * GetPauseDuckMultiplier(AudioBus.SfxUi)));
             mixer.SetFloat(ParamVoVol, LinearToDecibels(s_voVolume * GetPauseDuckMultiplier(AudioBus.Vo)));
-            mixer.SetFloat(ParamAmbienceVol, LinearToDecibels(s_ambienceVolume * GetPauseDuckMultiplier(AudioBus.Ambience)));
+            mixer.SetFloat(ParamAmbienceVol, LinearToDecibels(s_ambienceVolume * GetPauseDuckMultiplier(AudioBus.Ambience) * GetVoDuckMultiplier(AudioBus.Ambience)));
         }
 
         /// <summary>

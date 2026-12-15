@@ -19,8 +19,10 @@ namespace DeadCells.Player
         private InputAction _equipSword;
         private InputAction _equipBow;
         private InputAction _crouch;
+        private InputAction _useFlask;
         private bool _interactHeld;
         private bool _testSkipHeld;
+        private bool _testUseFlaskPressed;
 
         public float MoveX { get; private set; }
         public float MoveY { get; private set; }
@@ -34,6 +36,7 @@ namespace DeadCells.Player
         public bool EquipSwordPressed { get; private set; }
         public bool EquipBowPressed { get; private set; }
         public bool CrouchHeld { get; private set; }
+        public bool UseFlaskPressed { get; private set; }
         public bool IsSkipHeld
         {
             get
@@ -54,6 +57,12 @@ namespace DeadCells.Player
 
         public void SetSkipHeldForTests(bool held) => _testSkipHeld = held;
 
+        public void SetUseFlaskPressedForTests(bool pressed)
+        {
+            _testUseFlaskPressed = pressed;
+            UseFlaskPressed = pressed;
+        }
+
         private void Awake()
         {
             var map = _actions.FindActionMap("Player", throwIfNotFound: true);
@@ -65,6 +74,7 @@ namespace DeadCells.Player
             _equipSword = map.FindAction("EquipSword", throwIfNotFound: true);
             _equipBow = map.FindAction("EquipBow", throwIfNotFound: true);
             _crouch = map.FindAction("Crouch", throwIfNotFound: false);
+            _useFlask = map.FindAction("UseFlask", throwIfNotFound: false);
         }
 
         private void OnEnable()
@@ -80,14 +90,19 @@ namespace DeadCells.Player
             MoveX = 0f;
             MoveY = 0f;
             JumpPressed = JumpHeld = AttackPressed = AttackHeld = AttackReleased =
-                RollPressed = InteractPressed = EquipSwordPressed = EquipBowPressed = CrouchHeld = false;
+                RollPressed = InteractPressed = EquipSwordPressed = EquipBowPressed = CrouchHeld =
+                UseFlaskPressed = false;
             _interactHeld = false;
+            _testUseFlaskPressed = false;
         }
 
         public void Poll()
         {
             if (_move == null)
+            {
+                UseFlaskPressed = _testUseFlaskPressed;
                 return;
+            }
             var move = _move.ReadValue<Vector2>();
             MoveX = move.x;
             MoveY = move.y;
@@ -102,6 +117,7 @@ namespace DeadCells.Player
             EquipSwordPressed = _equipSword.WasPressedThisFrame();
             EquipBowPressed = _equipBow.WasPressedThisFrame();
             CrouchHeld = _crouch != null && _crouch.IsPressed();
+            UseFlaskPressed = _testUseFlaskPressed || (_useFlask != null && _useFlask.WasPressedThisFrame());
         }
     }
 }

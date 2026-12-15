@@ -20,6 +20,11 @@ namespace DeadCells.Combat
         /// <summary>Return false to ignore a hit before it is applied.</summary>
         public Func<DamageInfo, bool> DamageFilter { get; set; }
         /// <summary>
+        /// Optional pre-mitigation/amplification hook returning effective hit damage (>= 1)
+        /// evaluated strictly BEFORE LethalInterceptor and HP deduction.
+        /// </summary>
+        public Func<DamageInfo, int> DamageAmountModifier { get; set; }
+        /// <summary>
         /// Optional hook invoked when a hit would reduce Current to 0 or below.
         /// Return true to clamp Current to 1 and suppress Died (e.g. boss phase transition).
         /// </summary>
@@ -59,13 +64,30 @@ namespace DeadCells.Combat
                 return false;
             }
 
-            int nextHp = Current - info.Amount;
-            if (nextHp <= 0 && LethalInterceptor != null && LethalInterceptor(info))
+            int effectiveAmount = DamageAmountModifier != null
+                ? Mathf.Max(1, DamageAmountModifier(info))
+                : info.Amount;
+            DamageInfo appliedInfo = effectiveAmount == info.Amount
+                ? info
+                : new DamageInfo(
+                    effectiveAmount,
+                    info.Direction,
+                    info.Knockback,
+                    info.Stun,
+                    info.IsCritical,
+                    info.Source,
+                    info.IsProjectile,
+                    info.IsStomp,
+                    info.BypassDamageFilter,
+                    info.BypassInvulnerability);
+
+            int nextHp = Current - effectiveAmount;
+            if (nextHp <= 0 && LethalInterceptor != null && LethalInterceptor(appliedInfo))
             {
                 Current = 1;
                 _invulnerableUntil = Time.time + _invulnerabilityAfterHit;
                 Changed?.Invoke(Current, _maxHealth);
-                Damaged?.Invoke(info);
+                Damaged?.Invoke(appliedInfo);
                 return true;
             }
 
@@ -74,9 +96,9 @@ namespace DeadCells.Combat
             Changed?.Invoke(Current, _maxHealth);
 
             if (IsAlive)
-                Damaged?.Invoke(info);
+                Damaged?.Invoke(appliedInfo);
             else
-                Died?.Invoke(info);
+                Died?.Invoke(appliedInfo);
             return true;
         }
 
@@ -96,6 +118,25 @@ namespace DeadCells.Combat
             Current = _maxHealth;
             _invulnerableUntil = float.NegativeInfinity;
             Changed?.Invoke(Current, _maxHealth);
+        }
+
+        /// <summary>
+        /// Restores up to <paramref name="amount"/> hit points while alive, clamped to Max.
+        /// Fires <see cref="Changed"/> only when hit points actually increase.
+        /// </summary>
+        public int Heal(int amount)
+        {
+            if (!IsAlive || amount <= 0)
+                return 0;
+
+            int missing = Mathf.Max(0, _maxHealth - Current);
+            int healed = Mathf.Min(amount, missing);
+            if (healed <= 0)
+                return 0;
+
+            Current += healed;
+            Changed?.Invoke(Current, _maxHealth);
+            return healed;
         }
 
         public void RestoreLivingHealth(int max, int current)

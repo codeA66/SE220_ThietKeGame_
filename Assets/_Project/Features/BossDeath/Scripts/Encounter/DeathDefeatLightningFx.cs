@@ -4,9 +4,16 @@ using UnityEngine.Rendering.Universal;
 
 namespace DeadCells.BossDeath
 {
+    public enum DeathLightningPalette
+    {
+        Phase1SpectralCyan = 0,
+        Phase2CrimsonGoldEclipse = 1
+    }
+
     /// <summary>
-    /// World-space cathedral sky-vortex lightning strike for DeathDefeatState Beat 7 (Death.hx:2482-2490).
-    /// Renders a jagged HDR cyan-white main bolt, two secondary fork branches, a vertical volumetric
+    /// World-space cathedral sky-vortex lightning strike for DeathDefeatState Beat 7 (Death.hx:2482-2490)
+    /// and Phase 2 Awakening Sequence E Beat E4 (Crimson-Gold Eclipse palette).
+    /// Renders a jagged HDR main bolt, two secondary fork branches, a vertical volumetric
     /// light column, an expanding disintegration halo, and a dynamic Point Light2D illuminating the arena
     /// with TEaseIn quadratic decay strictly on unscaled time. Zero per-frame allocations.
     /// </summary>
@@ -19,10 +26,14 @@ namespace DeadCells.BossDeath
         private const float SkyTopExtraHeightUnits = 5.5f;
         private const float DefaultLightPeakIntensity = 3.2f;
         private const float BeamBaseWidthUnits = 1.35f;
+        private const float Phase2BeamBaseWidthUnits = 3.2f;
         private const float ImpactHaloStartScale = 0.28f;
         private const float ImpactHaloEndScale = 0.55f;
+        private const float Phase2ImpactHaloStartScale = 0.45f;
+        private const float Phase2ImpactHaloEndScale = 1.95f;
         private const float PixelGridPpu = 32f;
 
+        // Phase 1 Dead Cells parity palette (#FFFFFF razor core + #7B1EFF crisp electric-violet corona)
         private static readonly Color CoreBoltStartColor = Color.white;                                  // #FFFFFF razor core
         private static readonly Color CoreBoltEndColor = new Color32(224, 248, 255, 255);                // #E0F8FF
         private static readonly Color OuterCoronaStartColor = new Color32(123, 30, 255, 212);            // #7B1EFF crisp corona
@@ -31,6 +42,18 @@ namespace DeadCells.BossDeath
         private static readonly Color BranchEndColor = new Color32(123, 30, 255, 0);
         private static readonly Color BeamBaseColor = new Color32(123, 30, 255, 61);                     // alpha <= 0.24
         private static readonly Color ImpactHaloBaseColor = new Color32(180, 145, 255, 82);              // alpha <= 0.32
+        private static readonly Color Phase1StrikeLightDefaultColor = new Color32(156, 246, 255, 255);   // #9CF6FF
+
+        // Phase 2 Crimson-Gold Eclipse palette (#FFF6D6 core, #D9A74A/#D12F3F corona & forks)
+        private static readonly Color Phase2CoreBoltStartColor = new Color32(255, 246, 214, 255);        // #FFF6D6
+        private static readonly Color Phase2CoreBoltEndColor = new Color32(255, 209, 102, 255);          // #FFD166
+        private static readonly Color Phase2OuterCoronaStartColor = new Color(0.851f, 0.655f, 0.290f, 0.42f); // #D9A74A
+        private static readonly Color Phase2OuterCoronaEndColor = new Color(0.820f, 0.184f, 0.247f, 0.24f);   // #D12F3F
+        private static readonly Color Phase2BranchStartColor = new Color(0.851f, 0.655f, 0.290f, 0.94f);      // #D9A74A
+        private static readonly Color Phase2BranchEndColor = new Color(0.820f, 0.184f, 0.247f, 0.0f);         // #D12F3F
+        private static readonly Color Phase2BeamBaseColor = new Color(0.86f, 0.44f, 0.24f, 0.36f);
+        private static readonly Color Phase2ImpactHaloBaseColor = new Color(0.96f, 0.68f, 0.28f, 0.78f);
+        private static readonly Color Phase2StrikeLightColor = new Color32(255, 212, 122, 255);          // #FFD47A
 
         // 12-point pixel-stepped staircase zig-zag profile: paired horizontal ledges & crisp vertical drops
         private static readonly float[] StaircaseFractions = { 0.00f, 0.16f, 0.16f, 0.36f, 0.36f, 0.56f, 0.56f, 0.74f, 0.74f, 0.88f, 0.88f, 1.00f };
@@ -62,11 +85,15 @@ namespace DeadCells.BossDeath
         private bool _usedVariantB;
         private Vector2 _skyOrigin;
         private Vector2 _impactTarget;
+        private DeathLightningPalette _activePalette = DeathLightningPalette.Phase1SpectralCyan;
+        private Color _cachedPhase1LightColor = Phase1StrikeLightDefaultColor;
+        private bool _hasCachedPhase1LightColor;
 
         public bool IsActive => _active;
         public float CurrentIntensity { get; private set; }
         public Vector2 LastStrikeOrigin => _skyOrigin;
         public Vector2 LastStrikeTarget => _impactTarget;
+        public DeathLightningPalette ActivePalette => _activePalette;
         public LineRenderer PrimaryBolt => _primaryBolt;
         public LineRenderer OuterGlowBolt => _outerGlowBolt;
         public LineRenderer BranchLeft => _branchLeft;
@@ -82,6 +109,8 @@ namespace DeadCells.BossDeath
                 _hitStop = FindAnyObjectByType<HitStop>();
             }
 
+            CachePhase1LightColor();
+            NormalizeBoltWidthCurves();
             ClearImmediate();
         }
 
@@ -118,11 +147,25 @@ namespace DeadCells.BossDeath
             _strikeLight = strikeLight;
             _hitStop = hitStop;
             _lightPeakIntensity = Mathf.Max(0.5f, lightPeakIntensity);
+            _hasCachedPhase1LightColor = false;
+            CachePhase1LightColor();
+            NormalizeBoltWidthCurves();
             ClearImmediate();
         }
 
         public void PlayStrike(Vector2 bossCenter, Vector2 lightningSkyPos, float durationSeconds = DefaultStrikeDurationSeconds)
         {
+            PlayStrike(bossCenter, lightningSkyPos, durationSeconds, DeathLightningPalette.Phase1SpectralCyan);
+        }
+
+        public void PlayStrike(
+            Vector2 bossCenter,
+            Vector2 lightningSkyPos,
+            float durationSeconds,
+            DeathLightningPalette palette)
+        {
+            CachePhase1LightColor();
+            _activePalette = palette;
             float topY = Mathf.Max(lightningSkyPos.y + SkyTopExtraHeightUnits, bossCenter.y + 10.0f);
             _skyOrigin = new Vector2(lightningSkyPos.x, topY);
             _impactTarget = bossCenter;
@@ -176,6 +219,7 @@ namespace DeadCells.BossDeath
             _elapsed = 0f;
             _duration = 0f;
             CurrentIntensity = 0f;
+            _activePalette = DeathLightningPalette.Phase1SpectralCyan;
 
             if (_primaryBolt != null)
             {
@@ -210,6 +254,10 @@ namespace DeadCells.BossDeath
             if (_strikeLight != null)
             {
                 _strikeLight.intensity = 0f;
+                if (_hasCachedPhase1LightColor)
+                {
+                    _strikeLight.color = _cachedPhase1LightColor;
+                }
                 _strikeLight.enabled = false;
             }
         }
@@ -219,13 +267,45 @@ namespace DeadCells.BossDeath
             float[] offsets = useVariantB ? PrimaryOffsetsB : PrimaryOffsetsA;
             float baseX = _impactTarget.x;
 
+            // Strict orthogonal 32-PPU pixel staircase: paired vertices share exact snapped X on vertical drops
+            // and exact snapped Y on horizontal ledges (zero diagonal tilt even when _skyOrigin.x != _impactTarget.x).
+            float startX = SnapCoord(_skyOrigin.x);
+            float endX = SnapCoord(baseX);
+            float startY = SnapCoord(_skyOrigin.y);
+            float endY = SnapCoord(_impactTarget.y);
+
             for (int i = 0; i < MainBoltPointCount; i++)
             {
                 float frac = StaircaseFractions[i];
-                float worldY = Mathf.Lerp(_skyOrigin.y, _impactTarget.y, frac);
-                float driftX = Mathf.Lerp(_skyOrigin.x, baseX, frac) + offsets[i];
-                Vector2 p = SnapToPixelGrid(new Vector2(driftX, worldY));
-                _mainPoints[i] = new Vector3(p.x, p.y, 0f);
+                float worldY = SnapCoord(Mathf.Lerp(startY, endY, frac));
+                float worldX;
+                if (i == 0)
+                {
+                    worldX = startX;
+                }
+                else if (i == MainBoltPointCount - 2)
+                {
+                    // Penultimate even vertex steps horizontally onto endX so final segment (10 -> 11) drops 100% vertically
+                    worldY = _mainPoints[i - 1].y;
+                    worldX = endX;
+                }
+                else if (i == MainBoltPointCount - 1)
+                {
+                    worldX = endX;
+                }
+                else if ((i & 1) == 1)
+                {
+                    // Odd vertex ends a vertical drop -> share previous vertex X!
+                    worldX = _mainPoints[i - 1].x;
+                }
+                else
+                {
+                    // Even vertex ends a horizontal ledge -> share previous vertex Y and step X cleanly!
+                    worldY = _mainPoints[i - 1].y;
+                    worldX = SnapCoord(Mathf.Lerp(startX, endX, frac) + offsets[i]);
+                }
+
+                _mainPoints[i] = new Vector3(worldX, worldY, 0f);
             }
 
             ApplyLinePoints(_primaryBolt, _mainPoints);
@@ -246,18 +326,19 @@ namespace DeadCells.BossDeath
         private static void BuildSteppedBranch(Vector2 root, Vector2 delta, float jagSign, Vector3[] buffer)
         {
             Vector2 p0 = SnapToPixelGrid(root);
-            Vector2 p1 = SnapToPixelGrid(new Vector2(root.x + delta.x * 0.32f, root.y + delta.y * 0.14f));
-            Vector2 p2 = SnapToPixelGrid(new Vector2(p1.x, root.y + delta.y * 0.46f));
-            Vector2 p3 = SnapToPixelGrid(new Vector2(root.x + delta.x * 0.72f + jagSign * 0.18f, p2.y));
-            Vector2 p4 = SnapToPixelGrid(new Vector2(p3.x, root.y + delta.y * 0.80f));
-            Vector2 p5 = SnapToPixelGrid(root + delta);
+            float x1 = SnapCoord(p0.x + delta.x * 0.34f);
+            float y2 = SnapCoord(p0.y + delta.y * 0.44f);
+            float x3 = SnapCoord(p0.x + delta.x * 0.72f + jagSign * 0.18f);
+            float y4 = SnapCoord(p0.y + delta.y * 0.80f);
+            Vector2 p5 = SnapToPixelGrid(p0 + delta);
 
+            // Strict alternating horizontal/vertical segments (0 diagonal runs)
             buffer[0] = new Vector3(p0.x, p0.y, 0f);
-            buffer[1] = new Vector3(p1.x, p1.y, 0f);
-            buffer[2] = new Vector3(p2.x, p2.y, 0f);
-            buffer[3] = new Vector3(p3.x, p3.y, 0f);
-            buffer[4] = new Vector3(p4.x, p4.y, 0f);
-            buffer[5] = new Vector3(p5.x, p5.y, 0f);
+            buffer[1] = new Vector3(x1, p0.y, 0f);
+            buffer[2] = new Vector3(x1, y2, 0f);
+            buffer[3] = new Vector3(x3, y2, 0f);
+            buffer[4] = new Vector3(x3, y4, 0f);
+            buffer[5] = new Vector3(p5.x, y4, 0f);
         }
 
         private void PositionBeamAndImpact()
@@ -273,7 +354,10 @@ namespace DeadCells.BossDeath
                 t.position = new Vector3(mid.x, mid.y, 0f);
                 t.rotation = Quaternion.Euler(0f, 0f, angleDeg);
                 Vector2 spriteSize = _beamGlow.sprite != null ? (Vector2)_beamGlow.sprite.bounds.size : Vector2.one;
-                float scaleX = (BeamBaseWidthUnits * 1.35f) / Mathf.Max(0.05f, spriteSize.x);
+                float beamWidth = _activePalette == DeathLightningPalette.Phase2CrimsonGoldEclipse
+                    ? Phase2BeamBaseWidthUnits
+                    : BeamBaseWidthUnits;
+                float scaleX = (beamWidth * 1.35f) / Mathf.Max(0.05f, spriteSize.x);
                 float scaleY = (dist * 1.25f) / Mathf.Max(0.05f, spriteSize.y);
                 t.localScale = new Vector3(scaleX, scaleY, 1f);
             }
@@ -300,14 +384,27 @@ namespace DeadCells.BossDeath
             float glareIntensity = clamped * flashScale;
             CurrentIntensity = clamped;
 
+            bool isPhase2 = _activePalette == DeathLightningPalette.Phase2CrimsonGoldEclipse;
+            Color coreStart = isPhase2 ? Phase2CoreBoltStartColor : CoreBoltStartColor;
+            Color coreEnd = isPhase2 ? Phase2CoreBoltEndColor : CoreBoltEndColor;
+            Color coronaStart = isPhase2 ? Phase2OuterCoronaStartColor : OuterCoronaStartColor;
+            Color coronaEnd = isPhase2 ? Phase2OuterCoronaEndColor : OuterCoronaEndColor;
+            Color branchStart = isPhase2 ? Phase2BranchStartColor : BranchStartColor;
+            Color branchEnd = isPhase2 ? Phase2BranchEndColor : BranchEndColor;
+            Color beamBase = isPhase2 ? Phase2BeamBaseColor : BeamBaseColor;
+            Color impactHaloBase = isPhase2 ? Phase2ImpactHaloBaseColor : ImpactHaloBaseColor;
+            Color lightColor = isPhase2 ? Phase2StrikeLightColor : (_hasCachedPhase1LightColor ? _cachedPhase1LightColor : Phase1StrikeLightDefaultColor);
+
             if (_primaryBolt != null)
             {
                 _primaryBolt.enabled = clamped > 0.01f;
                 _primaryBolt.numCornerVertices = 0;
                 _primaryBolt.numCapVertices = 0;
-                _primaryBolt.widthMultiplier = Mathf.Lerp(0.10f, 0.20f, clamped);
-                Color s = CoreBoltStartColor;
-                Color e = CoreBoltEndColor;
+                _primaryBolt.widthMultiplier = isPhase2
+                    ? Mathf.Lerp(0.08f, 0.34f, clamped)
+                    : Mathf.Lerp(0.10f, 0.20f, clamped);
+                Color s = coreStart;
+                Color e = coreEnd;
                 s.a *= coreIntensity;
                 e.a *= coreIntensity;
                 _primaryBolt.startColor = s;
@@ -319,44 +416,62 @@ namespace DeadCells.BossDeath
                 _outerGlowBolt.enabled = glareIntensity > 0.01f;
                 _outerGlowBolt.numCornerVertices = 0;
                 _outerGlowBolt.numCapVertices = 0;
-                _outerGlowBolt.widthMultiplier = Mathf.Lerp(0.26f, 0.46f, clamped);
-                Color s = OuterCoronaStartColor;
-                Color e = OuterCoronaEndColor;
+                _outerGlowBolt.widthMultiplier = isPhase2
+                    ? Mathf.Lerp(0.45f, 1.35f, clamped)
+                    : Mathf.Lerp(0.26f, 0.46f, clamped);
+                Color s = coronaStart;
+                Color e = coronaEnd;
                 s.a *= glareIntensity;
                 e.a *= glareIntensity;
                 _outerGlowBolt.startColor = s;
                 _outerGlowBolt.endColor = e;
             }
 
-            ApplyBranchVisual(_branchLeft, coreIntensity * 0.90f);
-            ApplyBranchVisual(_branchRight, coreIntensity * 0.86f);
+            ApplyBranchVisual(_branchLeft, coreIntensity * 0.90f, branchStart, branchEnd, isPhase2);
+            ApplyBranchVisual(_branchRight, coreIntensity * (isPhase2 ? 0.85f : 0.86f), branchStart, branchEnd, isPhase2);
 
             if (_beamGlow != null)
             {
                 _beamGlow.enabled = glareIntensity > 0.01f;
-                Color c = BeamBaseColor;
-                c.a = Mathf.Min(0.24f, BeamBaseColor.a * glareIntensity);
+                Color c = beamBase;
+                c.a = isPhase2
+                    ? beamBase.a * glareIntensity
+                    : Mathf.Min(0.24f, beamBase.a * glareIntensity);
                 _beamGlow.color = c;
             }
 
             if (_impactHalo != null)
             {
                 _impactHalo.enabled = glareIntensity > 0.01f;
-                float scale = Mathf.Lerp(ImpactHaloStartScale, ImpactHaloEndScale, 1f - Mathf.Pow(1f - normalizedTime, 2f));
+                float haloStart = isPhase2 ? Phase2ImpactHaloStartScale : ImpactHaloStartScale;
+                float haloEnd = isPhase2 ? Phase2ImpactHaloEndScale : ImpactHaloEndScale;
+                float scale = Mathf.Lerp(haloStart, haloEnd, 1f - Mathf.Pow(1f - normalizedTime, 2f));
                 _impactHalo.transform.localScale = new Vector3(scale, scale, 1f);
-                Color c = ImpactHaloBaseColor;
-                c.a = Mathf.Min(0.32f, ImpactHaloBaseColor.a * glareIntensity);
+                Color c = impactHaloBase;
+                c.a = isPhase2
+                    ? impactHaloBase.a * glareIntensity
+                    : Mathf.Min(0.32f, impactHaloBase.a * glareIntensity);
                 _impactHalo.color = c;
             }
 
             if (_strikeLight != null)
             {
                 _strikeLight.enabled = glareIntensity > 0.01f;
+                _strikeLight.color = lightColor;
                 _strikeLight.intensity = _lightPeakIntensity * glareIntensity;
             }
         }
 
-        private static void ApplyBranchVisual(LineRenderer line, float alpha01)
+        private void CachePhase1LightColor()
+        {
+            if (!_hasCachedPhase1LightColor && _strikeLight != null)
+            {
+                _cachedPhase1LightColor = _strikeLight.color;
+                _hasCachedPhase1LightColor = true;
+            }
+        }
+
+        private static void ApplyBranchVisual(LineRenderer line, float alpha01, Color startColor, Color endColor, bool isPhase2)
         {
             if (line == null)
             {
@@ -366,19 +481,66 @@ namespace DeadCells.BossDeath
             line.enabled = alpha01 > 0.01f;
             line.numCornerVertices = 0;
             line.numCapVertices = 0;
-            line.widthMultiplier = Mathf.Lerp(0.05f, 0.14f, alpha01);
-            Color s = BranchStartColor;
-            Color e = BranchEndColor;
+            line.widthMultiplier = isPhase2
+                ? Mathf.Lerp(0.05f, 0.19f, alpha01)
+                : Mathf.Lerp(0.05f, 0.14f, alpha01);
+            Color s = startColor;
+            Color e = endColor;
             s.a *= alpha01;
             line.startColor = s;
             line.endColor = e;
         }
 
+        private void NormalizeBoltWidthCurves()
+        {
+            NormalizeWidthCurve(_primaryBolt);
+            NormalizeWidthCurve(_outerGlowBolt);
+            NormalizeWidthCurve(_branchLeft);
+            NormalizeWidthCurve(_branchRight);
+        }
+
+        private static void NormalizeWidthCurve(LineRenderer line)
+        {
+            if (line == null)
+            {
+                return;
+            }
+
+            AnimationCurve curve = line.widthCurve;
+            if (curve == null || curve.length == 0)
+            {
+                return;
+            }
+
+            Keyframe[] keys = curve.keys;
+            float maxVal = 0f;
+            for (int i = 0; i < keys.Length; i++)
+            {
+                if (keys[i].value > maxVal)
+                {
+                    maxVal = keys[i].value;
+                }
+            }
+
+            if (maxVal > 1e-4f && maxVal < 0.99f)
+            {
+                for (int i = 0; i < keys.Length; i++)
+                {
+                    keys[i].value = Mathf.Clamp01(keys[i].value / maxVal);
+                }
+
+                line.widthCurve = new AnimationCurve(keys);
+            }
+        }
+
+        private static float SnapCoord(float v)
+        {
+            return Mathf.Round(v * PixelGridPpu) / PixelGridPpu;
+        }
+
         private static Vector2 SnapToPixelGrid(Vector2 p)
         {
-            return new Vector2(
-                Mathf.Round(p.x * PixelGridPpu) / PixelGridPpu,
-                Mathf.Round(p.y * PixelGridPpu) / PixelGridPpu);
+            return new Vector2(SnapCoord(p.x), SnapCoord(p.y));
         }
 
         private static void ApplyLinePoints(LineRenderer line, Vector3[] points)

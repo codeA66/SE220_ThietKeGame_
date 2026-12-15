@@ -29,6 +29,12 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $agsCli = Join-Path $repoRoot '.ags\cli.py'
+if (-not (Test-Path $agsCli)) {
+    $fallbackAgsCli = 'D:\thietkegame\.ags\cli.py'
+    if (Test-Path $fallbackAgsCli) {
+        $agsCli = $fallbackAgsCli
+    }
+}
 
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
     throw "ffmpeg is required on PATH to master and measure audio assets."
@@ -87,7 +93,8 @@ function Measure-EbuR128 {
 
 $wavFolders = @(
     (Join-Path $repoRoot 'Assets\_Project\Audio\ReferenceFeedback'),
-    (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio')
+    (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio'),
+    (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\Phase2')
 )
 
 $wavFiles = @()
@@ -186,10 +193,19 @@ try {
     }
 
     $oggFiles = @(
-        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\DeathArena_intro.ogg'); Role = 'music_intro'; ResampleIfNeeded = $true; AttenuateHotMusic = $false },
-        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\DeathArena_loop.ogg');  Role = 'music_loop';  ResampleIfNeeded = $true; AttenuateHotMusic = $true  },
-        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\death_arena_amb.ogg');  Role = 'ambience';    ResampleIfNeeded = $false; AttenuateHotMusic = $false }
+        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\DeathArena_intro.ogg'); Role = 'music_intro'; TargetLufs = -18.5; MaxTp = -1.5; ResampleIfNeeded = $true; AttenuateHotMusic = $false },
+        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\DeathArena_loop.ogg');  Role = 'music_loop';  TargetLufs = -16.0; MaxTp = -1.0; ResampleIfNeeded = $true; AttenuateHotMusic = $true  },
+        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\death_arena_amb.ogg');  Role = 'ambience';    TargetLufs = -22.0; MaxTp = -3.0; ResampleIfNeeded = $false; AttenuateHotMusic = $false }
     )
+    $p2Oggs = @(
+        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\Phase2\mus_boss2_eclipse_intro_01.ogg');   Role = 'music_intro';     TargetLufs = -18.5; MaxTp = -1.5; ResampleIfNeeded = $true; AttenuateHotMusic = $false },
+        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\Phase2\mus_boss2_eclipse_loop_01.ogg');    Role = 'music_loop';      TargetLufs = -16.5; MaxTp = -1.8; ResampleIfNeeded = $true; AttenuateHotMusic = $false },
+        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\Phase2\mus_boss2_overdrive_stem_01.ogg');  Role = 'music_overdrive'; TargetLufs = -20.5; MaxTp = -3.0; ResampleIfNeeded = $true; AttenuateHotMusic = $false },
+        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\Phase2\amb_boss2_eclipse_storm_01.ogg');   Role = 'ambience';        TargetLufs = -22.5; MaxTp = -3.0; ResampleIfNeeded = $true; AttenuateHotMusic = $false }
+    )
+    foreach ($p2 in $p2Oggs) {
+        if (Test-Path $p2.Path) { $oggFiles += $p2 }
+    }
 
     Write-Host "`n=== OGG Resampling & EBU R128 Loudness Verification ($($oggFiles.Count) files) ==="
     foreach ($spec in $oggFiles) {

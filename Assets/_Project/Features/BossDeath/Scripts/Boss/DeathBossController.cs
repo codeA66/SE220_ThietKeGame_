@@ -22,7 +22,7 @@ namespace DeadCells.BossDeath
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Health))]
-    public sealed class DeathBossController : MonoBehaviour, IBossPhase
+    public sealed class DeathBossController : MonoBehaviour, IBossPhase, IBossDefeatSequenceInfo
     {
         private struct WeightedAction
         {
@@ -124,6 +124,8 @@ namespace DeadCells.BossDeath
         public string PhaseId => _data != null ? _data.PhaseId : "death-phase-1";
         public string DisplayName => _data != null ? _data.DisplayName : "Death";
         public Health Health => _health;
+        public bool PlayedWinJingle => DefeatState?.PlayedWinJingle ?? false;
+        public bool WasSkipped => DefeatState?.WasSkipped ?? false;
         public float Now => Clock != null ? Clock() : Time.time;
 
         public event Action<IBossPhase> PhaseCompleted;
@@ -806,6 +808,7 @@ namespace DeadCells.BossDeath
             // Invariant: Boss_Death Health._invulnerabilityAfterHit == 0f (zero OnHitGlobalShield)
             _health.Initialize(_data.MaxHealth, invulnerabilityAfterHit: 0f);
             _health.DamageFilter = FilterIncomingDamage;
+            _health.DamageAmountModifier = ModifyIncomingDamage;
             _health.LethalInterceptor = OnLethalDamageIntercepted;
             _health.Damaged += OnBossDamaged;
 
@@ -981,7 +984,23 @@ namespace DeadCells.BossDeath
                 {
                     _health.DamageFilter = null;
                 }
+
+                if (_health.DamageAmountModifier == ModifyIncomingDamage)
+                {
+                    _health.DamageAmountModifier = null;
+                }
             }
+        }
+
+        private int ModifyIncomingDamage(DamageInfo info)
+        {
+            if (_fsm != null && _fsm.Current == StageScreamState && info.Amount > 1)
+            {
+                int mitigated = Mathf.Min(info.Amount - 1, Mathf.FloorToInt(info.Amount * ScreamDamageReductionRatio));
+                return Mathf.Max(1, info.Amount - mitigated);
+            }
+
+            return info.Amount;
         }
 
         private bool FilterIncomingDamage(DamageInfo info)
@@ -1014,17 +1033,8 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            // Brief damage reduction while stationary in StageScream so burst DPS cannot melt the boss during transition.
+            // StageScream damage reduction is already applied pre-deduction via Health.DamageAmountModifier.
             int effectiveAmount = info.Amount;
-            if (_fsm.Current == StageScreamState && info.Amount > 1 && _health != null && _health.IsAlive)
-            {
-                int mitigated = Mathf.Min(info.Amount - 1, Mathf.FloorToInt(info.Amount * ScreamDamageReductionRatio));
-                if (mitigated > 0)
-                {
-                    _health.RestoreLivingHealth(_health.Max, Mathf.Min(_health.Max, _health.Current + mitigated));
-                    effectiveAmount = info.Amount - mitigated;
-                }
-            }
 
             // Note: OnBossDamaged also fires after LethalInterceptor returns true (with _phaseCompletedRaised == true above),
             // so normal hit feedback only runs while Phase 1 is still active.

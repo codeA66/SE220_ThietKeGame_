@@ -637,6 +637,8 @@ namespace DeadCells.BossDeath
                     float scaleX = width / Mathf.Max(0.05f, spriteSize.x);
                     float scaleY = DangerColumnHeightUnits / Mathf.Max(0.05f, spriteSize.y);
                     centerFill.SetScaleXY(new Vector2(scaleX, scaleY));
+                    // Translucent spectral telegraph veil so arena sky & Death silhouette never clip behind a flat blue wall
+                    centerFill.SetTintOverride(new Color(0.55f, 0.72f, 1.0f, 0.28f));
                 }
 
                 _activeWarningBeamVfx[0] = centerFill;
@@ -652,6 +654,7 @@ namespace DeadCells.BossDeath
                     Vector2 spriteSize = ResolveSpriteBoundsSize(leftBorder, 7.47f, DangerColumnNativeHeightUnits);
                     float scaleY = DangerColumnHeightUnits / Mathf.Max(0.05f, spriteSize.y);
                     leftBorder.SetScaleXY(new Vector2(scaleY, scaleY));
+                    leftBorder.SetTintOverride(new Color(0.76f, 0.88f, 1.0f, 0.52f));
                 }
 
                 PooledVfx rightBorder = _ctx.Vfx.PlayHandle(borderDef, new Vector2(maxX, columnCenterY), flipX: true, scale: 1.0f);
@@ -660,6 +663,7 @@ namespace DeadCells.BossDeath
                     Vector2 spriteSize = ResolveSpriteBoundsSize(rightBorder, 7.47f, DangerColumnNativeHeightUnits);
                     float scaleY = DangerColumnHeightUnits / Mathf.Max(0.05f, spriteSize.y);
                     rightBorder.SetScaleXY(new Vector2(scaleY, scaleY));
+                    rightBorder.SetTintOverride(new Color(0.76f, 0.88f, 1.0f, 0.52f));
                 }
 
                 _activeWarningBeamVfx[1] = leftBorder;

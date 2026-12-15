@@ -22,7 +22,7 @@ namespace DeadCells.Core.Tests
         public void ProceduralSfxLibrary_GeneratesValidNonSilentMonoClips_ForAll21SfxIdsAndAmbientLoop()
         {
             var ids = (SfxId[])Enum.GetValues(typeof(SfxId));
-            Assert.AreEqual(25, ids.Length, "SfxId enum must contain all 21 core combat IDs plus 4 UI/world IDs (25 total).");
+            Assert.AreEqual(26, ids.Length, "SfxId enum must contain all 21 core combat IDs plus 5 UI/world/flask IDs (26 total).");
 
             // Preserve all original 21 enum values at their exact integer ordinals (0..20).
             Assert.AreEqual(0, (int)SfxId.SwordSlash1);
@@ -31,6 +31,7 @@ namespace DeadCells.Core.Tests
             Assert.AreEqual(22, (int)SfxId.UiConfirm);
             Assert.AreEqual(23, (int)SfxId.UiCancel);
             Assert.AreEqual(24, (int)SfxId.FootstepStone);
+            Assert.AreEqual(25, (int)SfxId.FlaskDrink);
 
             foreach (var id in ids)
             {

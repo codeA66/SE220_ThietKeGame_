@@ -26,6 +26,7 @@ namespace DeadCells.Core.Audio
         UiHover = 21,
         UiConfirm = 22,
         UiCancel = 23,
-        FootstepStone = 24
+        FootstepStone = 24,
+        FlaskDrink = 25
     }
 }

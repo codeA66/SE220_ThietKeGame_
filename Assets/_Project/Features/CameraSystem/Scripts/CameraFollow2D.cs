@@ -73,6 +73,9 @@ namespace DeadCells.CameraSystem
         private float _defaultOrthoSize;
         private float _targetOrthoSize;
         private float _orthoVelocity;
+        private float _combatOrthoMultiplier = 1f;
+        private float _combatOrthoSmoothTime = 0.45f;
+        private float _blinkHysteresisRemaining;
         private bool _focusOverrideActive;
         private Vector2 _focusOverrideTarget;
         private float _overrideSmoothTime = 1.2f;
@@ -83,6 +86,8 @@ namespace DeadCells.CameraSystem
         public bool IsFocusOverrideActive => _focusOverrideActive;
         public bool UseBounds => _useBounds;
         public Rect CurrentBounds => _bounds;
+        public float CombatOrthoMultiplier => _combatOrthoMultiplier;
+        public bool IsBlinkHysteresisActive => _blinkHysteresisRemaining > 0f;
         public bool EnableGroundLatchY
         {
             get => _enableGroundLatchY;
@@ -126,6 +131,34 @@ namespace DeadCells.CameraSystem
             _bounds = bounds;
         }
 
+        public void SetCombatOrthoMultiplier(float multiplier, float smoothTime)
+        {
+            if (!this)
+                return;
+
+            if (_camera == null)
+                _camera = GetComponent<Camera>();
+            if (_defaultOrthoSize <= 0f)
+                _defaultOrthoSize = _camera != null ? _camera.orthographicSize : 7f;
+
+            _combatOrthoMultiplier = float.IsNaN(multiplier) ? 1f : Mathf.Max(0.1f, multiplier);
+            _combatOrthoSmoothTime = Mathf.Max(0f, smoothTime);
+
+            if (_combatOrthoSmoothTime <= 0f && !_focusOverrideActive && _camera != null && _camera.orthographic && _defaultOrthoSize > 0f)
+            {
+                _camera.orthographicSize = _defaultOrthoSize * _combatOrthoMultiplier;
+                _orthoVelocity = 0f;
+            }
+        }
+
+        public void NotifyBossBlinkHysteresis(float durationSeconds)
+        {
+            if (float.IsNaN(durationSeconds) || durationSeconds <= 0f)
+                return;
+
+            _blinkHysteresisRemaining = Mathf.Max(_blinkHysteresisRemaining, durationSeconds);
+        }
+
         public void BeginFocusOverride(Vector2 worldTarget, float smoothTime, float? targetOrthoSize = null, bool bypassBounds = false)
         {
             if (_camera == null)
@@ -147,12 +180,13 @@ namespace DeadCells.CameraSystem
                 _camera = GetComponent<Camera>();
             _focusOverrideActive = false;
             _bypassBoundsDuringOverride = false;
-            _targetOrthoSize = _defaultOrthoSize;
+            float restoredOrtho = _defaultOrthoSize * _combatOrthoMultiplier;
+            _targetOrthoSize = restoredOrtho;
             _isReturningFromOverride = returnSmoothTime > 0f;
             _returnSmoothTime = returnSmoothTime > 0f ? returnSmoothTime : _smoothTime;
-            if (returnSmoothTime == 0f && _camera != null && _camera.orthographic && _defaultOrthoSize > 0f)
+            if (returnSmoothTime == 0f && _camera != null && _camera.orthographic && restoredOrtho > 0f)
             {
-                _camera.orthographicSize = _defaultOrthoSize;
+                _camera.orthographicSize = restoredOrtho;
                 _orthoVelocity = 0f;
             }
             if (_target != null)
@@ -165,6 +199,7 @@ namespace DeadCells.CameraSystem
                 _lookAheadCurrent = 0f;
                 _lookAheadVelocity = 0f;
             }
+            _blinkHysteresisRemaining = 0f;
         }
 
         public void StepCamera(float deltaTime)
@@ -239,11 +274,23 @@ namespace DeadCells.CameraSystem
 
                 float speedX = (_target.position.x - _lastTargetPosition.x) / Mathf.Max(deltaTime, 0.0001f);
                 _lastTargetPosition = _target.position;
-                float lookAheadGoal = Mathf.Abs(speedX) > _lookAheadSpeedThreshold ? Mathf.Sign(speedX) * _lookAhead : _lookAheadCurrent;
+                float lookAheadGoal;
+                if (_blinkHysteresisRemaining > 0f)
+                {
+                    _blinkHysteresisRemaining = Mathf.Max(0f, _blinkHysteresisRemaining - deltaTime);
+                    lookAheadGoal = _lookAheadCurrent;
+                    _lookAheadVelocity = 0f;
+                }
+                else
+                {
+                    lookAheadGoal = Mathf.Abs(speedX) > _lookAheadSpeedThreshold ? Mathf.Sign(speedX) * _lookAhead : _lookAheadCurrent;
+                }
                 _lookAheadCurrent = Mathf.SmoothDamp(_lookAheadCurrent, lookAheadGoal, ref _lookAheadVelocity, _lookAheadSmoothTime, Mathf.Infinity, deltaTime);
 
                 activeSmooth = _isReturningFromOverride ? _returnSmoothTime : _smoothTime;
-                DampOrthoSize(_defaultOrthoSize, activeSmooth, deltaTime);
+                float combatTargetOrtho = _defaultOrthoSize * _combatOrthoMultiplier;
+                float orthoSmooth = _isReturningFromOverride ? _returnSmoothTime : (_combatOrthoSmoothTime > 0f ? _combatOrthoSmoothTime : _smoothTime);
+                DampOrthoSize(combatTargetOrtho, orthoSmooth, deltaTime);
 
                 desired = new Vector3(_focus.x + _lookAheadCurrent, _focus.y, transform.position.z);
                 if (_useBounds)
@@ -255,7 +302,7 @@ namespace DeadCells.CameraSystem
 
             if (_isReturningFromOverride &&
                 (_basePosition - desired).sqrMagnitude < 0.0025f &&
-                (_camera == null || Mathf.Abs(_camera.orthographicSize - _defaultOrthoSize) < 0.01f))
+                (_camera == null || Mathf.Abs(_camera.orthographicSize - (_defaultOrthoSize * _combatOrthoMultiplier)) < 0.01f))
             {
                 _isReturningFromOverride = false;
             }
@@ -265,7 +312,7 @@ namespace DeadCells.CameraSystem
         {
             if (_camera == null || !_camera.orthographic || targetSize <= 0f)
                 return;
-            if (Mathf.Abs(_camera.orthographicSize - targetSize) <= 0.001f)
+            if (smoothTime <= 0f || Mathf.Abs(_camera.orthographicSize - targetSize) <= 0.001f)
             {
                 _camera.orthographicSize = targetSize;
                 _orthoVelocity = 0f;
@@ -291,6 +338,7 @@ namespace DeadCells.CameraSystem
             _lastTargetPosition = _target.position;
             _lookAheadCurrent = 0f;
             _lookAheadVelocity = 0f;
+            _blinkHysteresisRemaining = 0f;
             _velocity = Vector3.zero;
             var desired = new Vector3(_focus.x, _focus.y, transform.position.z);
             if (_useBounds && _camera != null)

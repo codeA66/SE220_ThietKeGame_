@@ -53,6 +53,18 @@ namespace DeadCells.BossDeath
         PhaseTransition = 4,
         DefeatCinematic = 5,
         Completed = 6,
-        Aborted = 7
+        Aborted = 7,
+        FakeVictoryLure = 8,
+        Phase2Awakening = 9
+    }
+
+    /// <summary>
+    /// Controls how BossEncounterController transitions after Phase 1 completes.
+    /// Immediate preserves standalone Phase 1 behavior; FakeVictoryExitAmbush enters the Phase 2 lure.
+    /// </summary>
+    public enum EncounterPhaseHandoffMode
+    {
+        Immediate = 0,
+        FakeVictoryExitAmbush = 1
     }
 }

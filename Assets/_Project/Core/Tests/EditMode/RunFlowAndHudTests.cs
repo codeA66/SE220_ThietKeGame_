@@ -1,6 +1,8 @@
 using System;
 using System.Reflection;
+using DeadCells.CameraSystem;
 using DeadCells.Combat;
+using DeadCells.Core.Audio;
 using DeadCells.Enemies;
 using DeadCells.HUD;
 using DeadCells.Player;
@@ -1222,6 +1224,308 @@ namespace DeadCells.Core.Tests
                 Object.DestroyImmediate(catalog);
                 Object.DestroyImmediate(injectedFont);
                 resetStatics.Invoke(null, null);
+            }
+        }
+
+        [Test]
+        public void RunSession_ThreeStageContinuation_PreservesUpgradedFlaskStateAcrossStage1To2To3()
+        {
+            var playerPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/_Project/Features/Player/Prefabs/Player.prefab");
+            Assert.IsNotNull(playerPrefab, "Missing Player.prefab");
+
+            GameObject stage1PlayerGo = (GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(playerPrefab);
+            stage1PlayerGo.transform.SetParent(_root.transform, false);
+            var stage1Player = stage1PlayerGo.GetComponent<PlayerController>();
+            InvokePrivateMethod(stage1Player.Health, "Awake");
+            InvokePrivateMethod(stage1Player.GetComponent<PlayerInputReader>(), "Awake");
+            InvokePrivateMethod(stage1Player, "Awake");
+
+            // Upgrade in Stage 1 (2/2 -> 3/3) then drink 2 flasks -> 1/3 carried across Stage 1 -> 2 -> 3.
+            Assert.IsTrue(stage1Player.Flasks.UpgradeCapacityTo(PlayerFlaskInventory.UpgradedMaxFlasks));
+            for (int i = 0; i < 2; i++)
+            {
+                stage1Player.Health.TakeDamage(new DamageInfo(20, -1, 0f, 0f, false, _root));
+                Assert.IsTrue(stage1Player.Flasks.TryStartDrink(false));
+                Assert.IsTrue(stage1Player.Flasks.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
+            }
+            Assert.AreEqual(1, stage1Player.Flasks.CurrentFlasks);
+            Assert.AreEqual(3, stage1Player.Flasks.MaxFlasks);
+
+            PlayerController.RunProgress stage1Snapshot = stage1Player.CaptureRunProgress();
+            Assert.IsTrue(RunSession.TryStageContinuation(RunSession.FirstStagePath, stage1Snapshot));
+
+            GameObject stage2PlayerGo = (GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(playerPrefab);
+            stage2PlayerGo.transform.SetParent(_root.transform, false);
+            var stage2Player = stage2PlayerGo.GetComponent<PlayerController>();
+            InvokePrivateMethod(stage2Player.Health, "Awake");
+            InvokePrivateMethod(stage2Player.GetComponent<PlayerInputReader>(), "Awake");
+            InvokePrivateMethod(stage2Player, "Awake");
+
+            var stage2SessionGo = new GameObject("Stage2Session");
+            stage2SessionGo.transform.SetParent(_root.transform, false);
+            var stage2Session = stage2SessionGo.AddComponent<RunSession>();
+            SetPrivateField(stage2Session, "_playerHealth", stage2Player.Health);
+            stage2Session.InitializeForScene(RunSession.SecondStagePath);
+            InvokePrivateMethod(stage2Session, "Start");
+
+            Assert.AreEqual(1, stage2Player.Flasks.CurrentFlasks);
+            Assert.AreEqual(3, stage2Player.Flasks.MaxFlasks);
+
+            // Stage 2 -> Stage 3 (DeathArena) preserves 1/3 flasks.
+            Assert.IsTrue(RunSession.TryAdvanceStage(
+                RunSession.SecondStagePath,
+                stage2Session.RestartScenePath,
+                stage2Player.CaptureRunProgress(),
+                "EnterDeathArena"));
+
+            GameObject stage3PlayerGo = (GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(playerPrefab);
+            stage3PlayerGo.transform.SetParent(_root.transform, false);
+            var stage3Player = stage3PlayerGo.GetComponent<PlayerController>();
+            InvokePrivateMethod(stage3Player.Health, "Awake");
+            InvokePrivateMethod(stage3Player.GetComponent<PlayerInputReader>(), "Awake");
+            InvokePrivateMethod(stage3Player, "Awake");
+
+            var stage3SessionGo = new GameObject("Stage3Session");
+            stage3SessionGo.transform.SetParent(_root.transform, false);
+            var stage3Session = stage3SessionGo.AddComponent<RunSession>();
+            SetPrivateField(stage3Session, "_playerHealth", stage3Player.Health);
+            stage3Session.InitializeForScene(RunSession.ThirdStagePath);
+            InvokePrivateMethod(stage3Session, "Start");
+
+            Assert.AreEqual(1, stage3Player.Flasks.CurrentFlasks);
+            Assert.AreEqual(3, stage3Player.Flasks.MaxFlasks);
+
+            // Negative control: direct DeathArena launch starts with default 2/2 flasks.
+            GameObject directPlayerGo = (GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(playerPrefab);
+            directPlayerGo.transform.SetParent(_root.transform, false);
+            var directPlayer = directPlayerGo.GetComponent<PlayerController>();
+            InvokePrivateMethod(directPlayer.Health, "Awake");
+            InvokePrivateMethod(directPlayer.GetComponent<PlayerInputReader>(), "Awake");
+            InvokePrivateMethod(directPlayer, "Awake");
+            Assert.AreEqual(2, directPlayer.Flasks.CurrentFlasks);
+            Assert.AreEqual(2, directPlayer.Flasks.MaxFlasks);
+        }
+
+        [Test]
+        public void AudioSettingsService_VoSidechainDucking_AppliesMinus4AndMinus3DbAndCompositesWithPauseDucking()
+        {
+            AudioSettingsService.ResetStaticState();
+            AudioSettingsService.ResetDefaults(savePrefs: false);
+            try
+            {
+                Assert.AreEqual(0f, AudioSettingsService.VoDuckNormalized, 1e-5f);
+                Assert.AreEqual(1f, AudioSettingsService.GetVoDuckMultiplier(AudioBus.Music), 1e-5f);
+                Assert.AreEqual(1f, AudioSettingsService.GetVoDuckMultiplier(AudioBus.Ambience), 1e-5f);
+                Assert.AreEqual(1f, AudioSettingsService.GetVoDuckMultiplier(AudioBus.SfxGameplay), 1e-5f);
+
+                AudioSettingsService.SetVoDuckNormalized(1f);
+                float expectedMusicVo = AudioSettingsService.DecibelsToLinear(AudioSettingsService.VoMusicDuckDecibels);
+                float expectedAmbVo = AudioSettingsService.DecibelsToLinear(AudioSettingsService.VoAmbienceDuckDecibels);
+
+                Assert.AreEqual(1f, AudioSettingsService.VoDuckNormalized, 1e-5f);
+                Assert.AreEqual(expectedMusicVo, AudioSettingsService.GetVoDuckMultiplier(AudioBus.Music), 1e-4f);
+                Assert.AreEqual(expectedAmbVo, AudioSettingsService.GetVoDuckMultiplier(AudioBus.Ambience), 1e-4f);
+                Assert.AreEqual(1f, AudioSettingsService.GetVoDuckMultiplier(AudioBus.SfxGameplay), 1e-5f);
+                Assert.AreEqual(1f, AudioSettingsService.GetVoDuckMultiplier(AudioBus.SfxUi), 1e-5f);
+                Assert.AreEqual(1f, AudioSettingsService.GetVoDuckMultiplier(AudioBus.Vo), 1e-5f);
+
+                // Composite multiplicatively with Pause ducking.
+                AudioSettingsService.SetPauseDucked(true);
+                Assert.AreEqual(
+                    AudioSettingsService.PauseMusicDuckMultiplier * expectedMusicVo,
+                    AudioSettingsService.GetEffectiveLinearGain(AudioBus.Music),
+                    1e-4f);
+                Assert.AreEqual(
+                    AudioSettingsService.PauseAmbienceDuckMultiplier * expectedAmbVo,
+                    AudioSettingsService.GetEffectiveLinearGain(AudioBus.Ambience),
+                    1e-4f);
+                Assert.AreEqual(0f, AudioSettingsService.GetEffectiveLinearGain(AudioBus.SfxGameplay), 1e-5f);
+
+                // Partial ducking + NaN negative control.
+                AudioSettingsService.SetPauseDucked(false);
+                AudioSettingsService.SetVoDuckNormalized(0.5f);
+                Assert.AreEqual(Mathf.Lerp(1f, expectedMusicVo, 0.5f), AudioSettingsService.GetVoDuckMultiplier(AudioBus.Music), 1e-4f);
+                AudioSettingsService.SetVoDuckNormalized(float.NaN);
+                Assert.AreEqual(0f, AudioSettingsService.VoDuckNormalized, 1e-5f);
+
+                // ResetDefaults and ResetStaticState must clear VO ducking.
+                AudioSettingsService.SetVoDuckNormalized(1f);
+                AudioSettingsService.ResetDefaults(savePrefs: false);
+                Assert.AreEqual(0f, AudioSettingsService.VoDuckNormalized, 1e-5f);
+
+                AudioSettingsService.SetVoDuckNormalized(1f);
+                AudioSettingsService.ResetStaticState();
+                Assert.AreEqual(0f, AudioSettingsService.VoDuckNormalized, 1e-5f);
+            }
+            finally
+            {
+                AudioSettingsService.ResetStaticState();
+                AudioSettingsService.ResetDefaults(savePrefs: false);
+            }
+        }
+
+        [Test]
+        public void CameraFollow2D_CombatOrthoMultiplierAndBlinkHysteresis_ZoomSmoothlyAndSuppressLookAheadFlip()
+        {
+            var targetGo = new GameObject("CameraTarget");
+            targetGo.transform.SetParent(_root.transform, false);
+            targetGo.transform.position = Vector3.zero;
+
+            var camGo = new GameObject("FollowCam");
+            camGo.transform.SetParent(_root.transform, false);
+            var cam = camGo.AddComponent<Camera>();
+            cam.orthographic = true;
+            cam.orthographicSize = 7f;
+            var follow = camGo.AddComponent<CameraFollow2D>();
+            SetPrivateField(follow, "_target", targetGo.transform);
+            InvokePrivateMethod(follow, "Awake");
+            InvokePrivateMethod(follow, "Start");
+
+            Assert.AreEqual(1f, follow.CombatOrthoMultiplier, 1e-5f);
+
+            // Smooth 1.12x wide combat zoom (7f -> 7.84f).
+            follow.SetCombatOrthoMultiplier(1.12f, 0.45f);
+            Assert.AreEqual(1.12f, follow.CombatOrthoMultiplier, 1e-5f);
+            follow.StepCamera(0.10f);
+            Assert.Greater(cam.orthographicSize, 7.0f);
+            Assert.Less(cam.orthographicSize, 7.84f);
+
+            for (int i = 0; i < 40; i++)
+                follow.StepCamera(0.05f);
+            Assert.AreEqual(7.84f, cam.orthographicSize, 0.01f);
+
+            // Instant reset when smoothTime <= 0.
+            follow.SetCombatOrthoMultiplier(1f, 0f);
+            Assert.AreEqual(1f, follow.CombatOrthoMultiplier, 1e-5f);
+            Assert.AreEqual(7f, cam.orthographicSize, 1e-4f);
+
+            // Build positive look-ahead moving right, then trigger Blink hysteresis and reverse quickly left.
+            for (int i = 1; i <= 10; i++)
+            {
+                targetGo.transform.position = new Vector3(i * 0.5f, 0f, 0f);
+                follow.StepCamera(0.05f);
+            }
+
+            var lookAheadField = typeof(CameraFollow2D).GetField("_lookAheadCurrent", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(lookAheadField);
+            float lookAheadBeforeBlink = (float)lookAheadField.GetValue(follow);
+            Assert.Greater(lookAheadBeforeBlink, 0.2f);
+
+            follow.NotifyBossBlinkHysteresis(0.22f);
+            Assert.IsTrue(follow.IsBlinkHysteresisActive);
+
+            // High-speed opposite X jitter during hysteresis must not flip look-ahead sign.
+            targetGo.transform.position += new Vector3(-2.0f, 0f, 0f);
+            follow.StepCamera(0.10f);
+            Assert.IsTrue(follow.IsBlinkHysteresisActive);
+            float lookAheadDuringBlink = (float)lookAheadField.GetValue(follow);
+            Assert.AreEqual(lookAheadBeforeBlink, lookAheadDuringBlink, 0.01f,
+                "Blink hysteresis must suppress horizontal look-ahead flip chatter.");
+
+            // Once hysteresis window expires, look-ahead resumes tracking leftward movement.
+            targetGo.transform.position += new Vector3(-2.0f, 0f, 0f);
+            follow.StepCamera(0.15f);
+            Assert.IsFalse(follow.IsBlinkHysteresisActive);
+            for (int i = 0; i < 12; i++)
+            {
+                targetGo.transform.position += new Vector3(-0.5f, 0f, 0f);
+                follow.StepCamera(0.05f);
+            }
+            float lookAheadAfterBlink = (float)lookAheadField.GetValue(follow);
+            Assert.Less(lookAheadAfterBlink, 0f);
+        }
+
+        [Test]
+        public void PlayerFlaskHud_RendersChargesUpdatesOnEventsAndNeverUsesBannedLegacyRuntimeFont()
+        {
+            var playerGo = new GameObject("FlaskHudPlayer");
+            playerGo.transform.SetParent(_root.transform, false);
+            var health = playerGo.AddComponent<Health>();
+            health.Initialize(100, 0f);
+            var inventory = new PlayerFlaskInventory(health);
+
+            var hudRoot = new GameObject("PlayerFlaskHud", typeof(RectTransform));
+            hudRoot.transform.SetParent(_root.transform, false);
+
+            var slots = new Image[3];
+            for (int i = 0; i < 3; i++)
+            {
+                var slotGo = new GameObject($"Slot_{i}", typeof(RectTransform), typeof(Image));
+                slotGo.transform.SetParent(hudRoot.transform, false);
+                slots[i] = slotGo.GetComponent<Image>();
+            }
+
+            var countText = new GameObject("CountText", typeof(RectTransform)).AddComponent<Text>();
+            countText.transform.SetParent(hudRoot.transform, false);
+            var keycapText = new GameObject("KeycapText", typeof(RectTransform)).AddComponent<Text>();
+            keycapText.transform.SetParent(hudRoot.transform, false);
+            var feedbackText = new GameObject("FeedbackText", typeof(RectTransform)).AddComponent<Text>();
+            feedbackText.transform.SetParent(hudRoot.transform, false);
+
+            var flaskHud = hudRoot.AddComponent<PlayerFlaskHud>();
+            flaskHud.Configure(null, slots, countText, keycapText, feedbackText);
+            flaskHud.Bind(inventory);
+
+            // Starts at 2/2: slots 0 & 1 active, slot 2 hidden.
+            Assert.AreEqual(2, flaskHud.DisplayedCurrent);
+            Assert.AreEqual(2, flaskHud.DisplayedMax);
+            Assert.AreEqual(2, flaskHud.ActiveSlotCount);
+            Assert.AreEqual("2/2", flaskHud.CurrentCountText);
+            Assert.AreEqual("[F]", flaskHud.CurrentKeycapText);
+            Assert.IsTrue(slots[0].gameObject.activeSelf);
+            Assert.IsTrue(slots[1].gameObject.activeSelf);
+            Assert.IsFalse(slots[2].gameObject.activeSelf);
+
+            // ZERO LegacyRuntime.ttf anywhere on PlayerFlaskHud texts.
+            Font bannedLegacy = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Assert.IsNotNull(keycapText.font);
+            Assert.IsNotNull(countText.font);
+            Assert.IsNotNull(feedbackText.font);
+            Assert.AreNotSame(bannedLegacy, keycapText.font);
+            Assert.AreNotSame(bannedLegacy, countText.font);
+            Assert.AreNotSame(bannedLegacy, feedbackText.font);
+            Assert.AreNotEqual("Arial", keycapText.font.name);
+
+            // Full HP drink blocked -> FeedbackShown renders "Đầy máu", hides after duration.
+            Assert.IsFalse(inventory.TryStartDrink(false));
+            Assert.IsTrue(flaskHud.IsFeedbackVisible);
+            Assert.AreEqual(PlayerFlaskInventory.FullHealthMessage, flaskHud.CurrentFeedbackText);
+            flaskHud.TickFeedback(2.0f);
+            Assert.IsFalse(flaskHud.IsFeedbackVisible);
+            Assert.AreEqual(string.Empty, flaskHud.CurrentFeedbackText);
+
+            // Take damage and drink 1 flask -> 1/2 active slot.
+            Assert.IsTrue(health.TakeDamage(new DamageInfo(35, -1, 0f, 0f, false, _root)));
+            Assert.IsTrue(inventory.TryStartDrink(false));
+            Assert.IsTrue(inventory.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
+            Assert.AreEqual(1, flaskHud.DisplayedCurrent);
+            Assert.AreEqual(1, flaskHud.ActiveSlotCount);
+            Assert.AreEqual("1/2", flaskHud.CurrentCountText);
+
+            // Capacity upgrade -> 3/3 active slots, slot 2 enabled.
+            Assert.IsTrue(inventory.UpgradeCapacityTo(PlayerFlaskInventory.UpgradedMaxFlasks));
+            Assert.AreEqual(3, flaskHud.DisplayedCurrent);
+            Assert.AreEqual(3, flaskHud.DisplayedMax);
+            Assert.AreEqual(3, flaskHud.ActiveSlotCount);
+            Assert.AreEqual("3/3", flaskHud.CurrentCountText);
+            Assert.IsTrue(slots[2].gameObject.activeSelf);
+
+            // DarkFantasyHud integration check (null-safe & styles PlayerFlaskHud cleanly without LegacyRuntime.ttf).
+            var darkHudGo = new GameObject("DarkFantasyHud_FlaskTest");
+            darkHudGo.transform.SetParent(_root.transform, false);
+            var darkHud = darkHudGo.AddComponent<DarkFantasyHud>();
+            var resetStatics = typeof(DarkFantasyHud).GetMethod("ResetStatics", BindingFlags.Static | BindingFlags.NonPublic);
+            try
+            {
+                InvokePrivateMethod(darkHud, "Start");
+                Assert.AreNotSame(bannedLegacy, keycapText.font);
+                Assert.AreNotSame(bannedLegacy, countText.font);
+                Assert.AreNotSame(bannedLegacy, feedbackText.font);
+            }
+            finally
+            {
+                resetStatics?.Invoke(null, null);
             }
         }
 

@@ -64,13 +64,29 @@ namespace DeadCells.Tools.Editor
             "purpleDLC_Death_soulShot_charge.wav",
             "purpleDLC_Death_soulShot_hit.wav",
             "purpleDLC_Death_soulShot_release.wav",
-            "rtc_death_hook.wav"
+            "rtc_death_hook.wav",
+            "sfx_boss2_plunge_warn_01.wav",
+            "sfx_boss2_plunge_slam_01.wav",
+            "sfx_boss2_shockwave_crawl_01.wav",
+            "sfx_boss2_lightning_warn_01.wav",
+            "sfx_boss2_lightning_strike_01.wav",
+            "sfx_boss2_lightning_strike_02.wav",
+            "sfx_boss2_blink_charge_01.wav",
+            "sfx_boss2_blink_slash_01.wav",
+            "sfx_boss2_crossrend_cast_01.wav",
+            "sfx_boss2_shard_shatter_01.wav",
+            "sfx_boss2_interrupt_stagger_01.wav",
+            "sfx_boss2_door_slam_01.wav",
+            "sfx_boss2_crown_drop_01.wav"
         };
 
         private static readonly HashSet<string> BossDeathStreamingLoopFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "DeathArena_loop.ogg",
-            "death_arena_amb.ogg"
+            "death_arena_amb.ogg",
+            "mus_boss2_eclipse_loop_01.ogg",
+            "mus_boss2_overdrive_stem_01.ogg",
+            "amb_boss2_eclipse_storm_01.ogg"
         };
 
         [MenuItem("Tools/Dead Cells/Audio/Build Master AudioMixer & Wire Project")]
@@ -299,8 +315,8 @@ namespace DeadCells.Tools.Editor
             if (Directory.Exists(BossDeathAudioFolder))
             {
                 var files = new List<string>();
-                files.AddRange(Directory.GetFiles(BossDeathAudioFolder, "*.wav", SearchOption.TopDirectoryOnly));
-                files.AddRange(Directory.GetFiles(BossDeathAudioFolder, "*.ogg", SearchOption.TopDirectoryOnly));
+                files.AddRange(Directory.GetFiles(BossDeathAudioFolder, "*.wav", SearchOption.AllDirectories));
+                files.AddRange(Directory.GetFiles(BossDeathAudioFolder, "*.ogg", SearchOption.AllDirectories));
                 files.Sort(StringComparer.OrdinalIgnoreCase);
 
                 foreach (string file in files)
@@ -597,21 +613,23 @@ namespace DeadCells.Tools.Editor
             string clipName = source.clip != null ? source.clip.name : string.Empty;
 
             if (ContainsIgnoreCase(goName, "Music") || ContainsIgnoreCase(goName, "IntroAudio") ||
-                ContainsIgnoreCase(clipName, "music_") || ContainsIgnoreCase(clipName, "DeathArena_intro") ||
-                ContainsIgnoreCase(clipName, "DeathArena_loop"))
+                ContainsIgnoreCase(clipName, "music_") || clipName.StartsWith("mus_", StringComparison.OrdinalIgnoreCase) ||
+                ContainsIgnoreCase(clipName, "DeathArena_intro") || ContainsIgnoreCase(clipName, "DeathArena_loop"))
                 return FindExactGroup(mixer, AudioSettingsService.GroupMusic);
 
+            // Evaluate VO strictly BEFORE Ambience so clips like "vo_boss2_ambush_mock_01" never match "amb".
+            if (ContainsIgnoreCase(goName, "Voice") || ContainsIgnoreCase(goName, "VO") ||
+                ContainsIgnoreCase(goName, "Dialogue") || clipName.StartsWith("vo_", StringComparison.OrdinalIgnoreCase))
+                return FindExactGroup(mixer, AudioSettingsService.GroupVo);
+
             if (ContainsIgnoreCase(goName, "Ambien") || ContainsIgnoreCase(goName, "CandleAudio") ||
-                ContainsIgnoreCase(goName, "ChamberAudio") || ContainsIgnoreCase(clipName, "amb_") ||
-                ContainsIgnoreCase(clipName, "amb") || ContainsIgnoreCase(clipName, "RoomAmbient"))
+                ContainsIgnoreCase(goName, "ChamberAudio") || clipName.StartsWith("amb_", StringComparison.OrdinalIgnoreCase) ||
+                ContainsIgnoreCase(clipName, "_amb") || ContainsIgnoreCase(clipName, "RoomAmbient"))
                 return FindExactGroup(mixer, AudioSettingsService.GroupAmbience);
 
             if (ContainsIgnoreCase(goName, "Scroll") || ContainsIgnoreCase(goName, "UiAudio") ||
                 ContainsIgnoreCase(goName, "UI") || ContainsIgnoreCase(goName, "Menu"))
                 return FindExactGroup(mixer, AudioSettingsService.GroupSfxUi);
-
-            if (ContainsIgnoreCase(goName, "Voice") || ContainsIgnoreCase(goName, "VO") || ContainsIgnoreCase(goName, "Dialogue"))
-                return FindExactGroup(mixer, AudioSettingsService.GroupVo);
 
             return FindExactGroup(mixer, AudioSettingsService.GroupSfxGameplay);
         }

@@ -22,7 +22,7 @@ Shader "DeadCells/BossDeathFxAlpha2D"
             "RenderPipeline" = "UniversalPipeline"
             "IgnoreProjector" = "True"
             "PreviewType" = "Plane"
-            "CanUseSpriteAtlas" = "True"
+            "CanUseSpriteAtlas" = "False"
         }
 
         Blend SrcAlpha OneMinusSrcAlpha
@@ -34,6 +34,7 @@ Shader "DeadCells/BossDeathFxAlpha2D"
             Tags { "LightMode" = "Universal2D" }
 
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
@@ -57,7 +58,7 @@ Shader "DeadCells/BossDeathFxAlpha2D"
             };
 
             TEXTURE2D(_MainTex);
-            SAMPLER(sampler_point_clamp);
+            SAMPLER(sampler_MainTex);
 
             // SRP Batcher compliant CBUFFER; texel size derived via GetDimensions (no _ST/_TexelSize properties).
             CBUFFER_START(UnityPerMaterial)
@@ -85,14 +86,14 @@ Shader "DeadCells/BossDeathFxAlpha2D"
                 float2 stepDiag = stepCardinal * 0.70710678;
 
                 half sum = 0.0h;
-                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, uv + float2( stepCardinal.x, 0.0)));
-                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, uv + float2(-stepCardinal.x, 0.0)));
-                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, uv + float2(0.0,  stepCardinal.y)));
-                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, uv + float2(0.0, -stepCardinal.y)));
-                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, uv + float2( stepDiag.x,  stepDiag.y))) * 0.7071h;
-                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, uv + float2(-stepDiag.x,  stepDiag.y))) * 0.7071h;
-                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, uv + float2( stepDiag.x, -stepDiag.y))) * 0.7071h;
-                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, uv + float2(-stepDiag.x, -stepDiag.y))) * 0.7071h;
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2( stepCardinal.x, 0.0)));
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2(-stepCardinal.x, 0.0)));
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2(0.0,  stepCardinal.y)));
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2(0.0, -stepCardinal.y)));
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2( stepDiag.x,  stepDiag.y))) * 0.7071h;
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2(-stepDiag.x,  stepDiag.y))) * 0.7071h;
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2( stepDiag.x, -stepDiag.y))) * 0.7071h;
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2(-stepDiag.x, -stepDiag.y))) * 0.7071h;
                 return saturate((sum / 6.8284h) * 2.2h);
             }
 
@@ -112,7 +113,7 @@ Shader "DeadCells/BossDeathFxAlpha2D"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, input.uv);
+                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
                 half glowActive = step(0.001h, _GlowIntensity);
                 half haloWeight = 0.0h;
 

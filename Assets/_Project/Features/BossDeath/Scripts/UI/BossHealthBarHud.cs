@@ -50,7 +50,14 @@ namespace DeadCells.BossDeath
         private Image _fillImage;
         private Image _trailImage;
         private Color _fillBaseColor = Color.white;
+        private Color _defaultFillBaseColor = Color.white;
+        private Color _defaultTrailBaseColor = Color.white;
         private bool _hasFillBaseColor;
+        private bool _hasDefaultFillBaseColor;
+        private bool _hasDefaultTrailBaseColor;
+        private bool _hasPhaseThemeOverride;
+        private Color _phaseFillOverride = Color.white;
+        private Color? _phaseTrailOverride;
         private float _hitFlashRemaining;
         private float _sheenElapsed;
         private float _lowHpPulseElapsed;
@@ -110,6 +117,10 @@ namespace DeadCells.BossDeath
             _titleFont = titleFont;
             _fadeDuration = Mathf.Max(0.01f, fadeDuration);
             _hasFillBaseColor = false;
+            _hasDefaultFillBaseColor = false;
+            _hasDefaultTrailBaseColor = false;
+            _hasPhaseThemeOverride = false;
+            _phaseTrailOverride = null;
 
             CacheBarImages();
             ApplyTypography();
@@ -154,6 +165,65 @@ namespace DeadCells.BossDeath
 
             _hitFlashRemaining = 0f;
             RestoreFillBaseColor();
+        }
+
+        public void SetPhaseTheme(Color fillColor, Color? trailColor = null)
+        {
+            _hasPhaseThemeOverride = true;
+            _phaseFillOverride = fillColor;
+            _phaseTrailOverride = trailColor;
+            CacheBarImages();
+            _fillBaseColor = fillColor;
+            _hasFillBaseColor = true;
+            if (_fillImage != null)
+            {
+                _fillImage.color = fillColor;
+            }
+
+            if (_trailImage != null && trailColor.HasValue)
+            {
+                _trailImage.color = trailColor.Value;
+            }
+        }
+
+        public void ResetPhaseTheme()
+        {
+            _hasPhaseThemeOverride = false;
+            _phaseTrailOverride = null;
+            CacheBarImages();
+            if (_hasDefaultFillBaseColor)
+            {
+                _fillBaseColor = _defaultFillBaseColor;
+                _hasFillBaseColor = true;
+                if (_fillImage != null)
+                {
+                    _fillImage.color = _defaultFillBaseColor;
+                }
+            }
+
+            if (_trailImage != null && _hasDefaultTrailBaseColor)
+            {
+                _trailImage.color = _defaultTrailBaseColor;
+            }
+        }
+
+        public void SetRefillFraction(float fraction)
+        {
+            CacheBarImages();
+            float clamped = float.IsNaN(fraction) || float.IsInfinity(fraction) ? 0f : Mathf.Clamp01(fraction);
+            _healthInitialized = true;
+            _hitFlashRemaining = 0f;
+            _holdTimer = 0f;
+            CurrentFillFraction = clamped;
+            TrailFillFraction = clamped;
+            ApplyFillAnchor(_fill, _fillImage, clamped);
+            ApplyFillAnchor(_trailFill, _trailImage, clamped);
+
+            if (_boundHealth != null && _valueText != null)
+            {
+                int displayCurrent = Mathf.Clamp(Mathf.RoundToInt(_boundHealth.Max * clamped), 0, _boundHealth.Max);
+                _valueText.text = $"{displayCurrent} / {_boundHealth.Max}";
+            }
         }
 
         public void SetVisible(bool visible, bool immediate = false)
@@ -351,15 +421,35 @@ namespace DeadCells.BossDeath
                 _fill.TryGetComponent(out _fillImage);
             }
 
+            if (_fillImage != null && !_hasDefaultFillBaseColor)
+            {
+                _defaultFillBaseColor = _fillImage.color;
+                _hasDefaultFillBaseColor = true;
+            }
+
             if (_fillImage != null && !_hasFillBaseColor)
             {
-                _fillBaseColor = _fillImage.color;
+                _fillBaseColor = _hasPhaseThemeOverride ? _phaseFillOverride : _defaultFillBaseColor;
                 _hasFillBaseColor = true;
+                if (_hasPhaseThemeOverride)
+                {
+                    _fillImage.color = _phaseFillOverride;
+                }
             }
 
             if (_trailFill != null && _trailImage == null)
             {
                 _trailFill.TryGetComponent(out _trailImage);
+            }
+
+            if (_trailImage != null && !_hasDefaultTrailBaseColor)
+            {
+                _defaultTrailBaseColor = _trailImage.color;
+                _hasDefaultTrailBaseColor = true;
+                if (_hasPhaseThemeOverride && _phaseTrailOverride.HasValue)
+                {
+                    _trailImage.color = _phaseTrailOverride.Value;
+                }
             }
         }
 
@@ -427,7 +517,7 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            float clamped = Mathf.Clamp01(fraction);
+            float clamped = float.IsNaN(fraction) || float.IsInfinity(fraction) ? 0f : Mathf.Clamp01(fraction);
             Vector2 anchorMax = target.anchorMax;
             anchorMax.x = clamped;
             target.anchorMax = anchorMax;
