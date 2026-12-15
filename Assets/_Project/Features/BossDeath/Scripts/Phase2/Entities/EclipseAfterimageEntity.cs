@@ -5,16 +5,22 @@ namespace DeadCells.BossDeath
 {
     /// <summary>
     /// Prewarmed afterimage ghost used by Blink-Reap Crescent (P2_03) and Voltaic Lance Skewer (P2_05).
-    /// Fades strictly via a cached MaterialPropertyBlock — zero per-instance material cloning.
+    /// Cached per-instance tint. Blink samples the visual anchor, not its moving pool parent.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class EclipseAfterimageEntity : MonoBehaviour, IPooledBossSubEntity
     {
         private static readonly int ColorPropId = Shader.PropertyToID("_Color");
+        private static readonly int EmissionPropId = Shader.PropertyToID("_EmissionColor");
 
         [SerializeField] private SpriteRenderer _spriteRenderer;
 
-        private MaterialPropertyBlock _mpb;
+        private MaterialPropertyBlock _mpb, _savedProperties;
+        private Vector3 _anchor, _savedLocalPosition;
+        private Color _savedColor;
+        private Sprite _savedSprite;
+        private bool _savedFlip, _usesEmission;
+        internal bool IsBlink { get; private set; }
         private Action<EclipseAfterimageEntity> _poolRelease;
         private Color _initialTint = new Color(0.96f, 0.62f, 0f, 0.72f);
         private Color _currentTint;
@@ -38,6 +44,14 @@ namespace DeadCells.BossDeath
         private void Awake()
         {
             EnsureComponents();
+        }
+
+        // FixedUpdate/parent motion can follow a pool tick. Pin again before drawing.
+        private void LateUpdate() => PinBlinkAnchor();
+
+        internal void PinBlinkAnchor()
+        {
+            if (IsBlink && _isActiveInPool) transform.position = _anchor;
         }
 
         private void OnDisable()
@@ -68,7 +82,33 @@ namespace DeadCells.BossDeath
             Color initialTint,
             float fadeDurationSeconds = 0.25f)
         {
+            Begin(position, sprite, flipX, initialTint, fadeDurationSeconds, blink: false);
+        }
+
+        internal void ActivateBlink(Vector3 anchor, Sprite sprite, bool flipX, Color tint)
+        {
+            Begin(anchor, sprite, flipX, tint, .22f, blink: true);
+        }
+
+        private void Begin(Vector3 position, Sprite sprite, bool flipX, Color initialTint,
+            float fadeDurationSeconds, bool blink)
+        {
             EnsureComponents();
+            RestoreBlink();
+            IsBlink = blink;
+            if (blink)
+            {
+                _anchor = position;
+                _savedLocalPosition = transform.localPosition;
+                _savedColor = _spriteRenderer.color;
+                _savedFlip = _spriteRenderer.flipX;
+                _savedSprite = _spriteRenderer.sprite;
+                _spriteRenderer.GetPropertyBlock(_savedProperties);
+                _spriteRenderer.GetPropertyBlock(_mpb);
+                var shared = _spriteRenderer.sharedMaterial;
+                _usesEmission = shared != null && shared.HasProperty(EmissionPropId);
+            }
+            else position.z = transform.position.z;
 
             _isReturning = false;
             _initialTint = initialTint;
@@ -76,7 +116,7 @@ namespace DeadCells.BossDeath
             _fadeDurationSeconds = Mathf.Max(0.02f, fadeDurationSeconds);
             _elapsed = 0f;
 
-            transform.position = new Vector3(position.x, position.y, transform.position.z);
+            transform.position = position;
 
             if (_spriteRenderer != null)
             {
@@ -104,6 +144,7 @@ namespace DeadCells.BossDeath
                 return;
             }
 
+            PinBlinkAnchor();
             _elapsed += dt;
             float t = Mathf.Clamp01(_elapsed / _fadeDurationSeconds);
             _currentTint = new Color(_initialTint.r, _initialTint.g, _initialTint.b, _initialTint.a * (1f - t));
@@ -129,7 +170,8 @@ namespace DeadCells.BossDeath
             if (_spriteRenderer != null)
             {
                 _spriteRenderer.enabled = false;
-                ApplyTintViaPropertyBlock(Color.clear);
+                if (IsBlink) RestoreBlink();
+                else ApplyTintViaPropertyBlock(Color.clear);
             }
 
             if (this != null && gameObject != null && gameObject.activeSelf)
@@ -145,6 +187,20 @@ namespace DeadCells.BossDeath
             _isReturning = false;
         }
 
+        private void RestoreBlink()
+        {
+            if (!IsBlink) return;
+            IsBlink = false;
+            _usesEmission = false;
+            _currentTint = Color.clear;
+            transform.localPosition = _savedLocalPosition;
+            _spriteRenderer.sprite = _savedSprite;
+            _spriteRenderer.flipX = _savedFlip;
+            _spriteRenderer.color = _savedColor;
+            _spriteRenderer.SetPropertyBlock(_savedProperties.isEmpty ? null : _savedProperties);
+            _mpb.Clear();
+        }
+
         private void ApplyTintViaPropertyBlock(Color tint)
         {
             if (_spriteRenderer == null)
@@ -152,17 +208,22 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            if (_mpb == null)
+            // EmissiveHdr2D multiplies tex.a by _EmissionColor.a and vertex alpha.
+            // A generated fallback renderer has no emission input; use vertex tint there.
+            if (IsBlink && !_usesEmission)
             {
-                _mpb = new MaterialPropertyBlock();
+                _spriteRenderer.color = tint;
+                return;
             }
 
-            _mpb.SetColor(ColorPropId, tint);
+            _mpb.SetColor(IsBlink ? EmissionPropId : ColorPropId, tint);
             _spriteRenderer.SetPropertyBlock(_mpb);
         }
 
         private void EnsureComponents()
         {
+            _mpb ??= new MaterialPropertyBlock();
+            _savedProperties ??= new MaterialPropertyBlock();
             if (_spriteRenderer == null)
             {
                 _spriteRenderer = GetComponent<SpriteRenderer>();

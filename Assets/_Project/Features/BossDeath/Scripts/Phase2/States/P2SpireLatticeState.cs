@@ -52,12 +52,12 @@ namespace DeadCells.BossDeath
             _ctx.Animator?.PlayState("p2_spire", _ctx.SpeedMultiplier);
 
             float[] lanes = _ctx.CurrentStage == DeathPhase2Stage.Stage2B ? Stage2BWaveALanes : Stage2ALanes;
-            SpawnPillarWave(lanes, width, height, telegraph, active, damage);
+            SpawnPillarWave(lanes, width, height, telegraph, active, damage, isSecondaryWave: false);
 
             if (_ctx.CurrentStage == DeathPhase2Stage.Stage2B)
             {
-                // Pre-telegraph Wave B shifted +3.2u with 0.65s stagger for clear readability
-                SpawnPillarWave(Stage2BWaveBLanes, width, height, telegraph + 0.65f, active, damage);
+                // Pre-telegraph Wave B shifted +3.2u with 0.65s stagger & distinct amber-violet pre-weave contour
+                SpawnPillarWave(Stage2BWaveBLanes, width, height, telegraph + 0.65f, active, damage, isSecondaryWave: true);
                 _waveBSpawned = true;
             }
 
@@ -140,7 +140,14 @@ namespace DeadCells.BossDeath
             _spawnedCount = 0;
         }
 
-        private void SpawnPillarWave(float[] laneOffsets, float width, float height, float telegraph, float active, int damage)
+        private void SpawnPillarWave(
+            float[] laneOffsets,
+            float width,
+            float height,
+            float telegraph,
+            float active,
+            int damage,
+            bool isSecondaryWave = false)
         {
             if (_ctx.Pools == null || laneOffsets == null)
             {
@@ -166,6 +173,7 @@ namespace DeadCells.BossDeath
                     damage: damage,
                     targetMask: _ctx.PlayerTargetMask,
                     rng: _ctx.Rng);
+                pillar.SetTelegraphStyle(isSecondaryWave);
                 _spawnedPillars[_spawnedCount++] = pillar;
             }
         }

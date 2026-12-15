@@ -11,18 +11,23 @@ namespace DeadCells.BossDeath
     /// </summary>
     public sealed class P2CrossRendState : IDeathPhase2State
     {
-        private enum Phase { Telegraph, ActiveWaitRibbon, Recover }
+        private enum Phase { Telegraph, ActiveWaitRibbon, Recover, Completed }
 
         private const float AnchorOffsetY = 3.9f;
         private const float ReturnRibbonOffsetY = 2.4f;
         private const float ReturnRibbonHeight = 0.65f;
         private const float ReturnRibbonDelayAfterWallHit = 0.45f;
+        private const float ReturnCueSeconds = .15f;
+        private static readonly Vector2 ReturnSize = new(2.2f, ReturnRibbonHeight);
+        private Vector2 ReturnOrigin => new(_ribbonOriginX + _ribbonDir * 0.6f, _ctx.FloorY + ReturnRibbonOffsetY);
 
         private readonly DeathPhase2Context _ctx;
         private readonly Action<EclipseBladeProjectile, Vector2> _cachedWallHitHandler;
 
         private Phase _phase;
         private float _timer;
+        private EclipseBladeProjectile _levelBlade;
+        private uint _levelLease;
         private bool _ribbonPending;
         private float _ribbonTimer;
         private float _ribbonOriginX;
@@ -35,6 +40,7 @@ namespace DeadCells.BossDeath
         {
             _ctx = ctx;
             _cachedWallHitHandler = OnBladeHitWall;
+            if (ctx.Pools != null) ctx.Pools.RecallingAll += CancelReturnRibbon;
         }
 
         public void Enter()
@@ -42,8 +48,7 @@ namespace DeadCells.BossDeath
             BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data?.CrossRend;
             _phase = Phase.Telegraph;
             _timer = cfg != null ? Mathf.Max(0.1f, cfg.TelegraphSeconds) : 0.68f;
-            _ribbonPending = false;
-            _ribbonTimer = 0f;
+            CancelReturnRibbon();
 
             _ctx.IsChargingSkill = true;
             _ctx.HasSuperArmor = GrantsSuperArmor;
@@ -69,7 +74,8 @@ namespace DeadCells.BossDeath
         {
             _ctx.IsChargingSkill = false;
             _ctx.HasSuperArmor = false;
-            _ribbonPending = false;
+            // Only a normal handoff can leave the level blade or its pending return alive.
+            if (_phase != Phase.Completed) CancelReturnRibbon();
         }
 
         public void Tick()
@@ -90,16 +96,6 @@ namespace DeadCells.BossDeath
 
             if (_phase == Phase.ActiveWaitRibbon)
             {
-                if (_ribbonPending)
-                {
-                    _ribbonTimer -= dt;
-                    if (_ribbonTimer <= 0f)
-                    {
-                        _ribbonPending = false;
-                        FireStage2BReturnRibbon();
-                    }
-                }
-
                 if (_timer <= 0f && !_ribbonPending)
                 {
                     BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data?.CrossRend;
@@ -112,6 +108,7 @@ namespace DeadCells.BossDeath
 
             if (_timer <= 0f)
             {
+                _phase = Phase.Completed;
                 _ctx.Controller.CompleteCurrentSkill(DeathPhase2SkillId.P2_04_CrossRend, awardStormChargeAndShard: true);
             }
         }
@@ -122,7 +119,64 @@ namespace DeadCells.BossDeath
         {
             _ctx.IsChargingSkill = false;
             _ctx.HasSuperArmor = false;
+            CancelReturnRibbon();
+        }
+
+        internal void CancelReturnRibbon()
+        {
+            _levelBlade = null;
             _ribbonPending = false;
+            _ribbonTimer = 0f;
+            _ctx.Pools?.ReturnCue?.Hide();
+            _ctx.Pools?.BurstVfx?.HideWallAnchorCharge();
+        }
+
+        private bool CanReturn => _ctx.CurrentStage == DeathPhase2Stage.Stage2B &&
+            _ctx.Controller.IsCombatActive && !_ctx.Controller.IsPhaseCompleted &&
+            !_ctx.IsCinematicActive && _ctx.IsPlayerAlive;
+
+        // Called once after the pool step, including its wall callback, before the FSM consumes the tick.
+        // This keeps the existing near-wall cadence without extending Recover or the next AI lock.
+        internal void TickReturnRibbon(float dt)
+        {
+            if (!_ribbonPending && ReferenceEquals(_levelBlade, null)) return;
+            if (!CanReturn)
+            {
+                CancelReturnRibbon();
+                return;
+            }
+
+            if (!_ribbonPending)
+            {
+                if (_levelBlade == null || !_levelBlade.IsActiveInPool || _levelBlade.LeaseId != _levelLease)
+                    CancelReturnRibbon();
+                return;
+            }
+
+            _ribbonTimer -= dt;
+            if (_ribbonTimer <= 0f)
+            {
+                _ribbonPending = false;
+                _ctx.Pools?.ReturnCue?.Hide();
+                _ctx.Pools?.BurstVfx?.HideWallAnchorCharge();
+                FireStage2BReturnRibbon();
+            }
+            else
+            {
+                float anchorProgress = Mathf.Clamp01(1f - (_ribbonTimer / ReturnRibbonDelayAfterWallHit));
+                _ctx.Pools?.BurstVfx?.ShowWallAnchorCharge(
+                    new Vector2(_ribbonOriginX, _ctx.FloorY + ReturnRibbonOffsetY),
+                    _ribbonDir,
+                    anchorProgress);
+
+                if (_ribbonTimer <= ReturnCueSeconds)
+                {
+                    // One local vertical tremor in the final 150 ms, never a brightness strobe.
+                    var cue = ReturnOrigin;
+                    cue.y += ReturnSize.y * .07f * Mathf.Cos(2f * Mathf.PI * _ribbonTimer / ReturnCueSeconds);
+                    _ctx.Pools?.ReturnCue?.Draw(cue, ReturnSize, _ribbonDir);
+                }
+            }
         }
 
         private void FireTwinBlades()
@@ -139,6 +193,8 @@ namespace DeadCells.BossDeath
 
             if (_ctx.Pools != null)
             {
+                _ctx.Pools.BurstVfx?.PlayMuzzleBurst(origin, new Vector2(dir, 0f));
+
                 // Blade 1: +/-18 deg angled diagonal toward Hero side
                 float angleSign = _ctx.HeroCenterPosition.y >= origin.y ? 1f : -1f;
                 float rad = 18f * Mathf.Deg2Rad * angleSign;
@@ -169,6 +225,11 @@ namespace DeadCells.BossDeath
                     arenaLeftX: _ctx.ArenaLeftX,
                     arenaRightX: _ctx.ArenaRightX,
                     onWallHit: _ctx.CurrentStage == DeathPhase2Stage.Stage2B ? _cachedWallHitHandler : null);
+                if (levelBlade != null && _ctx.CurrentStage == DeathPhase2Stage.Stage2B)
+                {
+                    _levelBlade = levelBlade;
+                    _levelLease = levelBlade.LeaseId;
+                }
             }
 
             if (_ctx.Data != null)
@@ -182,13 +243,14 @@ namespace DeadCells.BossDeath
             _timer = cfg != null ? Mathf.Max(0.25f, cfg.ActiveSeconds) : 0.35f;
         }
 
-        private void OnBladeHitWall(EclipseBladeProjectile _, Vector2 wallPos)
+        private void OnBladeHitWall(EclipseBladeProjectile blade, Vector2 wallPos)
         {
-            if (_ctx.CurrentStage != DeathPhase2Stage.Stage2B || _ctx.Controller.IsPhaseCompleted)
-            {
-                return;
-            }
+            // Pool release precedes this callback. Consume a matching level lease exactly once.
+            if (!ReferenceEquals(blade, _levelBlade) || blade == null ||
+                blade.LeaseId != _levelLease || blade.IsActiveInPool) return;
 
+            _levelBlade = null;
+            if (!CanReturn) return;
             _ribbonPending = true;
             _ribbonTimer = ReturnRibbonDelayAfterWallHit;
             _ribbonOriginX = wallPos.x;
@@ -208,15 +270,17 @@ namespace DeadCells.BossDeath
 
             EclipseBladeProjectile ribbon = _ctx.Pools.RentEclipseBlade();
             ribbon?.Activate(
-                origin: new Vector2(_ribbonOriginX - _ribbonDir * 0.6f, _ctx.FloorY + ReturnRibbonOffsetY),
+                origin: ReturnOrigin,
                 velocity: new Vector2(_ribbonDir * speed, 0f),
-                hitboxSize: new Vector2(2.2f, ReturnRibbonHeight),
+                hitboxSize: ReturnSize,
                 lifetimeSeconds: 1.8f,
                 damage: ribbonDmg,
                 targetMask: _ctx.PlayerTargetMask,
                 clampToArenaXBounds: true,
                 arenaLeftX: _ctx.ArenaLeftX,
                 arenaRightX: _ctx.ArenaRightX);
+            ribbon?.ShowReturnWire();
+            _ctx.Pools.BurstVfx?.PlayMuzzleBurst(ReturnOrigin, new Vector2(_ribbonDir, 0f));
 
             if (_ctx.Data != null)
             {

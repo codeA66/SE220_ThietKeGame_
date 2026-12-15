@@ -22,9 +22,29 @@ namespace DeadCells.BossDeath
 
         private Phase _phase;
         private float _timer;
+        private float _telegraphTotal;
+        private float _plungeStartY;
         private Vector2 _plungeTarget;
         private bool _impactDealt;
         private float _floorImpactCenterY;
+
+#if UNITY_EDITOR
+        // Recover begins on the impact tick. Expose the first 50 ms as impact, without
+        // consuming any extra time or modifying the punish window or damage.
+        internal P2PreviewPose PreviewPose
+        {
+            get
+            {
+                var key = _phase == Phase.Telegraph ? P2PreviewKey.Tell : P2PreviewKey.Commit;
+                if (_phase == Phase.Recover)
+                {
+                    float lockSeconds = _ctx.Data?.GuillotineDive?.GetPunishLockSeconds(_ctx.CurrentStage) ?? 0.55f;
+                    key = lockSeconds - _timer < 0.05f ? P2PreviewKey.Active : P2PreviewKey.Recover;
+                }
+                return new P2PreviewPose(key, _plungeTarget, _ctx.Motor.FacingDirection, _timer);
+            }
+        }
+#endif
 
         public DeathPhase2Action ActionId => DeathPhase2Action.GuillotineDive;
         public bool GrantsSuperArmor => _ctx.ActiveDecision.GrantsFollowUpSuperArmor;
@@ -41,6 +61,8 @@ namespace DeadCells.BossDeath
 
             _phase = Phase.Telegraph;
             _timer = Mathf.Max(0.1f, telegraph);
+            _telegraphTotal = _timer;
+            _plungeStartY = _ctx.FloorY + AscendHeightOffset;
             _impactDealt = false;
             _floorImpactCenterY = _ctx.FloorY + (_ctx.Data != null ? _ctx.Data.HitboxHalfHeightUnits : 2.1875f);
             _spawnedBolts[0] = null;
@@ -57,6 +79,9 @@ namespace DeadCells.BossDeath
             _ctx.Motor?.MoveConstantTo(apexTarget, AscendSpeed, _ctx.SpeedMultiplier);
             _ctx.Animator?.PlayState("p2_dive", _ctx.SpeedMultiplier);
 
+            float impactWidth = cfg != null ? cfg.HitboxWidthUnits : 3.0f;
+            _ctx.Pools?.DiveVfx?.UpdateTelegraph(_ctx.CenterPosition, targetX, _ctx.FloorY, impactWidth, 0f);
+
             if (_ctx.Data != null)
             {
                 _ctx.PlayCombatSfx(
@@ -72,6 +97,7 @@ namespace DeadCells.BossDeath
         {
             _ctx.IsChargingSkill = false;
             _ctx.HasSuperArmor = false;
+            _ctx.Pools?.DiveVfx?.Hide();
             _spawnedBolts[0] = null;
             _spawnedBolts[1] = null;
         }
@@ -89,6 +115,12 @@ namespace DeadCells.BossDeath
                 {
                     BeginPlunge();
                 }
+                else
+                {
+                    float impactWidth = _ctx.Data?.GuillotineDive != null ? _ctx.Data.GuillotineDive.HitboxWidthUnits : 3.0f;
+                    float progress = Mathf.Clamp01(1f - (_timer / Mathf.Max(0.1f, _telegraphTotal)));
+                    _ctx.Pools?.DiveVfx?.UpdateTelegraph(_ctx.CenterPosition, trackedX, _ctx.FloorY, impactWidth, progress);
+                }
 
                 return;
             }
@@ -98,6 +130,10 @@ namespace DeadCells.BossDeath
                 if (!_impactDealt && (_ctx.Motor == null || _ctx.Motor.HasArrived || _ctx.CenterPosition.y <= _floorImpactCenterY + 0.1f || _timer <= 0f))
                 {
                     ExecuteDiveImpact();
+                }
+                else
+                {
+                    _ctx.Pools?.DiveVfx?.UpdatePlungeWake(_plungeTarget.x, _plungeStartY, _ctx.CenterPosition.y);
                 }
 
                 return;
@@ -115,6 +151,7 @@ namespace DeadCells.BossDeath
         {
             _ctx.IsChargingSkill = false;
             _ctx.HasSuperArmor = false;
+            _ctx.Pools?.DiveVfx?.Hide();
             for (int i = 0; i < _spawnedBolts.Length; i++)
             {
                 if (_spawnedBolts[i] != null && _spawnedBolts[i].IsActiveInPool)
@@ -134,14 +171,17 @@ namespace DeadCells.BossDeath
 
             _phase = Phase.Plunge;
             _timer = cfg != null ? Mathf.Max(0.15f, cfg.ActiveSeconds) : 0.25f;
+            _plungeStartY = Mathf.Max(_ctx.CenterPosition.y, _floorImpactCenterY + 1.5f);
             _ctx.IsChargingSkill = false;
             _ctx.Motor?.MoveLinearTo(_plungeTarget, cellsPer30HzTick, 1f);
+            _ctx.Pools?.DiveVfx?.UpdatePlungeWake(_plungeTarget.x, _plungeStartY, _ctx.CenterPosition.y);
         }
 
         private void ExecuteDiveImpact()
         {
             _impactDealt = true;
             _ctx.Motor?.SnapTo(_plungeTarget);
+            _ctx.Pools?.DiveVfx?.Hide();
 
             BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data?.GuillotineDive;
             int diveDmg = _ctx.Data != null ? _ctx.Data.GetScaledDamage(cfg, useSecondaryDamage: false) : 28;
@@ -155,6 +195,7 @@ namespace DeadCells.BossDeath
                 diveDmg,
                 isProjectile: false);
 
+            _ctx.Pools?.BurstVfx?.PlayDiveImpactBurst(new Vector2(_plungeTarget.x, _ctx.FloorY), boxSize.x);
             SpawnShockwaves(waveDmg);
             if (_ctx.CurrentStage == DeathPhase2Stage.Stage2B)
             {
@@ -203,6 +244,7 @@ namespace DeadCells.BossDeath
                     clampToArenaXBounds: true,
                     arenaLeftX: _ctx.ArenaLeftX,
                     arenaRightX: _ctx.ArenaRightX);
+                wave.SetVisualVariant(EclipseBladeVisualStyle.GroundShockwave);
             }
         }
 

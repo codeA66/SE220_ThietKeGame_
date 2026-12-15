@@ -43,7 +43,8 @@ namespace DeadCells.BossDeath
             _ctx.IsUltActive = true;
             _ctx.IsOverheatVulnerable = false;
             _ctx.HasSuperArmor = true;
-            _ctx.SetUltiDarknessAlpha(0.22f);
+            // Tuned contrast veil (0.05) keeps dramatic eclipse tension while keeping crushed_shadow <= 62% post-orb & Hero/Boss readable on FloorY
+            _ctx.SetUltiDarknessAlpha(0.05f);
 
             float wideZoom = _ctx.Data != null ? _ctx.Data.UltCombatOrthoMultiplier : 1.12f;
             if (_ctx.CameraFollow != null)
@@ -75,6 +76,7 @@ namespace DeadCells.BossDeath
             _ctx.IsOverheatVulnerable = false;
             _ctx.HasSuperArmor = false;
             _ctx.SetUltiDarknessAlpha(0f);
+            _ctx.Pools?.FloorSweepVfx?.Hide();
             if (_ctx.CameraFollow != null)
             {
                 _ctx.CameraFollow.SetCombatOrthoMultiplier(1f, 0.55f);
@@ -152,6 +154,7 @@ namespace DeadCells.BossDeath
             _ctx.IsOverheatVulnerable = false;
             _ctx.HasSuperArmor = false;
             _ctx.SetUltiDarknessAlpha(0f);
+            _ctx.Pools?.FloorSweepVfx?.Hide();
             if (_ctx.CameraFollow != null)
             {
                 _ctx.CameraFollow.SetCombatOrthoMultiplier(1f, 0f);
@@ -239,6 +242,14 @@ namespace DeadCells.BossDeath
                         rng: _ctx.Rng);
                     _activePillars[4 + i] = bolt;
                 }
+
+                // Ground-skimming telegraph charge across FloorY..FloorY+2.5u matching exact 0.80s Beat 2 sweep windup
+                _ctx.Pools.FloorSweepVfx?.BeginTelegraph(
+                    _ctx.ArenaLeftX,
+                    _ctx.ArenaRightX,
+                    _ctx.FloorY,
+                    height: 2.5f,
+                    durationSeconds: 0.80f);
             }
 
             if (_ctx.Data != null)
@@ -260,6 +271,13 @@ namespace DeadCells.BossDeath
                 0f,
                 dmg,
                 isProjectile: false);
+
+            _ctx.Pools?.FloorSweepVfx?.FireSweep(
+                _ctx.ArenaLeftX,
+                _ctx.ArenaRightX,
+                _ctx.FloorY,
+                height: 2.5f,
+                durationSeconds: 0.58f);
 
             if (_ctx.Data != null)
             {
@@ -286,6 +304,7 @@ namespace DeadCells.BossDeath
                 durationSeconds: 0.92f,
                 ringColor: new Color(0.88f, 0.16f, 0.17f, 0.90f),
                 showDangerFill: true);
+            _centerRing?.SetGroundY(_ctx.FloorY);
 
             if (_ctx.Data != null)
             {
@@ -303,6 +322,10 @@ namespace DeadCells.BossDeath
             Vector2 center = new Vector2(_ctx.ArenaCenterX, _ctx.FloorY + 1.5f);
 
             _ctx.TryDealCircleDamage(center, collapseRadius, cappedDmg, isProjectile: false);
+            _centerRing?.TriggerCollapseBurst(0.55f);
+            _ctx.Pools?.BurstVfx?.PlayDiveImpactBurst(
+                new Vector2(_ctx.ArenaCenterX, _ctx.FloorY),
+                impactWidth: collapseRadius * 0.90f);
             if (_ctx.Data != null)
             {
                 _ctx.PlayCombatSfx(_ctx.Data.Audio.SupernovaReleaseSfx, center, AudioPriority.Critical);
@@ -319,6 +342,7 @@ namespace DeadCells.BossDeath
             _ctx.HasSuperArmor = false;
             _ctx.IsOverheatVulnerable = true;
             _ctx.SetUltiDarknessAlpha(0f);
+            _ctx.Pools?.FloorSweepVfx?.Hide();
             if (_ctx.CameraFollow != null)
             {
                 _ctx.CameraFollow.SetCombatOrthoMultiplier(1f, 0.55f);

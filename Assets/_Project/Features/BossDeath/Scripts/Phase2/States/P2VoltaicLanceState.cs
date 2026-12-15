@@ -25,6 +25,7 @@ namespace DeadCells.BossDeath
         private float _telegraphTotal;
         private bool _railLocked;
         private Vector2 _lockedDir = Vector2.right;
+        private Vector2 _dashStartPos;
         private bool _dashHitDealt;
         private float _afterimageCooldown;
         private bool _grantsSuperArmorNow;
@@ -56,6 +57,7 @@ namespace DeadCells.BossDeath
             _ctx.Motor?.ResetForSkillCharge(zeroVelocity: true);
             _ctx.Animator?.PlayState("p2_lance_load", _ctx.SpeedMultiplier);
             UpdateAimRail();
+            UpdateTelegraphSightline();
 
             if (_ctx.Data != null)
             {
@@ -73,6 +75,7 @@ namespace DeadCells.BossDeath
             _grantsSuperArmorNow = false;
             _ctx.IsChargingSkill = false;
             _ctx.HasSuperArmor = false;
+            _ctx.Pools?.LanceVfx?.Hide();
             _activeSkidRing = null;
         }
 
@@ -96,6 +99,10 @@ namespace DeadCells.BossDeath
                 if (_timer <= 0f)
                 {
                     BeginDash();
+                }
+                else
+                {
+                    UpdateTelegraphSightline();
                 }
 
                 return;
@@ -130,6 +137,7 @@ namespace DeadCells.BossDeath
             _grantsSuperArmorNow = false;
             _ctx.IsChargingSkill = false;
             _ctx.HasSuperArmor = false;
+            _ctx.Pools?.LanceVfx?.Hide();
             if (_activeSkidRing != null && _activeSkidRing.IsActiveInPool)
             {
                 _activeSkidRing.ReturnToPool();
@@ -153,6 +161,7 @@ namespace DeadCells.BossDeath
 
             _phase = Phase.Dash;
             _timer = activeDur;
+            _dashStartPos = _ctx.CenterPosition;
             _ctx.IsChargingSkill = false;
             _grantsSuperArmorNow = cfg == null || cfg.GrantsSuperArmorDuringActive;
             _ctx.HasSuperArmor = GrantsSuperArmor;
@@ -164,6 +173,8 @@ namespace DeadCells.BossDeath
 
             float cellsPer30HzTick = speed / 22.5f;
             _ctx.Motor?.MoveLinearTo(projected, cellsPer30HzTick, 1f);
+            _ctx.Pools?.BurstVfx?.PlayMuzzleBurst(_dashStartPos, _lockedDir);
+            _ctx.Pools?.LanceVfx?.UpdateDashWake(_dashStartPos, _ctx.CenterPosition);
 
             if (_ctx.Data != null)
             {
@@ -203,6 +214,10 @@ namespace DeadCells.BossDeath
             {
                 EndDashSkidHalt();
             }
+            else
+            {
+                _ctx.Pools?.LanceVfx?.UpdateDashWake(_dashStartPos, _ctx.CenterPosition);
+            }
         }
 
         private void EndDashSkidHalt()
@@ -210,6 +225,8 @@ namespace DeadCells.BossDeath
             _grantsSuperArmorNow = false;
             _ctx.HasSuperArmor = false;
             _ctx.Motor?.StopImmediate();
+            _ctx.Pools?.LanceVfx?.Hide();
+            _ctx.Pools?.BurstVfx?.PlayWallImpactBurst(_ctx.CenterPosition, -_lockedDir);
             _ctx.CameraFollow?.Punch(_lockedDir, 0.26f, 0.18f);
             _ctx.CameraFollow?.Shake(0.18f, 0.18f);
 
@@ -224,6 +241,7 @@ namespace DeadCells.BossDeath
                     durationSeconds: Stage2BRingDelay + 0.08f,
                     ringColor: new Color(0.95f, 0.28f, 0.28f, 0.85f),
                     showDangerFill: true);
+                _activeSkidRing?.SetGroundY(_ctx.FloorY);
 
                 _phase = Phase.SkidRing2B;
                 _timer = Stage2BRingDelay;
@@ -240,6 +258,7 @@ namespace DeadCells.BossDeath
             int ringDmg = _ctx.Data != null ? _ctx.Data.GetScaledDamage(cfg, useSecondaryDamage: true) : 18;
 
             _ctx.TryDealCircleDamage(_ctx.CenterPosition, radius, ringDmg, isProjectile: false);
+            _activeSkidRing?.TriggerCollapseBurst(0.28f);
             if (_ctx.Data != null)
             {
                 _ctx.PlayCombatSfx(_ctx.Data.Audio.LightningStrikeSfxA, _ctx.CenterPosition, AudioPriority.High);
@@ -247,6 +266,21 @@ namespace DeadCells.BossDeath
 
             _activeSkidRing = null;
             EnterRecovery();
+        }
+
+        private void UpdateTelegraphSightline()
+        {
+            if (_ctx.Pools == null)
+            {
+                return;
+            }
+
+            BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data?.VoltaicLance;
+            float speed = cfg != null && cfg.SpeedUnitsPerSec > 0f ? cfg.SpeedUnitsPerSec : 28.0f;
+            float activeDur = cfg != null ? Mathf.Max(0.15f, cfg.ActiveSeconds) : 0.55f;
+            float maxLen = Mathf.Min(13.5f, speed * activeDur);
+            float progress = Mathf.Clamp01(_telegraphElapsed / Mathf.Max(0.15f, _telegraphTotal));
+            _ctx.Pools.LanceVfx?.UpdateTelegraph(_ctx.CenterPosition, _lockedDir, maxLen, _railLocked, progress);
         }
 
         private void EnterRecovery()
