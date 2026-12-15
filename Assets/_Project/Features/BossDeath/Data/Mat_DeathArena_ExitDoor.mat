@@ -38,9 +38,13 @@ Material:
     m_Ints: []
     m_Floats:
     - _Flash: 0
+    - _GlowIntensity: 0
+    - _GlowSpread: 1.5
     - _SelfLitWeight: 0.55
     m_Colors:
     - _FlashColor: {r: 1, g: 1, b: 1, a: 1}
     - _FleshColor: {r: 1, g: 0.7764706, b: 0.3764706, a: 1}
+    - _GlowInnerColor: {r: 1.35, g: 1.35, b: 1.45, a: 1}
+    - _GlowOuterColor: {r: 0.2, g: 0.05, b: 1.85, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
