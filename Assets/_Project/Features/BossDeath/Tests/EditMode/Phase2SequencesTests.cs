@@ -357,6 +357,251 @@ namespace DeadCells.BossDeath.Tests
             }
         }
 
+        [Test]
+        public void DefeatLightningFx_Phase2CrimsonGoldPalette_PreservesPhase1CyanDefault()
+        {
+            var root = new GameObject("LightningPaletteTest");
+            _created.Add(root);
+
+            LineRenderer primary = new GameObject("Primary").AddComponent<LineRenderer>();
+            primary.transform.SetParent(root.transform, false);
+            LineRenderer outer = new GameObject("Outer").AddComponent<LineRenderer>();
+            outer.transform.SetParent(root.transform, false);
+            LineRenderer branchL = new GameObject("BranchL").AddComponent<LineRenderer>();
+            branchL.transform.SetParent(root.transform, false);
+            LineRenderer branchR = new GameObject("BranchR").AddComponent<LineRenderer>();
+            branchR.transform.SetParent(root.transform, false);
+            SpriteRenderer beam = new GameObject("Beam").AddComponent<SpriteRenderer>();
+            beam.transform.SetParent(root.transform, false);
+            SpriteRenderer halo = new GameObject("Halo").AddComponent<SpriteRenderer>();
+            halo.transform.SetParent(root.transform, false);
+            Light2D strikeLight = new GameObject("Light").AddComponent<Light2D>();
+            strikeLight.transform.SetParent(root.transform, false);
+            Color phase1LightOrig = new Color32(156, 246, 255, 255);
+            strikeLight.color = phase1LightOrig;
+
+            var fx = root.AddComponent<DeathDefeatLightningFx>();
+            fx.Configure(primary, branchL, branchR, beam, halo, strikeLight, null, 3.2f, outer);
+
+            // 1. Default Phase 1 strike must remain spectral cyan
+            fx.PlayStrike(new Vector2(3.5f, 2.75f), new Vector2(3.5f, 8.75f));
+            Assert.AreEqual(DeathLightningPalette.Phase1SpectralCyan, fx.ActivePalette);
+            Assert.Greater(primary.endColor.b, primary.endColor.r, "Phase 1 default bolt end must stay cyan-dominant.");
+            Assert.AreEqual(phase1LightOrig.b, strikeLight.color.b, 0.02f);
+
+            // 2. Phase 2 Crimson-Gold Eclipse strike
+            fx.PlayStrike(new Vector2(3.5f, 2.75f), new Vector2(3.5f, 8.75f), DeathDefeatLightningFx.DefaultStrikeDurationSeconds, DeathLightningPalette.Phase2CrimsonGoldEclipse);
+            Assert.AreEqual(DeathLightningPalette.Phase2CrimsonGoldEclipse, fx.ActivePalette);
+            Assert.Greater(primary.startColor.r, primary.startColor.b, "Phase 2 core must be white-gold.");
+            Assert.Greater(outer.endColor.r, outer.endColor.b, "Phase 2 outer corona must be crimson-dominant.");
+            Assert.Greater(beam.color.r, beam.color.b, "Phase 2 volumetric shaft must be warm golden-crimson.");
+            Assert.Greater(strikeLight.color.r, strikeLight.color.b, "Phase 2 strike light must be warm gold.");
+
+            // 3. ClearImmediate and subsequent default Phase 1 call restore cyan cleanly
+            fx.ClearImmediate();
+            Assert.AreEqual(phase1LightOrig.b, strikeLight.color.b, 0.02f);
+            fx.PlayStrike(new Vector2(4.5f, 2.0f), new Vector2(4.5f, 8.0f));
+            Assert.AreEqual(DeathLightningPalette.Phase1SpectralCyan, fx.ActivePalette);
+            Assert.Greater(primary.endColor.b, primary.endColor.r, "Phase 1 default must remain cyan after Phase 2 strike.");
+        }
+
+        [Test]
+        public void Phase2AwakeningSequence_UsesCrimsonGoldLightning_AndCleansRuntimeFxOnFinishSkipAndCancel()
+        {
+            SequenceFixture fix = CreateFixture();
+            var fxGo = new GameObject("DefeatLightningFxTest");
+            fxGo.transform.SetParent(_root.transform);
+            LineRenderer primary = new GameObject("Primary").AddComponent<LineRenderer>();
+            primary.transform.SetParent(fxGo.transform, false);
+            var fx = fxGo.AddComponent<DeathDefeatLightningFx>();
+            fx.Configure(primary, null, null, null, null, null);
+
+            // Add SafeAreaContainer under BossHud to verify E5 letterbox lift + full restoration
+            var safeGo = new GameObject("SafeAreaContainer", typeof(RectTransform));
+            safeGo.transform.SetParent(fix.BossHud.transform, false);
+            RectTransform safeRt = safeGo.GetComponent<RectTransform>();
+            safeRt.anchorMin = new Vector2(0.04f, 0.04f);
+            safeRt.anchorMax = new Vector2(0.96f, 0.96f);
+
+            // 1. Normal completion
+            var seq = new Phase2AwakeningSequence();
+            var settings = BuildAwakeningSettings(fix, skipHeld: false);
+            settings.DefeatLightningFx = fx;
+            Assert.IsTrue(seq.RunAsync(settings, CancellationToken.None).GetAwaiter().GetResult());
+            Assert.AreEqual(DeathLightningPalette.Phase2CrimsonGoldEclipse, seq.LastLightningPaletteUsed);
+            Assert.AreEqual(DeathLightningPalette.Phase2CrimsonGoldEclipse, fx.ActivePalette);
+            Assert.IsFalse(seq.HasActiveRuntimeFx);
+            Assert.IsNull(GameObject.Find("__Phase2AwakeningRuntimeFx"));
+            Assert.AreEqual(0.04f, safeRt.anchorMin.y, 1e-4f, "SafeAreaContainer anchorMin must restore after E6.");
+            Assert.AreEqual(Vector3.one, fix.TitleGroup.transform.localScale);
+
+            // 2. Hold-to-Skip atomic snap
+            var skipSeq = new Phase2AwakeningSequence();
+            var skipSettings = BuildAwakeningSettings(fix, skipHeld: true);
+            skipSettings.DefeatLightningFx = fx;
+            Assert.IsTrue(skipSeq.RunAsync(skipSettings, CancellationToken.None).GetAwaiter().GetResult());
+            Assert.IsTrue(skipSeq.WasSkipped);
+            Assert.IsTrue(skipSeq.AppliedSnap);
+            Assert.IsFalse(skipSeq.HasActiveRuntimeFx);
+            Assert.IsNull(GameObject.Find("__Phase2AwakeningRuntimeFx"));
+            Assert.AreEqual(0.04f, safeRt.anchorMin.y, 1e-4f);
+
+            // 3. Cancellation mid-sequence cleans up 100%
+            var cts = new CancellationTokenSource();
+            int steps = 0;
+            var cancelSeq = new Phase2AwakeningSequence();
+            var cancelSettings = BuildAwakeningSettings(fix, skipHeld: false);
+            cancelSettings.DefeatLightningFx = fx;
+            cancelSettings.WaitUnscaled = (_, token) =>
+            {
+                steps++;
+                if (steps >= 4)
+                {
+                    cts.Cancel();
+                }
+
+                token.ThrowIfCancellationRequested();
+                return BossUnscaledWait.Completed();
+            };
+
+            Assert.IsFalse(cancelSeq.RunAsync(cancelSettings, cts.Token).GetAwaiter().GetResult());
+            Assert.IsFalse(cancelSeq.HasActiveRuntimeFx);
+            Assert.IsNull(GameObject.Find("__Phase2AwakeningRuntimeFx"));
+            Assert.AreEqual(0.04f, safeRt.anchorMin.y, 1e-4f);
+            Assert.IsFalse(fix.Player.Controller.IsInForcedLock);
+            cts.Dispose();
+        }
+
+        [Test]
+        public void Phase2TrueDefeatSequence_StormCrownLifecycle_And100PercentCleanupOnFinishSkipAndCancel()
+        {
+            SequenceFixture fix = CreateFixture();
+
+            Phase2TrueDefeatSequence.Settings BuildDefeatSettings(bool skipHeld)
+            {
+                SetSkipHeld(fix.Player.Input, skipHeld);
+                return new Phase2TrueDefeatSequence.Settings
+                {
+                    Phase2Controller = fix.Phase2,
+                    Phase2Data = fix.Phase2Data,
+                    BossTransform = fix.Phase2.transform,
+                    Player = fix.Player.Controller,
+                    PlayerInput = fix.Player.Input,
+                    Bounds = fix.Bounds,
+                    LeftArenaWall = fix.LeftWall,
+                    RightArenaWall = fix.RightWall,
+                    BossHealthBarHud = fix.BossHud,
+                    BossTitleCanvasGroup = fix.TitleGroup,
+                    Letterbox = fix.Letterbox,
+                    ScreenFlashOverlay = fix.Flash,
+                    CameraFollow = fix.CameraFollow,
+                    HitStop = fix.HitStop,
+                    SkyRig = fix.SkyRig,
+                    ContactShadow = fix.ContactShadow,
+                    SfxSource = fix.SfxSource,
+                    VoSource = fix.VoSource,
+                    WaitUnscaled = (_, _) => BossUnscaledWait.Completed(),
+                    UnscaledDeltaTimeProvider = () => 0.1f
+                };
+            }
+
+            // 1. Normal completion: Storm-Crown spawns, hits floor, cracks, and cleans up 100%
+            var seq = new Phase2TrueDefeatSequence();
+            Assert.IsTrue(seq.RunAsync(BuildDefeatSettings(skipHeld: false), CancellationToken.None).GetAwaiter().GetResult());
+            Assert.IsTrue(seq.SpawnedStormCrownProp, "F4 must spawn the runtime Storm-Crown prop.");
+            Assert.IsTrue(seq.StormCrownImpactedFloor, "F4 Storm-Crown must impact FloorY.");
+            Assert.IsTrue(seq.StormCrownCracked, "F4 Storm-Crown must fracture before dissolving to ash.");
+            Assert.IsFalse(seq.HasActiveRuntimeFx);
+            Assert.IsNull(GameObject.Find("__Phase2TrueDefeatRuntimeFx"));
+
+            // 2. Hold-to-Skip atomic snap cleans up 100%
+            var skipSeq = new Phase2TrueDefeatSequence();
+            Assert.IsTrue(skipSeq.RunAsync(BuildDefeatSettings(skipHeld: true), CancellationToken.None).GetAwaiter().GetResult());
+            Assert.IsTrue(skipSeq.WasSkipped);
+            Assert.IsTrue(skipSeq.AppliedSnap);
+            Assert.IsFalse(skipSeq.HasActiveRuntimeFx);
+            Assert.IsNull(GameObject.Find("__Phase2TrueDefeatRuntimeFx"));
+
+            // 3. Mid-F4 cancellation cleans up Storm-Crown & all runtime FX 100%
+            var cts = new CancellationTokenSource();
+            int steps = 0;
+            var cancelSeq = new Phase2TrueDefeatSequence();
+            var cancelSettings = BuildDefeatSettings(skipHeld: false);
+            cancelSettings.WaitUnscaled = (_, token) =>
+            {
+                steps++;
+                if (steps >= 40) // cancels right inside F4 while Storm-Crown is active
+                {
+                    cts.Cancel();
+                }
+
+                token.ThrowIfCancellationRequested();
+                return BossUnscaledWait.Completed();
+            };
+
+            Assert.IsFalse(cancelSeq.RunAsync(cancelSettings, cts.Token).GetAwaiter().GetResult());
+            Assert.IsTrue(cancelSeq.SpawnedStormCrownProp, "Cancel test should have reached F4 before canceling.");
+            Assert.IsFalse(cancelSeq.HasActiveRuntimeFx, "Runtime Storm-Crown FX must be destroyed on cancellation.");
+            Assert.IsNull(GameObject.Find("__Phase2TrueDefeatRuntimeFx"));
+            Assert.IsFalse(fix.Player.Controller.IsInForcedLock);
+            cts.Dispose();
+        }
+
+        [Test]
+        public void DeathPhase2Controller_VisualMotionFeel_AppliesOnlyToVisualChild_AndResetsCleanly()
+        {
+            SequenceFixture fix = CreateFixture();
+            var p2Go = new GameObject("BossPhase2MotionTest");
+            p2Go.transform.SetParent(_root.transform, false);
+            p2Go.transform.position = new Vector3(3.5f, 2.75f, 0f);
+            p2Go.AddComponent<Health>();
+            p2Go.AddComponent<BoxCollider2D>();
+            var visualGo = new GameObject("Visual");
+            visualGo.transform.SetParent(p2Go.transform, false);
+            visualGo.transform.localPosition = new Vector3(0f, -2.1875f, 0f);
+            visualGo.AddComponent<SpriteRenderer>();
+            visualGo.AddComponent<Animator>();
+
+            var p2 = p2Go.AddComponent<DeathPhase2Controller>();
+            p2.AutoStepInUnityLifecycle = false;
+            p2.InitializeForTests(fix.Phase2Data, fix.Bounds, fix.Player.Controller, new SeededGameRandom(7u));
+
+            Transform visual = p2.Context.VisualTransform;
+            Assert.IsNotNull(visual);
+            Assert.AreNotSame(p2.transform, visual);
+
+            Vector3 baseLocalPos = new Vector3(0f, -2.1875f, 0f);
+            Vector3 rootPosBefore = p2.transform.position;
+
+            p2.BeginCombat();
+            p2.Context.Motor.SetVelocityForTests(new Vector2(8.0f, 0f));
+            for (int i = 0; i < 12; i++)
+            {
+                p2.Tick(0.05f);
+            }
+
+            // Root transform untouched by Tick visual polish; Visual child exhibits hover bob & velocity bank
+            Assert.AreEqual(rootPosBefore.x, p2.transform.position.x, 1e-4f);
+            Assert.AreEqual(rootPosBefore.y, p2.transform.position.y, 1e-4f);
+            Assert.Greater(Mathf.Abs(p2.CurrentVisualBobOffsetY), 0.01f, "Expected smooth hover bob on Visual child.");
+            Assert.Less(p2.CurrentVisualBankAngleDeg, -1.0f, "Positive X velocity should bank Visual child cleanly.");
+            Assert.AreNotEqual(baseLocalPos.y, visual.localPosition.y);
+
+            // Stun / Cinematic / Abort must cleanly reset Visual child back to exact -2.1875f baseline
+            p2.TryApplyStun(0.5f);
+            p2.Tick(0.02f);
+            Assert.AreEqual(0f, p2.CurrentVisualBobOffsetY, 1e-4f);
+            Assert.AreEqual(0f, p2.CurrentVisualBankAngleDeg, 1e-4f);
+            Assert.AreEqual(baseLocalPos, visual.localPosition);
+            Assert.AreEqual(Quaternion.identity, visual.localRotation);
+            Assert.AreEqual(Vector3.one, visual.localScale);
+
+            p2.AbortAndCleanup();
+            Assert.AreEqual(baseLocalPos, visual.localPosition);
+            Assert.AreEqual(Quaternion.identity, visual.localRotation);
+            Assert.AreEqual(Vector3.one, visual.localScale);
+        }
+
         private Phase2AwakeningSequence.Settings BuildAwakeningSettings(SequenceFixture fix, bool skipHeld)
         {
             SetSkipHeld(fix.Player.Input, skipHeld);

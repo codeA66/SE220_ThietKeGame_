@@ -150,7 +150,7 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsTrue(bow.TryFire(player.Controller.transform.position, facing: 1, crouching: false, bow.GetNextShot()));
             Assert.AreEqual(initialAmmo - 1, bow.Ammo);
 
-            RecoverableArrow[] arrows = UnityEngine.Object.FindObjectsByType<RecoverableArrow>(FindObjectsSortMode.None);
+            RecoverableArrow[] arrows = UnityEngine.Object.FindObjectsByType<RecoverableArrow>();
             RecoverableArrow liveArrow = null;
             for (int i = 0; i < arrows.Length; i++)
             {
@@ -457,6 +457,151 @@ namespace DeadCells.BossDeath.Tests
             ring.Activate(Vector2.zero, 2.6f, 0.50f, Color.red);
 
             _pools.TickAll(0.12f);
+            _pools.ReturnAllToPool();
+        }
+
+        [Test]
+        public void SkyLightningPillar_WaveABStyleReset_NaturalExpiry_AndForceReturnReRentCleanState()
+        {
+            _pools.Prewarm(_root.transform);
+
+            SkyLightningPillarEntity pillar = _pools.RentLightningPillar();
+            pillar.Activate(
+                groundBasePosition: new Vector2(2.5f, 0f),
+                widthUnits: 2.2f,
+                heightUnits: 15.0f,
+                telegraphSeconds: 0.25f,
+                activeSeconds: 0.22f,
+                damage: 26,
+                targetMask: 1 << BossDeathPlayerTestHarness.PlayerLayer,
+                rng: new SeededGameRandom(17u));
+
+            Assert.IsFalse(pillar.IsSecondaryWaveStyle, "Freshly activated pillar must default to Wave A (non-secondary) style.");
+            Assert.IsNotNull(pillar.OuterCoronaBolt);
+            Assert.IsNotNull(pillar.ForkLeft);
+            Assert.IsNotNull(pillar.ForkRight);
+            Assert.IsNotNull(pillar.VolumetricColumn);
+            Assert.IsNotNull(pillar.GroundContactRing);
+
+            pillar.SetTelegraphStyle(isSecondaryWave: true);
+            Assert.IsTrue(pillar.IsSecondaryWaveStyle, "SetTelegraphStyle(true) must mark pillar as Stage 2B Wave B.");
+
+            // Enter strike phase and verify ground-hitting layered rig is enabled
+            _pools.TickAll(0.28f);
+            Assert.IsTrue(pillar.IsStriking);
+            Assert.IsTrue(pillar.OuterCoronaBolt.enabled);
+            Assert.IsTrue(pillar.GroundContactRing.enabled);
+            Assert.AreEqual(0f, pillar.GroundBasePosition.y, 1e-4f);
+
+            // Natural expiry must reset all layered renderers, collider, and secondary-wave style cleanly
+            _pools.TickAll(0.30f);
+            Assert.IsFalse(pillar.IsActiveInPool);
+            Assert.IsFalse(pillar.IsStriking);
+            Assert.IsFalse(pillar.IsSecondaryWaveStyle, "Natural expiry must reset Wave B style.");
+            Assert.IsFalse(pillar.StrikeCollider.enabled);
+            Assert.IsFalse(pillar.OuterCoronaBolt.enabled);
+            Assert.IsFalse(pillar.ForkLeft.enabled);
+            Assert.IsFalse(pillar.ForkRight.enabled);
+            Assert.IsFalse(pillar.VolumetricColumn.enabled);
+            Assert.IsFalse(pillar.GroundContactRing.enabled);
+
+            // Force-return mid-strike -> re-rent same instance without setting Wave B -> must be clean Wave A!
+            SkyLightningPillarEntity reRented = _pools.RentLightningPillar();
+            Assert.AreSame(pillar, reRented);
+            reRented.Activate(
+                groundBasePosition: new Vector2(-3.0f, 0f),
+                widthUnits: 2.2f,
+                heightUnits: 15.0f,
+                telegraphSeconds: 0.15f,
+                activeSeconds: 0.22f,
+                damage: 26,
+                targetMask: 1 << BossDeathPlayerTestHarness.PlayerLayer,
+                rng: new SeededGameRandom(23u));
+            reRented.SetTelegraphStyle(true);
+            _pools.TickAll(0.18f);
+            Assert.IsTrue(reRented.IsStriking);
+
+            reRented.ReturnToPool();
+            Assert.IsFalse(reRented.IsActiveInPool);
+            Assert.IsFalse(reRented.IsSecondaryWaveStyle, "Force ReturnToPool must reset Wave B style.");
+            Assert.IsFalse(reRented.OuterCoronaBolt.enabled);
+            Assert.IsFalse(reRented.ForkLeft.enabled);
+            Assert.IsFalse(reRented.ForkRight.enabled);
+            Assert.IsFalse(reRented.VolumetricColumn.enabled);
+            Assert.IsFalse(reRented.GroundContactRing.enabled);
+
+            SkyLightningPillarEntity third = _pools.RentLightningPillar();
+            Assert.AreSame(pillar, third);
+            third.Activate(new Vector2(0f, 0f), 2.2f, 15.0f, 0.20f, 0.22f, 26, 1 << BossDeathPlayerTestHarness.PlayerLayer);
+            Assert.IsFalse(third.IsSecondaryWaveStyle, "Re-rented pillar must not retain stale Wave B style.");
+            Assert.IsTrue(third.IsTelegraphing);
+            Assert.IsFalse(third.IsStriking);
+        }
+
+        [Test]
+        public void EclipseSafeRingOverlay_CollapseBurstLifecycle_AndForceReturnCleanup()
+        {
+            _pools.Prewarm(_root.transform);
+
+            EclipseSafeRingOverlay ring = _pools.RentSafeRing();
+            ring.Activate(new Vector2(0f, 1.5f), radiusUnits: 6.5f, durationSeconds: 0.85f, Color.red, showDangerFill: true);
+            Assert.IsTrue(ring.IsActiveInPool);
+            Assert.IsFalse(ring.IsBursting);
+
+            ring.TriggerCollapseBurst(0.55f);
+            Assert.IsTrue(ring.IsBursting);
+            _pools.TickAll(0.25f);
+            Assert.IsTrue(ring.IsActiveInPool);
+            Assert.IsTrue(ring.IsBursting);
+
+            // Natural burst expiry returns cleanly to pool
+            _pools.TickAll(0.35f);
+            Assert.IsFalse(ring.IsActiveInPool);
+            Assert.IsFalse(ring.IsBursting);
+            Assert.IsFalse(ring.LineRenderer.enabled);
+
+            // Force ReturnToPool mid-burst resets burst state cleanly for next rent
+            EclipseSafeRingOverlay reused = _pools.RentSafeRing();
+            Assert.AreSame(ring, reused);
+            reused.Activate(new Vector2(0f, 1.5f), radiusUnits: 6.5f, durationSeconds: 0.85f, Color.red, showDangerFill: true);
+            reused.TriggerCollapseBurst(0.55f);
+            Assert.IsTrue(reused.IsBursting);
+            reused.ReturnToPool();
+            Assert.IsFalse(reused.IsActiveInPool);
+            Assert.IsFalse(reused.IsBursting);
+            Assert.IsFalse(reused.LineRenderer.enabled);
+        }
+
+        [Test]
+        public void Prewarm_WaveB1LayeredVfxCycles_AllocatesZeroManagedBytes()
+        {
+            _pools.Prewarm(_root.transform);
+
+            for (int w = 0; w < 6; w++)
+            {
+                StepLayeredWaveB1VfxCycle(w % 2 == 1);
+            }
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int cycle = 0; cycle < 40; cycle++)
+            {
+                StepLayeredWaveB1VfxCycle(cycle % 2 == 1);
+            }
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.AreEqual(0L, allocated, $"Expected 0 B steady-state GC across layered Wave B1 VFX cycles, saw {allocated} B.");
+        }
+
+        private void StepLayeredWaveB1VfxCycle(bool secondaryWave)
+        {
+            SkyLightningPillarEntity pillar = _pools.RentLightningPillar();
+            pillar.Activate(new Vector2(1.5f, 0f), 2.2f, 15.0f, 0.12f, 0.15f, 26, 1 << 7);
+            pillar.SetTelegraphStyle(secondaryWave);
+            EclipseSafeRingOverlay ring = _pools.RentSafeRing();
+            ring.Activate(new Vector2(0f, 1.5f), 6.5f, 0.40f, Color.red, showDangerFill: true);
+            _pools.TickAll(0.14f);
+            ring.TriggerCollapseBurst(0.25f);
+            _pools.TickAll(0.10f);
             _pools.ReturnAllToPool();
         }
     }
