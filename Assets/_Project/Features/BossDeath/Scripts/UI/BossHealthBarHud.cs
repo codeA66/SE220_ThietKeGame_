@@ -1,4 +1,6 @@
+using System;
 using DeadCells.Combat;
+using DeadCells.Core;
 using DeadCells.HUD;
 using UnityEngine;
 using UnityEngine.UI;
@@ -24,6 +26,18 @@ namespace DeadCells.BossDeath
 
         private static readonly Color HitFlashTint = new Color(1f, 0.88f, 0.72f, 1f);
         private static readonly Color LowHpPulseTint = new Color(1f, 0.72f, 0.68f, 1f);
+        private static readonly Color StormPipEmptyFrameColor = new Color32(94, 74, 54, 255);      // #5E4A36 hollow dark bronze
+        private static readonly Color StormPipChargedFrameColor = new Color32(246, 212, 130, 255); // warm gold rim
+        private static readonly Color StormPipChargedFillColor = new Color32(217, 167, 74, 255);   // #D9A74A molten gold
+        private static readonly Color StormPipFullPulseCrimson = new Color32(209, 47, 63, 255);    // #D12F3F crimson-gold pulse
+        private static readonly Color StormPipDrainFlashCrimson = new Color32(242, 71, 71, 255);   // #F24747 shard drain flash
+        private static readonly Color StormPipGlowGold = new Color32(255, 224, 138, 200);
+        private const int MaxSupportedStormPips = 8;
+        private const float StormPipPopStartScale = 1.38f;
+        private const float StormPipPopDurationSeconds = 0.24f;
+        private const float StormPipDrainFlashDurationSeconds = 0.28f;
+        private const float StormPipDrainShakePx = 4f;
+        private const float StormPipFullPulseHz = 1.8f; // <= 2.0 Hz WCAG photosafe
         private static Font s_fallbackFont;
 
         [Header("UI References")]
@@ -36,6 +50,14 @@ namespace DeadCells.BossDeath
         [SerializeField] private Text _valueText;
         [SerializeField] private Font _titleFont;
         [SerializeField] private Font _valueFont;
+
+        [Header("Phase Notches & Storm Charge Arc")]
+        [SerializeField] private GameObject[] _phase1Notches = Array.Empty<GameObject>();
+        [SerializeField] private GameObject _phase2OverdriveNotch;
+        [SerializeField] private GameObject _stormChargeRoot;
+        [SerializeField] private Image[] _stormPipFrames = Array.Empty<Image>();
+        [SerializeField] private Image[] _stormPipFills = Array.Empty<Image>();
+        [SerializeField] private Image[] _stormPipGlows = Array.Empty<Image>();
 
         [Header("Motion & Trail")]
         [SerializeField, Min(0.01f)] private float _fadeDuration = DefaultFadeDuration;
@@ -64,6 +86,13 @@ namespace DeadCells.BossDeath
         private float _targetAlpha;
         private float _holdTimer;
         private bool _healthInitialized;
+        private DeathPhase2Context _boundStormContext;
+        private Action<int, int> _cachedStormChargeHandler;
+        private readonly float[] _pipPopRemaining = new float[MaxSupportedStormPips];
+        private readonly float[] _pipDrainRemaining = new float[MaxSupportedStormPips];
+        private readonly Vector2[] _pipFrameBasePos = new Vector2[MaxSupportedStormPips];
+        private readonly bool[] _pipFrameBasePosCached = new bool[MaxSupportedStormPips];
+        private float _stormFullPulseElapsed;
 
         public bool IsVisible { get; private set; }
         public float CurrentAlpha { get; private set; }
@@ -74,6 +103,10 @@ namespace DeadCells.BossDeath
         public Font TitleFont => _titleFont;
         public Font ValueFont => _valueFont;
         public float FadeDuration => _fadeDuration;
+        public int CurrentStormCharge { get; private set; }
+        public int MaxStormCharge { get; private set; } = 5;
+        public bool IsStormChargeVisible { get; private set; }
+        public bool IsPhase2OverdriveNotchVisible => _phase2OverdriveNotch != null && _phase2OverdriveNotch.activeSelf;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => s_fallbackFont = null;
@@ -85,18 +118,28 @@ namespace DeadCells.BossDeath
                 TryGetComponent(out _canvasGroup);
             }
 
+            _cachedStormChargeHandler ??= OnBoundStormChargeChanged;
             CacheBarImages();
+            ResolvePhaseNotchesIfMissing();
             ApplyTypography();
+            SetPhaseNotchMode(isPhase2: _hasPhaseThemeOverride);
+            SetStormChargeVisible(false);
             SetVisible(false, immediate: true);
         }
 
         private void Update()
         {
+            if (MenuPauseState.IsPaused)
+            {
+                return;
+            }
+
             Tick(Time.unscaledDeltaTime);
         }
 
         private void OnDestroy()
         {
+            UnbindStormCharge();
             Unbind();
         }
 
@@ -155,6 +198,106 @@ namespace DeadCells.BossDeath
             }
         }
 
+        public void ConfigureStormCharge(
+            GameObject[] phase1Notches,
+            GameObject phase2OverdriveNotch,
+            GameObject stormChargeRoot,
+            Image[] stormPipFrames,
+            Image[] stormPipFills,
+            Image[] stormPipGlows)
+        {
+            _phase1Notches = phase1Notches ?? Array.Empty<GameObject>();
+            _phase2OverdriveNotch = phase2OverdriveNotch;
+            _stormChargeRoot = stormChargeRoot;
+            _stormPipFrames = stormPipFrames ?? Array.Empty<Image>();
+            _stormPipFills = stormPipFills ?? Array.Empty<Image>();
+            _stormPipGlows = stormPipGlows ?? Array.Empty<Image>();
+            Array.Clear(_pipFrameBasePosCached, 0, _pipFrameBasePosCached.Length);
+            SetPhaseNotchMode(isPhase2: _hasPhaseThemeOverride);
+            ApplyStormChargeVisuals(0f);
+        }
+
+        public void SetStormChargeVisible(bool visible)
+        {
+            IsStormChargeVisible = visible;
+            if (_stormChargeRoot != null)
+            {
+                _stormChargeRoot.SetActive(visible);
+            }
+
+            if (visible)
+            {
+                ApplyStormChargeVisuals(0f);
+            }
+        }
+
+        public void SetStormCharge(int current, int max, bool immediate = false)
+        {
+            int resolvedMax = Mathf.Max(1, max);
+            int clampedCurrent = Mathf.Clamp(current, 0, resolvedMax);
+            int previous = CurrentStormCharge;
+
+            MaxStormCharge = resolvedMax;
+            CurrentStormCharge = clampedCurrent;
+
+            if (immediate)
+            {
+                Array.Clear(_pipPopRemaining, 0, _pipPopRemaining.Length);
+                Array.Clear(_pipDrainRemaining, 0, _pipDrainRemaining.Length);
+                _stormFullPulseElapsed = 0f;
+            }
+            else if (clampedCurrent > previous)
+            {
+                int start = Mathf.Clamp(previous, 0, MaxSupportedStormPips);
+                int end = Mathf.Clamp(clampedCurrent, 0, MaxSupportedStormPips);
+                for (int i = start; i < end; i++)
+                {
+                    _pipPopRemaining[i] = StormPipPopDurationSeconds;
+                    _pipDrainRemaining[i] = 0f;
+                }
+            }
+            else if (clampedCurrent < previous)
+            {
+                int start = Mathf.Clamp(clampedCurrent, 0, MaxSupportedStormPips);
+                int end = Mathf.Clamp(previous, 0, MaxSupportedStormPips);
+                for (int i = start; i < end; i++)
+                {
+                    _pipDrainRemaining[i] = StormPipDrainFlashDurationSeconds;
+                    _pipPopRemaining[i] = 0f;
+                }
+            }
+
+            ApplyStormChargeVisuals(0f);
+        }
+
+        public void BindStormCharge(DeathPhase2Context context)
+        {
+            UnbindStormCharge();
+            if (context == null)
+            {
+                SetStormChargeVisible(false);
+                return;
+            }
+
+            _boundStormContext = context;
+            _cachedStormChargeHandler ??= OnBoundStormChargeChanged;
+            _boundStormContext.OnStormChargeChanged += _cachedStormChargeHandler;
+
+            int max = _boundStormContext.Data != null ? _boundStormContext.Data.StormChargeRequiredForUlt : 5;
+            SetStormCharge(_boundStormContext.StormCharge, max, immediate: true);
+            SetStormChargeVisible(true);
+        }
+
+        public void UnbindStormCharge()
+        {
+            if (_boundStormContext != null && _cachedStormChargeHandler != null)
+            {
+                _boundStormContext.OnStormChargeChanged -= _cachedStormChargeHandler;
+            }
+
+            _boundStormContext = null;
+        }
+
         public void Unbind()
         {
             if (_boundHealth != null)
@@ -163,6 +306,7 @@ namespace DeadCells.BossDeath
                 _boundHealth = null;
             }
 
+            UnbindStormCharge();
             _hitFlashRemaining = 0f;
             RestoreFillBaseColor();
         }
@@ -173,6 +317,7 @@ namespace DeadCells.BossDeath
             _phaseFillOverride = fillColor;
             _phaseTrailOverride = trailColor;
             CacheBarImages();
+            ResolvePhaseNotchesIfMissing();
             _fillBaseColor = fillColor;
             _hasFillBaseColor = true;
             if (_fillImage != null)
@@ -184,6 +329,8 @@ namespace DeadCells.BossDeath
             {
                 _trailImage.color = trailColor.Value;
             }
+
+            SetPhaseNotchMode(isPhase2: true);
         }
 
         public void ResetPhaseTheme()
@@ -191,6 +338,7 @@ namespace DeadCells.BossDeath
             _hasPhaseThemeOverride = false;
             _phaseTrailOverride = null;
             CacheBarImages();
+            ResolvePhaseNotchesIfMissing();
             if (_hasDefaultFillBaseColor)
             {
                 _fillBaseColor = _defaultFillBaseColor;
@@ -205,6 +353,11 @@ namespace DeadCells.BossDeath
             {
                 _trailImage.color = _defaultTrailBaseColor;
             }
+
+            SetPhaseNotchMode(isPhase2: false);
+            UnbindStormCharge();
+            SetStormCharge(0, MaxStormCharge, immediate: true);
+            SetStormChargeVisible(false);
         }
 
         public void SetRefillFraction(float fraction)
@@ -249,6 +402,228 @@ namespace DeadCells.BossDeath
             TickHitFlash(dt);
             TickSheen(dt);
             TickLowHpPulse(dt);
+            TickStormCharge(dt);
+        }
+
+        private void OnBoundStormChargeChanged(int current, int max)
+        {
+            SetStormCharge(current, max, immediate: false);
+        }
+
+        private void TickStormCharge(float dt)
+        {
+            if (!IsStormChargeVisible)
+            {
+                return;
+            }
+
+            ApplyStormChargeVisuals(dt);
+        }
+
+        private void ApplyStormChargeVisuals(float dt)
+        {
+            bool isFull = MaxStormCharge > 0 && CurrentStormCharge >= MaxStormCharge;
+            if (isFull)
+            {
+                _stormFullPulseElapsed += dt;
+            }
+            else
+            {
+                _stormFullPulseElapsed = 0f;
+            }
+
+            float fullPulseWave = isFull
+                ? 0.5f + 0.5f * Mathf.Sin(_stormFullPulseElapsed * (Mathf.PI * 2f * StormPipFullPulseHz))
+                : 0f;
+
+            int frameLen = _stormPipFrames != null ? _stormPipFrames.Length : 0;
+            int fillLen = _stormPipFills != null ? _stormPipFills.Length : 0;
+            int glowLen = _stormPipGlows != null ? _stormPipGlows.Length : 0;
+            int pipCount = Mathf.Min(MaxSupportedStormPips, Mathf.Max(frameLen, Mathf.Max(fillLen, glowLen)));
+
+            for (int i = 0; i < pipCount; i++)
+            {
+                if (dt > 0f)
+                {
+                    if (_pipPopRemaining[i] > 0f)
+                    {
+                        _pipPopRemaining[i] = Mathf.Max(0f, _pipPopRemaining[i] - dt);
+                    }
+
+                    if (_pipDrainRemaining[i] > 0f)
+                    {
+                        _pipDrainRemaining[i] = Mathf.Max(0f, _pipDrainRemaining[i] - dt);
+                    }
+                }
+
+                bool inRange = i < MaxStormCharge;
+                bool charged = inRange && i < CurrentStormCharge;
+                float popT = _pipPopRemaining[i] > 0f ? (_pipPopRemaining[i] / StormPipPopDurationSeconds) : 0f;
+                float drainT = _pipDrainRemaining[i] > 0f ? (_pipDrainRemaining[i] / StormPipDrainFlashDurationSeconds) : 0f;
+
+                Image frameImg = i < frameLen ? _stormPipFrames[i] : null;
+                Image fillImg = i < fillLen ? _stormPipFills[i] : null;
+                Image glowImg = i < glowLen ? _stormPipGlows[i] : null;
+
+                if (frameImg != null)
+                {
+                    frameImg.enabled = inRange;
+                    RectTransform rt = frameImg.rectTransform;
+                    if (rt != null)
+                    {
+                        if (!_pipFrameBasePosCached[i])
+                        {
+                            _pipFrameBasePos[i] = rt.anchoredPosition;
+                            _pipFrameBasePosCached[i] = true;
+                        }
+
+                        float scale = inRange ? Mathf.Lerp(1f, StormPipPopStartScale, popT * popT) : 1f;
+                        rt.localScale = new Vector3(scale, scale, 1f);
+                        float shakeX = (inRange && drainT > 0f)
+                            ? Mathf.Sin(drainT * Mathf.PI * 6f) * StormPipDrainShakePx * drainT
+                            : 0f;
+                        rt.anchoredPosition = _pipFrameBasePos[i] + new Vector2(shakeX, 0f);
+                    }
+
+                    if (inRange)
+                    {
+                        if (charged)
+                        {
+                            frameImg.color = isFull
+                                ? Color.Lerp(StormPipChargedFrameColor, StormPipFullPulseCrimson, fullPulseWave * 0.55f)
+                                : StormPipChargedFrameColor;
+                        }
+                        else if (drainT > 0f)
+                        {
+                            frameImg.color = Color.Lerp(StormPipEmptyFrameColor, StormPipDrainFlashCrimson, drainT);
+                        }
+                        else
+                        {
+                            frameImg.color = StormPipEmptyFrameColor;
+                        }
+                    }
+                }
+
+                if (fillImg != null)
+                {
+                    if (!inRange)
+                    {
+                        fillImg.enabled = false;
+                    }
+                    else if (charged)
+                    {
+                        fillImg.enabled = true;
+                        fillImg.color = isFull
+                            ? Color.Lerp(StormPipChargedFillColor, StormPipFullPulseCrimson, fullPulseWave * 0.72f)
+                            : StormPipChargedFillColor;
+                    }
+                    else if (drainT > 0f)
+                    {
+                        fillImg.enabled = true;
+                        fillImg.color = new Color(
+                            StormPipDrainFlashCrimson.r,
+                            StormPipDrainFlashCrimson.g,
+                            StormPipDrainFlashCrimson.b,
+                            drainT);
+                    }
+                    else
+                    {
+                        fillImg.enabled = false;
+                    }
+                }
+
+                if (glowImg != null)
+                {
+                    if (!inRange)
+                    {
+                        glowImg.enabled = false;
+                    }
+                    else if (charged)
+                    {
+                        glowImg.enabled = true;
+                        if (isFull)
+                        {
+                            Color pulseGlow = Color.Lerp(StormPipGlowGold, StormPipFullPulseCrimson, fullPulseWave * 0.80f);
+                            pulseGlow.a = Mathf.Lerp(0.55f, 0.98f, fullPulseWave);
+                            glowImg.color = pulseGlow;
+                        }
+                        else
+                        {
+                            glowImg.color = new Color(
+                                StormPipGlowGold.r,
+                                StormPipGlowGold.g,
+                                StormPipGlowGold.b,
+                                Mathf.Lerp(0.42f, 0.95f, popT));
+                        }
+                    }
+                    else if (drainT > 0f)
+                    {
+                        glowImg.enabled = true;
+                        glowImg.color = new Color(
+                            StormPipDrainFlashCrimson.r,
+                            StormPipDrainFlashCrimson.g,
+                            StormPipDrainFlashCrimson.b,
+                            drainT * 0.75f);
+                    }
+                    else
+                    {
+                        glowImg.enabled = false;
+                    }
+                }
+            }
+        }
+
+        private void ResolvePhaseNotchesIfMissing()
+        {
+            Transform track = _fill != null ? _fill.parent : null;
+            if (track == null)
+            {
+                return;
+            }
+
+            if (_phase1Notches == null || _phase1Notches.Length == 0)
+            {
+                Transform n30 = track.Find("Notch_30");
+                Transform n60 = track.Find("Notch_60");
+                Transform n80 = track.Find("Notch_80");
+                int found = (n30 != null ? 1 : 0) + (n60 != null ? 1 : 0) + (n80 != null ? 1 : 0);
+                if (found > 0)
+                {
+                    _phase1Notches = new GameObject[found];
+                    int idx = 0;
+                    if (n30 != null) _phase1Notches[idx++] = n30.gameObject;
+                    if (n60 != null) _phase1Notches[idx++] = n60.gameObject;
+                    if (n80 != null) _phase1Notches[idx++] = n80.gameObject;
+                }
+            }
+
+            if (_phase2OverdriveNotch == null)
+            {
+                Transform n45 = track.Find("Notch_45");
+                if (n45 != null)
+                {
+                    _phase2OverdriveNotch = n45.gameObject;
+                }
+            }
+        }
+
+        private void SetPhaseNotchMode(bool isPhase2)
+        {
+            if (_phase1Notches != null)
+            {
+                for (int i = 0; i < _phase1Notches.Length; i++)
+                {
+                    if (_phase1Notches[i] != null)
+                    {
+                        _phase1Notches[i].SetActive(!isPhase2);
+                    }
+                }
+            }
+
+            if (_phase2OverdriveNotch != null)
+            {
+                _phase2OverdriveNotch.SetActive(isPhase2);
+            }
         }
 
         private void OnHealthChanged(int current, int max)
