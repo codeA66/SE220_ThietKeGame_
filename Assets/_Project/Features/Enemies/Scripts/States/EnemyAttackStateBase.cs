@@ -42,11 +42,6 @@ namespace DeadCells.Enemies.States
             Ctx.SetHorizontalVelocity(0f);
             Ctx.Animator.Play(_chargeAnim);
             OnChargeStart();
-            if (Ctx.Vfx != null)
-            {
-                Bounds body = Ctx.Bounds;
-                Ctx.Vfx.Play(GeneratedVfx.WindupGlint, new Vector3(body.center.x + Ctx.Facing * body.extents.x, body.max.y));
-            }
         }
 
         public override void Exit()
@@ -73,6 +68,12 @@ namespace DeadCells.Enemies.States
                         _phaseTimer = 0f;
                         Ctx.BeginSwing();
                         Ctx.Animator.Play(_executeAnim);
+                        // The glint marks the moment the swing begins, after the glow has charged it up.
+                        if (Ctx.Vfx != null)
+                        {
+                            Bounds body = Ctx.Bounds;
+                            Ctx.Vfx.Play(GeneratedVfx.WindupGlint, new Vector3(body.center.x + Ctx.Facing * body.extents.x, body.max.y));
+                        }
                         OnExecuteStart();
                     }
                     break;
