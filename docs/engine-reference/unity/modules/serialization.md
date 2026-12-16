@@ -21,53 +21,134 @@ Unity runtime save and serialization options:
 
 ## Safe Save File Pattern (`Application.persistentDataPath`)
 
+Store these golden saves separately. `ags check save-compat` checks integer `save_version` fields and adjacent migrator names in source or tests. Run the C# test below to verify the migration and reload.
+
+`tests/fixtures/saves/v1.json`
+```json
+{"save_version":1,"player_health":73,"gold":9,"energy":37}
+```
+
+`tests/fixtures/saves/v2.json`
+```json
+{"save_version":2,"player_health":73,"gold":9,"stamina_max":37}
+```
+
+This example uses `com.unity.nuget.newtonsoft-json` to check the JSON field types before populating the DTO. Construct `new SafeSaveStorage(Application.persistentDataPath)` on the main thread. Use one writer per slot on platforms supporting `File.Replace`.
+
 ```csharp
 using System;
 using System.IO;
-using System.Security.Cryptography;
 using System.Text;
-using UnityEngine;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 [Serializable]
 public sealed class SaveSlotDto
 {
-    public int schema_version = 1;
+    public int save_version = 2;
     public int player_health = 100;
     public int gold = 0;
+    public int stamina_max;
 }
 
-public static class SafeSaveStorage
+public sealed class SafeSaveStorage
 {
     private const int MaxSaveBytes = 4 * 1024 * 1024; // 4 MB cap
+    private readonly string root;
+    public SafeSaveStorage(string directory) => root = Path.GetFullPath(directory);
 
-    public static string ResolveSafeSlotPath(string slotId)
+    public string ResolveSafeSlotPath(string slotId)
     {
         // Strip path separators to prevent directory traversal outside persistentDataPath
         string safeName = Path.GetFileName(slotId ?? string.Empty);
-        if (string.IsNullOrWhiteSpace(safeName) || safeName.Contains(".."))
+        if (string.IsNullOrWhiteSpace(safeName) || safeName != slotId || safeName.Contains(".."))
             throw new ArgumentException("Invalid save slot identifier.");
 
-        string root = Path.GetFullPath(Application.persistentDataPath);
         string full = Path.GetFullPath(Path.Combine(root, $"{safeName}.sav.json"));
         if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
             throw new UnauthorizedAccessException("Save path escaped persistentDataPath.");
         return full;
     }
 
-    public static SaveSlotDto LoadValidated(string slotId, byte[] hmacKey)
+    private static int Number(JObject data, string key)
     {
-        string path = ResolveSafeSlotPath(slotId);
-        FileInfo info = new FileInfo(path);
-        if (!info.Exists || info.Length > MaxSaveBytes)
-            throw new InvalidDataException("Save missing or exceeds size ceiling.");
+        JToken value = data[key];
+        if (value?.Type != JTokenType.Integer || !int.TryParse(value.ToString(), out int n))
+            throw new InvalidDataException(key);
+        return n;
+    }
 
-        string json = File.ReadAllText(path, Encoding.UTF8);
-        SaveSlotDto dto = JsonUtility.FromJson<SaveSlotDto>(json) ?? new SaveSlotDto();
+    private static JObject migrate_v1_to_v2(JObject old)
+    {
+        var next = (JObject)old.DeepClone();
+        next["stamina_max"] = Number(old, "energy");
+        next.Remove("energy");
+        next["save_version"] = 2;
+        return next;
+    }
+
+    public static SaveSlotDto ReadFile(string path)
+    {
+        if (new FileInfo(path).Length > MaxSaveBytes)
+            throw new InvalidDataException("Save exceeds size ceiling.");
+        JObject data = JObject.Parse(File.ReadAllText(path, Encoding.UTF8));
+        if (Number(data, "save_version") == 1) data = migrate_v1_to_v2(data);
+        if (Number(data, "save_version") != 2) throw new NotSupportedException("Unsupported save version.");
 
         // Clamp gameplay bounds after deserialization
-        dto.player_health = Mathf.Clamp(dto.player_health, 0, 9999);
-        dto.gold = Mathf.Max(0, dto.gold);
-        return dto;
+        return new SaveSlotDto {
+            player_health = Math.Clamp(Number(data, "player_health"), 0, 9999),
+            gold = Math.Max(0, Number(data, "gold")),
+            stamina_max = Math.Clamp(Number(data, "stamina_max"), 0, 9999)
+        };
+    }
+
+    public SaveSlotDto LoadValidated(string slotId)
+    {
+        string path = ResolveSafeSlotPath(slotId);
+        try { return ReadFile(path); }
+        catch (Exception e) when (File.Exists(path + ".bak") &&
+             (e is IOException || e is JsonException || e is InvalidDataException))
+        { return ReadFile(path + ".bak"); }
+    }
+
+    public void Write(string slotId, SaveSlotDto dto)
+    {
+        if (dto.save_version != 2) throw new InvalidDataException("Expected v2.");
+        string path = ResolveSafeSlotPath(slotId), tmp = path + ".tmp";
+        byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(dto));
+        using (var file = File.Create(tmp)) {
+            file.Write(bytes, 0, bytes.Length);
+            file.Flush(true);
+        }
+        ReadFile(tmp);
+        if (File.Exists(path)) {
+            ReadFile(path); // Never rotate a corrupt primary over a valid backup.
+            File.Replace(tmp, path, path + ".bak");
+        } else File.Move(tmp, path);
+    }
+}
+```
+
+Call `SaveTest.Check` with `tests/fixtures/saves` and an empty scratch directory. File errors fail the test. The last load simulates a lost primary after a backup was made.
+
+```csharp
+public static class SaveTest
+{
+    public static void Check(string fixtures, string scratch)
+    {
+        var store = new SafeSaveStorage(scratch);
+        var expected = JObject.Parse(File.ReadAllText(Path.Combine(fixtures, "v2.json")));
+        store.Write("test", SafeSaveStorage.ReadFile(Path.Combine(fixtures, "v1.json")));
+        string path = store.ResolveSafeSlotPath("test");
+        if (!JToken.DeepEquals(JObject.Parse(File.ReadAllText(path)), expected))
+            throw new Exception("Migration changed the save.");
+        var loaded = store.LoadValidated("test");
+        if (!JToken.DeepEquals(JObject.FromObject(loaded), expected)) throw new Exception("Reload failed.");
+        store.Write("test", loaded);
+        File.Delete(path);
+        if (!JToken.DeepEquals(JObject.FromObject(store.LoadValidated("test")), expected))
+            throw new Exception("Backup recovery failed.");
     }
 }
 ```
@@ -84,8 +165,8 @@ Scan `Assets/**/*.cs` for these sourced serialization and file I/O entrypoints:
 ### Mandatory Security Checks
 1. **No polymorphic type resolution**: Reject `BinaryFormatter` and `TypeNameHandling != TypeNameHandling.None`.
 2. **Path traversal guard**: Any player-entered profile or slot name passed to `Path.Combine` with `Application.persistentDataPath` MUST sanitize via `Path.GetFileName` and verify `Path.GetFullPath` stays inside the save root.
-3. **Size & bounds validation**: Enforce maximum file byte length before reading into memory, validate `schema_version`, and clamp loaded numeric stats to legal GDD bounds.
-4. **Atomic writes**: Write to `<slot>.tmp` and replace via `File.Replace` / `File.Move` so crash mid-save never corrupts the existing slot.
+3. **Size & bounds validation**: Enforce maximum file byte length before reading into memory, validate `save_version`, and clamp loaded numeric stats to legal GDD bounds.
+4. **Interrupted writes**: Ignore `.tmp` on startup. Report recovery to the player and preserve unreadable originals. Use the platform save API where `File.Replace` is unavailable.
 
 ---
 
@@ -93,4 +174,6 @@ Scan `Assets/**/*.cs` for these sourced serialization and file I/O entrypoints:
 - https://docs.unity3d.com/6000.0/Documentation/Manual/script-serialization.html
 - https://docs.unity3d.com/6000.0/Documentation/ScriptReference/JsonUtility.html
 - https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Application-persistentDataPath.html
+- https://docs.unity3d.com/Packages/com.unity.nuget.newtonsoft-json@3.2/manual/index.html
+- https://learn.microsoft.com/en-us/dotnet/api/system.io.file.replace
 - https://learn.microsoft.com/en-us/dotnet/standard/serialization/binaryformatter-security-guide
