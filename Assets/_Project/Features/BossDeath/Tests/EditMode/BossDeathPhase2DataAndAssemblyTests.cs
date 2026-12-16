@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using DeadCells.Combat;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 namespace DeadCells.BossDeath.Tests
@@ -241,7 +242,7 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(48, data.EclipseJudgement.Damage);
             Assert.AreEqual(0, data.EclipseJudgement.SelectionWeight);
 
-            // 3 canonical Stage 2B Rhythm Pairs with safe breath >= 0.35s (> 0.37s roll CD consideration)
+            // 3 canonical Stage 2B Rhythm Pairs with safe breath >= 0.38s (> 0.37s roll CD consideration)
             Assert.AreEqual(3, data.RhythmPairs.Count);
             AssertPair(data.GetRhythmPair(RhythmPairId.SpireToLance),
                 DeathPhase2SkillId.P2_02_SpireLattice, DeathPhase2SkillId.P2_05_VoltaicLance);
@@ -270,6 +271,147 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsFalse(phase2DataSource.Contains("BypassDamageFilter"));
         }
 
+        [Test]
+        public void Phase2Integrity_AsmdefLocked_ZeroBilinearOrShaderFindInPhase2_StormArcRestored_AnimBridgeAndManifestSynced()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string scriptsRoot = Path.Combine(projectRoot, "Assets", "_Project", "Features", "BossDeath", "Scripts");
+
+            // 1. Strict 9-reference lock on BossDeath.asmdef
+            string asmdefPath = Path.Combine(scriptsRoot, "BossDeath.asmdef");
+            AsmdefManifest bossManifest = JsonUtility.FromJson<AsmdefManifest>(File.ReadAllText(asmdefPath));
+            Assert.IsNotNull(bossManifest);
+            Assert.AreEqual(9, bossManifest.References.Length, "BossDeath.asmdef must remain strictly locked at 9 references.");
+            CollectionAssert.AreEquivalent(ExpectedBossDeathReferences, bossManifest.References);
+
+            // 2. Zero FilterMode.Bilinear or Shader.Find("Sprites/Default") in BossDeath/Scripts/Phase2/** and Sequences/**
+            string[] scopedDirs =
+            {
+                Path.Combine(scriptsRoot, "Phase2"),
+                Path.Combine(scriptsRoot, "Sequences")
+            };
+            int scannedFiles = 0;
+            for (int d = 0; d < scopedDirs.Length; d++)
+            {
+                Assert.IsTrue(Directory.Exists(scopedDirs[d]), $"Missing Phase 2 scripts dir: {scopedDirs[d]}");
+                string[] csFiles = Directory.GetFiles(scopedDirs[d], "*.cs", SearchOption.AllDirectories);
+                for (int f = 0; f < csFiles.Length; f++)
+                {
+                    scannedFiles++;
+                    string src = File.ReadAllText(csFiles[f]);
+                    Assert.IsFalse(src.Contains("FilterMode.Bilinear"),
+                        $"Forbidden FilterMode.Bilinear found in {csFiles[f]}");
+                    Assert.IsFalse(src.Contains("Shader.Find(\"Sprites/Default\")"),
+                        $"Forbidden Shader.Find(\"Sprites/Default\") found in {csFiles[f]}");
+                }
+            }
+            Assert.GreaterOrEqual(scannedFiles, 14, "Expected Phase2 + Sequences C# scripts to be audited.");
+
+            // 3. SkyLightningPillarEntity restores StormLightningArc2D (LightningArcMaterial) on BoltLineRenderer
+            Shader arcShader = Shader.Find("DeadCells/StormLightningArc2D") ?? Shader.Find("Hidden/InternalErrorShader");
+            Shader addShader = Shader.Find("DeadCells/EmissiveHdr2D") ?? Shader.Find("Hidden/InternalErrorShader");
+            Assert.IsNotNull(arcShader, "Missing DeadCells/StormLightningArc2D shader.");
+            Material arcMat = new Material(arcShader);
+            Material addMat = new Material(addShader);
+            _createdObjects.Add(arcMat);
+            _createdObjects.Add(addMat);
+
+            BossDeathPhase2Data testData = ScriptableObject.CreateInstance<BossDeathPhase2Data>();
+            _createdObjects.Add(testData);
+            BossDeathPlayerTestHarness.SetPrivateField(testData.Vfx, "_lightningArcMaterial", arcMat);
+            BossDeathPlayerTestHarness.SetPrivateField(testData.Vfx, "_additiveMaterial", addMat);
+
+            var pools = new BossSubEntityPools();
+            try
+            {
+                pools.ConfigureRuntimeServices(testData);
+                pools.Prewarm(null);
+                SkyLightningPillarEntity pillar = pools.RentLightningPillar();
+                pillar.Activate(new Vector2(2f, 0f), 2.2f, 15f, 0.15f, 0.22f, 26, 1 << 7);
+                pools.TickAll(0.18f);
+                Assert.IsNotNull(pillar.BoltLineRenderer);
+                Assert.AreSame(arcMat, pillar.BoltLineRenderer.sharedMaterial,
+                    "SkyLightningPillarEntity.BoltLineRenderer must bind LightningArcMaterial (StormLightningArc2D).");
+            }
+            finally
+            {
+                pools.Dispose();
+            }
+
+            // 4. DeathAnimatorBridge RecoveryClipNames has all 5 p2_* recovery clips & DefaultClipSpecs synced with 24 manifest clips
+            FieldInfo recoveryField = typeof(DeathAnimatorBridge).GetField("RecoveryClipNames", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(recoveryField, "DeathAnimatorBridge.RecoveryClipNames missing.");
+            var recoverySet = recoveryField.GetValue(null) as HashSet<string>;
+            Assert.IsNotNull(recoverySet);
+            string[] requiredP2RecoveryClips =
+            {
+                "p2_dive", "p2_spire", "p2_blink_reap", "p2_cross_rend", "p2_lance_strike"
+            };
+            for (int i = 0; i < requiredP2RecoveryClips.Length; i++)
+            {
+                Assert.IsTrue(recoverySet.Contains(requiredP2RecoveryClips[i]),
+                    $"DeathAnimatorBridge.RecoveryClipNames missing '{requiredP2RecoveryClips[i]}'.");
+            }
+
+            string manifestPath = Path.Combine(projectRoot, "tools", "phase2_sprite_manifest.json");
+            Assert.IsTrue(File.Exists(manifestPath), "Missing tools/phase2_sprite_manifest.json");
+            string manifestJson = File.ReadAllText(manifestPath);
+            MatchCollection clipMatches = Regex.Matches(manifestJson, @"""clipName""\s*:\s*""([^""]+)""");
+            Assert.AreEqual(24, clipMatches.Count, "Expected exactly 24 clipName entries in phase2_sprite_manifest.json.");
+
+            var bridgeProbe = new DeathAnimatorBridge(null, null);
+            for (int i = 0; i < clipMatches.Count; i++)
+            {
+                string clipName = clipMatches[i].Groups[1].Value;
+                bridgeProbe.PlayState(clipName, 1f);
+                Assert.GreaterOrEqual(bridgeProbe.CurrentClipDurationSeconds, 0.10f,
+                    $"DeathAnimatorBridge.DefaultClipSpecs missing or invalid duration for manifest clip '{clipName}'.");
+            }
+
+            // 5. Breath gap >= 0.38f across Director, default Data, and serialized BossDeathPhase2Data.asset
+            Assert.GreaterOrEqual(DeathPhase2AiDirector.MinSafeRhythmBreathGapSeconds, 0.38f);
+            Assert.GreaterOrEqual(testData.RhythmPairBreathGapSeconds, 0.38f);
+            for (int i = 0; i < testData.RhythmPairs.Count; i++)
+            {
+                Assert.GreaterOrEqual(testData.RhythmPairs[i].BreathGapSeconds, 0.38f,
+                    $"Default RhythmPair {testData.RhythmPairs[i].PairId} breath gap must be >= 0.38s.");
+            }
+
+            BossDeathPhase2Data assetData = AssetDatabase.LoadAssetAtPath<BossDeathPhase2Data>(
+                "Assets/_Project/Features/BossDeath/Data/BossDeathPhase2Data.asset");
+            Assert.IsNotNull(assetData, "Missing serialized BossDeathPhase2Data.asset.");
+            Assert.AreEqual(3, assetData.RhythmPairs.Count);
+            for (int i = 0; i < assetData.RhythmPairs.Count; i++)
+            {
+                Assert.GreaterOrEqual(assetData.RhythmPairs[i].BreathGapSeconds, 0.38f,
+                    $"Serialized BossDeathPhase2Data.asset RhythmPair {assetData.RhythmPairs[i].PairId} breath gap must be >= 0.38s.");
+            }
+
+            // 6. Data/Pal_BossDeathP2_LUT.png flipped Unity UV pixel row order (y=0 Dormant cyan -> y=3 Stage2B plasma gold)
+            string lutPath = Path.Combine(projectRoot, "Assets", "_Project", "Features", "BossDeath", "Data", "Pal_BossDeathP2_LUT.png");
+            Assert.IsTrue(File.Exists(lutPath), "Missing flipped Assets/_Project/Features/BossDeath/Data/Pal_BossDeathP2_LUT.png.");
+            var lutTex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                Assert.IsTrue(lutTex.LoadImage(File.ReadAllBytes(lutPath)), "Failed to decode Pal_BossDeathP2_LUT.png.");
+                Assert.AreEqual(256, lutTex.width);
+                Assert.AreEqual(4, lutTex.height);
+                Color32 row0DormantHi = lutTex.GetPixel(255, 0);
+                Color32 row2Stage2AMid = lutTex.GetPixel(128, 2);
+                Color32 row3Stage2BHi = lutTex.GetPixel(255, 3);
+                Assert.Greater(row0DormantHi.b, row0DormantHi.r,
+                    $"LUT Unity row 0 (Dormant) must have cyan highlight (B > R), got {row0DormantHi}.");
+                Assert.Greater(row2Stage2AMid.r, 180,
+                    $"LUT Unity row 2 (Stage 2A) must have crimson midtone, got {row2Stage2AMid}.");
+                Assert.Greater(row3Stage2BHi.r, row3Stage2BHi.b,
+                    $"LUT Unity row 3 (Stage 2B) must have warm plasma gold highlight (R > B), got {row3Stage2BHi}.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(lutTex);
+            }
+        }
+
         private static void AssertPair(
             BossDeathPhase2Data.RhythmPairEntry entry,
             DeathPhase2SkillId expectedFirst,
@@ -278,7 +420,7 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(entry);
             Assert.AreEqual(expectedFirst, entry.FirstSkill);
             Assert.AreEqual(expectedFollowUp, entry.FollowUpSkill);
-            Assert.GreaterOrEqual(entry.BreathGapSeconds, 0.35f);
+            Assert.GreaterOrEqual(entry.BreathGapSeconds, 0.38f);
         }
 
         private static string TryReadGuidReference(string metaPath)
