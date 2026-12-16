@@ -698,7 +698,8 @@ namespace DeadCells.BossDeath.Tests
 
         private static LineRenderer[] CrossCue(DeathPhase2Controller boss)
         {
-            var cue = Array.FindAll(boss.GetComponentsInChildren<LineRenderer>(true),
+            Transform searchRoot = boss.Context?.Pools?.PoolRoot != null ? boss.Context.Pools.PoolRoot : boss.transform;
+            var cue = Array.FindAll(searchRoot.GetComponentsInChildren<LineRenderer>(true),
                 line => line.name.StartsWith("P2_ReturnCue_", StringComparison.Ordinal));
             Assert.AreEqual(2, cue.Length, "A single prewarmed cue pair per pool");
             return cue;
@@ -837,7 +838,11 @@ namespace DeadCells.BossDeath.Tests
             boss.Context.ApplyStageVisuals(DeathPhase2Stage.Stage2B);
 
             Assert.IsTrue(boss.TryDispatchActionState(DeathPhase2Action.SpireLattice));
-            Assert.AreEqual(6, boss.Context.Pools.ActiveLightningPillarCount, "Stage 2B Spire must spawn 3 Wave A + 3 Wave B pillars.");
+            Assert.AreEqual(3, boss.Context.Pools.ActiveLightningPillarCount,
+                "Stage 2B Spire must spawn 3 Wave A pillars immediately and stagger Wave B by +0.25s.");
+            StepBossForSeconds(boss, 0.30f, stepDt: 0.05f);
+            Assert.AreEqual(6, boss.Context.Pools.ActiveLightningPillarCount,
+                "Stage 2B Spire must spawn 3 Wave A + 3 staggered Wave B pillars after 0.25s.");
 
             int waveACount = 0;
             int waveBCount = 0;
@@ -855,11 +860,14 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsInstanceOf<P2ActionSelectState>(boss.ActiveState);
             Assert.AreEqual(0, boss.Context.Pools.ActiveLightningPillarCount);
 
-            // Interrupt Stage 2B Spire mid-telegraph -> zero active pillars & Stage 2A subsequent cast has zero Wave B style leak
+            // Interrupt Stage 2B Spire BEFORE 0.25s Wave B spawn -> cancels pending Wave B cleanly
             Assert.IsTrue(boss.TryDispatchActionState(DeathPhase2Action.SpireLattice));
-            Assert.AreEqual(6, boss.Context.Pools.ActiveLightningPillarCount);
+            Assert.AreEqual(3, boss.Context.Pools.ActiveLightningPillarCount);
             Assert.Greater(boss.TryApplyStun(0.5f, isAirStomp: true), 0f);
             Assert.AreEqual(0, boss.Context.Pools.ActiveLightningPillarCount);
+            StepBossForSeconds(boss, 0.35f, stepDt: 0.05f);
+            Assert.AreEqual(0, boss.Context.Pools.ActiveLightningPillarCount,
+                "Interrupted Stage 2B Spire must NOT spawn delayed Wave B pillars.");
 
             StepBossUntilState<P2ActionSelectState>(boss, maxSeconds: 2.0f, stepDt: 0.05f);
             boss.Context.ApplyStageVisuals(DeathPhase2Stage.Stage2A);
@@ -989,6 +997,112 @@ namespace DeadCells.BossDeath.Tests
                 isProjectile: false);
             Assert.IsFalse(hitWhileCrouching, "Crouching player whose BoxCollider2D clears a high horizontal box must NOT be hit by standing fallback.");
             Assert.AreEqual(player.Health.Max, player.Health.Current);
+        }
+
+        [Test]
+        public void P2EclipseJudgement_Beat2FloorBeam_DamagesAcross580msWindow_WithSingleHitDedup_AndRollLandingCase()
+        {
+            DeathPhase2Controller boss = CreateController(out _, out BossDeathPlayerTestHarness player);
+            player.Health.Initialize(100, invulnerabilityAfterHit: 0f);
+            player.Controller.TeleportTo(new Vector2(0f, 0f), 1);
+            Physics2D.SyncTransforms();
+
+            boss.BeginCombat();
+            boss.Context.SetStormCharge(5);
+            Assert.IsTrue(boss.TryDispatchActionState(DeathPhase2Action.EclipseJudgement));
+
+            // 1. Dodge-roll i-frames active across Beat 1 (2.20s) + Beat 2 telegraph (0.80s) + beam onset (t=0ms -> 3.00s)
+            player.Health.DamageFilter = _ => false;
+            StepBossForSeconds(boss, 3.02f, stepDt: 0.02f);
+            Assert.AreEqual(100, player.Health.Current, "Beat 2 floor beam t=0ms under i-frames must deal 0 damage.");
+
+            // 2. Roll lands inside the 580ms floor beam at t=+300ms -> takes exact 24 damage ONCE
+            StepBossForSeconds(boss, 0.28f, stepDt: 0.02f); // beamT ~= 0.30s
+            player.Health.DamageFilter = null;
+            StepBossForSeconds(boss, 0.02f, stepDt: 0.02f);
+            Assert.AreEqual(76, player.Health.Current, "Roll landing at beam t=300ms must take exact 24 Beat 2 beam damage.");
+
+            // 3. Remaining ticks at t=400ms and t=550ms with 0s post-hit i-frames -> 0 extra damage (single-hit dedup!)
+            StepBossForSeconds(boss, 0.10f, stepDt: 0.02f); // beamT ~= 0.42s
+            Assert.AreEqual(76, player.Health.Current, "Beam tick at t=400ms must NOT double-hit (dedup active).");
+            StepBossForSeconds(boss, 0.12f, stepDt: 0.02f); // beamT ~= 0.54s
+            Assert.AreEqual(76, player.Health.Current, "Beam tick at t=550ms must NOT double-hit (dedup active).");
+
+            // 4. Negative control: i-frames held across full 580ms window -> dropping i-frames at t=620ms takes 0 damage
+            boss.AbortAndCleanup();
+            boss.PrepareForIntro();
+            boss.BeginCombat();
+            player.Health.Initialize(100, invulnerabilityAfterHit: 0f);
+            player.Controller.TeleportTo(new Vector2(0f, 0f), 1);
+            Physics2D.SyncTransforms();
+
+            boss.Context.SetStormCharge(5);
+            Assert.IsTrue(boss.TryDispatchActionState(DeathPhase2Action.EclipseJudgement));
+            player.Health.DamageFilter = _ => false;
+            StepBossForSeconds(boss, 3.66f, stepDt: 0.02f); // ~3.02s onset + 0.64s > 0.58s window
+            player.Health.DamageFilter = null;
+            StepBossForSeconds(boss, 0.08f, stepDt: 0.02f);
+            Assert.AreEqual(100, player.Health.Current, "Expired Beat 2 floor beam (>580ms) must deal 0 damage.");
+        }
+
+        [Test]
+        public void TryDealCircleDamage_UsesPlayerBoxColliderWithEdgeRadius_RespectsCrouch_AndAllocatesZeroBytes()
+        {
+            DeathPhase2Controller boss = CreateController(out _, out BossDeathPlayerTestHarness player);
+            player.Health.Initialize(100, invulnerabilityAfterHit: 0f);
+            boss.BeginCombat();
+
+            player.Controller.TeleportTo(Vector2.zero, 1);
+            player.Collider.size = new Vector2(0.80f, 1.54f);
+            player.Collider.offset = new Vector2(0f, 0.77f);
+            player.Collider.edgeRadius = 0f;
+            Physics2D.SyncTransforms();
+
+            // 1. Standing hit: circle at upper torso (0, 1.50) r=0.25 overlaps standing box Y [0..1.54]
+            Assert.IsTrue(boss.Context.TryDealCircleDamage(new Vector2(0f, 1.50f), 0.25f, 20),
+                "Standing player must be hit by upper torso circle.");
+            Assert.AreEqual(80, player.Health.Current);
+
+            // 2. Crouched miss: shrink BoxCollider2D to crouch height Y [0..0.85] -> circle bottom 1.25 clears cleanly
+            player.Health.RestoreFull();
+            player.Collider.size = new Vector2(0.80f, 0.85f);
+            player.Collider.offset = new Vector2(0f, 0.425f);
+            player.Collider.edgeRadius = 0f;
+            Physics2D.SyncTransforms();
+
+            Assert.IsFalse(boss.Context.TryDealCircleDamage(new Vector2(0f, 1.50f), 0.25f, 20),
+                "Crouched player whose BoxCollider2D clears circle must NOT take damage.");
+            Assert.AreEqual(100, player.Health.Current);
+
+            // 3. Edge + edgeRadius hit: base box halfX=0.40, circle at x=0.70 r=0.20 misses when edgeRadius=0,
+            //    but hits when edgeRadius=0.15 expands effective halfX to 0.55 (0.70 - 0.55 = 0.15 <= 0.20)
+            Assert.IsFalse(boss.Context.TryDealCircleDamage(new Vector2(0.70f, 0.425f), 0.20f, 18),
+                "Circle outside unexpanded box edge must miss when edgeRadius == 0.");
+            player.Collider.edgeRadius = 0.15f;
+            Physics2D.SyncTransforms();
+
+            Assert.IsTrue(boss.Context.TryDealCircleDamage(new Vector2(0.70f, 0.425f), 0.20f, 18),
+                "Circle overlapping edgeRadius-expanded BoxCollider2D must hit.");
+            Assert.AreEqual(82, player.Health.Current);
+
+            // 4. Zero steady-state managed allocation across 60 TryDealCircleDamage calls
+            player.Health.DamageFilter = _ => false;
+            for (int w = 0; w < 6; w++)
+            {
+                boss.Context.TryDealCircleDamage(new Vector2(0.70f, 0.425f), 0.20f, 18);
+                boss.Context.TryDealCircleDamage(new Vector2(5.0f, 5.0f), 0.20f, 18);
+            }
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 60; i++)
+            {
+                boss.Context.TryDealCircleDamage(new Vector2(0.70f, 0.425f), 0.20f, 18);
+                boss.Context.TryDealCircleDamage(new Vector2(5.0f, 5.0f), 0.20f, 18);
+            }
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            player.Health.DamageFilter = null;
+
+            Assert.AreEqual(0L, allocated, $"Expected 0 B steady-state allocation in TryDealCircleDamage, saw {allocated} B.");
         }
 
         private DeathPhase2Controller CreateController(
