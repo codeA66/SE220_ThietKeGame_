@@ -7,13 +7,16 @@ using UnityEngine;
 namespace DeadCells.BossDeath
 {
     /// <summary>
-    /// P2_ULT Eclipse Judgement: 6.20s 3-beat interactive gauntlet (50% Boss DR, 1.12x wide zoom,
-    /// max 48 dmg Beat 3 collapse honoring Dodge Roll i-frames) followed by 1.60s Overheat Exhaustion (1.25x dmg taken).
+    /// P2_ULT Eclipse Judgement: 6.20s 3-beat apocalyptic gauntlet (50% Boss DR, 0.58 eclipse veil,
+    /// smooth 0.90x camera zoom-in across Beats 1-3 restored cleanly on Overheat/Exit/Interrupt,
+    /// max 48 dmg Beat 3 collapse honoring Dodge Roll i-frames) followed by 1.60s Overheat Exhaustion.
     /// </summary>
     public sealed class P2EclipseJudgementState : IDeathPhase2State
     {
         private enum BeatPhase { Beat1Pillars, Beat2FloorSweep, Beat3Collapse, Overheat }
 
+        private const float UltDarknessVeilAlpha = 0.58f;
+        private const float UltCinematicZoomMultiplier = 0.90f;
         private const float Beat2FloorBeamDurationSeconds = 0.58f;
         private const float OverheatSteamIntervalSeconds = 0.40f;
         private const int MaxOverheatSteamBursts = 4;
@@ -62,22 +65,29 @@ namespace DeadCells.BossDeath
             _ctx.IsUltActive = true;
             _ctx.IsOverheatVulnerable = false;
             _ctx.HasSuperArmor = true;
-            // Tuned contrast veil (0.05) keeps dramatic eclipse tension while keeping crushed_shadow <= 62% post-orb & Hero/Boss readable on FloorY
-            _ctx.SetUltiDarknessAlpha(0.05f);
+            // Apocalyptic eclipse darkness veil (0.58 <= MaxUltiDarknessVeilAlpha 0.65) + smooth 0.90x zoom-in.
+            _ctx.SetUltiDarknessAlpha(UltDarknessVeilAlpha);
 
-            float wideZoom = _ctx.Data != null ? _ctx.Data.UltCombatOrthoMultiplier : 1.12f;
             if (_ctx.CameraFollow != null)
             {
-                _ctx.CameraFollow.SetCombatOrthoMultiplier(wideZoom, 0.45f);
+                _ctx.CameraFollow.SetCombatOrthoMultiplier(UltCinematicZoomMultiplier, 0.45f);
             }
 
             Vector2 centerHover = new Vector2(_ctx.ArenaCenterX, _ctx.FloorY + 5.2f);
             _ctx.Motor?.ResetForSkillCharge();
             _ctx.Motor?.MoveConstantTo(centerHover, 6.0f, 1f);
             _ctx.Animator?.PlayState("p2_ult_conduct", 1f);
+            _ctx.PulseCombatLights(2.6f, 2.5f, 1.20f);
+            _ctx.BurstCloakEmbers(32);
+            _ctx.TriggerCombatFlash(new Color(0.96f, 0.26f, 0.30f), 0.28f, 0.16f);
 
             if (_ctx.Data != null)
             {
+                if (_ctx.Data.Vfx != null && _ctx.Data.Vfx.OverdriveWaveVfx != null)
+                {
+                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.OverdriveWaveVfx, centerHover, scale: 1.65f);
+                }
+
                 BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data.EclipseJudgement;
                 _ctx.PlayCombatSfx(
                     _ctx.ResolveSkillWarn(cfg, _ctx.Data.Audio.SupernovaChargeSfx),
@@ -114,6 +124,11 @@ namespace DeadCells.BossDeath
         {
             float dt = _ctx.Controller.CurrentTickDt;
             _timer -= dt;
+
+            if (_beat != BeatPhase.Overheat)
+            {
+                _ctx.SyncUltiDarknessBackdropToCamera();
+            }
 
             switch (_beat)
             {
@@ -271,7 +286,19 @@ namespace DeadCells.BossDeath
                 _ctx.PlayCombatSfx(_ctx.Data.Audio.LightningStrikeSfxA, pos, AudioPriority.Critical);
             }
 
-            _ctx.CameraFollow?.Shake(0.22f, 0.20f);
+            _ctx.PulseCombatLights(2.5f, 2.4f, 0.50f);
+            _ctx.BurstCloakEmbers(20);
+            _ctx.TriggerCombatFlash(new Color(1f, 0.84f, 0.48f), 0.28f, 0.14f);
+            for (int i = 0; i < Beat1SafeLanePillars.Length; i++)
+            {
+                if (_activePillars[i] != null && _activePillars[i].IsActiveInPool)
+                {
+                    _ctx.Pools?.BurstVfx?.PlayGroundScorch(_activePillars[i].GroundBasePosition, 2.1f, 1.45f);
+                }
+            }
+
+            _ctx.CameraFollow?.Punch(Vector2.down, 0.30f, 0.20f);
+            _ctx.CameraFollow?.Shake(0.32f, 0.26f);
         }
 
         private void BeginBeat2()
@@ -321,6 +348,9 @@ namespace DeadCells.BossDeath
             {
                 _ctx.PlayCombatSfx(_ctx.Data.Audio.LightningWarnSfx, _ctx.CenterPosition, AudioPriority.High);
             }
+
+            _ctx.PulseCombatLights(2.5f, 2.4f, 0.85f);
+            _ctx.BurstCloakEmbers(24);
         }
 
         private void FireBeat2FloorBeam()
@@ -339,15 +369,29 @@ namespace DeadCells.BossDeath
                 height: 2.5f,
                 durationSeconds: Beat2FloorBeamDurationSeconds);
 
+            _ctx.PulseCombatLights(2.6f, 2.5f, 0.60f);
+            _ctx.BurstCloakEmbers(26);
+            _ctx.TriggerCombatFlash(new Color(1f, 0.78f, 0.36f), 0.36f, 0.16f);
+            _ctx.TriggerCombatHitStop(0.055f);
+            _ctx.Pools?.BurstVfx?.PlayGroundScorch(new Vector2(_ctx.ArenaCenterX, _ctx.FloorY), 6.0f, 1.65f);
+
             if (_ctx.Data != null)
             {
+                if (_ctx.Data.Vfx != null && _ctx.Data.Vfx.LightningSparksVfx != null)
+                {
+                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.LightningSparksVfx, new Vector2(_ctx.ArenaCenterX - 5.0f, _ctx.FloorY + 0.35f), scale: 1.55f);
+                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.LightningSparksVfx, new Vector2(_ctx.ArenaCenterX, _ctx.FloorY + 0.35f), scale: 1.65f);
+                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.LightningSparksVfx, new Vector2(_ctx.ArenaCenterX + 5.0f, _ctx.FloorY + 0.35f), scale: 1.55f);
+                }
+
                 _ctx.PlayCombatSfx(
                     _ctx.ResolveSkillHit(cfg, _ctx.Data.Audio.LightningStrikeSfxB),
                     _ctx.CenterPosition,
                     AudioPriority.Critical);
             }
 
-            _ctx.CameraFollow?.Shake(0.24f, 0.22f);
+            _ctx.CameraFollow?.Punch(Vector2.down, 0.34f, 0.22f);
+            _ctx.CameraFollow?.Shake(0.36f, 0.28f);
         }
 
         private void TickBeat2FloorBeamDamage()
@@ -385,9 +429,16 @@ namespace DeadCells.BossDeath
                 ringColor: new Color(0.88f, 0.16f, 0.17f, 0.90f),
                 showDangerFill: true);
             _centerRing?.SetGroundY(_ctx.FloorY);
+            _ctx.PulseCombatLights(2.6f, 2.5f, 0.92f);
+            _ctx.BurstCloakEmbers(28);
 
             if (_ctx.Data != null)
             {
+                if (_ctx.Data.Vfx != null && _ctx.Data.Vfx.OverdriveWaveVfx != null)
+                {
+                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.OverdriveWaveVfx, center, scale: 1.50f);
+                }
+
                 _ctx.PlayCombatSfx(_ctx.Data.Audio.LightningWarnSfx, center, AudioPriority.Critical);
             }
         }
@@ -402,16 +453,27 @@ namespace DeadCells.BossDeath
             Vector2 center = new Vector2(_ctx.ArenaCenterX, _ctx.FloorY + 1.5f);
 
             _ctx.TryDealCircleDamage(center, collapseRadius, cappedDmg, isProjectile: false);
-            _ctx.TriggerCombatHitStop(0.080f);
+            _ctx.TriggerCombatHitStop(0.07f);
+            _ctx.TriggerCombatFlash(new Color(1f, 0.90f, 0.62f), 0.44f, 0.22f);
+            _ctx.PulseCombatLights(2.6f, 2.6f, 0.75f);
+            _ctx.BurstCloakEmbers(32);
             _centerRing?.TriggerCollapseBurst(0.55f);
             _ctx.Pools?.BurstVfx?.PlayDiveImpactBurst(
                 new Vector2(_ctx.ArenaCenterX, _ctx.FloorY),
-                impactWidth: collapseRadius * 0.90f);
+                impactWidth: collapseRadius * 0.95f);
             if (_ctx.Data != null)
             {
-                if (_ctx.Data.Vfx.TrueShatterVfx != null)
+                if (_ctx.Data.Vfx != null)
                 {
-                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.TrueShatterVfx, center);
+                    if (_ctx.Data.Vfx.TrueShatterVfx != null)
+                    {
+                        _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.TrueShatterVfx, center, scale: 1.85f);
+                    }
+
+                    if (_ctx.Data.Vfx.OverdriveWaveVfx != null)
+                    {
+                        _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.OverdriveWaveVfx, center, scale: 1.80f);
+                    }
                 }
 
                 _ctx.PlayCombatSfx(
@@ -420,7 +482,8 @@ namespace DeadCells.BossDeath
                     AudioPriority.Critical);
             }
 
-            _ctx.CameraFollow?.Shake(0.36f, 0.30f);
+            _ctx.CameraFollow?.Punch(Vector2.down, 0.46f, 0.30f);
+            _ctx.CameraFollow?.Shake(0.48f, 0.36f);
         }
 
         private void BeginOverheat()
