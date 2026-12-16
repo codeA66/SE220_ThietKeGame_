@@ -188,8 +188,11 @@ namespace DeadCells.Core.Audio
 
         private void Update()
         {
+            float unscaledDt = Time.unscaledDeltaTime;
             if (_isFadingAmbient)
-                TickAmbientFade(Time.unscaledDeltaTime);
+                TickAmbientFade(unscaledDt);
+
+            AudioSettingsService.TickHdrDuck(Mathf.Min(Mathf.Max(0f, unscaledDt), 0.05f));
 
             if (Application.isPlaying && !AudioSettingsService.HasUserGestureUnlocked && DetectUserGestureThisFrame())
                 AudioSettingsService.NotifyUserGesture();
@@ -368,14 +371,13 @@ namespace DeadCells.Core.Audio
             AudioPriority priority = AudioPriority.Normal,
             AudioBus bus = AudioBus.SfxGameplay,
             string captionKey = null,
-            string captionText = null)
+            string captionText = null,
+            float pitchBase = 1f)
         {
             if (_instance == null || clip == null)
                 return false;
 
-            int eventKey = unchecked(clip.GetEntityId().GetHashCode() ^ 0x5A3C19);
-            if (eventKey == 0)
-                eventKey = 1;
+            int eventKey = ComputeClipEventKey(clip, bus);
 
             return _instance.PlayVoiceInternal(
                 clip,
@@ -386,17 +388,21 @@ namespace DeadCells.Core.Audio
                 priority,
                 bus,
                 captionKey ?? clip.name,
-                captionText);
+                captionText,
+                pitchBase);
         }
 
-        public int GetActiveVoiceCountForClip(AudioClip clip)
+        public int GetActiveVoiceCountForClip(AudioClip clip, AudioBus bus = AudioBus.SfxGameplay)
         {
             if (clip == null)
                 return 0;
-            int eventKey = unchecked(clip.GetEntityId().GetHashCode() ^ 0x5A3C19);
-            if (eventKey == 0)
-                eventKey = 1;
-            return CountActiveVoicesForEvent(eventKey, CurrentUnscaledTime);
+            return CountActiveVoicesForEvent(ComputeClipEventKey(clip, bus), CurrentUnscaledTime);
+        }
+
+        private static int ComputeClipEventKey(AudioClip clip, AudioBus bus)
+        {
+            int eventKey = unchecked((clip.GetEntityId().GetHashCode() ^ 0x5A3C19) ^ ((int)bus * 397));
+            return eventKey == 0 ? 1 : eventKey;
         }
 
         public int GetActiveVoiceCountForSfx(SfxId id)
@@ -413,7 +419,8 @@ namespace DeadCells.Core.Audio
             AudioPriority priority,
             AudioBus bus,
             string captionKey,
-            string captionText)
+            string captionText,
+            float pitchBase = 1f)
         {
             if (_sfxPool == null || _sfxPool.Length == 0 || _voiceSlots == null || clip == null)
                 return false;
@@ -438,10 +445,12 @@ namespace DeadCells.Core.Audio
                 return false;
 
             float clampedVolume = Mathf.Clamp01(volumeScale);
+            float clampedPitchBase = float.IsNaN(pitchBase) ? 1f : Mathf.Clamp(pitchBase, 0.5f, 1.5f);
             float clampedJitter = Mathf.Clamp(Mathf.Abs(pitchJitter), 0f, 0.07f);
-            float pitch = clampedJitter > 0.0001f
+            float jitterFactor = clampedJitter > 0.0001f
                 ? UnityEngine.Random.Range(1f - clampedJitter, 1f + clampedJitter)
                 : 1f;
+            float pitch = clampedPitchBase * jitterFactor;
             float clampedPan = AudioSettingsService.MonoDownmix
                 ? 0f
                 : Mathf.Clamp(panStereo, -MaxPanStereo, MaxPanStereo);
@@ -468,6 +477,9 @@ namespace DeadCells.Core.Audio
             };
             _lastTriggerByEvent[eventKey] = now;
             _nextIndex = (slotIndex + 1) % _sfxPool.Length;
+
+            if (bus == AudioBus.SfxGameplay && priority == AudioPriority.Critical)
+                AudioSettingsService.TriggerHdrMusicDuck();
 
             if (!string.IsNullOrEmpty(captionText) || priority >= AudioPriority.High)
             {
@@ -603,6 +615,7 @@ namespace DeadCells.Core.Audio
             SfxId.ShieldClang => "[Shield Parry]",
             SfxId.GrenadeExplode => "[Explosion]",
             SfxId.ChestHeal => "[Heal]",
+            SfxId.FlaskDrink => "[Health Flask Used]",
             SfxId.SwitchDoorOpen => "[Door Opens]",
             SfxId.TeleportWarp => "[Teleport]",
             _ => null
