@@ -1,4 +1,5 @@
 using DeadCells.Core.Audio;
+using DeadCells.VFX;
 using UnityEngine;
 
 namespace DeadCells.BossDeath
@@ -16,7 +17,6 @@ namespace DeadCells.BossDeath
         private const float Stage2BSecondTellSeconds = 0.34f;
         private const float Stage2BRecoverSeconds = 0.68f;
         private readonly BlinkCue _cue;
-        private bool _lowerArrows;
 
         private readonly DeathPhase2Context _ctx;
 
@@ -71,6 +71,8 @@ namespace DeadCells.BossDeath
 
             ComputeBlinkTarget(reverseSide: false);
             SpawnAfterimage(.10f);
+            _ctx.PulseCombatLights(1.9f, 1.8f, 0.28f);
+            _ctx.BurstCloakEmbers(12);
         }
 
         public void Exit()
@@ -85,8 +87,7 @@ namespace DeadCells.BossDeath
             float dt = _ctx.Controller.CurrentTickDt;
             _timer -= dt;
             _elapsedTelegraph += dt;
-            if (_timer > 0f && (_phase == Phase.Telegraph1 || _phase == Phase.Telegraph2B))
-                _cue?.Show(_ctx.CenterPosition, _blinkTarget, _cleaveDir, _elapsedTelegraph, _timer, _lowerArrows);
+            _cue?.Tick(dt);
 
             switch (_phase)
             {
@@ -137,6 +138,8 @@ namespace DeadCells.BossDeath
                         _ctx.Animator?.PlayState("p2_blink_load", _ctx.SpeedMultiplier);
                         ComputeBlinkTarget(reverseSide: true);
                         PlayBlinkChime();
+                        _ctx.PulseCombatLights(2.0f, 1.9f, 0.26f);
+                        _ctx.BurstCloakEmbers(12);
                     }
 
                     break;
@@ -192,10 +195,6 @@ namespace DeadCells.BossDeath
             float y = Mathf.Clamp(_ctx.HeroCenterPosition.y + 0.8f, _ctx.FloorY + 1.8f, _ctx.FloorY + 6.0f);
             _blinkTarget = new Vector2(x, y);
             _cleaveDir = _ctx.HeroCenterPosition.x >= x ? 1 : -1;
-            // Latch once: when cutting back through the source pose, the horizontal
-            // shaft would otherwise swallow the chevrons. Keep the actual target fixed.
-            _lowerArrows = reverseSide && (_blinkTarget.x - _ctx.CenterPosition.x) * _cleaveDir < 0f;
-            _cue?.Show(_ctx.CenterPosition, _blinkTarget, _cleaveDir, _elapsedTelegraph, _timer, _lowerArrows);
         }
 
         private void PlayBlinkChime()
@@ -230,6 +229,21 @@ namespace DeadCells.BossDeath
             _ctx.CameraFollow?.NotifyBossBlinkHysteresis(0.22f, 1.8f);
             SpawnAfterimage(.055f);
 
+            // Diegetic arrival void tear + crimson light flash + spark burst right on blink-in!
+            _cue?.PlayArrival(_blinkTarget);
+            _ctx.PulseCombatLights(2.3f, 2.1f, 0.35f);
+            _ctx.BurstCloakEmbers(20);
+            _ctx.TriggerCombatFlash(new Color(0.96f, 0.22f, 0.30f), 0.20f, 0.10f);
+            _ctx.Pools?.BurstVfx?.PlayBurst(
+                _blinkTarget,
+                new Vector2(_cleaveDir, 0f),
+                new Color(1.0f, 0.94f, 0.78f, 0.96f),
+                new Color(0.90f, 0.18f, 0.28f, 0.90f),
+                radius: 1.55f,
+                duration: 0.20f,
+                spreadDeg: 135f,
+                aspectY: 0.95f);
+
             _ctx.IsChargingSkill = false;
             _ctx.Animator?.PlayState("p2_blink_reap", _ctx.SpeedMultiplier);
             BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data?.BlinkReap;
@@ -241,12 +255,23 @@ namespace DeadCells.BossDeath
             Vector2 cleaveCenter = _blinkTarget + new Vector2(_cleaveDir * 1.1f, -0.1f);
             if (_ctx.TryDealBoxDamage(cleaveCenter, boxSize, 0f, dmg, isProjectile: false))
             {
-                _ctx.TriggerCombatHitStop(0.055f);
+                _ctx.TriggerCombatHitStop(0.045f);
             }
 
-            if (_ctx.Data != null && _ctx.Data.Vfx.SlashesVfx != null)
+            if (_ctx.Data != null && _ctx.Data.Vfx != null)
             {
-                _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.SlashesVfx, cleaveCenter, flipX: _cleaveDir < 0);
+                VfxDefinition cleaveDef = _ctx.Data.Vfx.CrossSlashVfx != null
+                    ? _ctx.Data.Vfx.CrossSlashVfx
+                    : _ctx.Data.Vfx.SlashesVfx;
+                if (cleaveDef != null)
+                {
+                    _ctx.Vfx?.PlayHandle(cleaveDef, cleaveCenter, flipX: _cleaveDir < 0, scale: 1.65f);
+                }
+
+                if (_ctx.Data.Vfx.LightningSparksVfx != null)
+                {
+                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.LightningSparksVfx, _blinkTarget, flipX: _cleaveDir < 0, scale: 1.40f);
+                }
             }
 
             if (_ctx.Data != null)
@@ -257,8 +282,8 @@ namespace DeadCells.BossDeath
                 _ctx.PlayCombatSfx(slashClip, _blinkTarget, AudioPriority.High);
             }
 
-            _ctx.CameraFollow?.Punch(new Vector2(_cleaveDir, 0f), 0.18f, 0.16f);
-            _ctx.CameraFollow?.Shake(0.14f, 0.14f);
+            _ctx.CameraFollow?.Punch(new Vector2(_cleaveDir, 0f), 0.26f, 0.18f);
+            _ctx.CameraFollow?.Shake(0.24f, 0.18f);
 
             _phase = secondCleave ? Phase.Cleave2B : Phase.Cleave1;
             _timer = cfg != null ? Mathf.Max(0.05f, cfg.ActiveSeconds) : 0.08f;
@@ -290,118 +315,140 @@ namespace DeadCells.BossDeath
             _cue?.Dispose();
         }
 
-        // One reusable world-space glyph set per controller. Geometry is generated once,
-        // never inside a cast; the shared white texture and shared material remain untouched.
+        // Sleek diegetic arrival void tear & spark glint on blink-in (zero painted tether, diamond, or arrows).
         private sealed class BlinkCue
         {
+            private const float ArrivalTearDurationSeconds = 0.18f;
+
             private readonly GameObject _root;
-            private readonly SpriteRenderer[] _parts = new SpriteRenderer[10];
-            private readonly Sprite _taper, _outerRing, _innerRing, _outerArrow, _innerArrow, _backedArrow;
+            private readonly SpriteRenderer _voidTearSlit;
+            private readonly SpriteRenderer _arrivalGlint;
+            private readonly Sprite _slitSprite;
+            private Vector3 _anchorPos;
+            private float _elapsed;
+            private bool _playing;
 
             public BlinkCue(Transform parent, SpriteRenderer body)
             {
                 _root = new GameObject("P2_BlinkCue");
                 _root.SetActive(false);
                 _root.transform.SetParent(parent, false);
-                _taper = Shape(new Vector2[] { new(0, 0), new(0, 1), new(1, .75f), new(1, .25f) },
-                    new ushort[] { 0, 1, 2, 0, 2, 3 });
-                _outerRing = Ring(.22f);
-                _innerRing = Ring(.36f);
-                _outerArrow = Arrow(.32f, .36f);
-                _innerArrow = Arrow(.21f, .56f);
-                // A dark cutout behind each arrow, not a second blade across the hands.
-                _backedArrow = Shape(new Vector2[]
-                {
-                    new(0, 1), new(.60f, 1), new(1, .5f), new(.60f, 0), new(0, 0), new(.14f, .5f)
-                }, new ushort[] { 0, 1, 5, 1, 2, 5, 2, 3, 5, 3, 4, 5 });
+                _slitSprite = BuildPixelVoidSlit();
 
-                for (int i = 0; i < _parts.Length; i++)
-                {
-                    bool core = (i & 1) != 0;
-                    string name = i < 2 ? "Tether" : i < 4 ? "Diamond" : "Arrow" + (i - 4) / 2;
-                    var go = new GameObject(name + (core ? "Core" : "Edge")) { layer = body.gameObject.layer };
-                    go.transform.SetParent(_root.transform, false);
-                    var r = _parts[i] = go.AddComponent<SpriteRenderer>();
-                    r.sortingLayerID = body.sortingLayerID;
-                    r.sortingOrder = body.sortingOrder + (i < 2 ? 1 : 3) + (core ? 1 : 0);
-                    r.sprite = i < 2 ? _taper : i < 4 ? (core ? _innerRing : _outerRing) :
-                        (core ? _innerArrow : _outerArrow);
-                    r.color = core ? new Color32(255, 219, 89, 255) : new Color32(88, 16, 24, 255);
-                    if (i >= 4) go.transform.localScale = core ? new Vector3(.225f, .255f, 1) : new Vector3(.32f, .4f, 1);
-                }
+                var slitGo = new GameObject("VoidTearSlit") { layer = body.gameObject.layer };
+                slitGo.transform.SetParent(_root.transform, false);
+                _voidTearSlit = slitGo.AddComponent<SpriteRenderer>();
+                _voidTearSlit.sortingLayerID = body.sortingLayerID;
+                _voidTearSlit.sortingOrder = body.sortingOrder + 2;
+                _voidTearSlit.sprite = _slitSprite;
+                _voidTearSlit.color = new Color(0.86f, 0.14f, 0.24f, 0.94f);
+
+                var glintGo = new GameObject("ArrivalSparkGlint") { layer = body.gameObject.layer };
+                glintGo.transform.SetParent(_root.transform, false);
+                _arrivalGlint = glintGo.AddComponent<SpriteRenderer>();
+                _arrivalGlint.sortingLayerID = body.sortingLayerID;
+                _arrivalGlint.sortingOrder = body.sortingOrder + 3;
+                _arrivalGlint.sprite = Phase2VfxProceduralSprites.TelegraphStarburst;
+                _arrivalGlint.color = new Color(1.0f, 0.94f, 0.72f, 0.96f);
             }
 
-            private static Sprite Shape(Vector2[] vertices, ushort[] triangles)
+            private static Sprite BuildPixelVoidSlit()
             {
-                var sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 1, 1),
-                    new Vector2(.5f, .5f), 1f, 0, SpriteMeshType.FullRect);
-                sprite.OverrideGeometry(vertices, triangles);
+                const int w = 16;
+                const int h = 32;
+                var pixels = new Color32[w * h];
+                float cx = (w - 1) * 0.5f;
+                float cy = (h - 1) * 0.5f;
+                for (int y = 0; y < h; y++)
+                {
+                    float ny = Mathf.Abs((y - cy) / cy);
+                    float halfWidth = (1f - ny * ny) * 3.4f;
+                    for (int x = 0; x < w; x++)
+                    {
+                        float dx = Mathf.Abs(x - cx);
+                        bool inside = dx <= halfWidth;
+                        pixels[y * w + x] = inside ? new Color32(255, 255, 255, 255) : new Color32(0, 0, 0, 0);
+                    }
+                }
+
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+                {
+                    name = "P2_BlinkVoidSlit",
+                    filterMode = FilterMode.Point,
+                    wrapMode = TextureWrapMode.Clamp,
+                    hideFlags = HideFlags.HideAndDontSave
+                };
+                tex.SetPixels32(pixels);
+                tex.Apply(false, true);
+                var sprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 32f, 0, SpriteMeshType.FullRect);
+                sprite.name = "P2_BlinkVoidSlit_Spr";
+                sprite.hideFlags = HideFlags.HideAndDontSave;
                 return sprite;
             }
 
-            private static Sprite Ring(float r) => Shape(new Vector2[]
+            public void PlayArrival(Vector2 worldPos)
             {
-                new(.5f, 1), new(1, .5f), new(.5f, 0), new(0, .5f),
-                new(.5f, .5f + r), new(.5f + r, .5f), new(.5f, .5f - r), new(.5f - r, .5f)
-            }, new ushort[] { 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7 });
-
-            private static Sprite Arrow(float stroke, float notch) => Shape(new Vector2[]
-            {
-                new(0, 1), new(1, .5f), new(0, 0), new(0, stroke), new(notch, .5f), new(0, 1 - stroke)
-            }, new ushort[] { 0, 1, 4, 0, 4, 5, 4, 1, 2, 4, 2, 3 });
-
-            public void Show(Vector2 from, Vector2 target, int direction, float elapsed, float remaining, bool lowerArrows)
-            {
-                _root.transform.position = target;
-                bool tight = remaining <= .10f;
-                Vector2 delta = target - from;
-                float distance = delta.magnitude;
-                var axis = distance > .0001f ? delta / distance : Vector2.right;
-                var rotation = Quaternion.Euler(0, 0, Mathf.Atan2(axis.y, axis.x) * Mathf.Rad2Deg);
-                float radius = tight ? .37f : .46f;
-                for (int i = 0; i < 2; i++)
-                {
-                    var rail = _parts[i];
-                    bool core = i == 1;
-                    // Stop at the outside of the diamond. Never fill its center on a short cross-up.
-                    float length = Mathf.Max(0, distance - .40f - radius);
-                    rail.enabled = length > .01f;
-                    rail.transform.localPosition = -axis * (radius + length * .5f);
-                    rail.transform.localRotation = rotation;
-                    float width = core ? (tight ? .045f : .085f) : (tight ? .105f : .17f);
-                    rail.transform.localScale = new Vector3(length, width, 1);
-                    float diameter = 2 * radius - (core ? .13f : 0);
-                    _parts[i + 2].transform.localScale = new Vector3(diameter, diameter, 1);
-                }
-
-                // Direction is the announced cut, not the displacement to the destination.
-                for (int i = 0; i < 3; i++)
-                {
-                    float x = (lowerArrows ? .46f : .63f) + Mathf.Repeat(12f * elapsed + i * .43f, 1.29f);
-                    var edge = _parts[4 + 2 * i];
-                    var core = _parts[5 + 2 * i];
-                    if (!_root.activeSelf) edge.sprite = lowerArrows ? _backedArrow : _outerArrow;
-                    edge.flipX = core.flipX = direction < 0;
-                    var point = new Vector3(direction * x, lowerArrows ? -.70f : 0f, 0);
-                    edge.transform.localPosition = core.transform.localPosition = point;
-                }
+                if (_root == null) return;
+                _anchorPos = new Vector3(worldPos.x, worldPos.y, 0f);
+                _elapsed = 0f;
+                _playing = true;
+                _root.transform.position = _anchorPos;
+                ApplyArrivalFrame(0f);
                 if (!_root.activeSelf) _root.SetActive(true);
+            }
+
+            public void Tick(float dt)
+            {
+                if (!_playing || _root == null || dt <= 0f) return;
+                _elapsed += dt;
+                float t = _elapsed / ArrivalTearDurationSeconds;
+                if (t >= 1f)
+                {
+                    Hide();
+                    return;
+                }
+
+                _root.transform.position = _anchorPos;
+                ApplyArrivalFrame(t);
+            }
+
+            private void ApplyArrivalFrame(float t)
+            {
+                float decay = (1f - t) * (1f - t);
+                float glare = Mathf.Lerp(0.50f, 1f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
+                if (_voidTearSlit != null)
+                {
+                    float sx = Mathf.Lerp(1.65f, 0.25f, t);
+                    float sy = Mathf.Lerp(2.15f, 2.75f, t);
+                    _voidTearSlit.transform.localScale = new Vector3(sx, sy, 1f);
+                    _voidTearSlit.color = new Color(0.88f, 0.14f, 0.24f, 0.92f * decay * glare);
+                }
+
+                if (_arrivalGlint != null)
+                {
+                    float gs = Mathf.Lerp(0.95f, 1.70f, 1f - decay);
+                    _arrivalGlint.transform.localScale = new Vector3(gs, gs, 1f);
+                    _arrivalGlint.color = new Color(1.0f, 0.94f, 0.72f, 0.96f * decay * glare);
+                }
             }
 
             public void Hide()
             {
+                _playing = false;
+                _elapsed = 0f;
                 if (_root != null && _root.activeSelf) _root.SetActive(false);
             }
 
             public void Dispose()
             {
+                _playing = false;
                 if (_root != null) Object.Destroy(_root);
-                Object.Destroy(_taper);
-                Object.Destroy(_outerRing);
-                Object.Destroy(_innerRing);
-                Object.Destroy(_outerArrow);
-                Object.Destroy(_innerArrow);
-                Object.Destroy(_backedArrow);
+                if (_slitSprite != null)
+                {
+                    Texture2D tex = _slitSprite.texture;
+                    Object.Destroy(_slitSprite);
+                    if (tex != null) Object.Destroy(tex);
+                }
             }
         }
     }
