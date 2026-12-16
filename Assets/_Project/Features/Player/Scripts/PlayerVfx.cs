@@ -42,8 +42,11 @@ namespace DeadCells.Player
 
         private PlayerContext _context;
         private PlayerBow _bow;
+        private PlayerFeedback _feedback;
         private CameraFollow2D _camera;
         private PlayerSpawnHead _spawnHead;
+        private int _lastHealth;
+        private int _lastMaxHealth;
         private float _rollTrailUntil = -1f;
         private float _nextRollTrailAt;
         private bool _isStomping;
@@ -54,8 +57,6 @@ namespace DeadCells.Player
         // The streaks start this far above the feet, about the middle of the body (units).
         private const float StompStreakHeight = 0.8f;
         // The scarf streaks start at the neck, and wave this fast (radians per second).
-        private int _lastHealth;
-        private int _lastMaxHealth;
         private const float ScarfStreakHeight = 1.25f;
         private const float ScarfFlutterSpeed = 38f;
 
@@ -84,6 +85,11 @@ namespace DeadCells.Player
 
         // The landing cloud is played at the feet, nudged down this many units (3 px) so it sits on the floor.
         private const float LandDownOffset = 3f / 32f;
+
+        private void Awake()
+        {
+            _feedback = GetComponent<PlayerFeedback>();
+        }
 
         private void Start()
         {
@@ -505,13 +511,19 @@ namespace DeadCells.Player
             Vector3 feet = _context.Position;
             if (_spawner != null)
                 _spawner.Play(GeneratedVfx.HealBurst, ChestPoint());
-            for (int i = 0; i < 10; i++)
+            if (_context.Sprite != null)
             {
-                Vector3 origin = feet + new Vector3(Mathf.Lerp(-0.55f, 0.55f, i / 9f), Random.Range(0f, 0.9f), 0f);
-                RisingStreak.Spawn(origin, _context.Sprite, head, tail, Random.Range(0.07f, 0.13f), 0.22f,
-                    Random.Range(2.4f, 4f), Random.Range(0.4f, 0.75f), 0.1f, i);
+                for (int i = 0; i < 10; i++)
+                {
+                    Vector3 origin = feet + new Vector3(Mathf.Lerp(-0.55f, 0.55f, i / 9f), Random.Range(0f, 0.9f), 0f);
+                    RisingStreak.Spawn(origin, _context.Sprite, head, tail, Random.Range(0.07f, 0.13f), 0.22f,
+                        Random.Range(2.4f, 4f), Random.Range(0.4f, 0.75f), 0.1f, i);
+                }
             }
-            StartCoroutine(FlashBody(0.25f));
+            if (_feedback == null)
+                _feedback = GetComponent<PlayerFeedback>();
+            if (_feedback != null)
+                _feedback.TriggerFlash(0.25f);
             if (_camera != null)
                 _camera.Shake(AwakenShakeAmplitude * 0.4f, 0.15f);
         }
