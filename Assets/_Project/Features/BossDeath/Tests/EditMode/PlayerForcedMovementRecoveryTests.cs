@@ -1,5 +1,7 @@
 using System.Reflection;
+using DeadCells.CameraSystem;
 using DeadCells.Combat;
+using DeadCells.Core;
 using DeadCells.HUD;
 using DeadCells.Player;
 using NUnit.Framework;
@@ -16,11 +18,13 @@ namespace DeadCells.BossDeath.Tests
         public void SetUp()
         {
             _root = new GameObject("__PlayerForcedMovementRecoveryTests");
+            MenuPauseState.ResetForDomainReload();
         }
 
         [TearDown]
         public void TearDown()
         {
+            MenuPauseState.ResetForDomainReload();
             MinimapHud.SetSequenceBlocked(false);
             if (_root != null)
             {
@@ -401,6 +405,136 @@ namespace DeadCells.BossDeath.Tests
                 MinimapHud.SetSequenceBlocked(false);
                 resetHudStatics.Invoke(null, null);
                 resetMinimapStatics.Invoke(null, null);
+            }
+        }
+
+        [Test]
+        public void PlayerPostCutsceneGrace_AndCameraShakePunch_FreezeDuringMenuPause_AndCameraFocusUsesUnscaledTime()
+        {
+            BossDeathPlayerTestHarness.CreateGroundBox(
+                _root.transform,
+                "Em09Floor",
+                BossDeathPlayerTestHarness.GroundLayer,
+                new Vector2(0f, -0.5f),
+                new Vector2(30f, 1f));
+            BossDeathPlayerTestHarness h = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(0f, 0f));
+            BossDeathPlayerTestHarness.InvokePrivateMethod(h.Controller, "Start");
+            Physics2D.SyncTransforms();
+
+            // 1. 0.5s Post-Cutscene Grace freezes during MenuPauseState and resumes after Release
+            h.Controller.GrantBriefInvulnerability(0.5f);
+            Assert.IsTrue(h.Controller.IsPostCutsceneGraceActive);
+
+            MenuPauseState.Acquire();
+            h.Controller.AdvancePostCutsceneGrace(0.75f);
+            Assert.IsTrue(h.Controller.IsPostCutsceneGraceActive,
+                "0.5s post-cutscene grace must freeze while MenuPauseState.IsPaused.");
+
+            MenuPauseState.Release();
+            h.Controller.AdvancePostCutsceneGrace(0.45f);
+            Assert.IsTrue(h.Controller.IsPostCutsceneGraceActive, "Grace must still be active at 0.45s unpaused.");
+            h.Controller.AdvancePostCutsceneGrace(0.10f);
+            Assert.IsFalse(h.Controller.IsPostCutsceneGraceActive, "Grace must expire cleanly after 0.50s unpaused.");
+
+            // 2. CameraFollow2D Shake quadratic Trauma^2 & Punch tick during HitStop (deltaTime==0), freeze during MenuPauseState
+            var camGo = new GameObject("Em09Camera", typeof(Camera), typeof(CameraFollow2D));
+            camGo.transform.SetParent(_root.transform, false);
+            Camera cam = camGo.GetComponent<Camera>();
+            cam.orthographic = true;
+            cam.orthographicSize = 7.0f;
+            CameraFollow2D camFollow = camGo.GetComponent<CameraFollow2D>();
+            BossDeathPlayerTestHarness.SetPrivateField(camFollow, "_target", h.PlayerGo.transform);
+            BossDeathPlayerTestHarness.InvokePrivateMethod(camFollow, "Awake");
+            BossDeathPlayerTestHarness.InvokePrivateMethod(camFollow, "Start");
+
+            camFollow.Shake(1.0f, 1.0f);
+            camFollow.Punch(Vector2.right, 1.0f, 1.0f);
+            Assert.AreEqual(1.0f, camFollow.CurrentShakeAmplitude, 1e-4f);
+            Assert.AreEqual(1.0f, camFollow.CurrentPunchOffset.x, 1e-4f);
+
+            // HitStop freeze (deltaTime == 0) still advances unscaledFxDt with quadratic Trauma^2 falloff (0.5^2 = 0.25)
+            camFollow.StepCamera(deltaTime: 0f, unscaledFxDt: 0.5f, isMenuPaused: false);
+            Assert.AreEqual(0.25f, camFollow.CurrentShakeAmplitude, 1e-4f,
+                "CameraFollow2D.Shake must decay quadratically (Trauma^2) during HitStop deltaTime == 0.");
+            Assert.AreEqual(0.25f, camFollow.CurrentPunchOffset.x, 1e-4f,
+                "CameraFollow2D.Punch must decay quadratically during HitStop deltaTime == 0.");
+
+            // Menu pause completely freezes both Shake & Punch (via StepCamera AND LateUpdate)
+            MenuPauseState.Acquire();
+            Vector3 pausedCamPos = camGo.transform.position;
+            camFollow.StepCamera(deltaTime: 0.25f, unscaledFxDt: 0.5f, isMenuPaused: true);
+            BossDeathPlayerTestHarness.InvokePrivateMethod(camFollow, "LateUpdate");
+            Assert.AreEqual(0.25f, camFollow.CurrentShakeAmplitude, 1e-4f, "Shake must freeze while MenuPauseState.IsPaused.");
+            Assert.AreEqual(0.25f, camFollow.CurrentPunchOffset.x, 1e-4f, "Punch must freeze while MenuPauseState.IsPaused.");
+            Assert.AreEqual(pausedCamPos, camGo.transform.position, "Camera transform must freeze while MenuPauseState.IsPaused.");
+            MenuPauseState.Release();
+
+            camFollow.StepCamera(deltaTime: 0f, unscaledFxDt: 0.55f, isMenuPaused: false);
+            Assert.AreEqual(0f, camFollow.CurrentShakeAmplitude, 1e-4f);
+            Assert.AreEqual(0f, camFollow.CurrentPunchOffset.sqrMagnitude, 1e-4f);
+
+            // 3. BeginFocusOverride advances smoothly under Time.timeScale == 0.25f (unscaled camera clock)
+            Time.timeScale = 0.25f;
+            float startCamX = camGo.transform.position.x;
+            camFollow.BeginFocusOverride(new Vector2(10f, 5f), smoothTime: 0.20f, targetOrthoSize: 5.5f);
+            for (int i = 0; i < 12; i++)
+            {
+                camFollow.StepCamera(deltaTime: 0.05f, unscaledFxDt: 0.05f, isMenuPaused: false);
+            }
+            Assert.Greater(camGo.transform.position.x, startCamX + 5.0f,
+                "BeginFocusOverride must advance smoothly toward target under Time.timeScale == 0.25f.");
+            Assert.Less(cam.orthographicSize, 6.2f,
+                "BeginFocusOverride must damp orthographicSize smoothly under Time.timeScale == 0.25f.");
+            camFollow.EndFocusOverride(0f);
+            Time.timeScale = 1f;
+
+            // 4. 2-arg NotifyBossBlinkHysteresis(0.22f, 1.8f) unlocks early on >= 1.8u displacement
+            h.PlayerGo.transform.position = new Vector3(0f, 0f, 0f);
+            camFollow.SnapToTarget();
+            camFollow.NotifyBossBlinkHysteresis(0.22f, 1.8f);
+            Assert.IsTrue(camFollow.IsBlinkHysteresisActive);
+
+            h.PlayerGo.transform.position = new Vector3(0.5f, 0f, 0f);
+            camFollow.StepCamera(deltaTime: 0.05f, unscaledFxDt: 0.05f, isMenuPaused: false);
+            Assert.IsTrue(camFollow.IsBlinkHysteresisActive, "Small displacement (< 1.8u) must keep blink hysteresis active.");
+
+            h.PlayerGo.transform.position = new Vector3(2.0f, 0f, 0f);
+            camFollow.StepCamera(deltaTime: 0.01f, unscaledFxDt: 0.01f, isMenuPaused: false);
+            Assert.IsFalse(camFollow.IsBlinkHysteresisActive,
+                "Displacement >= 1.8u must unlock NotifyBossBlinkHysteresis(0.22f, 1.8f) early.");
+
+            // 5. ApplyNonDamagingKnockback moves via velocity without TeleportTo and deals 0 damage
+            SimulationMode2D savedSimMode = Physics2D.simulationMode;
+            try
+            {
+                Physics2D.simulationMode = SimulationMode2D.Script;
+                h.Controller.TeleportTo(new Vector2(0f, 0f), 1);
+                Physics2D.SyncTransforms();
+                h.Context.RefreshFrame();
+                int hpBefore = h.Health.Current;
+                float xBefore = h.Body.position.x;
+
+                h.Controller.ApplyNonDamagingKnockback(directionX: 1f, distanceUnits: 3.0f, durationSeconds: 0.22f);
+
+                Assert.AreEqual(xBefore, h.Body.position.x, 1e-4f,
+                    "ApplyNonDamagingKnockback must NOT teleport the player synchronously.");
+                Assert.Greater(h.Context.ExternalPushVelocityX, 20f,
+                    "ApplyNonDamagingKnockback must impart initial horizontal push velocity v0 = 2*d/t (~27.27 u/s).");
+
+                for (int i = 0; i < 12; i++)
+                {
+                    BossDeathPlayerTestHarness.InvokePrivateMethod(h.Controller, "FixedUpdate");
+                    Physics2D.Simulate(0.02f);
+                }
+
+                Assert.Greater(h.Body.position.x, xBefore + 1.5f,
+                    "ApplyNonDamagingKnockback must smoothly displace player via physics velocity.");
+                Assert.AreEqual(hpBefore, h.Health.Current,
+                    "ApplyNonDamagingKnockback must deal zero damage.");
+            }
+            finally
+            {
+                Physics2D.simulationMode = savedSimMode;
             }
         }
     }

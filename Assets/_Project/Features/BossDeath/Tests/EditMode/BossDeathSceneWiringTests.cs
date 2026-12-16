@@ -1256,7 +1256,7 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(audio.SupernovaReleaseSfx);
             Assert.IsNotNull(audio.InterruptStaggerSfx);
 
-            // 2. Verify all 4 materials & 5 VFX definitions (each binding MaterialOverride) & 6 skills
+            // 2. Verify all 8 Phase 2 materials, Data/Pal_BossDeathP2_LUT.png binding, 8 VFX definitions & 6 skills
             BossDeathPhase2Data.Phase2VfxBlock vfxBlock = p2Data.Vfx;
             Assert.IsNotNull(vfxBlock.DissolveLitMaterial);
             Assert.AreEqual("DeadCells/BossMetamorphosisDissolve2D", vfxBlock.DissolveLitMaterial.shader.name);
@@ -1266,6 +1266,20 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual("DeadCells/EmissiveHdr2D", vfxBlock.AdditiveMaterial.shader.name);
             Assert.IsNotNull(vfxBlock.ShardsLutMaterial);
             Assert.AreEqual("DeadCells/PaletteSwapLit2D", vfxBlock.ShardsLutMaterial.shader.name);
+            Texture lutTex = vfxBlock.ShardsLutMaterial.GetTexture("_PaletteTex");
+            Assert.IsNotNull(lutTex, "Mat_BossDeathP2_ShardsLut2D must bind Pal_BossDeathP2_LUT.png.");
+            Assert.AreEqual(
+                "Assets/_Project/Features/BossDeath/Data/Pal_BossDeathP2_LUT.png",
+                AssetDatabase.GetAssetPath(lutTex),
+                "Mat_BossDeathP2_ShardsLut2D must bind Data/Pal_BossDeathP2_LUT.png.");
+            Assert.IsNotNull(vfxBlock.FxAlphaMaterial);
+            Assert.AreEqual("DeadCells/BossDeathFxAlpha2D", vfxBlock.FxAlphaMaterial.shader.name);
+            Assert.IsNotNull(vfxBlock.DarkBackingMaterial);
+            Assert.AreEqual("DeadCells/EmissiveHdr2D", vfxBlock.DarkBackingMaterial.shader.name);
+            Assert.IsNotNull(vfxBlock.DashedRailMaterial);
+            Assert.AreEqual("DeadCells/EmissiveHdr2D", vfxBlock.DashedRailMaterial.shader.name);
+            Assert.IsNotNull(vfxBlock.CrownDissolveMaterial);
+            Assert.AreEqual("DeadCells/BossMetamorphosisDissolve2D", vfxBlock.CrownDissolveMaterial.shader.name);
 
             VfxDefinition[] p2Vfx =
             {
@@ -1273,7 +1287,10 @@ namespace DeadCells.BossDeath.Tests
                 vfxBlock.DissolveAshVfx,
                 vfxBlock.TrueShatterVfx,
                 vfxBlock.SlashesVfx,
-                vfxBlock.TelegraphsVfx
+                vfxBlock.TelegraphsVfx,
+                vfxBlock.DiveSlamVfx,
+                vfxBlock.CrossSlashVfx,
+                vfxBlock.OverdriveWaveVfx
             };
             for (int i = 0; i < p2Vfx.Length; i++)
             {
@@ -1294,7 +1311,7 @@ namespace DeadCells.BossDeath.Tests
                 Assert.IsNotNull(skill.ExecuteVfx, $"Skill {id} missing ExecuteVfx.");
             }
 
-            // 3. Verify 14 animation clips in BossDeathP2.controller
+            // 3. Verify all 24 animation states in BossDeathP2.controller (synced with tools/phase2_sprite_manifest.json)
             AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(phase2ControllerPath);
             Assert.IsNotNull(controller, $"Missing AnimatorController at '{phase2ControllerPath}'.");
             AnimatorStateMachine sm = controller.layers[0].stateMachine;
@@ -1303,9 +1320,13 @@ namespace DeadCells.BossDeath.Tests
             var stateNames = new HashSet<string>(sm.states.Select(s => s.state.name), StringComparer.Ordinal);
             string[] requiredStates =
             {
-                "p2_idle", "p2_move", "p2_awaken", "p2_dive", "p2_spire", "p2_blink_reap", "p2_cross_rend",
-                "p2_lance_load", "p2_lance_strike", "p2_overdrive_scream", "p2_ult_conduct", "p2_ult_overheat",
-                "p2_stun", "p2_true_defeat"
+                "p2_idle", "p2_walk", "p2_walkBack", "p2_awaken", "p2_overdrive_scream",
+                "p2_ult_conduct", "p2_ult_overheat", "p2_stun", "p2_true_defeat",
+                "p2_dive_load", "p2_dive_charge", "p2_dive",
+                "p2_spire_load", "p2_spire_charge", "p2_spire",
+                "p2_blink_load", "p2_blink_charge", "p2_blink_reap",
+                "p2_cross_load", "p2_cross_charge", "p2_cross_rend",
+                "p2_lance_load", "p2_lance_charge", "p2_lance_strike"
             };
             foreach (string stateName in requiredStates)
             {
@@ -1314,44 +1335,29 @@ namespace DeadCells.BossDeath.Tests
                 Assert.IsNotNull(child.state.motion, $"State '{stateName}' missing AnimationClip motion.");
             }
 
-            // 4. Verify Atlas_BossDeath_Phase2.spriteatlasv2 packs ONLY sRGB VFX sheets and NEVER dissolve or linear LUT sheets
+            // 4. Verify Atlas_BossDeath_Phase2.spriteatlasv2 packs ONLY hero frames/props/UI and NEVER un-atlased Vfx/ or linear LUT shards
             Assert.IsTrue(File.Exists(phase2AtlasPath), $"Missing SpriteAtlasV2 at '{phase2AtlasPath}'.");
             SpriteAtlasAsset atlasAsset = SpriteAtlasAsset.Load(phase2AtlasPath);
             Assert.IsNotNull(atlasAsset);
             string atlasYaml = File.ReadAllText(phase2AtlasPath);
-            string[] expectedAtlasSheets =
+
+            string shardsGuid = AssetDatabase.AssetPathToGUID($"{phase2ArtRoot}/spr_bossdeath_p2_shards_01.png");
+            Assert.IsFalse(string.IsNullOrEmpty(shardsGuid), "Missing spr_bossdeath_p2_shards_01.png GUID.");
+            StringAssert.DoesNotContain(shardsGuid, atlasYaml,
+                "Atlas_BossDeath_Phase2 must NOT pack linear LUT sheet 'spr_bossdeath_p2_shards_01.png'.");
+
+            string vfxFolderGuid = AssetDatabase.AssetPathToGUID($"{phase2ArtRoot}/Vfx");
+            if (!string.IsNullOrEmpty(vfxFolderGuid))
             {
-                "vfx_bossdeath_p2_slashes_01.png",
-                "vfx_bossdeath_p2_telegraphs_01.png",
-                "vfx_bossdeath_p2_judgement_01.png"
-            };
-            foreach (string sheet in expectedAtlasSheets)
-            {
-                string guid = AssetDatabase.AssetPathToGUID($"{phase2ArtRoot}/{sheet}");
-                Assert.IsFalse(string.IsNullOrEmpty(guid));
-                StringAssert.Contains(guid, atlasYaml, $"Atlas_BossDeath_Phase2 must pack '{sheet}'.");
+                StringAssert.DoesNotContain(vfxFolderGuid, atlasYaml,
+                    "Atlas_BossDeath_Phase2 must NOT pack un-atlased BossDeathFxAlpha2D Vfx/ folder.");
             }
 
-            string[] forbiddenNonSrgbAtlasSheets =
+            string[] vfxAssetGuids = AssetDatabase.FindAssets("t:Texture2D", new[] { $"{phase2ArtRoot}/Vfx" });
+            for (int i = 0; i < vfxAssetGuids.Length; i++)
             {
-                "spr_bossdeath_p2_shards_01.png",
-                "spr_bossdeath_p2_idle_01.png",
-                "spr_bossdeath_p2_move_01.png",
-                "spr_bossdeath_p2_awaken_01.png",
-                "spr_bossdeath_p2_dive_01.png",
-                "spr_bossdeath_p2_spire_01.png",
-                "spr_bossdeath_p2_blinkreap_01.png",
-                "spr_bossdeath_p2_crossrend_01.png",
-                "spr_bossdeath_p2_lance_01.png",
-                "spr_bossdeath_p2_ult_overdrive_01.png",
-                "spr_bossdeath_p2_stun_defeat_01.png"
-            };
-            foreach (string sheet in forbiddenNonSrgbAtlasSheets)
-            {
-                string guid = AssetDatabase.AssetPathToGUID($"{phase2ArtRoot}/{sheet}");
-                Assert.IsFalse(string.IsNullOrEmpty(guid));
-                StringAssert.DoesNotContain(guid, atlasYaml,
-                    $"Atlas_BossDeath_Phase2 must NOT pack dissolve-shader or linear LUT sheet '{sheet}'.");
+                StringAssert.DoesNotContain(vfxAssetGuids[i], atlasYaml,
+                    $"Atlas_BossDeath_Phase2 must NOT pack un-atlased Vfx texture '{AssetDatabase.GUIDToAssetPath(vfxAssetGuids[i])}'.");
             }
 
             string atlasMeta = File.ReadAllText(phase2AtlasPath + ".meta");
@@ -1393,7 +1399,7 @@ namespace DeadCells.BossDeath.Tests
             GameObject bossP2Prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabsRoot}/Boss_Death_Phase2.prefab");
             ParticleSystem embers = bossP2Prefab.transform.Find("CloakEmbers")?.GetComponent<ParticleSystem>();
             Assert.IsNotNull(embers, "Boss_Death_Phase2.prefab missing CloakEmbers ParticleSystem.");
-            Assert.LessOrEqual(embers.main.maxParticles, 24);
+            Assert.LessOrEqual(embers.main.maxParticles, 22, "CloakEmbers maxParticles must stay <= 22 (total scene particles <= 96).");
 
             AudioSource p2Sfx = bossP2Prefab.transform.Find("SfxSource")?.GetComponent<AudioSource>();
             AudioSource p2Vo = bossP2Prefab.transform.Find("VoSource")?.GetComponent<AudioSource>();
@@ -1435,6 +1441,12 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(AudioSettingsService.GroupMusic, overdriveSource.outputAudioMixerGroup?.name);
             Assert.IsNotNull(soEnc.FindProperty("_skyRig").objectReferenceValue as DeathArenaSkyRig);
             Assert.IsNotNull(soEnc.FindProperty("_phase2Data").objectReferenceValue as BossDeathPhase2Data);
+            Assert.IsNotNull(soEnc.FindProperty("_vitalityRemnantRoot").objectReferenceValue as Transform,
+                "DeathArena BossEncounterController must wire _vitalityRemnantRoot.");
+            Assert.IsNotNull(soEnc.FindProperty("_vitalityRemnantRenderer").objectReferenceValue as SpriteRenderer,
+                "DeathArena BossEncounterController must wire _vitalityRemnantRenderer.");
+            Assert.IsNotNull(soEnc.FindProperty("_vitalityRemnantCollider").objectReferenceValue as CircleCollider2D,
+                "DeathArena BossEncounterController must wire _vitalityRemnantCollider.");
 
             DeathPhase2Controller phase2Ctrl = phasesProp.GetArrayElementAtIndex(1).objectReferenceValue as DeathPhase2Controller;
             Assert.IsNotNull(phase2Ctrl);
@@ -1519,23 +1531,23 @@ namespace DeadCells.BossDeath.Tests
             AudioClip loop = AssetDatabase.LoadAssetAtPath<AudioClip>($"{phase2AudioRoot}/mus_boss2_eclipse_loop_01.ogg");
             AudioClip overdrive = AssetDatabase.LoadAssetAtPath<AudioClip>($"{phase2AudioRoot}/mus_boss2_overdrive_stem_01.ogg");
 
-            Assert.IsNotNull(intro, "Missing V4 OST intro stem.");
-            Assert.IsNotNull(loop, "Missing V4 OST loop stem.");
-            Assert.IsNotNull(overdrive, "Missing V4 OST overdrive stem.");
+            Assert.IsNotNull(intro, "Missing V5 OST intro stem.");
+            Assert.IsNotNull(loop, "Missing V5 OST loop stem.");
+            Assert.IsNotNull(overdrive, "Missing V5 OST overdrive stem.");
 
-            // 150.000 BPM @ 44100 Hz: 4 bars = 282,240 samples (6.40s); 48 bars = 3,386,880 samples (76.80s)
-            Assert.AreEqual(44100, intro.frequency, "V4 OST intro must be 44.1 kHz.");
-            Assert.AreEqual(44100, loop.frequency, "V4 OST loop must be 44.1 kHz.");
-            Assert.AreEqual(44100, overdrive.frequency, "V4 OST overdrive stem must be 44.1 kHz.");
-            Assert.AreEqual(2, intro.channels, "V4 OST intro must be stereo.");
-            Assert.AreEqual(2, loop.channels, "V4 OST loop must be stereo.");
-            Assert.AreEqual(2, overdrive.channels, "V4 OST overdrive stem must be stereo.");
-            Assert.AreEqual(282240, intro.samples, "V4 OST intro must be exact 4 bars (282,240 samples).");
-            Assert.AreEqual(3386880, loop.samples, "V4 OST loop must be exact 48 bars (3,386,880 samples).");
-            Assert.AreEqual(3386880, overdrive.samples, "V4 OST overdrive must be exact 48 bars (3,386,880 samples).");
+            // V5 150.000 BPM @ 44100 Hz: 2 bars = 141,120 samples (3.200s); 48 bars = 3,386,880 samples (76.800s)
+            Assert.AreEqual(44100, intro.frequency, "V5 OST intro must be 44.1 kHz.");
+            Assert.AreEqual(44100, loop.frequency, "V5 OST loop must be 44.1 kHz.");
+            Assert.AreEqual(44100, overdrive.frequency, "V5 OST overdrive stem must be 44.1 kHz.");
+            Assert.AreEqual(2, intro.channels, "V5 OST intro must be stereo.");
+            Assert.AreEqual(2, loop.channels, "V5 OST loop must be stereo.");
+            Assert.AreEqual(2, overdrive.channels, "V5 OST overdrive stem must be stereo.");
+            Assert.AreEqual(141120, intro.samples, "V5 OST intro must be exact 2 bars (141,120 samples / 3.200s).");
+            Assert.AreEqual(3386880, loop.samples, "V5 OST loop must be exact 48 bars (3,386,880 samples / 76.800s).");
+            Assert.AreEqual(3386880, overdrive.samples, "V5 OST overdrive must be exact 48 bars (3,386,880 samples / 76.800s).");
             Assert.AreEqual(loop.samples, overdrive.samples, "Loop and Overdrive stem sample counts must match identically for DSP phase lock.");
 
-            // Intro (6.40s) must stay CompressedInMemory + loadInBackground=false to prevent Beat E4 +80ms DSP underrun
+            // Intro (3.200s) must stay CompressedInMemory + loadInBackground=false to prevent Beat E4 DSP underrun
             var introImporter = AssetImporter.GetAtPath($"{phase2AudioRoot}/mus_boss2_eclipse_intro_01.ogg") as AudioImporter;
             Assert.IsNotNull(introImporter);
             Assert.IsFalse(introImporter.loadInBackground, "mus_boss2_eclipse_intro_01.ogg must NOT load in background.");

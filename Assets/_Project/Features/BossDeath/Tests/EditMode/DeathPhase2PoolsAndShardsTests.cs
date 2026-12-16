@@ -604,5 +604,136 @@ namespace DeadCells.BossDeath.Tests
             _pools.TickAll(0.10f);
             _pools.ReturnAllToPool();
         }
+
+        [Test]
+        public void EclipseBladeProjectile_Diagonal18DegBlade_UsesRotatedObbAngle_NoPhantomAabbHit()
+        {
+            _pools.Prewarm(null);
+
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, Vector2.zero);
+            BossDeathPlayerTestHarness.InvokePrivateMethod(player.Controller, "Start");
+            player.Health.Initialize(100, invulnerabilityAfterHit: 0f);
+            // Compact collider centered at transform position so OBB vs AABB geometry is unambiguous
+            player.Collider.size = new Vector2(0.16f, 0.16f);
+            player.Collider.offset = Vector2.zero;
+            player.Collider.edgeRadius = 0f;
+
+            float rad = 18f * Mathf.Deg2Rad;
+            Vector2 velocity = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * 10f;
+            Vector2 origin = new Vector2(0f, 3.0f);
+            Vector2 bladeSize = new Vector2(3.6f, 0.40f);
+
+            // 1. Negative control: player sits inside unrotated (angle=0) box at (1.50, 2.88),
+            //    but 0.27u OUTSIDE the rotated +18 deg OBB -> must NOT take phantom AABB damage.
+            player.Controller.TeleportTo(new Vector2(1.50f, 2.88f), 1);
+            Physics2D.SyncTransforms();
+
+            EclipseBladeProjectile missBlade = _pools.RentEclipseBlade();
+            missBlade.Activate(
+                origin: origin,
+                velocity: velocity,
+                hitboxSize: bladeSize,
+                lifetimeSeconds: 1.0f,
+                damage: 22,
+                targetMask: 1 << BossDeathPlayerTestHarness.PlayerLayer);
+
+            Assert.AreEqual(18f, missBlade.TravelAngleDeg, 0.05f, "Diagonal blade must store exact +18 deg travel angle.");
+            Assert.Less(Quaternion.Angle(missBlade.transform.rotation, Quaternion.Euler(0f, 0f, 18f)), 0.1f);
+
+            _pools.TickAll(0.001f);
+            Assert.AreEqual(100, player.Health.Current,
+                "Player inside unrotated AABB corner but outside rotated +18 deg OBB must take 0 damage.");
+            missBlade.ReturnToPool();
+
+            // 2. Positive control: player sits on rotated +18 deg tip (outside unrotated Y band [2.8, 3.2]) -> hits cleanly for 22 dmg.
+            Vector2 rotatedTip = origin + new Vector2(1.50f * Mathf.Cos(rad), 1.50f * Mathf.Sin(rad));
+            player.Controller.TeleportTo(rotatedTip, 1);
+            Physics2D.SyncTransforms();
+
+            EclipseBladeProjectile hitBlade = _pools.RentEclipseBlade();
+            hitBlade.Activate(
+                origin: origin,
+                velocity: velocity,
+                hitboxSize: bladeSize,
+                lifetimeSeconds: 1.0f,
+                damage: 22,
+                targetMask: 1 << BossDeathPlayerTestHarness.PlayerLayer);
+
+            _pools.TickAll(0.001f);
+            Assert.AreEqual(78, player.Health.Current,
+                "Player on rotated +18 deg OBB tip must take exact 22 blade damage.");
+            hitBlade.ReturnToPool();
+        }
+
+        [Test]
+        public void PrewarmNull_PlacesPoolsAtSceneRoot_ZeroBossMotionDrag_OnDisableRecalls_AndDisposeZeroOrphans()
+        {
+            BossDeathPhase2Data data = ScriptableObject.CreateInstance<BossDeathPhase2Data>();
+            _created.Add(data);
+            var boundsGo = new GameObject("Em08Bounds");
+            boundsGo.transform.SetParent(_root.transform);
+            DeathArenaBounds bounds = boundsGo.AddComponent<DeathArenaBounds>();
+            bounds.ConfigureFallbackBounds(-12.75f, 12.75f, 0f, 15f);
+
+            BossDeathPlayerTestHarness player = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(-4f, 0f));
+            BossDeathPlayerTestHarness.InvokePrivateMethod(player.Controller, "Start");
+
+            var bossGo = new GameObject("Em08BossPhase2");
+            bossGo.transform.SetParent(_root.transform);
+            bossGo.transform.position = new Vector3(2.0f, 3.0f, 0f);
+            bossGo.AddComponent<Health>();
+            bossGo.AddComponent<BoxCollider2D>();
+            var visGo = new GameObject("Visual");
+            visGo.transform.SetParent(bossGo.transform, false);
+            visGo.AddComponent<SpriteRenderer>();
+            visGo.AddComponent<Animator>();
+
+            DeathPhase2Controller boss = bossGo.AddComponent<DeathPhase2Controller>();
+            boss.AutoStepInUnityLifecycle = false;
+            boss.InitializeForTests(data, bounds, player.Controller, new SeededGameRandom(11u));
+            boss.BeginCombat();
+
+            BossSubEntityPools bossPools = boss.Context.Pools;
+            Assert.IsTrue(bossPools.IsPrewarmed);
+            Assert.IsNotNull(bossPools.PoolRoot);
+            Assert.IsNull(bossPools.PoolRoot.parent, "Prewarm(null) must place BossPhase2SubEntityPools at scene root (parent == null).");
+            GameObject poolRootGo = bossPools.PoolRoot.gameObject;
+
+            // Activate pooled sub-entities and verify moving Boss by (+12, +4) causes < 1e-5f drift
+            StormShardEntity shard = bossPools.RentStormShard();
+            shard.Activate(new Vector2(-2.5f, 2.0f));
+            SkyLightningPillarEntity pillar = bossPools.RentLightningPillar();
+            pillar.Activate(new Vector2(3.0f, 0f), 2.2f, 15f, 0.5f, 0.22f, 26, 1 << BossDeathPlayerTestHarness.PlayerLayer);
+            EclipseBladeProjectile blade = bossPools.RentEclipseBlade();
+            blade.Activate(new Vector2(0f, 2.5f), Vector2.right * 12f, new Vector2(1.8f, 0.9f), 2f, 22, 1 << BossDeathPlayerTestHarness.PlayerLayer);
+            EclipseAfterimageEntity afterimage = bossPools.RentAfterimage();
+            afterimage.Activate(new Vector2(-1.0f, 3.2f), null, false, Color.white, 0.5f);
+            EclipseSafeRingOverlay ring = bossPools.RentSafeRing();
+            ring.Activate(new Vector2(0f, 1.5f), 5.0f, 0.8f, Color.red);
+
+            Vector3 shardPos0 = shard.transform.position;
+            Vector3 pillarPos0 = pillar.transform.position;
+            Vector3 bladePos0 = blade.transform.position;
+            Vector3 afterimagePos0 = afterimage.transform.position;
+            Vector3 ringPos0 = ring.transform.position;
+            Assert.AreEqual(5, bossPools.TotalActiveCount);
+
+            bossGo.transform.position += new Vector3(12f, 4f, 0f);
+
+            Assert.Less(Vector3.Distance(shard.transform.position, shardPos0), 1e-5f, "Boss motion must cause zero StormShard drag.");
+            Assert.Less(Vector3.Distance(pillar.transform.position, pillarPos0), 1e-5f, "Boss motion must cause zero SkyLightningPillar drag.");
+            Assert.Less(Vector3.Distance(blade.transform.position, bladePos0), 1e-5f, "Boss motion must cause zero EclipseBlade drag.");
+            Assert.Less(Vector3.Distance(afterimage.transform.position, afterimagePos0), 1e-5f, "Boss motion must cause zero Afterimage drag.");
+            Assert.Less(Vector3.Distance(ring.transform.position, ringPos0), 1e-5f, "Boss motion must cause zero SafeRing drag.");
+
+            // OnDisable recalls every active pooled entity cleanly
+            bossGo.SetActive(false);
+            BossDeathPlayerTestHarness.InvokePrivateMethod(boss, "OnDisable");
+            Assert.AreEqual(0, bossPools.TotalActiveCount, "Deactivating Boss must recall all active pooled entities.");
+
+            // DestroyImmediate disposes scene-root pool leaving zero orphan root objects
+            UnityEngine.Object.DestroyImmediate(bossGo);
+            Assert.IsTrue(poolRootGo == null, "Destroying Boss must dispose BossPhase2SubEntityPools with 0 orphan roots.");
+        }
     }
 }

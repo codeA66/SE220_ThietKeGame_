@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.Threading;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
+using DeadCells.Core;
 using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.RunFlow;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -22,6 +24,8 @@ namespace DeadCells.BossDeath.Tests
         public void SetUp()
         {
             _root = new GameObject("__BossEncounterPhaseContractTests");
+            MenuPauseState.ResetForDomainReload();
+            CombatAudioHub.SetUnscaledClockOverrideForTests(null);
             RunSession.ClearContinuation();
             MinimapHud.SetSequenceBlocked(false);
             DarkFantasyHud.SetVisible(true);
@@ -33,6 +37,8 @@ namespace DeadCells.BossDeath.Tests
         [TearDown]
         public void TearDown()
         {
+            MenuPauseState.ResetForDomainReload();
+            CombatAudioHub.SetUnscaledClockOverrideForTests(null);
             RunSession.ClearContinuation();
             MinimapHud.SetSequenceBlocked(false);
             DarkFantasyHud.SetVisible(true);
@@ -294,7 +300,7 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(RigidbodyType2D.Dynamic, rig.Player.Body.bodyType);
             Assert.IsTrue(rig.Player.Input.enabled);
             Assert.IsFalse(rig.CameraFollow.IsFocusOverrideActive);
-            Assert.IsTrue(DarkFantasyHud.IsVisible);
+            Assert.IsFalse(DarkFantasyHud.IsVisible, "Dead player abort must NEVER resurrect hidden DarkFantasyHud.");
             Assert.IsFalse(MinimapHud.IsSequenceBlocked);
             Assert.IsFalse(rig.BossHud.IsVisible);
             Assert.IsNull(rig.BossHud.BoundHealth);
@@ -511,7 +517,7 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsFalse(rig.ShadowBackground.gameObject.activeSelf);
             Assert.IsFalse(rig.ShadowForeground.gameObject.activeSelf);
             Assert.IsFalse(rig.CameraFollow.IsFocusOverrideActive);
-            Assert.IsTrue(DarkFantasyHud.IsVisible);
+            Assert.IsFalse(DarkFantasyHud.IsVisible, "Dead player abort must NEVER resurrect hidden DarkFantasyHud.");
             Assert.IsFalse(MinimapHud.IsSequenceBlocked);
             Assert.AreEqual(1f, Time.timeScale, 1e-5f);
             Assert.IsFalse(rig.Player.Controller.IsInScriptedSequence);
@@ -1122,6 +1128,361 @@ namespace DeadCells.BossDeath.Tests
             hud.ResetPhaseTheme();
             Assert.AreEqual(defaultFillColor, fillImage.color);
             Assert.AreEqual(defaultTrailColor, trailImage.color);
+        }
+
+        [Test]
+        public void OnPlayerDied_DuringFakeVictoryTransitionFinalDefeatOrMutualKill_NeverResurrectsHudOrInput()
+        {
+            // Case A: Player dies mid-FakeVictoryLure -> Phase 2 Awakening handoff
+            {
+                EncounterRig rig = CreateEncounterRig(includeDeathBoss: false, maxBossHealth: 1000);
+                GameObject ambushGo = CreateObject("Em01AmbushA");
+                ambushGo.transform.position = new Vector3(11.25f, 7.5f, 0f);
+                BoxCollider2D ambushCol = ambushGo.AddComponent<BoxCollider2D>();
+                ambushCol.isTrigger = true;
+                ambushCol.size = new Vector2(2.5f, 15f);
+
+                rig.Encounter.Configure(
+                    runSession: rig.RunSession,
+                    player: rig.Player.Controller,
+                    bounds: rig.Bounds,
+                    bossHealthBarHud: rig.BossHud,
+                    fadeOverlay: rig.FadeOverlay,
+                    flashOverlay: rig.FlashOverlay,
+                    cameraFollow: rig.CameraFollow,
+                    hitStop: rig.HitStop,
+                    leftArenaWall: rig.LeftWall,
+                    rightArenaWall: rig.RightWall,
+                    bossDoorWall: rig.BossDoorWall,
+                    bossDoorCollider: rig.BossDoorWall.WallCollider,
+                    exitTrigger: rig.ExitTrigger,
+                    data: rig.Data,
+                    playerInput: rig.Player.Input,
+                    phaseHandoffMode: EncounterPhaseHandoffMode.FakeVictoryExitAmbush,
+                    phase2AmbushTrigger: ambushCol);
+
+                FakeDefeatInfoBossPhase phase1 = CreateFakeDefeatInfoPhase("em01-p1", "Death", 1000);
+                FakeDefeatInfoBossPhase phase2 = CreateFakeDefeatInfoPhase("em01-p2", "DEATH, STORM-CROWNED", 1750);
+                var pendingTransition = new AwaitableCompletionSource();
+                rig.Encounter.PhaseTransitionSequence = (_, _, ct) =>
+                {
+                    ct.Register(() => pendingTransition.TrySetCanceled());
+                    return pendingTransition.Awaitable;
+                };
+
+                rig.Encounter.SetPhases(new IBossPhase[] { phase1, phase2 });
+                rig.Encounter.StartEncounter();
+                phase1.RaisePhaseCompleted();
+                Assert.AreEqual(BossEncounterState.FakeVictoryLure, rig.Encounter.State);
+
+                rig.Player.Controller.TeleportTo(new Vector2(12.0f, 0f), 1);
+                BossDeathPlayerTestHarness.InvokePrivateMethod(rig.Encounter, "Update");
+                Assert.AreEqual(BossEncounterState.Phase2Awakening, rig.Encounter.State);
+
+                // Simulate DefeatScreen hiding HUD & disabling input as Player dies mid-transition
+                DarkFantasyHud.SetVisible(false);
+                rig.Player.Input.enabled = false;
+                Assert.IsTrue(rig.Player.Health.TakeDamage(new DamageInfo(
+                    999, -1, 0f, 0f, false, _root, bypassDamageFilter: true, bypassInvulnerability: true)));
+
+                Assert.IsFalse(rig.Encounter.CanRestoreLivePlayerHudAndControl());
+                Assert.AreEqual(BossEncounterState.Aborted, rig.Encounter.State);
+                Assert.IsFalse(DarkFantasyHud.IsVisible, "Case A: Player death mid-Phase2Awakening must NEVER resurrect DarkFantasyHud.");
+                Assert.IsFalse(rig.Player.Input.enabled, "Case A: Player death mid-Phase2Awakening must NEVER re-enable PlayerInputReader.");
+            }
+
+            // Case B: Player dies mid-Final Defeat sequence
+            {
+                EncounterRig rig = CreateEncounterRig(includeDeathBoss: true, maxBossHealth: 1000);
+                var pendingDefeat = new AwaitableCompletionSource();
+                rig.DeathBoss.DefeatSequenceRunner = ct =>
+                {
+                    ct.Register(() => pendingDefeat.TrySetCanceled());
+                    return pendingDefeat.Awaitable;
+                };
+
+                rig.Encounter.StartEncounter();
+                Assert.IsTrue(rig.DeathBoss.Health.TakeDamage(new DamageInfo(5000, 1, 0f, 0f, true, rig.Player.PlayerGo)));
+                Assert.IsTrue(rig.Encounter.DefeatStarted);
+
+                DarkFantasyHud.SetVisible(false);
+                rig.Player.Input.enabled = false;
+                Assert.IsTrue(rig.Player.Health.TakeDamage(new DamageInfo(
+                    999, -1, 0f, 0f, false, _root, bypassDamageFilter: true, bypassInvulnerability: true)));
+
+                Assert.IsFalse(rig.Encounter.CanRestoreLivePlayerHudAndControl());
+                Assert.IsFalse(DarkFantasyHud.IsVisible, "Case B: Player death mid-FinalDefeat must NEVER resurrect DarkFantasyHud.");
+                Assert.IsFalse(rig.Player.Input.enabled, "Case B: Player death mid-FinalDefeat must NEVER re-enable PlayerInputReader.");
+                Assert.IsFalse(rig.Encounter.IsExitUnlocked);
+            }
+
+            // Case C: Mutual kill (Boss & Player die inside the same defeat completion frame) + DeathContext guard
+            {
+                EncounterRig rig = CreateEncounterRig(includeDeathBoss: true, maxBossHealth: 1000);
+                rig.DeathBoss.DefeatSequenceRunner = _ =>
+                {
+                    DarkFantasyHud.SetVisible(false);
+                    rig.Player.Input.enabled = false;
+                    rig.Player.Health.TakeDamage(new DamageInfo(
+                        999, -1, 0f, 0f, false, _root, bypassDamageFilter: true, bypassInvulnerability: true));
+                    return BossUnscaledWait.Completed();
+                };
+
+                rig.Encounter.StartEncounter();
+                Assert.IsTrue(rig.DeathBoss.Health.TakeDamage(new DamageInfo(5000, 1, 0f, 0f, true, rig.Player.PlayerGo)));
+
+                Assert.IsFalse(rig.Encounter.CanRestoreLivePlayerHudAndControl());
+                Assert.IsFalse(DarkFantasyHud.IsVisible, "Case C: Mutual kill must NEVER resurrect DarkFantasyHud.");
+                Assert.IsFalse(rig.Player.Input.enabled, "Case C: Mutual kill must NEVER re-enable PlayerInputReader.");
+
+                rig.DeathBoss.Context.RestoreCameraAndHud(snapCamera: true, restoreBossHud: false);
+                Assert.IsFalse(DarkFantasyHud.IsVisible, "DeathContext.RestoreCameraAndHud must respect dead player HUD immunity.");
+            }
+
+            // Positive Control: Living player completes final defeat -> HUD and Input restore cleanly
+            {
+                EncounterRig liveRig = CreateEncounterRig(includeDeathBoss: true, maxBossHealth: 1000);
+                liveRig.DeathBoss.DefeatSequenceRunner = _ => BossUnscaledWait.Completed();
+                liveRig.Encounter.StartEncounter();
+                DarkFantasyHud.SetVisible(false);
+
+                Assert.IsTrue(liveRig.DeathBoss.Health.TakeDamage(new DamageInfo(5000, 1, 0f, 0f, true, liveRig.Player.PlayerGo)));
+
+                Assert.IsTrue(liveRig.Encounter.CanRestoreLivePlayerHudAndControl());
+                Assert.IsTrue(DarkFantasyHud.IsVisible, "Positive control: Living player completion must restore DarkFantasyHud.");
+                Assert.IsTrue(liveRig.Player.Input.enabled, "Positive control: Living player completion must keep PlayerInputReader enabled.");
+                Assert.IsTrue(liveRig.Encounter.IsExitUnlocked);
+            }
+        }
+
+        [Test]
+        public void BossEncounterUpdate_WhenMenuPaused_BlocksTriggers_FreezesFades_PausesVoSfx_AndKeepsMusicTransition()
+        {
+            // 1. Both _hitStop == null and non-null paths respect MenuPauseState.IsPaused
+            EncounterRig rig = CreateEncounterRig(includeDeathBoss: true, maxBossHealth: 1000);
+            GameObject ambushGo = CreateObject("Em02Ambush");
+            ambushGo.transform.position = new Vector3(11.25f, 7.5f, 0f);
+            BoxCollider2D ambushCol = ambushGo.AddComponent<BoxCollider2D>();
+            ambushCol.isTrigger = true;
+            ambushCol.size = new Vector2(2.5f, 15f);
+
+            AudioSource introSrc = CreateObject("Em02IntroSrc").AddComponent<AudioSource>();
+            AudioSource loopSrc = CreateObject("Em02LoopSrc").AddComponent<AudioSource>();
+            AudioSource sfxSrc = CreateObject("Em02SfxSrc").AddComponent<AudioSource>();
+            AudioSource voSrc = CreateObject("Em02VoSrc").AddComponent<AudioSource>();
+
+            // Configure with _hitStop == null explicitly to test null-HitStop MenuPauseState authority
+            rig.Encounter.Configure(
+                runSession: rig.RunSession,
+                player: rig.Player.Controller,
+                bounds: rig.Bounds,
+                bossHealthBarHud: rig.BossHud,
+                fadeOverlay: rig.FadeOverlay,
+                flashOverlay: rig.FlashOverlay,
+                cameraFollow: rig.CameraFollow,
+                hitStop: null,
+                leftArenaWall: rig.LeftWall,
+                rightArenaWall: rig.RightWall,
+                bossDoorWall: rig.BossDoorWall,
+                bossDoorCollider: rig.BossDoorWall.WallCollider,
+                exitTrigger: rig.ExitTrigger,
+                data: rig.Data,
+                playerInput: rig.Player.Input,
+                musicIntroSource: introSrc,
+                musicLoopSource: loopSrc,
+                sfxSource: sfxSrc,
+                phaseHandoffMode: EncounterPhaseHandoffMode.FakeVictoryExitAmbush,
+                phase2AmbushTrigger: ambushCol,
+                voSource: voSrc);
+
+            // A) Room Intro trigger blocked while MenuPauseState.IsPaused (with _hitStop == null)
+            rig.Bounds.RoomDeathTrigger.transform.position = new Vector3(-4f, 0f, 0f);
+            if (rig.Bounds.RoomDeathTrigger is BoxCollider2D roomBox)
+            {
+                roomBox.size = new Vector2(4f, 6f);
+            }
+            rig.Player.Controller.TeleportTo(new Vector2(-4f, 0f), 1);
+            Physics2D.SyncTransforms();
+
+            MenuPauseState.Acquire();
+            Time.timeScale = 0f;
+            BossDeathPlayerTestHarness.SetPrivateField(rig.Encounter, "_waitingForLoopTransition", true);
+
+            BossDeathPlayerTestHarness.InvokePrivateMethod(rig.Encounter, "Update");
+
+            Assert.IsFalse(rig.Encounter.EncounterStarted, "RoomDeathTrigger must NOT fire while MenuPauseState.IsPaused.");
+            Assert.IsFalse(rig.Encounter.IsSequenceRunning);
+            Assert.IsTrue(BossDeathPlayerTestHarness.GetPrivateField<bool>(rig.Encounter, "_wasMenuPaused"),
+                "Update() must latch _wasMenuPaused and pause active cutscene VO/SFX sources.");
+            Assert.IsFalse(BossDeathPlayerTestHarness.GetPrivateField<bool>(rig.Encounter, "_waitingForLoopTransition"),
+                "UpdateMusicLoopTransition() must still run while menu-paused so music transitions never stall.");
+
+            // ResetNonMenuHitStop(null) and DeathContext.CancelNonMenuHitStop() must keep Time.timeScale == 0f
+            BossEncounterController.ResetNonMenuHitStop(null);
+            Assert.AreEqual(0f, Time.timeScale, 1e-5f, "ResetNonMenuHitStop(null) must preserve MenuPauseState Time.timeScale == 0f.");
+            rig.DeathBoss.Context.CancelNonMenuHitStop();
+            Assert.AreEqual(0f, Time.timeScale, 1e-5f, "DeathContext.CancelNonMenuHitStop() must preserve MenuPauseState Time.timeScale == 0f.");
+
+            // HitStop.Update() finishing a combat freeze while MenuPauseState.IsPaused must keep Time.timeScale == 0f
+            HitStop hs = rig.HitStop;
+            hs.Trigger(0.25f);
+            BossDeathPlayerTestHarness.SetPrivateField(hs, "_resumeAt", Time.unscaledTime - 0.10f);
+            BossDeathPlayerTestHarness.InvokePrivateMethod(hs, "Update");
+            Assert.AreEqual(0f, Time.timeScale, 1e-5f, "Expired combat HitStop must NOT restore Time.timeScale while MenuPauseState.IsPaused.");
+
+            MenuPauseState.Release();
+            Time.timeScale = 1f;
+
+            // B) Ambush trigger + audio fades frozen while MenuPauseState.IsPaused (with non-null HitStop)
+            BossDeathPlayerTestHarness.SetPrivateField(rig.Encounter, "_hitStop", hs);
+            FakeDefeatInfoBossPhase phase1 = CreateFakeDefeatInfoPhase("em02-p1", "Death", 1000);
+            FakeDefeatInfoBossPhase phase2 = CreateFakeDefeatInfoPhase("em02-p2", "DEATH, STORM-CROWNED", 1750);
+            var pendingSeqE = new AwaitableCompletionSource();
+            rig.Encounter.PhaseTransitionSequence = (_, _, ct) =>
+            {
+                ct.Register(() => pendingSeqE.TrySetCanceled());
+                return pendingSeqE.Awaitable;
+            };
+            rig.Encounter.SetPhases(new IBossPhase[] { phase1, phase2 });
+            rig.Encounter.StartEncounter();
+            phase1.RaisePhaseCompleted();
+            Assert.AreEqual(BossEncounterState.FakeVictoryLure, rig.Encounter.State);
+
+            // Seed active VO duck fade + place player inside ambush zone
+            AudioSettingsService.SetVoDuckNormalized(0.95f);
+            BossDeathPlayerTestHarness.SetPrivateField(rig.Encounter, "_voDuckCurrent", 0.95f);
+            BossDeathPlayerTestHarness.SetPrivateField(rig.Encounter, "_voDuckActive", false);
+            rig.Player.Controller.TeleportTo(new Vector2(12.1f, 0f), 1);
+
+            MenuPauseState.Acquire();
+            Time.timeScale = 0f;
+            BossDeathPlayerTestHarness.InvokePrivateMethod(rig.Encounter, "Update");
+
+            Assert.AreEqual(BossEncounterState.FakeVictoryLure, rig.Encounter.State,
+                "Ambush trigger must NOT fire while MenuPauseState.IsPaused.");
+            Assert.IsFalse(rig.Encounter.IsSequenceRunning);
+            Assert.AreEqual(0.95f, AudioSettingsService.VoDuckNormalized, 1e-4f,
+                "VO duck audio fades must freeze while MenuPauseState.IsPaused.");
+
+            // Positive Control: Release MenuPauseState -> Update() resumes cleanly and fires Ambush
+            MenuPauseState.Release();
+            Time.timeScale = 1f;
+            BossDeathPlayerTestHarness.InvokePrivateMethod(rig.Encounter, "Update");
+
+            Assert.IsFalse(BossDeathPlayerTestHarness.GetPrivateField<bool>(rig.Encounter, "_wasMenuPaused"));
+            Assert.AreEqual(BossEncounterState.Phase2Awakening, rig.Encounter.State,
+                "Releasing MenuPauseState must allow Ambush trigger to fire cleanly.");
+            Assert.IsTrue(rig.Encounter.IsSequenceRunning);
+            pendingSeqE.TrySetCanceled();
+        }
+
+        [Test]
+        public void Phase2Music_PreloadsAllThreeClipsAtFakeVictory_AndQuantizesOverdriveToDataDrivenBarSeconds()
+        {
+            EncounterRig rig = CreateEncounterRig(includeDeathBoss: false, maxBossHealth: 1000);
+            BossDeathPhase2Data phase2Data = ScriptableObject.CreateInstance<BossDeathPhase2Data>();
+            _created.Add(phase2Data);
+
+            const string p2AudioRoot = "Assets/_Project/Features/BossDeath/Audio/Phase2";
+            AudioClip introClip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{p2AudioRoot}/mus_boss2_eclipse_intro_01.ogg")
+                ?? AudioClip.Create("p2_intro_mock", 141120, 2, 44100, false);
+            AudioClip loopClip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{p2AudioRoot}/mus_boss2_eclipse_loop_01.ogg")
+                ?? AudioClip.Create("p2_loop_mock", 3386880, 2, 44100, false);
+            AudioClip overdriveClip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{p2AudioRoot}/mus_boss2_overdrive_stem_01.ogg")
+                ?? AudioClip.Create("p2_over_mock", 3386880, 2, 44100, false);
+            AudioClip sharedSfxClip = AudioClip.Create("em10_shared_clip", 4410, 1, 44100, false);
+            _created.Add(sharedSfxClip);
+
+            BossDeathPlayerTestHarness.SetPrivateField(phase2Data.Audio, "_eclipseIntroMusic", introClip);
+            BossDeathPlayerTestHarness.SetPrivateField(phase2Data.Audio, "_eclipseLoopMusic", loopClip);
+            BossDeathPlayerTestHarness.SetPrivateField(phase2Data.Audio, "_overdriveStemMusic", overdriveClip);
+
+            Assert.AreEqual(141120, introClip.samples, "V5 intro must be exact 2 bars (141,120 samples).");
+            Assert.AreEqual(1.60f, phase2Data.Audio.OverdriveQuantizeBarSeconds, 1e-4f);
+
+            AudioSource introSrc = CreateObject("Em10Intro").AddComponent<AudioSource>();
+            AudioSource loopSrc = CreateObject("Em10Loop").AddComponent<AudioSource>();
+            AudioSource overSrc = CreateObject("Em10Overdrive").AddComponent<AudioSource>();
+            overSrc.clip = overdriveClip;
+
+            rig.Encounter.Configure(
+                runSession: rig.RunSession,
+                player: rig.Player.Controller,
+                bounds: rig.Bounds,
+                bossHealthBarHud: rig.BossHud,
+                fadeOverlay: rig.FadeOverlay,
+                flashOverlay: rig.FlashOverlay,
+                cameraFollow: rig.CameraFollow,
+                hitStop: rig.HitStop,
+                leftArenaWall: rig.LeftWall,
+                rightArenaWall: rig.RightWall,
+                bossDoorWall: rig.BossDoorWall,
+                bossDoorCollider: rig.BossDoorWall.WallCollider,
+                exitTrigger: rig.ExitTrigger,
+                data: rig.Data,
+                playerInput: rig.Player.Input,
+                musicIntroSource: introSrc,
+                musicLoopSource: loopSrc,
+                phaseHandoffMode: EncounterPhaseHandoffMode.FakeVictoryExitAmbush,
+                musicOverdriveSource: overSrc,
+                phase2Data: phase2Data);
+
+            // 1. UnlockFakeVictoryDoor() preloads all 3 Phase 2 music clips cleanly
+            rig.Encounter.UnlockFakeVictoryDoor();
+            Assert.AreNotEqual(AudioDataLoadState.Failed, introClip.loadState);
+            Assert.AreNotEqual(AudioDataLoadState.Failed, loopClip.loadState);
+            Assert.AreNotEqual(AudioDataLoadState.Failed, overdriveClip.loadState);
+
+            // 2. Overdrive bar quantization uses data-driven OverdriveQuantizeBarSeconds (not hardcoded 1.60s)
+            BossDeathPlayerTestHarness.SetPrivateField(rig.Encounter, "_bossMusicPlaying", true);
+            double nowDsp = AudioSettings.dspTime;
+
+            // Default 1.60s bar: at elapsed 1.00s -> next bar offset = 0.60s
+            BossDeathPlayerTestHarness.SetPrivateField(rig.Encounter, "_phase2LoopStartDsp", nowDsp - 1.00);
+            rig.Encounter.TriggerPhase2OverdriveStem();
+            double defaultOffset = rig.Encounter.Phase2OverdriveFadeStartDsp - nowDsp;
+            Assert.AreEqual(0.60, defaultOffset, 0.08,
+                $"Expected ~0.60s bar quantization for 1.60s bar at elapsed 1.00s, got {defaultOffset:F3}s.");
+
+            // Custom 2.20s bar: at elapsed 1.50s -> next bar offset = 0.70s (hardcoded 1.60s would give 0.10s!)
+            BossDeathPlayerTestHarness.SetPrivateField(phase2Data.Audio, "_overdriveQuantizeBarSeconds", 2.20f);
+            nowDsp = AudioSettings.dspTime;
+            BossDeathPlayerTestHarness.SetPrivateField(rig.Encounter, "_phase2LoopStartDsp", nowDsp - 1.50);
+            rig.Encounter.TriggerPhase2OverdriveStem();
+            double customOffset = rig.Encounter.Phase2OverdriveFadeStartDsp - nowDsp;
+            Assert.AreEqual(0.70, customOffset, 0.08,
+                $"Overdrive quantization must honor data-driven OverdriveQuantizeBarSeconds=2.20s (~0.70s), got {customOffset:F3}s.");
+
+            // 3. CombatAudioHub Ambience vs SfxGameplay bus cooldown isolation
+            GameObject hubGo = null;
+            if (!CombatAudioHub.HasInstance)
+            {
+                hubGo = CreateObject("Em10CombatAudioHub");
+                CombatAudioHub hub = hubGo.AddComponent<CombatAudioHub>();
+                BossDeathPlayerTestHarness.InvokePrivateMethod(hub, "Awake");
+            }
+
+            try
+            {
+                CombatAudioHub.SetUnscaledClockOverrideForTests(500.0);
+                Assert.IsTrue(
+                    CombatAudioHub.PlayClip(sharedSfxClip, volume: 0.4f, priority: AudioPriority.Low, bus: AudioBus.Ambience),
+                    "First Ambience clip play must succeed.");
+                Assert.IsFalse(
+                    CombatAudioHub.PlayClip(sharedSfxClip, volume: 0.4f, priority: AudioPriority.Low, bus: AudioBus.Ambience),
+                    "Duplicate same-bus Ambience clip inside 40ms cooldown must be throttled.");
+                Assert.IsTrue(
+                    CombatAudioHub.PlayClip(sharedSfxClip, volume: 0.9f, priority: AudioPriority.Critical, bus: AudioBus.SfxGameplay),
+                    "Same clip on SfxGameplay bus must NOT be swallowed by Ambience bus cooldown.");
+            }
+            finally
+            {
+                CombatAudioHub.SetUnscaledClockOverrideForTests(null);
+                if (hubGo != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(hubGo);
+                }
+            }
         }
 
         private sealed class EncounterRig

@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
+using DeadCells.Core;
 using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
@@ -29,6 +30,7 @@ namespace DeadCells.BossDeath.Tests
         {
             _root = new GameObject("__Phase2SequencesTests");
             _created.Add(_root);
+            MenuPauseState.ResetForDomainReload();
             Time.timeScale = 1f;
             AudioSettingsService.SetVoDuckNormalized(0f);
         }
@@ -38,6 +40,7 @@ namespace DeadCells.BossDeath.Tests
         {
             BossDamagePopup.ClearPoolForTests();
             AudioSettingsService.SetVoDuckNormalized(0f);
+            MenuPauseState.ResetForDomainReload();
             for (int i = _created.Count - 1; i >= 0; i--)
             {
                 if (_created[i] != null)
@@ -94,37 +97,204 @@ namespace DeadCells.BossDeath.Tests
         }
 
         [Test]
-        public void Phase2AwakeningSequence_HoldToSkip_SnapsAtomically_AndRespectsMenuPause()
+        public void Phase2AwakeningAndTrueDefeat_HoldToSkip_StopsVoSfx_ReleasesVoDuck_SwapsAmbience_AndClearsStrayProjectiles()
         {
+            // Verify Phase 2 overhaul timing & geometry constants
+            Assert.AreEqual(3.45f, Phase2AwakeningSequence.AwakenAnchorHeightY, 1e-4f);
+            Assert.AreEqual(0.072f, Phase2AwakeningSequence.HudLetterboxLiftAnchorY, 1e-4f);
+
+            // --- Part 1: Mid-E1 Hold-to-Skip via Phase2AwakeningSequence ---
             SequenceFixture fix = CreateFixture();
+            AudioClip stormClip = AudioClip.Create("amb_storm_test", 4410, 2, 44100, false);
+            AudioClip crownClip = AudioClip.Create("sfx_crown_test", 4410, 1, 44100, false);
+            _created.Add(stormClip);
+            _created.Add(crownClip);
+            BossDeathPlayerTestHarness.SetPrivateField(fix.Phase2Data.Audio, "_eclipseStormAmbience", stormClip);
+            BossDeathPlayerTestHarness.SetPrivateField(fix.Phase2Data.Audio, "_crownDropSfx", crownClip);
+
+            Transform p1Visual = fix.Phase1.transform.Find("Visual");
+            Assert.IsNotNull(p1Visual);
+            p1Visual.localRotation = Quaternion.Euler(0f, 0f, 8f);
+            AudioSettingsService.SetVoDuckNormalized(1f);
+
             bool skipIntroUsed = false;
+            int stopAudioCalls = 0;
+            int clearStrayCalls = 0;
+            AudioClip lastSwappedAmbience = null;
+            int waitStep = 0;
 
             var seq = new Phase2AwakeningSequence();
-            var settings = BuildAwakeningSettings(fix, skipHeld: true);
-            settings.StartPhase2Music = skip =>
+            var settings = BuildAwakeningSettings(fix, skipHeld: false);
+            settings.StartPhase2Music = skip => skipIntroUsed = skip;
+            settings.StopCutsceneAudioAndVo = stopMusic =>
             {
-                skipIntroUsed = skip;
-                // Menu pause negative control: ResetNonMenuHitStop in finally must NEVER clobber Time.timeScale == 0f while paused
-                fix.HitStop.SetMenuPaused(true);
-                Time.timeScale = 0f;
+                stopAudioCalls++;
+                fix.Encounter.StopCutsceneAudioAndReleaseVoDuck(stopMusic);
+            };
+            settings.ClearStrayProjectiles = () => clearStrayCalls++;
+            settings.SwapArenaAmbience = (clip, _, _) =>
+            {
+                if (clip != null)
+                {
+                    lastSwappedAmbience = clip;
+                }
+            };
+            settings.WaitUnscaled = (_, _) =>
+            {
+                waitStep++;
+                // Allow Beat E1 to put Hero into Flinch pose, then hold skip mid-E1
+                if (waitStep == 2)
+                {
+                    Assert.AreEqual(PlayerCutscenePose.Flinch, fix.Player.Controller.CurrentCutscenePose);
+                    SetSkipHeld(fix.Player.Input, true);
+                }
+
+                return BossUnscaledWait.Completed();
             };
 
             Awaitable<bool> task = seq.RunAsync(settings, CancellationToken.None);
             Assert.IsTrue(task.GetAwaiter().IsCompleted);
             Assert.IsTrue(task.GetAwaiter().GetResult());
 
-            Assert.IsTrue(seq.WasSkipped);
-            Assert.IsTrue(seq.AppliedSnap);
-            Assert.IsTrue(skipIntroUsed);
+            Assert.IsTrue(seq.WasSkipped, "Mid-E1 Hold-to-Skip must skip Sequence E.");
+            Assert.IsTrue(seq.AppliedSnap, "Mid-E1 Hold-to-Skip must snap atomically.");
+            Assert.IsTrue(skipIntroUsed, "Skipped Sequence E must pass skipIntro=true.");
+            Assert.GreaterOrEqual(stopAudioCalls, 1, "Skipped Sequence E must stop cutscene VO/SFX.");
+            Assert.GreaterOrEqual(clearStrayCalls, 1, "Sequence E skip must clear stray projectiles.");
+            Assert.AreSame(stormClip, lastSwappedAmbience, "Sequence E skip must swap ambience to EclipseStormAmbience.");
+            Assert.AreEqual(0f, AudioSettingsService.VoDuckNormalized, 1e-4f, "Sequence E skip must release VO ducking to 0f.");
+            Assert.AreEqual(PlayerCutscenePose.Neutral, fix.Player.Controller.CurrentCutscenePose,
+                "Sequence E skip must clear Hero cutscene pose.");
+            Assert.IsFalse(fix.Player.Animator.GetBool("Hurt"), "Sequence E skip must clear Hero Hurt bool.");
+            Assert.IsFalse(fix.Player.Animator.GetBool("Crouching"), "Sequence E skip must clear Hero Crouching bool.");
+            Assert.Less(Quaternion.Angle(p1Visual.localRotation, Quaternion.identity), 1e-3f,
+                "Sequence E skip must restore Phase 1 visual rotation to identity.");
             Assert.IsFalse(fix.Phase1.gameObject.activeSelf);
             Assert.IsFalse(fix.Phase2.Context.IsBossVisualHidden);
             Assert.AreEqual(0f, fix.TitleGroup.alpha, 1e-4f);
             Assert.AreEqual(0f, fix.Letterbox.CurrentBarAmount, 1e-4f);
             Assert.AreEqual(1f, fix.BossHud.CurrentFillFraction, 1e-4f);
-            Assert.AreEqual(0f, Time.timeScale, 1e-4f, "Menu pause timeScale must stay 0f.");
 
-            fix.HitStop.SetMenuPaused(false);
+            // Real MenuPauseState negative control (even when HitStop is null): finally block must preserve Time.timeScale == 0f
+            var pauseSeq = new Phase2AwakeningSequence();
+            var pauseSettings = BuildAwakeningSettings(fix, skipHeld: true);
+            pauseSettings.HitStop = null;
+            pauseSettings.StartPhase2Music = _ =>
+            {
+                MenuPauseState.Acquire();
+                Time.timeScale = 0f;
+            };
+            Assert.IsTrue(pauseSeq.RunAsync(pauseSettings, CancellationToken.None).GetAwaiter().GetResult());
+            Assert.IsTrue(MenuPauseState.IsPaused);
+            Assert.AreEqual(0f, Time.timeScale, 1e-4f, "MenuPauseState pause must keep Time.timeScale == 0f even when HitStop is null.");
+            MenuPauseState.Release();
             Time.timeScale = 1f;
+
+            // --- Part 2: Mid-F2 Hold-to-Skip via P2TrueDefeatState ---
+            SequenceFixture defeatFix = CreateFixture();
+            AudioSettingsService.SetVoDuckNormalized(1f);
+            int defeatStopAudioCalls = 0;
+            bool defeatStoppedMusic = false;
+            int defeatClearStrayCalls = 0;
+            int dawnRestoreCalls = 0;
+            int f2Step = 0;
+
+            defeatFix.Phase2.TrueDefeatState.StopCutsceneAudioAndVo = stopMusic =>
+            {
+                defeatStopAudioCalls++;
+                defeatStoppedMusic |= stopMusic;
+                defeatFix.Encounter.StopCutsceneAudioAndReleaseVoDuck(stopMusic);
+            };
+            defeatFix.Phase2.TrueDefeatState.ClearStrayProjectiles = () => defeatClearStrayCalls++;
+            defeatFix.Phase2.TrueDefeatState.RestoreCalmDawnAmbience = _ => dawnRestoreCalls++;
+            defeatFix.Phase2.TrueDefeatState.UnscaledDeltaTimeProvider = () => 0.1f;
+            defeatFix.Phase2.TrueDefeatState.WaitUnscaled = (_, _) =>
+            {
+                f2Step++;
+                // F1 is 0.65s (~7 ticks); at step 10 we are cleanly inside Beat F2
+                if (f2Step == 10)
+                {
+                    SetSkipHeld(defeatFix.Player.Input, true);
+                }
+
+                return BossUnscaledWait.Completed();
+            };
+
+            SetSkipHeld(defeatFix.Player.Input, false);
+            defeatFix.Player.Controller.SetCutscenePose(PlayerCutscenePose.BraceCrouch);
+            Awaitable f2Task = defeatFix.Phase2.RunDefeatSequenceAsync(CancellationToken.None);
+            Assert.IsTrue(f2Task.GetAwaiter().IsCompleted);
+            Assert.IsTrue(defeatFix.Phase2.TrueDefeatState.WasSkipped, "Mid-F2 Hold-to-Skip must mark P2TrueDefeatState.WasSkipped.");
+            Assert.IsTrue(defeatFix.Phase2.TrueDefeatState.RestoredDawnAmbience, "Mid-F2 skip must record RestoredDawnAmbience.");
+            Assert.GreaterOrEqual(defeatStopAudioCalls, 1, "Mid-F2 skip must call StopCutsceneAudioAndVo.");
+            Assert.IsTrue(defeatStoppedMusic, "Mid-F2 skip must stop boss music cleanly.");
+            Assert.GreaterOrEqual(defeatClearStrayCalls, 1, "Mid-F2 skip must call ClearStrayProjectiles.");
+            Assert.GreaterOrEqual(dawnRestoreCalls, 1, "Mid-F2 skip must restore calm dawn ambience.");
+            Assert.AreEqual(0f, AudioSettingsService.VoDuckNormalized, 1e-4f, "Mid-F2 skip must release VO ducking.");
+            Assert.AreEqual(PlayerCutscenePose.Neutral, defeatFix.Player.Controller.CurrentCutscenePose);
+            Assert.IsFalse(defeatFix.Player.Animator.GetBool("Hurt"));
+            Assert.IsFalse(defeatFix.Player.Animator.GetBool("Crouching"));
+
+            // --- Part 3: Unskipped F4 CrownDropSfx sync (progress >= 0.32f / t=3.65s, NOT t=3.25s) ---
+            SequenceFixture crownFix = CreateFixture();
+            BossDeathPlayerTestHarness.SetPrivateField(crownFix.Phase2Data.Audio, "_crownDropSfx", crownClip);
+            SetSkipHeld(crownFix.Player.Input, false);
+
+            var crownSeq = new Phase2TrueDefeatSequence();
+            int f4TicksAfterSpawn = 0;
+            bool sawSpawnWithoutSfx = false;
+            int sfxFireTickInF4 = -1;
+            bool impactedWhenSfxFired = false;
+
+            var crownSettings = new Phase2TrueDefeatSequence.Settings
+            {
+                Phase2Controller = crownFix.Phase2,
+                Phase2Data = crownFix.Phase2Data,
+                BossTransform = crownFix.Phase2.transform,
+                Player = crownFix.Player.Controller,
+                PlayerInput = crownFix.Player.Input,
+                Bounds = crownFix.Bounds,
+                LeftArenaWall = crownFix.LeftWall,
+                RightArenaWall = crownFix.RightWall,
+                BossHealthBarHud = crownFix.BossHud,
+                BossTitleCanvasGroup = crownFix.TitleGroup,
+                Letterbox = crownFix.Letterbox,
+                ScreenFlashOverlay = crownFix.Flash,
+                CameraFollow = crownFix.CameraFollow,
+                HitStop = crownFix.HitStop,
+                SkyRig = crownFix.SkyRig,
+                ContactShadow = crownFix.ContactShadow,
+                SfxSource = crownFix.SfxSource,
+                VoSource = crownFix.VoSource,
+                UnscaledDeltaTimeProvider = () => 0.05f,
+                WaitUnscaled = (_, _) =>
+                {
+                    if (crownSeq.SpawnedStormCrownProp)
+                    {
+                        f4TicksAfterSpawn++;
+                        if (f4TicksAfterSpawn == 1 && !crownSeq.CrownDropSfxPlayed && !crownSeq.StormCrownImpactedFloor)
+                        {
+                            sawSpawnWithoutSfx = true;
+                        }
+
+                        if (sfxFireTickInF4 < 0 && crownSeq.CrownDropSfxPlayed)
+                        {
+                            sfxFireTickInF4 = f4TicksAfterSpawn;
+                            impactedWhenSfxFired = crownSeq.StormCrownImpactedFloor;
+                        }
+                    }
+
+                    return BossUnscaledWait.Completed();
+                }
+            };
+
+            Assert.IsTrue(crownSeq.RunAsync(crownSettings, CancellationToken.None).GetAwaiter().GetResult());
+            Assert.IsTrue(sawSpawnWithoutSfx, "CrownDropSfx must NOT fire at F4 progress 0.0 (t=3.25s) before floor impact.");
+            Assert.GreaterOrEqual(sfxFireTickInF4, 7,
+                $"CrownDropSfx must fire at progress >= 0.32f (t=3.65s, ~8 ticks @ 0.05s into F4), fired at tick {sfxFireTickInF4}.");
+            Assert.LessOrEqual(sfxFireTickInF4, 10,
+                $"CrownDropSfx fired too late at tick {sfxFireTickInF4} into F4.");
+            Assert.IsTrue(impactedWhenSfxFired, "CrownDropSfx must coincide with StormCrownImpactedFloor.");
         }
 
         [Test]
@@ -174,7 +344,7 @@ namespace DeadCells.BossDeath.Tests
         public void Phase2TrueDefeatSequence_DissolvesToZeroCorpse_SetsDawnSky_AndSnapsOnSkip()
         {
             SequenceFixture fix = CreateFixture();
-            fix.Phase2.Context.Pools.Prewarm(fix.Phase2.transform);
+            fix.Phase2.Context.Pools.Prewarm(null);
             fix.Phase2.Context.Pools.RentStormShard()?.Activate(new Vector2(-2f, 2f));
             Assert.AreEqual(1, fix.Phase2.Context.Pools.ActiveStormShardCount);
             fix.CameraFollow.SetCombatOrthoMultiplier(1.12f, 0f);
@@ -318,45 +488,94 @@ namespace DeadCells.BossDeath.Tests
             string cb1 = Regex.Replace(cbuffers[1].Groups[1].Value, @"\s+", " ").Trim();
             Assert.AreEqual(cb0, cb1, "Dissolve shader passes must share identical UnityPerMaterial CBUFFER.");
 
-            // Verify all 26 Phase 2 sprite/normal/VFX/LUT PNGs + dimensions
+            // Verify Phase 2 sprite manifest layout (tools/phase2_sprite_manifest.json):
+            // 180 unique hero frames under Frames/ (+ 180 _normal.png), props, UI, neutral fogband, dashed rail & flipped Data LUT
+            string manifestPath = Path.Combine(projectRoot, "tools", "phase2_sprite_manifest.json");
+            Assert.IsTrue(File.Exists(manifestPath), "Missing tools/phase2_sprite_manifest.json");
+            string manifestJson = File.ReadAllText(manifestPath);
+            Assert.IsTrue(Regex.IsMatch(manifestJson, @"""heroUniqueFrameCount""\s*:\s*180\b"),
+                "phase2_sprite_manifest.json must declare heroUniqueFrameCount = 180.");
+            Assert.IsTrue(Regex.IsMatch(manifestJson, @"""clipCount""\s*:\s*24\b"),
+                "phase2_sprite_manifest.json must declare clipCount = 24.");
+
             string spriteDir = Path.Combine(projectRoot, "Assets", "_Project", "Art", "Characters", "Bosses", "Death", "Phase2");
-            var expectedPngs = new (string name, int w, int h)[]
+            string framesDir = Path.Combine(spriteDir, "Frames");
+            Assert.IsTrue(Directory.Exists(framesDir), "Missing Phase 2 hero Frames/ directory.");
+
+            MatchCollection frameMatches = Regex.Matches(
+                manifestJson,
+                @"""(Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/[^""]+\.png)""");
+            var uniqueHeroFrames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < frameMatches.Count; i++)
             {
-                ("spr_bossdeath_p2_idle_01.png", 1408, 312),
-                ("spr_bossdeath_p2_idle_01_normal.png", 1408, 312),
-                ("spr_bossdeath_p2_move_01.png", 1584, 624),
-                ("spr_bossdeath_p2_move_01_normal.png", 1584, 624),
-                ("spr_bossdeath_p2_awaken_01.png", 1408, 624),
-                ("spr_bossdeath_p2_awaken_01_normal.png", 1408, 624),
-                ("spr_bossdeath_p2_dive_01.png", 1680, 624),
-                ("spr_bossdeath_p2_dive_01_normal.png", 1680, 624),
-                ("spr_bossdeath_p2_spire_01.png", 1232, 624),
-                ("spr_bossdeath_p2_spire_01_normal.png", 1232, 624),
-                ("spr_bossdeath_p2_blinkreap_01.png", 2112, 624),
-                ("spr_bossdeath_p2_blinkreap_01_normal.png", 2112, 624),
-                ("spr_bossdeath_p2_crossrend_01.png", 1456, 624),
-                ("spr_bossdeath_p2_crossrend_01_normal.png", 1456, 624),
-                ("spr_bossdeath_p2_lance_01.png", 1440, 624),
-                ("spr_bossdeath_p2_lance_01_normal.png", 1440, 624),
-                ("spr_bossdeath_p2_ult_overdrive_01.png", 1664, 624),
-                ("spr_bossdeath_p2_ult_overdrive_01_normal.png", 1664, 624),
-                ("spr_bossdeath_p2_stun_defeat_01.png", 1584, 624),
-                ("spr_bossdeath_p2_stun_defeat_01_normal.png", 1584, 624),
-                ("spr_bossdeath_p2_shards_01.png", 192, 48),
-                ("spr_bossdeath_p2_shards_01_normal.png", 192, 48),
-                ("vfx_bossdeath_p2_slashes_01.png", 1536, 320),
-                ("vfx_bossdeath_p2_telegraphs_01.png", 512, 256),
-                ("vfx_bossdeath_p2_judgement_01.png", 1536, 512),
-                ("Pal_BossDeathP2_LUT.png", 256, 4)
+                string rel = frameMatches[i].Groups[1].Value;
+                if (!rel.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    uniqueHeroFrames.Add(rel);
+                }
+            }
+
+            Assert.AreEqual(180, uniqueHeroFrames.Count,
+                $"Expected exactly 180 unique hero frame paths in manifest, found {uniqueHeroFrames.Count}.");
+            foreach (string relFrame in uniqueHeroFrames)
+            {
+                string fullAlbedo = Path.Combine(projectRoot, relFrame.Replace('/', Path.DirectorySeparatorChar));
+                string fullNormal = Path.Combine(
+                    projectRoot,
+                    relFrame.Replace(".png", "_normal.png").Replace('/', Path.DirectorySeparatorChar));
+                Assert.IsTrue(File.Exists(fullAlbedo), $"Missing manifest hero frame: {relFrame}");
+                Assert.IsTrue(File.Exists(fullNormal), $"Missing manifest hero normal map: {relFrame}");
+            }
+
+            var expectedPropsAndTex = new (string relPath, int w, int h)[]
+            {
+                ("Assets/_Project/Art/Characters/Bosses/Death/Phase2/spr_bossdeath_p2_shards_01.png", 192, 48),
+                ("Assets/_Project/Art/Characters/Bosses/Death/Phase2/spr_bossdeath_p2_shards_01_normal.png", 192, 48),
+                ("Assets/_Project/Art/Characters/Bosses/Death/Phase2/spr_bossdeath_p2_crown_prop_01.png", 192, 48),
+                ("Assets/_Project/Art/Characters/Bosses/Death/Phase2/spr_bossdeath_p2_crown_prop_01_normal.png", 192, 48),
+                ("Assets/_Project/Art/Characters/Bosses/Death/Phase2/spr_bossdeath_vitality_remnant_01.png", 128, 32),
+                ("Assets/_Project/Art/Characters/Bosses/Death/Phase2/tex_deatharena_fogband_neutral.png", 2, 421),
+                ("Assets/_Project/Art/Characters/Bosses/Death/Phase2/tex_p2_dashed_rail_8x32.png", 8, 32),
+                ("Assets/_Project/Art/Characters/Bosses/Death/Phase2/UI/UI_StormPip_Frame.png", 24, 24),
+                ("Assets/_Project/Art/Characters/Bosses/Death/Phase2/UI/UI_StormPip_Fill.png", 24, 24),
+                ("Assets/_Project/Art/Characters/Bosses/Death/Phase2/UI/UI_StormPip_Glow.png", 24, 24),
+                ("Assets/_Project/Features/BossDeath/Data/Pal_BossDeathP2_LUT.png", 256, 4)
             };
 
-            for (int i = 0; i < expectedPngs.Length; i++)
+            for (int i = 0; i < expectedPropsAndTex.Length; i++)
             {
-                string p = Path.Combine(spriteDir, expectedPngs[i].name);
-                Assert.IsTrue(File.Exists(p), $"Missing Phase 2 PNG: {expectedPngs[i].name}");
+                string p = Path.Combine(projectRoot, expectedPropsAndTex[i].relPath.Replace('/', Path.DirectorySeparatorChar));
+                Assert.IsTrue(File.Exists(p), $"Missing Phase 2 asset: {expectedPropsAndTex[i].relPath}");
                 ReadPngDimensions(p, out int w, out int h);
-                Assert.AreEqual(expectedPngs[i].w, w, $"Width mismatch for {expectedPngs[i].name}");
-                Assert.AreEqual(expectedPngs[i].h, h, $"Height mismatch for {expectedPngs[i].name}");
+                Assert.AreEqual(expectedPropsAndTex[i].w, w, $"Width mismatch for {expectedPropsAndTex[i].relPath}");
+                Assert.AreEqual(expectedPropsAndTex[i].h, h, $"Height mismatch for {expectedPropsAndTex[i].relPath}");
+            }
+
+            // Verify Data/Pal_BossDeathP2_LUT.png Unity UV bottom-to-top row order:
+            // Unity y=0 (PNG bottom) = Dormant cyan; y=1 = Awakening amber; y=2 = Stage2A crimson; y=3 (PNG top) = Stage2B plasma gold
+            string lutPath = Path.Combine(projectRoot, "Assets", "_Project", "Features", "BossDeath", "Data", "Pal_BossDeathP2_LUT.png");
+            var lutTex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                Assert.IsTrue(lutTex.LoadImage(File.ReadAllBytes(lutPath)), "Failed to decode Data/Pal_BossDeathP2_LUT.png.");
+                Assert.AreEqual(256, lutTex.width);
+                Assert.AreEqual(4, lutTex.height);
+                Color32 dormantHighlight = lutTex.GetPixel(255, 0);
+                Color32 awakeningMid = lutTex.GetPixel(128, 1);
+                Color32 stage2AMid = lutTex.GetPixel(128, 2);
+                Color32 stage2BHighlight = lutTex.GetPixel(255, 3);
+                Assert.Greater(dormantHighlight.b, dormantHighlight.r,
+                    $"Unity UV row 0 (Dormant) highlight must be spectral cyan (B > R), got {dormantHighlight}.");
+                Assert.Greater(awakeningMid.r, awakeningMid.b,
+                    $"Unity UV row 1 (Awakening) midtone must be warm amber-gold (R > B), got {awakeningMid}.");
+                Assert.Greater(stage2AMid.r, 180,
+                    $"Unity UV row 2 (Stage 2A) midtone must be eclipse crimson, got {stage2AMid}.");
+                Assert.Greater(stage2BHighlight.r, stage2BHighlight.b,
+                    $"Unity UV row 3 (Stage 2B) highlight must be plasma gold (R > B), got {stage2BHighlight}.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(lutTex);
             }
 
             // Verify all 30 Phase 2 audio files exist
@@ -485,16 +704,22 @@ namespace DeadCells.BossDeath.Tests
             SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
             Animator anim = go.AddComponent<Animator>();
 
-            // 1. Headless fallback (null controller) must know all 14 p2_* clips with accurate loop/duration specs
+            // 1. Headless fallback (null controller) must know all 24 p2_* clips with accurate loop/duration specs
             var headless = new DeathAnimatorBridge(null, sr);
             headless.PlayState("p2_idle", 1f);
             headless.Tick(2.0f);
             Assert.IsFalse(headless.IsCurrentStateFinished(), "p2_idle must loop in headless DefaultClipSpecs.");
+            headless.PlayState("p2_walk", 1f);
+            headless.Tick(1.0f);
+            Assert.IsFalse(headless.IsCurrentStateFinished(), "p2_walk must loop in headless DefaultClipSpecs.");
+            headless.PlayState("p2_walkBack", 1f);
+            headless.Tick(1.0f);
+            Assert.IsFalse(headless.IsCurrentStateFinished(), "p2_walkBack must loop in headless DefaultClipSpecs.");
             headless.PlayState("p2_dive", 1f);
             headless.Tick(0.10f);
-            Assert.IsFalse(headless.IsCurrentStateFinished(), "p2_dive (14f @ 30fps = 0.467s) must NOT finish after 0.10s.");
-            headless.Tick(0.45f);
-            Assert.IsTrue(headless.IsCurrentStateFinished(), "p2_dive must finish after 0.55s.");
+            Assert.IsFalse(headless.IsCurrentStateFinished(), "p2_dive (12f / 0.72s) must NOT finish after 0.10s.");
+            headless.Tick(0.65f);
+            Assert.IsTrue(headless.IsCurrentStateFinished(), "p2_dive must finish after 0.75s (>= 0.72s).");
 
             // 2. Runtime controller binding with BossDeathP2.controller + MPB Flash & Dissolve coexistence
             RuntimeAnimatorController p2Ctrl = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(
@@ -503,9 +728,12 @@ namespace DeadCells.BossDeath.Tests
             anim.runtimeAnimatorController = p2Ctrl;
 
             var bridge = new DeathAnimatorBridge(anim, sr);
+            bridge.PlayState("p2_walk", 1f);
+            bridge.Tick(1.0f);
+            Assert.IsFalse(bridge.IsCurrentStateFinished(), "p2_walk must loop with BossDeathP2.controller.");
             bridge.PlayState("p2_move", 1f);
             bridge.Tick(1.0f);
-            Assert.IsFalse(bridge.IsCurrentStateFinished(), "p2_move must loop with BossDeathP2.controller.");
+            Assert.IsFalse(bridge.IsCurrentStateFinished(), "p2_move alias must loop with BossDeathP2.controller.");
 
             bridge.SetDissolve(0.65f, 0.90f);
             bridge.PulseHitFlash(0.10f);
@@ -822,7 +1050,7 @@ namespace DeadCells.BossDeath.Tests
             SequenceFixture fix = CreateFixture();
             var p2Go = new GameObject("BossPhase2MotionTest");
             p2Go.transform.SetParent(_root.transform, false);
-            p2Go.transform.position = new Vector3(3.5f, 2.75f, 0f);
+            p2Go.transform.position = new Vector3(3.5f, Phase2AwakeningSequence.AwakenAnchorHeightY, 0f);
             p2Go.AddComponent<Health>();
             p2Go.AddComponent<BoxCollider2D>();
             var visualGo = new GameObject("Visual");

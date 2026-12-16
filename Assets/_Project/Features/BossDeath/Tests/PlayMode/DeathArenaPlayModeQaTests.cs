@@ -6,13 +6,16 @@ using System.Globalization;
 using System.IO;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
+using DeadCells.Core;
 using DeadCells.Core.Audio;
 using DeadCells.HUD;
+using DeadCells.NhaGiamGiengChuong;
 using DeadCells.Player;
 using DeadCells.RunFlow;
 using DeadCells.VFX;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -47,6 +50,8 @@ namespace DeadCells.BossDeath.Tests.Play
             }
 
             _tempSpawned.Clear();
+            MenuPauseState.ResetForDomainReload();
+            AudioSettingsService.SetVoDuckNormalized(0f);
             Time.timeScale = 1f;
             BossScreenFlashOverlay.ReducedFlashScale = 1f;
             RunSession.ClearContinuation();
@@ -1298,6 +1303,10 @@ namespace DeadCells.BossDeath.Tests.Play
             Assert.AreEqual(EncounterPhaseHandoffMode.FakeVictoryExitAmbush, encounter.PhaseHandoffMode);
             Assert.AreEqual(2, encounter.Phases.Count);
 
+            RectTransform bossHudSafeArea = bossHud.transform.Find("SafeAreaContainer") as RectTransform;
+            Assert.IsNotNull(bossHudSafeArea, "BossHealthBarHud must contain SafeAreaContainer for E5 letterbox lift.");
+            float baselineSafeAreaAnchorMinY = bossHudSafeArea.anchorMin.y;
+
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             string outDir = Path.Combine(projectRoot, Phase2QaEvidenceRelativeDir);
             Directory.CreateDirectory(outDir);
@@ -1327,8 +1336,20 @@ namespace DeadCells.BossDeath.Tests.Play
             Assert.IsFalse(encounter.IsExitUnlocked, "DAExit collider must stay locked during FakeVictoryLure.");
             Assert.IsFalse(encounter.IsEncounterCompleted);
             Assert.IsTrue(encounter.IsVitalityRemnantAvailable);
+            Assert.IsTrue(encounter.IsVitalityRemnantOrbVisible,
+                "Diegetic VitalityRemnantOrb must be visible on arena floor during FakeVictoryLure.");
+            Vector2 remnantOrbPos = encounter.VitalityRemnantOrbPosition;
+            Assert.Greater(remnantOrbPos.y, bounds.FloorY,
+                "VitalityRemnantOrb must hover visibly above FloorY.");
+            Assert.Less(remnantOrbPos.x, BossEncounterController.DefaultAmbushFallbackMinX,
+                "VitalityRemnantOrb must be reachable on the arena floor before the ambush trigger.");
 
-            // Spend 1 flask + 40 HP so Vitality Remnant recovery is verifiable on ambush
+            // Shot 13: Diegetic VitalityRemnantOrb glowing beside Phase 1 corpse before collection
+            CapturePlayModeFrameWithOverlays(cam, camFollow, parallaxLayers, contactShadows, 0.5f,
+                new Vector3(Mathf.Clamp(remnantOrbPos.x, 0f, 8.5f), 4.4f, -10f), 7.0f,
+                Path.Combine(outDir, "13_p2_vitality_remnant_orb.png"));
+
+            // Spend 1 flask + 40 HP so floor Vitality Remnant Orb collection is verifiable before ambush
             // Clear 0.5s post-cutscene grace from Phase 1 defeat before applying simulated HP/flask spend
             player.AdvancePostCutsceneGrace(0.6f);
             Assert.IsTrue(player.Health.TakeDamage(new DamageInfo(20, 1, 0f, 0f, false, null)));
@@ -1344,6 +1365,22 @@ namespace DeadCells.BossDeath.Tests.Play
             int hpBeforeRemnant = player.Health.Current;
             Assert.Less(hpBeforeRemnant, player.Health.Max, "Pre-remnant simulated damage must leave HP below Max.");
 
+            // Walk Hero onto the visible VitalityRemnantOrb on the floor -> collects cleanly without firing ambush early
+            PlacePlayerGrounded(player, new Vector3(remnantOrbPos.x, bounds.FloorY, 0f));
+            yield return new WaitForFixedUpdate();
+            float remnantCollectDeadline = Time.realtimeSinceStartup + 1.5f;
+            while (encounter.IsVitalityRemnantAvailable && Time.realtimeSinceStartup < remnantCollectDeadline)
+            {
+                yield return null;
+            }
+            Assert.IsFalse(encounter.IsVitalityRemnantAvailable, "Walking onto VitalityRemnantOrb on floor must collect it.");
+            Assert.IsTrue(encounter.VitalityRemnantCollected, "VitalityRemnantCollected must become true after floor pickup.");
+            Assert.IsFalse(encounter.IsVitalityRemnantOrbVisible, "VitalityRemnantOrb must hide immediately once collected.");
+            Assert.AreEqual(BossEncounterState.FakeVictoryLure, encounter.State,
+                "Collecting VitalityRemnantOrb on floor must not trigger Phase 2 ambush prematurely.");
+            Assert.AreEqual(player.Flasks.MaxFlasks, player.Flasks.CurrentFlasks, "Vitality Remnant must refill flask charges.");
+            Assert.Greater(player.Health.Current, hpBeforeRemnant, "Vitality Remnant must restore +30% MaxHP.");
+
             // 2. Walk Hero into ambush X-sweep beyond clamp (>11.60u) -> Shot 08 (False-Victory Ambush & clamp)
             PlacePlayerGrounded(player, new Vector3(12.2f, bounds.FloorY, 0f));
             yield return new WaitForFixedUpdate();
@@ -1353,9 +1390,6 @@ namespace DeadCells.BossDeath.Tests.Play
             Assert.AreEqual(BossEncounterState.Phase2Awakening, encounter.State);
             Assert.LessOrEqual(player.transform.position.x, BossEncounterController.AmbushHeroClampMaxX + 0.05f,
                 "Ambush trigger must clamp Hero inside RightArenaWall without pinching.");
-            Assert.IsFalse(encounter.IsVitalityRemnantAvailable, "Ambush must collect missed Vitality Remnant.");
-            Assert.AreEqual(player.Flasks.MaxFlasks, player.Flasks.CurrentFlasks, "Vitality Remnant must refill flask charges.");
-            Assert.Greater(player.Health.Current, hpBeforeRemnant, "Vitality Remnant must restore +30% MaxHP.");
 
             CapturePlayModeFrameWithOverlays(cam, camFollow, parallaxLayers, contactShadows, 1.0f,
                 new Vector3(5.5f, 4.4f, -10f), 7.0f, Path.Combine(outDir, "08_p2_false_victory_ambush.png"));
@@ -1373,6 +1407,12 @@ namespace DeadCells.BossDeath.Tests.Play
             Assert.IsTrue(phase2.gameObject.activeInHierarchy, "Sequence E must activate Boss_Death_Phase2.");
             Assert.GreaterOrEqual(bossTitleCard.alpha, 0.95f, "BossTitleCard must display DEATH, STORM-CROWNED / Tử Thần — Lôi Thực at full opacity.");
             Assert.GreaterOrEqual(bossHud.CurrentFillFraction, 0.85f, "Shot 09 must demonstrate the crimson-gold Boss HP refill bar (not empty 0/1750).");
+            Assert.IsTrue(bossHud.IsStormChargeVisible, "E5 must display the 5-pip Storm Charge HUD.");
+            Assert.AreEqual(5, bossHud.MaxStormCharge, "Phase 2 Storm Charge HUD must expose 5 pips.");
+            Assert.IsTrue(bossHud.IsPhase2OverdriveNotchVisible, "E5 must enable the Stage 2B 45% Overdrive notch.");
+            Assert.GreaterOrEqual(bossHudSafeArea.anchorMin.y,
+                baselineSafeAreaAnchorMinY + Phase2AwakeningSequence.HudLetterboxLiftAnchorY * 0.90f,
+                "E5 must lift BossHealthBarHud SafeAreaContainer by >= 0.072 anchorY so StormChargeArc clears the bottom letterbox.");
 
             CapturePlayModeFrameWithOverlays(cam, camFollow, parallaxLayers, contactShadows, 2.0f,
                 new Vector3(2.4f, 4.6f, -10f), 6.8f, Path.Combine(outDir, "09_p2_awakening_title_card.png"));
@@ -1400,8 +1440,24 @@ namespace DeadCells.BossDeath.Tests.Play
             Assert.IsFalse(player.IsInForcedLock, "Player control must be restored after Sequence E.");
             Assert.IsTrue(DarkFantasyHud.IsVisible);
             Assert.IsTrue(bossHud.IsVisible);
+            Assert.AreEqual(0f, AudioSettingsService.VoDuckNormalized, 1e-4f,
+                "Hold-to-Skip exiting Sequence E must release VO ducking cleanly to 0.");
+            Assert.AreEqual(baselineSafeAreaAnchorMinY, bossHudSafeArea.anchorMin.y, 1e-3f,
+                "BossHealthBarHud SafeAreaContainer lift must restore cleanly after Sequence E.");
+            Assert.IsNotNull(phase2.Context.Pools.PoolRoot,
+                "BossPhase2SubEntityPools root must be created on Phase 2 combat activation.");
+            Assert.IsNull(phase2.Context.Pools.PoolRoot.parent,
+                "BossPhase2SubEntityPools must reside at scene root (parent == null) so boss motion never drags pooled sub-entities.");
+            GameObject poolsRootGo = GameObject.Find("BossPhase2SubEntityPools");
+            Assert.IsNotNull(poolsRootGo, "BossPhase2SubEntityPools root GameObject must exist in scene.");
+            Assert.IsNull(poolsRootGo.transform.parent, "BossPhase2SubEntityPools.transform.parent must be null.");
 
-            // 4. Stage 2A combat + Storm Shard spawn & 1-HP shatter -> Shot 10
+            // 4. Stage 2A combat + live 5-pip Storm Charge HUD sync + Storm Shard spawn & 1-HP shatter -> Shot 10
+            phase2.Context.SetStormCharge(3);
+            Assert.IsTrue(bossHud.IsStormChargeVisible, "Storm Charge 5-pip HUD must remain visible during Phase 2 combat.");
+            Assert.AreEqual(3, bossHud.CurrentStormCharge,
+                "BossHealthBarHud 5-pip Storm Charge must update live via OnStormChargeChanged.");
+
             float combatSafeLeftX = Mathf.Max(bounds.ArenaLeftX + 1.8f, bounds.ArenaCenterX - 9.2f);
             PlacePlayerGrounded(player, new Vector3(combatSafeLeftX, bounds.FloorY, 0f));
             yield return new WaitForFixedUpdate();
@@ -1414,12 +1470,17 @@ namespace DeadCells.BossDeath.Tests.Play
             CapturePlayModeFrameWithOverlays(cam, camFollow, parallaxLayers, contactShadows, 3.0f,
                 new Vector3(0f, 4.4f, -10f), 7.0f, Path.Combine(outDir, "10_p2_stage2a_combat_shards.png"));
 
-            // Break 1-HP shard cleanly
+            // Break 1-HP shard cleanly and confirm Storm Charge HUD pip drains in sync
+            int chargeBeforeShardShatter = bossHud.CurrentStormCharge;
             Health shardHealth = spawnedShard.GetComponent<Health>();
             Assert.IsNotNull(shardHealth);
             Assert.IsTrue(shardHealth.TakeDamage(new DamageInfo(10, 1, 0f, 0f, false, player.gameObject)));
             yield return null;
             Assert.IsFalse(spawnedShard.gameObject.activeInHierarchy, "Destroying 1-HP Storm Shard must return it cleanly to pool.");
+            Assert.AreEqual(phase2.Context.StormCharge, bossHud.CurrentStormCharge,
+                "BossHealthBarHud Storm Charge must match DeathPhase2Context after shard shatter.");
+            Assert.Less(bossHud.CurrentStormCharge, chargeBeforeShardShatter,
+                "Shattering a Storm Shard must drain 1 Storm Charge pip on BossHealthBarHud.");
 
             // 5. Escalate Stage 2B Overdrive (<= 45% HP) + P2_ULT Eclipse Judgement wide zoom -> Shot 11
             int damageTo2B = Mathf.CeilToInt(phase2.Health.Max * 0.60f);
@@ -1556,6 +1617,8 @@ namespace DeadCells.BossDeath.Tests.Play
             Assert.IsFalse(MinimapHud.IsSequenceBlocked);
             Assert.IsFalse(player.IsInScriptedSequence);
             Assert.AreEqual(1f, Time.timeScale, 1e-4f);
+            Assert.AreEqual(0f, AudioSettingsService.VoDuckNormalized, 1e-4f,
+                "Hold-to-Skip exiting Sequence F must leave VoDuckNormalized == 0f.");
 
             PlacePlayerGrounded(player, new Vector3(12.0f, bounds.FloorY, 0f));
             yield return new WaitForFixedUpdate();
@@ -1568,7 +1631,8 @@ namespace DeadCells.BossDeath.Tests.Play
                 "09_p2_awakening_title_card.png",
                 "10_p2_stage2a_combat_shards.png",
                 "11_p2_stage2b_overdrive_ult_zoom.png",
-                "12_p2_true_defeat_dawn.png"
+                "12_p2_true_defeat_dawn.png",
+                "13_p2_vitality_remnant_orb.png"
             };
             for (int i = 0; i < phase2Captures.Length; i++)
             {
@@ -1576,6 +1640,264 @@ namespace DeadCells.BossDeath.Tests.Play
                 Assert.IsTrue(File.Exists(fullPath), $"Missing Phase 2 PlayMode screenshot: {fullPath}");
                 Assert.Greater(new FileInfo(fullPath).Length, 10000L, $"Phase 2 screenshot too small/corrupt: {fullPath}");
             }
+        }
+
+        [UnityTest]
+        public IEnumerator DeathArena_SameFrameEscapeAtAmbushAndIntroTriggers_OpensPauseWithoutFiringCutscene_AndResumesCleanly()
+        {
+            var inputFixture = new InputTestFixture();
+            inputFixture.Setup();
+            PlayerInputReader playerInput = null;
+            PauseMenuController pauseMenu = null;
+
+            try
+            {
+                Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
+                RunSession.ClearContinuation();
+                MenuPauseState.ResetForDomainReload();
+
+                AsyncOperation loadOp = SceneManager.LoadSceneAsync("DeathArena", LoadSceneMode.Single);
+                Assert.IsNotNull(loadOp, "DeathArena scene must be registered in BuildSettings.");
+                while (!loadOp.isDone)
+                {
+                    yield return null;
+                }
+
+                for (int i = 0; i < 6; i++)
+                {
+                    yield return null;
+                }
+
+                yield return new WaitForFixedUpdate();
+                yield return null;
+
+                PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+                playerInput = player != null ? player.GetComponent<PlayerInputReader>() : null;
+                DeathBossController boss = UnityEngine.Object.FindAnyObjectByType<DeathBossController>();
+                DeathArenaBounds bounds = UnityEngine.Object.FindAnyObjectByType<DeathArenaBounds>();
+                BossEncounterController encounter = UnityEngine.Object.FindAnyObjectByType<BossEncounterController>();
+                pauseMenu = UnityEngine.Object.FindAnyObjectByType<PauseMenuController>(FindObjectsInactive.Include);
+
+                float pauseReadyDeadline = Time.realtimeSinceStartup + 5f;
+                while ((pauseMenu == null || !pauseMenu.CanPause) && Time.realtimeSinceStartup < pauseReadyDeadline)
+                {
+                    pauseMenu = UnityEngine.Object.FindAnyObjectByType<PauseMenuController>(FindObjectsInactive.Include);
+                    yield return null;
+                }
+
+                Assert.IsNotNull(player);
+                Assert.IsNotNull(playerInput);
+                Assert.IsNotNull(boss);
+                Assert.IsNotNull(bounds);
+                Assert.IsNotNull(bounds.RoomDeathTrigger);
+                Assert.IsNotNull(encounter);
+                Assert.IsNotNull(pauseMenu, "PauseMenuController must auto-spawn in DeathArena.");
+                Assert.IsTrue(pauseMenu.CanPause, "PauseMenuController must allow pause before encounter intro.");
+                Assert.IsFalse(encounter.EncounterStarted);
+                Assert.IsFalse(encounter.IsSequenceRunning);
+
+                // Part A: Same-frame Esc + RoomDeathTrigger entry -> Pause opens, Intro does NOT fire
+                PlacePlayerGrounded(player, new Vector3(bounds.RoomDeathTrigger.bounds.center.x, bounds.FloorY, 0f));
+                Physics2D.SyncTransforms();
+                inputFixture.Press(keyboard.escapeKey);
+                yield return null;
+
+                Assert.IsTrue(pauseMenu.IsPaused, "Same-frame Esc at RoomDeathTrigger must open PauseMenu.");
+                Assert.IsTrue(MenuPauseState.IsPaused, "Same-frame Esc must acquire MenuPauseState.");
+                Assert.AreEqual(0f, Time.timeScale, 1e-4f, "PauseMenu must freeze Time.timeScale to 0.");
+                Assert.IsFalse(encounter.EncounterStarted,
+                    "Same-frame Esc must block RoomDeathTrigger from launching Boss intro cutscene.");
+                Assert.IsFalse(encounter.IsSequenceRunning,
+                    "Intro sequence must remain idle while menu-paused.");
+
+                inputFixture.Release(keyboard.escapeKey);
+                yield return null;
+                yield return null;
+                Assert.IsTrue(pauseMenu.IsPaused);
+                Assert.IsFalse(encounter.EncounterStarted);
+
+                // Resume via real Esc -> Intro cutscene now launches cleanly
+                inputFixture.Press(keyboard.escapeKey);
+                yield return null;
+                inputFixture.Release(keyboard.escapeKey);
+                yield return null;
+
+                Assert.IsFalse(pauseMenu.IsPaused, "Second Esc press must close PauseMenu cleanly.");
+                Assert.IsFalse(MenuPauseState.IsPaused, "Closing PauseMenu must release MenuPauseState.");
+                Assert.AreEqual(1f, Time.timeScale, 1e-4f, "Resuming must restore Time.timeScale == 1f.");
+                Assert.IsTrue(encounter.EncounterStarted,
+                    "Resuming while inside RoomDeathTrigger must launch Boss intro cleanly.");
+                Assert.IsTrue(encounter.IsSequenceRunning,
+                    "Intro cutscene must run after resuming from pause.");
+
+                // Skip intro -> defeat Phase 1 -> FakeVictoryLure
+                try
+                {
+                    playerInput.SetSkipHeldForTests(true);
+                    float introDeadline = Time.realtimeSinceStartup + 8f;
+                    while (encounter.IsSequenceRunning && Time.realtimeSinceStartup < introDeadline)
+                    {
+                        yield return null;
+                    }
+                }
+                finally
+                {
+                    playerInput.SetSkipHeldForTests(false);
+                }
+
+                Assert.AreEqual(BossEncounterState.Fighting, encounter.State);
+                PlacePlayerGrounded(player, new Vector3(-4.0f, bounds.FloorY, 0f));
+                yield return new WaitForFixedUpdate();
+
+                try
+                {
+                    Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(99999, 1, 0f, 0f, true, player.gameObject)));
+                    playerInput.SetSkipHeldForTests(true);
+                    float p1DefeatDeadline = Time.realtimeSinceStartup + 8f;
+                    while (encounter.IsSequenceRunning && Time.realtimeSinceStartup < p1DefeatDeadline)
+                    {
+                        yield return null;
+                    }
+                }
+                finally
+                {
+                    playerInput.SetSkipHeldForTests(false);
+                }
+
+                Assert.AreEqual(BossEncounterState.FakeVictoryLure, encounter.State);
+                Assert.IsFalse(encounter.IsSequenceRunning);
+                Assert.IsTrue(pauseMenu.CanPause, "PauseMenu must be available during FakeVictoryLure.");
+
+                // Part B: Same-frame Esc + crossing x = 10.60f ambush trigger -> Pause opens, Seq E does NOT fire
+                PlacePlayerGrounded(player, new Vector3(10.60f, bounds.FloorY, 0f));
+                Physics2D.SyncTransforms();
+                inputFixture.Press(keyboard.escapeKey);
+                yield return null;
+
+                Assert.IsTrue(pauseMenu.IsPaused, "Same-frame Esc at x=10.60 ambush trigger must open PauseMenu.");
+                Assert.IsTrue(MenuPauseState.IsPaused, "Same-frame Esc at ambush trigger must acquire MenuPauseState.");
+                Assert.AreEqual(0f, Time.timeScale, 1e-4f, "PauseMenu must hold Time.timeScale == 0 at ambush trigger.");
+                Assert.AreEqual(BossEncounterState.FakeVictoryLure, encounter.State,
+                    "Same-frame Esc must hold State == FakeVictoryLure without launching Sequence E.");
+                Assert.IsFalse(encounter.IsSequenceRunning,
+                    "Sequence E must not start while menu-paused.");
+
+                inputFixture.Release(keyboard.escapeKey);
+                yield return null;
+                yield return null;
+                Assert.IsTrue(pauseMenu.IsPaused);
+                Assert.AreEqual(BossEncounterState.FakeVictoryLure, encounter.State);
+                Assert.IsFalse(encounter.IsSequenceRunning);
+
+                // Resume via real Esc -> Sequence E fires cleanly!
+                inputFixture.Press(keyboard.escapeKey);
+                yield return null;
+                inputFixture.Release(keyboard.escapeKey);
+                yield return null;
+
+                Assert.IsFalse(pauseMenu.IsPaused);
+                Assert.IsFalse(MenuPauseState.IsPaused);
+                Assert.AreEqual(1f, Time.timeScale, 1e-4f);
+                Assert.AreEqual(BossEncounterState.Phase2Awakening, encounter.State,
+                    "Resuming at x=10.60 must fire Sequence E (Phase2Awakening) cleanly.");
+                Assert.IsTrue(encounter.IsSequenceRunning,
+                    "Sequence E must run actively upon resuming from pause.");
+
+                // Cleanly abort/finish Sequence E before TearDown
+                encounter.AbortAndCleanup();
+                yield return null;
+            }
+            finally
+            {
+                if (playerInput != null)
+                {
+                    playerInput.SetSkipHeldForTests(false);
+                }
+
+                if (pauseMenu != null && pauseMenu.IsPaused)
+                {
+                    pauseMenu.Resume();
+                }
+
+                inputFixture.TearDown();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DeathArena_MidTransitionPlayerDeath_NeverResurrectsHudOrInput()
+        {
+            RunSession.ClearContinuation();
+            MenuPauseState.ResetForDomainReload();
+
+            AsyncOperation loadOp = SceneManager.LoadSceneAsync("DeathArena", LoadSceneMode.Single);
+            Assert.IsNotNull(loadOp, "DeathArena scene must be registered in BuildSettings.");
+            while (!loadOp.isDone)
+            {
+                yield return null;
+            }
+
+            for (int i = 0; i < 6; i++)
+            {
+                yield return null;
+            }
+
+            yield return new WaitForFixedUpdate();
+
+            PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            PlayerInputReader playerInput = player != null ? player.GetComponent<PlayerInputReader>() : null;
+            DeathBossController boss = UnityEngine.Object.FindAnyObjectByType<DeathBossController>();
+            DeathArenaBounds bounds = UnityEngine.Object.FindAnyObjectByType<DeathArenaBounds>();
+            BossEncounterController encounter = UnityEngine.Object.FindAnyObjectByType<BossEncounterController>();
+            DefeatScreen defeatScreen = UnityEngine.Object.FindAnyObjectByType<DefeatScreen>(FindObjectsInactive.Include);
+
+            Assert.IsNotNull(player);
+            Assert.IsNotNull(playerInput);
+            Assert.IsNotNull(boss);
+            Assert.IsNotNull(bounds);
+            Assert.IsNotNull(encounter);
+            Assert.IsNotNull(defeatScreen, "DeathArena must include DefeatScreen.");
+
+            PlacePlayerGrounded(player, new Vector3(-4.0f, bounds.FloorY, 0f));
+            yield return new WaitForFixedUpdate();
+            encounter.StartEncounter();
+            yield return null;
+
+            // Kill Phase 1 WITHOUT skip -> enters RunFakeVictoryLureTransitionAsync (DefeatCinematic)
+            Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(99999, 1, 0f, 0f, true, player.gameObject)));
+            Assert.AreEqual(BossEncounterState.DefeatCinematic, encounter.State);
+            Assert.IsTrue(encounter.IsSequenceRunning, "Phase 1 defeat must start RunFakeVictoryLureTransitionAsync.");
+
+            yield return null;
+            yield return null;
+
+            // Kill Player mid-transition (bypassing cutscene invulnerability & filter)
+            Assert.IsTrue(player.Health.TakeDamage(new DamageInfo(
+                9999, -1, 0f, 0f, false, null,
+                bypassDamageFilter: true, bypassInvulnerability: true)));
+            Assert.IsFalse(player.Health.IsAlive, "Player must be dead mid-transition.");
+
+            // Wait for DefeatScreen's unscaled reveal delay (1.7s) to surface the defeat panel cleanly
+            float defeatRevealDeadline = Time.realtimeSinceStartup + Mathf.Max(4.0f, defeatScreen.RevealDelay + 2.0f);
+            while (!defeatScreen.IsPanelShown && Time.realtimeSinceStartup < defeatRevealDeadline)
+            {
+                yield return null;
+            }
+
+            // Step a few extra frames to prove canceled RunFakeVictoryLureTransitionAsync never resurrects HUD/input
+            for (int i = 0; i < 6; i++)
+            {
+                yield return null;
+            }
+
+            Assert.IsTrue(defeatScreen.IsPanelShown, "DefeatScreen must be shown after mid-transition player death.");
+            Assert.AreEqual(BossEncounterState.Aborted, encounter.State,
+                "Mid-transition player death must abort the encounter cleanly.");
+            Assert.IsFalse(encounter.IsSequenceRunning,
+                "Mid-transition player death must cancel RunFakeVictoryLureTransitionAsync.");
+            Assert.IsFalse(DarkFantasyHud.IsVisible,
+                "DarkFantasyHud must stay hidden when DefeatScreen is shown after mid-transition death.");
+            Assert.IsFalse(playerInput.enabled,
+                "PlayerInputReader must stay disabled for a dead player after canceled transition.");
         }
 
         private static void CapturePlayModeFrameWithOverlays(
