@@ -26,6 +26,7 @@ namespace DeadCells.BossDeath
         private const float UltiBackdropViewportPaddingUnits = 4f;
         private const float ChestVortexMaxAlpha = 0.20f;
         public const float CorpseVisualLocalOffsetY = 0.50f;
+        public const float ProneCorpseRootOffsetY = 0.04f;
         public const int DefaultPlayerLayer = 7;
 
         private static readonly Color ChestVortexVioletColor = new Color(0.48f, 0.26f, 1.0f, 1f);
@@ -55,6 +56,8 @@ namespace DeadCells.BossDeath
         private float _corpseBaselineRimOuterRadius = 4.2f;
         private bool _hasCorpseBaselineCloakRate;
         private ParticleSystem.MinMaxCurve _corpseBaselineCloakEmissionRate;
+        private bool _hasCorpseBaselineVisualLocalPos;
+        private Vector3 _corpseBaselineVisualLocalPos;
         private bool _hasArenaFloorMistBaseAlpha;
         private float _arenaFloorMistBaseAlpha = 1f;
         private bool _searchedArenaFloorMist;
@@ -148,6 +151,7 @@ namespace DeadCells.BossDeath
 
             int skillCount = Enum.GetValues(typeof(DeathSkillId)).Length;
             _skillReadyAt = new float[skillCount];
+            CaptureCorpseBaselineVisualLocalPosition();
         }
 
         public float ArenaLeftX => Bounds != null ? Bounds.ArenaLeftX : -12.75f;
@@ -690,6 +694,15 @@ namespace DeadCells.BossDeath
             }
         }
 
+        public void CaptureCorpseBaselineVisualLocalPosition()
+        {
+            if (!_hasCorpseBaselineVisualLocalPos && Animator != null && Animator.SpriteRenderer != null)
+            {
+                _corpseBaselineVisualLocalPos = Animator.SpriteRenderer.transform.localPosition;
+                _hasCorpseBaselineVisualLocalPos = true;
+            }
+        }
+
         public void SetBossCorpseOnGround(bool onGround, float floorY)
         {
             IsBossCorpseOnGround = onGround;
@@ -697,8 +710,12 @@ namespace DeadCells.BossDeath
 
             if (onGround)
             {
+                CaptureCorpseBaselineVisualLocalPosition();
                 IsBossVisualHidden = false;
-                Vector2 corpseRootPos = new Vector2(CenterPosition.x, floorY + 0.55f);
+                bool usingProneCorpse = Animator != null &&
+                    string.Equals(Animator.CurrentClipName, DeathAnimatorBridge.DeathProneLoopStateName, StringComparison.OrdinalIgnoreCase);
+                float rootOffsetY = usingProneCorpse ? ProneCorpseRootOffsetY : 0.55f;
+                Vector2 corpseRootPos = new Vector2(CenterPosition.x, floorY + rootOffsetY);
                 Motor.SnapTo(corpseRootPos);
                 Controller?.SyncTransformToMotor();
 
@@ -715,13 +732,15 @@ namespace DeadCells.BossDeath
                         Animator.SpriteRenderer.sortingOrder = 10;
                         Animator.SpriteRenderer.color = new Color(0.78f, 0.74f, 0.86f, 1f);
                         Transform visTr = Animator.SpriteRenderer.transform;
-                        visTr.localPosition = new Vector3(0f, CorpseVisualLocalOffsetY, 0f);
+                        visTr.localPosition = usingProneCorpse
+                            ? Vector3.zero
+                            : new Vector3(0f, CorpseVisualLocalOffsetY, 0f);
                         visTr.localRotation = Quaternion.identity;
                     }
 
                     if (Animator.Animator != null && Animator.Animator.isActiveAndEnabled)
                     {
-                        Animator.Animator.speed = 0.25f;
+                        Animator.Animator.speed = usingProneCorpse ? 1.0f : 0.25f;
                     }
                 }
 
@@ -772,7 +791,9 @@ namespace DeadCells.BossDeath
                         Animator.SpriteRenderer.sortingOrder = 10;
                         Animator.SpriteRenderer.color = Color.white;
                         Transform visTr = Animator.SpriteRenderer.transform;
-                        visTr.localPosition = new Vector3(0f, defaultVisualOffsetY, 0f);
+                        visTr.localPosition = _hasCorpseBaselineVisualLocalPos
+                            ? _corpseBaselineVisualLocalPos
+                            : new Vector3(0f, defaultVisualOffsetY, 0f);
                         visTr.localRotation = Quaternion.identity;
                     }
 
