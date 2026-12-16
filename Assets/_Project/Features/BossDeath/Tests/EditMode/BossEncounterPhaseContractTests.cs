@@ -1297,7 +1297,10 @@ namespace DeadCells.BossDeath.Tests
 
             // A) Room Intro trigger blocked while MenuPauseState.IsPaused (with _hitStop == null)
             rig.Bounds.RoomDeathTrigger.transform.position = new Vector3(-4f, 0f, 0f);
-            rig.Bounds.RoomDeathTrigger.size = new Vector2(4f, 6f);
+            if (rig.Bounds.RoomDeathTrigger is BoxCollider2D roomBox)
+            {
+                roomBox.size = new Vector2(4f, 6f);
+            }
             rig.Player.Controller.TeleportTo(new Vector2(-4f, 0f), 1);
             Physics2D.SyncTransforms();
 
