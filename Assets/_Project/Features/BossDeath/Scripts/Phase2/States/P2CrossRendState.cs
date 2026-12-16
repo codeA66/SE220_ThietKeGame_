@@ -1,6 +1,7 @@
 using System;
 using DeadCells.Combat;
 using DeadCells.Core.Audio;
+using DeadCells.VFX;
 using UnityEngine;
 
 namespace DeadCells.BossDeath
@@ -34,6 +35,8 @@ namespace DeadCells.BossDeath
         private float _ribbonTimer;
         private float _ribbonOriginX;
         private int _ribbonDir;
+        private PooledVfx _castChargeVfx;
+        private uint _castChargeToken;
 
         public DeathPhase2Action ActionId => DeathPhase2Action.CrossRend;
         public bool GrantsSuperArmor => _ctx.ActiveDecision.GrantsFollowUpSuperArmor;
@@ -61,6 +64,9 @@ namespace DeadCells.BossDeath
                 5.5f,
                 _ctx.SpeedMultiplier);
             _ctx.Animator?.PlayState("p2_cross_load", _ctx.SpeedMultiplier);
+            _ctx.PulseCombatLights(2.1f, 2.0f, 0.42f);
+            _ctx.BurstCloakEmbers(18);
+            SpawnWindupCastChargeVfx();
 
             if (_ctx.Data != null)
             {
@@ -75,6 +81,7 @@ namespace DeadCells.BossDeath
 
         public void Exit()
         {
+            ReleaseCastChargeVfx();
             _ctx.IsChargingSkill = false;
             _ctx.HasSuperArmor = false;
             // Only a normal handoff can leave the level blade or its pending return alive.
@@ -120,6 +127,7 @@ namespace DeadCells.BossDeath
 
         public void OnInterrupted()
         {
+            ReleaseCastChargeVfx();
             _ctx.IsChargingSkill = false;
             _ctx.HasSuperArmor = false;
             CancelReturnRibbon();
@@ -184,6 +192,7 @@ namespace DeadCells.BossDeath
 
         private void FireTwinBlades()
         {
+            ReleaseCastChargeVfx();
             _ctx.IsChargingSkill = false;
             BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data?.CrossRend;
             float speed = cfg != null && cfg.SpeedUnitsPerSec > 0f ? cfg.SpeedUnitsPerSec : 15.5f;
@@ -192,15 +201,18 @@ namespace DeadCells.BossDeath
 
             Vector2 origin = _ctx.CenterPosition;
             int dir = _ctx.HeroCenterPosition.x >= origin.x ? 1 : -1;
+            float angleSign = _ctx.HeroCenterPosition.y >= origin.y ? 1f : -1f;
             _ctx.Motor?.SetFacing(dir);
             _ctx.Animator?.PlayState("p2_cross_rend", _ctx.SpeedMultiplier);
+            _ctx.PulseCombatLights(2.3f, 2.1f, 0.30f);
+            _ctx.BurstCloakEmbers(16);
+            _ctx.TriggerCombatFlash(new Color(1f, 0.56f, 0.34f), 0.18f, 0.09f);
 
             if (_ctx.Pools != null)
             {
                 _ctx.Pools.BurstVfx?.PlayMuzzleBurst(origin, new Vector2(dir, 0f));
 
                 // Blade 1: +/-18 deg angled diagonal toward Hero side
-                float angleSign = _ctx.HeroCenterPosition.y >= origin.y ? 1f : -1f;
                 float rad = 18f * Mathf.Deg2Rad * angleSign;
                 Vector2 diagVel = new Vector2(dir * Mathf.Cos(rad), Mathf.Sin(rad)) * speed;
                 EclipseBladeProjectile diagBlade = _ctx.Pools.RentEclipseBlade();
@@ -240,18 +252,79 @@ namespace DeadCells.BossDeath
 
             if (_ctx.Data != null)
             {
-                if (_ctx.Data.Vfx.CrossSlashVfx != null)
+                if (_ctx.Data.Vfx != null)
                 {
-                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.CrossSlashVfx, origin + new Vector2(dir * 1.1f, 0f), flipX: dir < 0);
+                    if (_ctx.Data.Vfx.CrossSlashVfx != null)
+                    {
+                        _ctx.Vfx?.PlayHandle(
+                            _ctx.Data.Vfx.CrossSlashVfx,
+                            origin + new Vector2(dir * 1.15f, 0f),
+                            flipX: dir < 0,
+                            scale: 1.55f);
+                    }
+
+                    if (_ctx.Data.Vfx.SlashesVfx != null)
+                    {
+                        _ctx.Vfx?.PlayHandle(
+                            _ctx.Data.Vfx.SlashesVfx,
+                            origin + new Vector2(dir * 0.95f, angleSign * 0.35f),
+                            flipX: dir < 0,
+                            angle: dir * angleSign * 18f,
+                            scale: 1.55f);
+                    }
                 }
 
                 _ctx.IgniteNearbyStormShards(origin, _ctx.Data.StormShardArcDamage);
                 _ctx.PlayCombatSfx(_ctx.ResolveSkillRelease(cfg, _ctx.Data.Audio.CrossRendCastSfx), origin, AudioPriority.High);
             }
 
-            _ctx.CameraFollow?.Shake(0.10f, 0.10f);
+            _ctx.CameraFollow?.Punch(new Vector2(dir, 0f), 0.22f, 0.16f);
+            _ctx.CameraFollow?.Shake(0.22f, 0.16f);
             _phase = Phase.ActiveWaitRibbon;
             _timer = cfg != null ? Mathf.Max(0.25f, cfg.ActiveSeconds) : 0.35f;
+        }
+
+        private void SpawnWindupCastChargeVfx()
+        {
+            ReleaseCastChargeVfx();
+            if (_ctx.Data != null && _ctx.Data.Vfx != null && _ctx.Vfx != null)
+            {
+                VfxDefinition chargeDef = _ctx.Data.Vfx.TelegraphsVfx != null
+                    ? _ctx.Data.Vfx.TelegraphsVfx
+                    : _ctx.Data.Vfx.SlashesVfx;
+                if (chargeDef != null)
+                {
+                    _castChargeVfx = _ctx.Vfx.PlayHandle(chargeDef, _ctx.CenterPosition, scale: 1.35f);
+                    if (_castChargeVfx != null)
+                    {
+                        _castChargeToken = _castChargeVfx.PlaybackToken;
+                        if (_ctx.Controller != null)
+                        {
+                            _castChargeVfx.AttachTo(_ctx.Controller.transform, Vector3.zero);
+                        }
+                    }
+                }
+            }
+
+            _ctx.Pools?.BurstVfx?.PlayBurst(
+                _ctx.CenterPosition,
+                Vector2.up,
+                new Color(1.0f, 0.88f, 0.56f, 0.90f),
+                new Color(0.90f, 0.22f, 0.28f, 0.85f),
+                radius: 1.45f,
+                duration: 0.32f,
+                spreadDeg: 180f,
+                aspectY: 0.95f);
+        }
+
+        private void ReleaseCastChargeVfx()
+        {
+            if (_castChargeVfx != null)
+            {
+                _castChargeVfx.StopAndRelease(_castChargeToken);
+                _castChargeVfx = null;
+                _castChargeToken = 0u;
+            }
         }
 
         private void OnBladeHitWall(EclipseBladeProjectile blade, Vector2 wallPos)
@@ -298,9 +371,16 @@ namespace DeadCells.BossDeath
                 arenaRightX: _ctx.ArenaRightX);
             ribbon?.ShowReturnWire();
             _ctx.Pools.BurstVfx?.PlayMuzzleBurst(ReturnOrigin, new Vector2(_ribbonDir, 0f));
+            _ctx.PulseCombatLights(2.1f, 1.9f, 0.24f);
+            _ctx.CameraFollow?.Shake(0.18f, 0.14f);
 
             if (_ctx.Data != null)
             {
+                if (_ctx.Data.Vfx != null && _ctx.Data.Vfx.CrossSlashVfx != null)
+                {
+                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.CrossSlashVfx, ReturnOrigin, flipX: _ribbonDir < 0, scale: 1.35f);
+                }
+
                 _ctx.PlayCombatSfx(
                     _ctx.ResolveSkillHit(cfg, _ctx.Data.Audio.CrossRendCastSfx),
                     new Vector2(_ribbonOriginX, _ctx.FloorY + ReturnRibbonOffsetY),
@@ -311,7 +391,8 @@ namespace DeadCells.BossDeath
 
         private void OnBladeHitTarget(Health target, DamageInfo info)
         {
-            _ctx.TriggerCombatHitStop(0.040f);
+            _ctx.TriggerCombatHitStop(0.045f);
+            _ctx.TriggerCombatFlash(new Color(1f, 0.38f, 0.30f), 0.14f, 0.08f);
         }
     }
 }
