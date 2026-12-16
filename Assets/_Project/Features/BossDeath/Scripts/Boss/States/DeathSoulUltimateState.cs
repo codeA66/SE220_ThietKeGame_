@@ -55,9 +55,12 @@ namespace DeadCells.BossDeath
         private static readonly Color HeroBlastShockwaveTint = new Color(0.84f, 0.94f, 1.0f, 0.60f);
         private static readonly Color ChainSummonTelegraphFlashColor = new Color(0.45f, 0.82f, 1.0f, 1f);
         public const float SummonDarknessAlpha = 0.22f;
-        private const float LiveChainTelegraphDelaySeconds = 0.40f;
+        private const float LiveChainWave1DelayASeconds = 0.48f;
+        private const float LiveChainWave1DelayBSeconds = 0.54f;
+        private const float LiveChainWave2DelayASeconds = 1.08f;
+        private const float LiveChainWave2DelayBSeconds = 1.14f;
         private const float LiveChainMaxReadableSpeedUnitsPerSec = 16.5f;
-        private const float LiveChainSummonMaxTurnRateDegPerSec = 70f;
+        private const float LiveChainSummonMaxTurnRateDegPerSec = 12f;
         private const float PostGrabConvergenceMinSpeedUnitsPerSec = 38f;
 
         private readonly DeathContext _ctx;
@@ -165,11 +168,12 @@ namespace DeadCells.BossDeath
                     loopSfx: chainLoopClip);
                 chain.SuppressGrabEffects = true;
                 chain.HonorTargetInvulnerability = true;
+                chain.EnablePassThroughHomingCutoff = true;
                 if (Application.isPlaying)
                 {
                     chain.MaxTurnRateDegPerSec = LiveChainSummonMaxTurnRateDegPerSec;
                     chain.SetSpeedOverride(Mathf.Min(chain.SpeedUnitsPerSec, LiveChainMaxReadableSpeedUnitsPerSec));
-                    chain.SetLaunchDelay(LiveChainTelegraphDelaySeconds + i * 0.06f);
+                    chain.SetLaunchDelay(ResolveLiveChainLaunchDelay(i));
                 }
                 else
                 {
@@ -265,6 +269,7 @@ namespace DeadCells.BossDeath
                 {
                     chain.MaxTurnRateDegPerSec = 0f;
                     chain.HonorTargetInvulnerability = false;
+                    chain.ResetHomingLockout();
                     chain.SetLaunchDelay(0f);
                     chain.SetSpeedOverride(Mathf.Max(chain.SpeedUnitsPerSec, PostGrabConvergenceMinSpeedUnitsPerSec));
                 }
@@ -724,6 +729,23 @@ namespace DeadCells.BossDeath
             }
 
             _chains.Clear();
+        }
+
+        private static float ResolveLiveChainLaunchDelay(int cornerIndex)
+        {
+            // Staggered diagonal pairs with 0.54s rhythm separation (> 0.37s Roll cooldown):
+            // Wave 1: Bottom-Left (1) & Top-Right (2); Wave 2: Top-Left (3) & Bottom-Right (0).
+            switch (cornerIndex)
+            {
+                case 1:
+                    return LiveChainWave1DelayASeconds;
+                case 2:
+                    return LiveChainWave1DelayBSeconds;
+                case 3:
+                    return LiveChainWave2DelayASeconds;
+                default:
+                    return LiveChainWave2DelayBSeconds;
+            }
         }
 
         private Vector2 ResolveChainOrigin(int index)
