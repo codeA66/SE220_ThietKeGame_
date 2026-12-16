@@ -135,7 +135,7 @@ namespace DeadCells.BossDeath
             [SerializeField] private RhythmPairId _pairId;
             [SerializeField] private DeathPhase2SkillId _firstSkill;
             [SerializeField] private DeathPhase2SkillId _followUpSkill;
-            [SerializeField, Min(0.38f)] private float _breathGapSeconds = 0.38f;
+            [SerializeField, Min(0.12f)] private float _breathGapSeconds = 0.22f;
             [SerializeField, Min(1)] private int _selectionWeight = 1;
 
             public RhythmPairEntry() { }
@@ -144,13 +144,13 @@ namespace DeadCells.BossDeath
                 RhythmPairId pairId,
                 DeathPhase2SkillId firstSkill,
                 DeathPhase2SkillId followUpSkill,
-                float breathGapSeconds = 0.38f,
+                float breathGapSeconds = 0.22f,
                 int selectionWeight = 1)
             {
                 _pairId = pairId;
                 _firstSkill = firstSkill;
                 _followUpSkill = followUpSkill;
-                _breathGapSeconds = Mathf.Max(0.38f, breathGapSeconds);
+                _breathGapSeconds = Mathf.Max(0.12f, breathGapSeconds);
                 _selectionWeight = Mathf.Max(1, selectionWeight);
             }
 
@@ -159,6 +159,12 @@ namespace DeadCells.BossDeath
             public DeathPhase2SkillId FollowUpSkill => _followUpSkill;
             public float BreathGapSeconds => _breathGapSeconds;
             public int SelectionWeight => _selectionWeight;
+
+            internal void ClampForValidate()
+            {
+                _breathGapSeconds = Mathf.Max(0.12f, _breathGapSeconds);
+                _selectionWeight = Mathf.Max(1, _selectionWeight);
+            }
         }
 
         [Serializable]
@@ -454,7 +460,7 @@ namespace DeadCells.BossDeath
         [SerializeField] private string _phaseId = "death-phase-2";
         [SerializeField] private string _displayName = "DEATH, STORM-CROWNED";
         [SerializeField] private string _subtitleVi = "Tử Thần — Lôi Thực";
-        [SerializeField, Min(1)] private int _maxHealth = 1750;
+        [SerializeField, Min(1)] private int _maxHealth = 2300;
         [SerializeField, Min(0.01f)] private float _damageScale = 1f;
         [SerializeField, Min(0f)] private float _invulnerabilityAfterHit = 0f;
         [SerializeField] private float _hitboxRadiusPx = 40f;
@@ -462,14 +468,14 @@ namespace DeadCells.BossDeath
         [SerializeField, Range(0.05f, 0.95f)] private float _stage2BHpThresholdRatio = 0.45f;
 
         [Header("Between-Phase Vitality Remnant")]
-        [SerializeField, Min(0)] private int _betweenPhaseFlaskRefill = 2;
-        [SerializeField, Range(0f, 1f)] private float _betweenPhaseHealRatio = 0.30f;
+        [SerializeField, Min(0)] private int _betweenPhaseFlaskRefill = 1;
+        [SerializeField, Range(0f, 1f)] private float _betweenPhaseHealRatio = 0.20f;
 
         [Header("Stage Tempo & Overdrive")]
-        [SerializeField, Min(0.1f)] private float _stage2ASpeedMultiplier = 1.15f;
-        [SerializeField, Min(0.1f)] private float _stage2BSpeedMultiplier = 1.32f;
-        [SerializeField] private Vector2 _stage2AAiLockRange = new Vector2(0.45f, 0.65f);
-        [SerializeField] private Vector2 _stage2BAiLockRange = new Vector2(0.30f, 0.50f);
+        [SerializeField, Min(0.1f)] private float _stage2ASpeedMultiplier = 1.24f;
+        [SerializeField, Min(0.1f)] private float _stage2BSpeedMultiplier = 1.44f;
+        [SerializeField] private Vector2 _stage2AAiLockRange = new Vector2(0.24f, 0.38f);
+        [SerializeField] private Vector2 _stage2BAiLockRange = new Vector2(0.12f, 0.24f);
         [SerializeField] private float _hoverMinCenterYOffset2A = 2.2f;
         [SerializeField] private float _hoverMaxCenterYOffset2A = 4.4f;
         [SerializeField] private float _hoverMinCenterYOffset2B = 2.0f;
@@ -488,65 +494,84 @@ namespace DeadCells.BossDeath
 
         [Header("Storm Shards, Rhythm Pairs & Eclipse Judgement")]
         [SerializeField, Min(1)] private int _stormChargeRequiredForUlt = 5;
-        [SerializeField, Min(1)] private int _maxActiveStormShards2A = 2;
-        [SerializeField, Min(1)] private int _maxActiveStormShards2B = 3;
+        [SerializeField, Min(1)] private int _maxActiveStormShards2A = 3;
+        [SerializeField, Min(1)] private int _maxActiveStormShards2B = 4;
         [SerializeField, Min(0.1f)] private float _stormShardRadiusUnits = 0.55f;
         [SerializeField, Min(0.5f)] private float _stormShardLifetimeSeconds = 8.0f;
         [SerializeField, Min(0.5f)] private float _stormShardArcRangeUnits = 7.5f;
-        [SerializeField, Min(1)] private int _stormShardArcDamage = 12;
-        [SerializeField, Range(0f, 1f)] private float _rhythmPairChanceStage2B = 0.40f;
-        [SerializeField, Min(0.38f)] private float _rhythmPairBreathGapSeconds = 0.38f;
-        [SerializeField, Min(0.1f)] private float _exhaustionLockMinSeconds = 0.60f;
-        [SerializeField, Min(0.1f)] private float _exhaustionLockMaxSeconds = 0.75f;
-        [SerializeField, Min(0.1f)] private float _overheatDurationSeconds = 1.60f;
+        [SerializeField, Min(1)] private int _stormShardArcDamage = 16;
+        [SerializeField, Min(0.10f)] private float _stormShardArcTelegraphSeconds = 0.24f;
+        [SerializeField, Range(0f, 1f)] private float _comboChainChanceStage2A = 0.55f;
+        [SerializeField, Range(0f, 1f)] private float _comboExtend3rdChanceStage2A = 0.20f;
+        [SerializeField, Range(0f, 1f)] private float _rhythmPairChanceStage2B = 0.75f;
+        [SerializeField, Range(0f, 1f)] private float _comboOverdriveExtendChanceStage2B = 0.40f;
+        [SerializeField, Min(0.12f)] private float _rhythmPairBreathGapSeconds = 0.22f;
+        [SerializeField, Min(0.12f)] private float _diveComboBreathGapSeconds = 0.24f;
+        [SerializeField, Min(0.10f)] private float _exhaustionLockMinSeconds = 0.20f;
+        [SerializeField, Min(0.10f)] private float _exhaustionLockMaxSeconds = 0.30f;
+        [SerializeField, Min(0.10f)] private float _overheatDurationSeconds = 0.85f;
         [SerializeField, Min(1f)] private float _overheatDamageMultiplier = 1.25f;
-        [SerializeField, Min(1)] private int _ultMaxSingleHitDamage = 48;
+        [SerializeField, Min(1)] private int _ultMaxSingleHitDamage = 54;
         [SerializeField, Range(0f, 0.9f)] private float _ultDamageReductionRatio = 0.50f;
         [SerializeField, Min(1f)] private float _ultCombatOrthoMultiplier = 1.12f;
+
+        [Header("Phase 2 Skill Sub-Timing & Safe Lanes")]
+        [SerializeField, Min(0.05f)] private float _guillotineFinalLockSeconds = 0.15f;
+        [SerializeField, Min(0.15f)] private float _guillotineStage2BBoltTelegraphSeconds = 0.34f;
+        [SerializeField, Min(1.5f)] private float _spireLatticeSafeGapUnits = 3.0f;
+        [SerializeField, Min(0.15f)] private float _spireLatticeStage2BWaveBStaggerSeconds = 0.42f;
+        [SerializeField, Min(0.10f)] private float _blinkReapStage2BFollowUpBreathSeconds = 0.22f;
+        [SerializeField, Min(0.10f)] private float _blinkReapStage2BFollowUpTelegraphSeconds = 0.26f;
+        [SerializeField, Min(0.15f)] private float _blinkReapStage2BChainPunishSeconds = 0.42f;
+        [SerializeField, Min(0.05f)] private float _voltaicLanceFinalLockSeconds = 0.15f;
+        [SerializeField, Min(0.20f)] private float _ultBeat1TelegraphSeconds = 0.54f;
+        [SerializeField, Min(1.5f)] private float _ultBeat1SafeLaneUnits = 3.1f;
+        [SerializeField, Min(0.20f)] private float _ultBeat2TelegraphSeconds = 0.56f;
+        [SerializeField, Min(0.20f)] private float _ultBeat3TelegraphSeconds = 0.62f;
 
         [Header("Phase 2 Skills (P2_01..P2_05 + P2_ULT)")]
         [SerializeField] private Phase2SkillConfig _guillotineDive = new Phase2SkillConfig(
             "P2_01", DeathPhase2SkillId.P2_01_GuillotineDive, DeathPhase2Action.GuillotineDive,
-            damage: 28, secondaryDamage: 20, telegraphSeconds: 0.62f, activeSeconds: 0.23f,
-            cooldownSeconds: 5.5f, selectionWeight: 4, minRangeUnits: 0f, maxRangeUnits: 12.0f,
+            damage: 34, secondaryDamage: 26, telegraphSeconds: 0.44f, activeSeconds: 0.23f,
+            cooldownSeconds: 3.6f, selectionWeight: 4, minRangeUnits: 0f, maxRangeUnits: 12.0f,
             hitboxWidthUnits: 3.0f, hitboxHeightUnits: 2.6f, hitboxRadiusUnits: 1.4f,
-            speedUnitsPerSec: 32.0f, punishLock2ASeconds: 0.62f, punishLock2BSeconds: 0.48f);
+            speedUnitsPerSec: 38.0f, punishLock2ASeconds: 0.36f, punishLock2BSeconds: 0.28f);
 
         [SerializeField] private Phase2SkillConfig _spireLattice = new Phase2SkillConfig(
             "P2_02", DeathPhase2SkillId.P2_02_SpireLattice, DeathPhase2Action.SpireLattice,
-            damage: 26, secondaryDamage: 14, telegraphSeconds: 0.78f, activeSeconds: 0.22f,
-            cooldownSeconds: 7.0f, selectionWeight: 3, minRangeUnits: 0f, maxRangeUnits: 25.5f,
+            damage: 32, secondaryDamage: 18, telegraphSeconds: 0.52f, activeSeconds: 0.22f,
+            cooldownSeconds: 4.6f, selectionWeight: 3, minRangeUnits: 0f, maxRangeUnits: 25.5f,
             hitboxWidthUnits: 2.2f, hitboxHeightUnits: 15.0f, hitboxRadiusUnits: 7.5f,
-            speedUnitsPerSec: 0f, punishLock2ASeconds: 0.55f, punishLock2BSeconds: 0.42f);
+            speedUnitsPerSec: 0f, punishLock2ASeconds: 0.35f, punishLock2BSeconds: 0.26f);
 
         [SerializeField] private Phase2SkillConfig _blinkReap = new Phase2SkillConfig(
             "P2_03", DeathPhase2SkillId.P2_03_BlinkReap, DeathPhase2Action.BlinkReap,
-            damage: 24, secondaryDamage: 24, telegraphSeconds: 0.52f, activeSeconds: 0.08f,
-            cooldownSeconds: 4.8f, selectionWeight: 4, minRangeUnits: 0f, maxRangeUnits: 16.5f,
+            damage: 30, secondaryDamage: 30, telegraphSeconds: 0.38f, activeSeconds: 0.08f,
+            cooldownSeconds: 3.2f, selectionWeight: 4, minRangeUnits: 0f, maxRangeUnits: 16.5f,
             hitboxWidthUnits: 4.2f, hitboxHeightUnits: 2.4f, hitboxRadiusUnits: 2.2f,
-            speedUnitsPerSec: 0f, punishLock2ASeconds: 0.55f, punishLock2BSeconds: 0.42f);
+            speedUnitsPerSec: 0f, punishLock2ASeconds: 0.34f, punishLock2BSeconds: 0.26f);
 
         [SerializeField] private Phase2SkillConfig _crossRend = new Phase2SkillConfig(
             "P2_04", DeathPhase2SkillId.P2_04_CrossRend, DeathPhase2Action.CrossRend,
-            damage: 22, secondaryDamage: 18, telegraphSeconds: 0.68f, activeSeconds: 0.35f,
-            cooldownSeconds: 5.8f, selectionWeight: 3, minRangeUnits: 3.0f, maxRangeUnits: 21.0f,
+            damage: 28, secondaryDamage: 24, telegraphSeconds: 0.46f, activeSeconds: 0.35f,
+            cooldownSeconds: 3.8f, selectionWeight: 3, minRangeUnits: 3.0f, maxRangeUnits: 21.0f,
             hitboxWidthUnits: 1.8f, hitboxHeightUnits: 0.9f, hitboxRadiusUnits: 0.65f,
-            speedUnitsPerSec: 15.5f, punishLock2ASeconds: 0.58f, punishLock2BSeconds: 0.45f);
+            speedUnitsPerSec: 20.0f, punishLock2ASeconds: 0.36f, punishLock2BSeconds: 0.28f);
 
         [SerializeField] private Phase2SkillConfig _voltaicLance = new Phase2SkillConfig(
             "P2_05", DeathPhase2SkillId.P2_05_VoltaicLance, DeathPhase2Action.VoltaicLance,
-            damage: 32, secondaryDamage: 18, telegraphSeconds: 0.70f, activeSeconds: 0.55f,
-            cooldownSeconds: 6.2f, selectionWeight: 3, minRangeUnits: 3.75f, maxRangeUnits: 22.5f,
+            damage: 38, secondaryDamage: 24, telegraphSeconds: 0.48f, activeSeconds: 0.55f,
+            cooldownSeconds: 4.2f, selectionWeight: 3, minRangeUnits: 3.75f, maxRangeUnits: 22.5f,
             hitboxWidthUnits: 3.2f, hitboxHeightUnits: 1.35f, hitboxRadiusUnits: 2.6f,
-            speedUnitsPerSec: 28.0f, punishLock2ASeconds: 0.65f, punishLock2BSeconds: 0.50f,
+            speedUnitsPerSec: 34.0f, punishLock2ASeconds: 0.38f, punishLock2BSeconds: 0.30f,
             grantsSuperArmorDuringActive: true);
 
         [SerializeField] private Phase2SkillConfig _eclipseJudgement = new Phase2SkillConfig(
             "P2_ULT", DeathPhase2SkillId.P2_ULT_EclipseJudgement, DeathPhase2Action.EclipseJudgement,
-            damage: 48, secondaryDamage: 24, telegraphSeconds: 0.85f, activeSeconds: 6.20f,
-            cooldownSeconds: 22.0f, selectionWeight: 0, minRangeUnits: 0f, maxRangeUnits: 25.5f,
+            damage: 54, secondaryDamage: 30, telegraphSeconds: 0.62f, activeSeconds: 6.20f,
+            cooldownSeconds: 17.0f, selectionWeight: 0, minRangeUnits: 0f, maxRangeUnits: 25.5f,
             hitboxWidthUnits: 2.0f, hitboxHeightUnits: 15.0f, hitboxRadiusUnits: 6.5f,
-            speedUnitsPerSec: 0f, punishLock2ASeconds: 1.60f, punishLock2BSeconds: 1.60f,
+            speedUnitsPerSec: 0f, punishLock2ASeconds: 0.85f, punishLock2BSeconds: 0.85f,
             grantsSuperArmorDuringActive: true);
 
         [Header("Stage 2B Rhythm Pairs (3 Canonical Chains)")]
@@ -602,8 +627,13 @@ namespace DeadCells.BossDeath
         public float StormShardLifetimeSeconds => _stormShardLifetimeSeconds;
         public float StormShardArcRangeUnits => _stormShardArcRangeUnits;
         public int StormShardArcDamage => _stormShardArcDamage;
+        public float StormShardArcTelegraphSeconds => _stormShardArcTelegraphSeconds;
+        public float ComboChainChanceStage2A => _comboChainChanceStage2A;
+        public float ComboExtend3rdChanceStage2A => _comboExtend3rdChanceStage2A;
         public float RhythmPairChanceStage2B => _rhythmPairChanceStage2B;
+        public float ComboOverdriveExtendChanceStage2B => _comboOverdriveExtendChanceStage2B;
         public float RhythmPairBreathGapSeconds => _rhythmPairBreathGapSeconds;
+        public float DiveComboBreathGapSeconds => _diveComboBreathGapSeconds;
         public float ExhaustionLockMinSeconds => _exhaustionLockMinSeconds;
         public float ExhaustionLockMaxSeconds => _exhaustionLockMaxSeconds;
         public float OverheatDurationSeconds => _overheatDurationSeconds;
@@ -611,6 +641,19 @@ namespace DeadCells.BossDeath
         public int UltMaxSingleHitDamage => _ultMaxSingleHitDamage;
         public float UltDamageReductionRatio => _ultDamageReductionRatio;
         public float UltCombatOrthoMultiplier => _ultCombatOrthoMultiplier;
+
+        public float GuillotineFinalLockSeconds => _guillotineFinalLockSeconds;
+        public float GuillotineStage2BBoltTelegraphSeconds => _guillotineStage2BBoltTelegraphSeconds;
+        public float SpireLatticeSafeGapUnits => _spireLatticeSafeGapUnits;
+        public float SpireLatticeStage2BWaveBStaggerSeconds => _spireLatticeStage2BWaveBStaggerSeconds;
+        public float BlinkReapStage2BFollowUpBreathSeconds => _blinkReapStage2BFollowUpBreathSeconds;
+        public float BlinkReapStage2BFollowUpTelegraphSeconds => _blinkReapStage2BFollowUpTelegraphSeconds;
+        public float BlinkReapStage2BChainPunishSeconds => _blinkReapStage2BChainPunishSeconds;
+        public float VoltaicLanceFinalLockSeconds => _voltaicLanceFinalLockSeconds;
+        public float UltBeat1TelegraphSeconds => _ultBeat1TelegraphSeconds;
+        public float UltBeat1SafeLaneUnits => _ultBeat1SafeLaneUnits;
+        public float UltBeat2TelegraphSeconds => _ultBeat2TelegraphSeconds;
+        public float UltBeat3TelegraphSeconds => _ultBeat3TelegraphSeconds;
 
         public Phase2SkillConfig GuillotineDive => _guillotineDive;
         public Phase2SkillConfig SpireLattice => _spireLattice;
@@ -717,6 +760,79 @@ namespace DeadCells.BossDeath
         public int GetMaxActiveStormShards(DeathPhase2Stage stage) =>
             stage == DeathPhase2Stage.Stage2B ? _maxActiveStormShards2B : _maxActiveStormShards2A;
 
+        private void OnValidate()
+        {
+            _maxHealth = Mathf.Max(1, _maxHealth);
+            _damageScale = Mathf.Max(0.01f, _damageScale);
+            _invulnerabilityAfterHit = Mathf.Max(0f, _invulnerabilityAfterHit);
+            _stage2BHpThresholdRatio = Mathf.Clamp(_stage2BHpThresholdRatio, 0.05f, 0.95f);
+
+            _betweenPhaseFlaskRefill = Mathf.Max(0, _betweenPhaseFlaskRefill);
+            _betweenPhaseHealRatio = Mathf.Clamp01(_betweenPhaseHealRatio);
+
+            _stage2ASpeedMultiplier = Mathf.Max(0.1f, _stage2ASpeedMultiplier);
+            _stage2BSpeedMultiplier = Mathf.Max(0.1f, _stage2BSpeedMultiplier);
+            _stage2AAiLockRange.x = Mathf.Max(0.05f, _stage2AAiLockRange.x);
+            _stage2AAiLockRange.y = Mathf.Max(_stage2AAiLockRange.x, _stage2AAiLockRange.y);
+            _stage2BAiLockRange.x = Mathf.Max(0.05f, _stage2BAiLockRange.x);
+            _stage2BAiLockRange.y = Mathf.Max(_stage2BAiLockRange.x, _stage2BAiLockRange.y);
+
+            _overdriveScreamSeconds = Mathf.Max(0.1f, _overdriveScreamSeconds);
+            _overdriveDamageReductionRatio = Mathf.Clamp(_overdriveDamageReductionRatio, 0f, 0.9f);
+            _overdrivePushbackUnits = Mathf.Max(0f, _overdrivePushbackUnits);
+            _overdriveStormChargeBonus = Mathf.Max(0, _overdriveStormChargeBonus);
+
+            _baseStunResist = Mathf.Clamp01(_baseStunResist);
+            _diminishingStartHit = Mathf.Max(1, _diminishingStartHit);
+            _diminishingImmuneHit = Mathf.Max(_diminishingStartHit + 1, _diminishingImmuneHit);
+            _diminishingWindowSeconds = Mathf.Max(0.1f, _diminishingWindowSeconds);
+            _airStompInterruptStaggerSeconds = Mathf.Max(0f, _airStompInterruptStaggerSeconds);
+
+            _stormChargeRequiredForUlt = Mathf.Max(1, _stormChargeRequiredForUlt);
+            _maxActiveStormShards2A = Mathf.Max(1, _maxActiveStormShards2A);
+            _maxActiveStormShards2B = Mathf.Max(1, _maxActiveStormShards2B);
+            _stormShardRadiusUnits = Mathf.Max(0.1f, _stormShardRadiusUnits);
+            _stormShardLifetimeSeconds = Mathf.Max(0.5f, _stormShardLifetimeSeconds);
+            _stormShardArcRangeUnits = Mathf.Max(0.5f, _stormShardArcRangeUnits);
+            _stormShardArcDamage = Mathf.Max(1, _stormShardArcDamage);
+            _stormShardArcTelegraphSeconds = Mathf.Max(0.10f, _stormShardArcTelegraphSeconds);
+
+            _comboChainChanceStage2A = Mathf.Clamp01(_comboChainChanceStage2A);
+            _comboExtend3rdChanceStage2A = Mathf.Clamp01(_comboExtend3rdChanceStage2A);
+            _rhythmPairChanceStage2B = Mathf.Clamp01(_rhythmPairChanceStage2B);
+            _comboOverdriveExtendChanceStage2B = Mathf.Clamp01(_comboOverdriveExtendChanceStage2B);
+            _rhythmPairBreathGapSeconds = Mathf.Max(0.12f, _rhythmPairBreathGapSeconds);
+            _diveComboBreathGapSeconds = Mathf.Max(0.12f, _diveComboBreathGapSeconds);
+            _exhaustionLockMinSeconds = Mathf.Max(0.10f, _exhaustionLockMinSeconds);
+            _exhaustionLockMaxSeconds = Mathf.Max(_exhaustionLockMinSeconds, _exhaustionLockMaxSeconds);
+            _overheatDurationSeconds = Mathf.Max(0.25f, _overheatDurationSeconds);
+            _overheatDamageMultiplier = Mathf.Max(1f, _overheatDamageMultiplier);
+            _ultMaxSingleHitDamage = Mathf.Max(1, _ultMaxSingleHitDamage);
+            _ultDamageReductionRatio = Mathf.Clamp(_ultDamageReductionRatio, 0f, 0.9f);
+            _ultCombatOrthoMultiplier = Mathf.Max(1f, _ultCombatOrthoMultiplier);
+
+            _guillotineFinalLockSeconds = Mathf.Max(0.05f, _guillotineFinalLockSeconds);
+            _guillotineStage2BBoltTelegraphSeconds = Mathf.Max(0.15f, _guillotineStage2BBoltTelegraphSeconds);
+            _spireLatticeSafeGapUnits = Mathf.Max(1.5f, _spireLatticeSafeGapUnits);
+            _spireLatticeStage2BWaveBStaggerSeconds = Mathf.Max(0.15f, _spireLatticeStage2BWaveBStaggerSeconds);
+            _blinkReapStage2BFollowUpBreathSeconds = Mathf.Max(0.10f, _blinkReapStage2BFollowUpBreathSeconds);
+            _blinkReapStage2BFollowUpTelegraphSeconds = Mathf.Max(0.10f, _blinkReapStage2BFollowUpTelegraphSeconds);
+            _blinkReapStage2BChainPunishSeconds = Mathf.Max(0.15f, _blinkReapStage2BChainPunishSeconds);
+            _voltaicLanceFinalLockSeconds = Mathf.Max(0.05f, _voltaicLanceFinalLockSeconds);
+            _ultBeat1TelegraphSeconds = Mathf.Max(0.20f, _ultBeat1TelegraphSeconds);
+            _ultBeat1SafeLaneUnits = Mathf.Max(1.5f, _ultBeat1SafeLaneUnits);
+            _ultBeat2TelegraphSeconds = Mathf.Max(0.20f, _ultBeat2TelegraphSeconds);
+            _ultBeat3TelegraphSeconds = Mathf.Max(0.20f, _ultBeat3TelegraphSeconds);
+
+            if (_rhythmPairs != null)
+            {
+                for (int i = 0; i < _rhythmPairs.Length; i++)
+                {
+                    _rhythmPairs[i]?.ClampForValidate();
+                }
+            }
+        }
+
         private static RhythmPairEntry[] CreateDefaultRhythmPairs()
         {
             return new[]
@@ -725,19 +841,19 @@ namespace DeadCells.BossDeath
                     RhythmPairId.SpireToLance,
                     DeathPhase2SkillId.P2_02_SpireLattice,
                     DeathPhase2SkillId.P2_05_VoltaicLance,
-                    breathGapSeconds: 0.38f,
+                    breathGapSeconds: 0.22f,
                     selectionWeight: 1),
                 new RhythmPairEntry(
                     RhythmPairId.CrossToBlink,
                     DeathPhase2SkillId.P2_04_CrossRend,
                     DeathPhase2SkillId.P2_03_BlinkReap,
-                    breathGapSeconds: 0.38f,
+                    breathGapSeconds: 0.22f,
                     selectionWeight: 1),
                 new RhythmPairEntry(
                     RhythmPairId.BlinkToGuillotine,
                     DeathPhase2SkillId.P2_03_BlinkReap,
                     DeathPhase2SkillId.P2_01_GuillotineDive,
-                    breathGapSeconds: 0.40f,
+                    breathGapSeconds: 0.24f,
                     selectionWeight: 1)
             };
         }
