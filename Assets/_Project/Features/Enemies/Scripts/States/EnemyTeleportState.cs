@@ -1,3 +1,4 @@
+using DeadCells.VFX;
 using UnityEngine;
 
 namespace DeadCells.Enemies.States
@@ -10,6 +11,16 @@ namespace DeadCells.Enemies.States
     public class EnemyTeleportState : EnemyStateBase
     {
         private static readonly int RiseAnim = Animator.StringToHash("Rise");
+        private static readonly SparkBurst ArrivalSparksNoFlash = new SparkBurst(
+            SparkBurst.Shield.Count,
+            SparkBurst.Shield.SpeedMin, SparkBurst.Shield.SpeedMax,
+            SparkBurst.Shield.ConeMin, SparkBurst.Shield.ConeMax,
+            SparkBurst.Shield.LifeMin, SparkBurst.Shield.LifeMax,
+            SparkBurst.Shield.SizeMin, SparkBurst.Shield.SizeMax,
+            SparkBurst.Shield.Bounce,
+            0f,
+            SparkBurst.Shield.GravityScale,
+            SparkBurst.Shield.Monotone);
         private const float FadeOut = 0.2f;
         private const float FadeIn = 0.3f;
 
@@ -30,6 +41,14 @@ namespace DeadCells.Enemies.States
                 return;
             }
             Ctx.SetHorizontalVelocity(0f);
+            if (Ctx.Vfx != null)
+                Ctx.Vfx.Play(GeneratedVfx.WarpOut, Ctx.Bounds.center);
+            if (Application.isPlaying)
+            {
+                LayerMask groundMask = ResolveGroundMask();
+                Sparks.Emit(Ctx.Bounds.center, 1, SparkBurst.Soul, groundMask);
+                Sparks.Emit(Ctx.Bounds.center, -1, SparkBurst.Soul, groundMask);
+            }
         }
 
         public override void Exit() => Ctx.Animator.SetAlpha(1f);
@@ -42,7 +61,21 @@ namespace DeadCells.Enemies.States
                 Ctx.Animator.SetAlpha(1f - Mathf.Clamp01(_timer / FadeOut));
                 if (_timer < FadeOut)
                     return;
+                // Measured before the move: the collider's bounds lag behind a body that was just moved.
+                Vector2 centerOffset = (Vector2)Ctx.Bounds.center - Ctx.Position;
                 Ctx.Teleport(_destination);
+                Vector2 arrivalCenter = _destination + centerOffset;
+                if (Ctx.Vfx != null)
+                {
+                    Ctx.Vfx.Play(GeneratedVfx.WarpIn, arrivalCenter);
+                    Ctx.Vfx.Play(GeneratedVfx.AscendBeam, _destination);
+                }
+                if (Application.isPlaying)
+                {
+                    LayerMask groundMask = ResolveGroundMask();
+                    Sparks.Emit(arrivalCenter, 1, SparkBurst.Shield, groundMask, 40f);
+                    Sparks.Emit(arrivalCenter, -1, ArrivalSparksNoFlash, groundMask, 40f);
+                }
                 Ctx.Face(Ctx.DirectionToPlayer);
                 Ctx.Animator.Play(Ctx.Animator.HasState(RiseAnim) ? RiseAnim : EnemyAnimator.Idle);
                 _moved = true;
@@ -56,6 +89,9 @@ namespace DeadCells.Enemies.States
         }
 
         public override void FixedTick() => Ctx.SetHorizontalVelocity(0f);
+
+        private LayerMask ResolveGroundMask() =>
+            Ctx.GroundMask.value != 0 ? Ctx.GroundMask : (LayerMask)LayerMask.GetMask("Ground", "OneWayPlatform");
 
         private bool TryFindDestination(out Vector2 feet)
         {

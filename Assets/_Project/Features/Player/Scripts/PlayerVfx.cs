@@ -42,8 +42,11 @@ namespace DeadCells.Player
 
         private PlayerContext _context;
         private PlayerBow _bow;
+        private PlayerFeedback _feedback;
         private CameraFollow2D _camera;
         private PlayerSpawnHead _spawnHead;
+        private int _lastHealth;
+        private int _lastMaxHealth;
         private float _rollTrailUntil = -1f;
         private float _nextRollTrailAt;
         private bool _isStomping;
@@ -91,6 +94,11 @@ namespace DeadCells.Player
         // The landing cloud is played at the feet, nudged down this many units (3 px) so it sits on the floor.
         private const float LandDownOffset = 3f / 32f;
 
+        private void Awake()
+        {
+            _feedback = GetComponent<PlayerFeedback>();
+        }
+
         private void Start()
         {
 
@@ -111,6 +119,9 @@ namespace DeadCells.Player
             _context.Stunned += OnStunned;
             _controller.Health.Damaged += OnHurt;
             _controller.Health.Died += OnKilled;
+            _lastHealth = _controller.Health.Current;
+            _lastMaxHealth = _controller.Health.Max;
+            _controller.Health.Changed += OnHealthChanged;
             _context.Combat.StrikePerformed += OnStrikePerformed;
 
             _bow = _context.Bow;
@@ -217,6 +228,7 @@ namespace DeadCells.Player
             {
                 _controller.Health.Damaged -= OnHurt;
                 _controller.Health.Died -= OnKilled;
+                _controller.Health.Changed -= OnHealthChanged;
             }
             if (_context.Combat != null)
                 _context.Combat.StrikePerformed -= OnStrikePerformed;
@@ -507,6 +519,37 @@ namespace DeadCells.Player
             if (_spawner != null)
                 _spawner.Play(GeneratedVfx.PlayerHitSpark, chest + new Vector3(-push * 0.25f, 0f, 0f), push < 0, Random.Range(-25f, 25f));
             BloodDrops.Emit(chest, push, BloodBurst.Light, _context.GroundMask);
+        }
+
+        // Healing: green streaks rise around the body. Reviving from zero and max-health upgrades are not heals.
+        private void OnHealthChanged(int current, int max)
+        {
+            bool healed = _lastHealth > 0 && current > _lastHealth && max == _lastMaxHealth;
+            _lastHealth = current;
+            _lastMaxHealth = max;
+            if (!healed)
+                return;
+
+            var head = new Color32(190, 255, 190, 255);
+            var tail = new Color32(40, 190, 90, 255);
+            Vector3 feet = _context.Position;
+            if (_spawner != null)
+                _spawner.Play(GeneratedVfx.HealBurst, ChestPoint());
+            if (_context.Sprite != null)
+            {
+                for (int i = 0; i < 10; i++)
+                {
+                    Vector3 origin = feet + new Vector3(Mathf.Lerp(-0.55f, 0.55f, i / 9f), Random.Range(0f, 0.9f), 0f);
+                    RisingStreak.Spawn(origin, _context.Sprite, head, tail, Random.Range(0.07f, 0.13f), 0.22f,
+                        Random.Range(2.4f, 4f), Random.Range(0.4f, 0.75f), 0.1f, i);
+                }
+            }
+            if (_feedback == null)
+                _feedback = GetComponent<PlayerFeedback>();
+            if (_feedback != null)
+                _feedback.TriggerFlash(0.25f);
+            if (_camera != null)
+                _camera.Shake(AwakenShakeAmplitude * 0.4f, 0.15f);
         }
 
         // Dying: a heavy burst of blood and a mist cloud, thrown the way the killing blow pushed.

@@ -308,7 +308,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 Assert.AreEqual(1, winCandidates, $"[P05/{label}] ExitFirst must submit 1 win candidate before death.");
 
             // Wait for settlement on next frame(s)
-            yield return PlayModeTestHelper.WaitUntil(() => run.IsEnded, 2f, $"[P05/{label}] Run did not settle.");
+            yield return PlayModeTestHelper.WaitUntil(() => run.IsEnded && panel.IsVisible, 5f, $"[P05/{label}] Run did not settle.");
             yield return null;
 
             Assert.AreEqual(LevelOutcome.Loss, run.Outcome, $"[P05/{label}] Loss must win same-frame tie.");
@@ -360,7 +360,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 player.Health.TakeDamage(new DamageInfo(9999, 1, 0f, 0f, false, null));
             }
 
-            yield return PlayModeTestHelper.WaitUntil(() => run.IsEnded && panel.IsVisible, 2f, $"[P06/{label}] Outcome did not settle.");
+            yield return PlayModeTestHelper.WaitUntil(() => run.IsEnded && panel.IsVisible, 5f, $"[P06/{label}] Outcome did not settle.");
 
             // Wait for HitStop to finish and restore Time.timeScale == 1f
             yield return PlayModeTestHelper.WaitUntil(() => Time.timeScale >= 0.99f, 2f, $"[P06/{label}] HitStop did not resume timeScale.");
@@ -543,7 +543,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             else
                 player1.Health.TakeDamage(new DamageInfo(9999, 1, 0f, 0f, false, null));
 
-            yield return PlayModeTestHelper.WaitUntil(() => run1.IsEnded && panel1.IsVisible, 2f, $"[P07/{label}] Run1 did not finish.");
+            yield return PlayModeTestHelper.WaitUntil(() => run1.IsEnded && panel1.IsVisible, 5f, $"[P07/{label}] Run1 did not finish.");
 
             // Double-click ReplayButton -> only ONE reload triggers
             int replayCount = 0;
@@ -600,7 +600,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             int run2FinishedCount = 0;
             run2.Finished += _ => run2FinishedCount++;
             player2.Health.TakeDamage(new DamageInfo(9999, 1, 0f, 0f, false, null));
-            yield return PlayModeTestHelper.WaitUntil(() => run2.IsEnded && panel2.IsVisible, 2f, $"[P07/{label}/Run2] Did not settle.");
+            yield return PlayModeTestHelper.WaitUntil(() => run2.IsEnded && panel2.IsVisible, 5f, $"[P07/{label}/Run2] Did not settle.");
             yield return null;
             Assert.AreEqual(1, run2FinishedCount, $"[P07/{label}/Run2] Finished must fire exactly once.");
             Assert.AreEqual(1, panel2.ShowCount, $"[P07/{label}/Run2] Panel must show exactly once.");

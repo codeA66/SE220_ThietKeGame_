@@ -11693,7 +11693,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 6802976741046353920
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -12066,8 +12066,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _fill: {fileID: 1364572086}
   _bar: {fileID: 1974407648}
+  _fill: {fileID: 1364572086}
 --- !u!1 &163741320
 GameObject:
   m_ObjectHideFlags: 0
@@ -13079,7 +13079,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 3207362765184565251
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -13279,7 +13279,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 6802976759396958211
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -20083,7 +20083,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 6802976740643700741
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -21912,7 +21912,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 6802976740643700739
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -23696,7 +23696,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 6802976759396958210
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -24094,7 +24094,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 6802976741046353921
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -29509,7 +29509,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 6802976759603527681
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -30016,8 +30016,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _fill: {fileID: 1070267452}
   _bar: {fileID: 1989198917}
+  _fill: {fileID: 1070267452}
 --- !u!114 &526984387
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -30127,7 +30127,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 3207362765184565252
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -32968,8 +32968,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _fill: {fileID: 1719037059}
   _bar: {fileID: 1958400117}
+  _fill: {fileID: 1719037059}
 --- !u!1 &570559799
 GameObject:
   m_ObjectHideFlags: 0
@@ -33215,7 +33215,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 3207362765184565257
       type: {class: ShadowMesh2D, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -33448,7 +33448,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 3207362765184565259
       type: {class: ShadowMesh2D, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -33702,7 +33702,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 6802976740643700740
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -36306,7 +36306,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 3207362765184565248
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -42003,7 +42003,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 3207362765184565254
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -42441,7 +42441,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 6802976759603527680
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -44601,7 +44601,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 3207362742586966016
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -48419,7 +48419,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 6802976740643700738
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -55992,7 +55992,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 3207362765184565249
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -63050,7 +63050,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 3207362765184565253
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -80723,7 +80723,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 6802976759396958208
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -81582,7 +81582,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 6802976740643700736
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -87094,7 +87094,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 6802976740643700737
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -92322,7 +92322,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 6802976760233721959
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -92948,7 +92948,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 3207362765184565250
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -96247,7 +96247,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 3207362765184565255
       type: {class: ShadowMesh2D, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -97849,11 +97849,11 @@ PrefabInstance:
       value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 614256163941222291, guid: b437f0295c953a94691551e1a94d48d3, type: 3}
-      propertyPath: '_starterWeaponPickups.Array.data[0]'
+      propertyPath: _starterWeaponPickups.Array.data[0]
       value: 
       objectReference: {fileID: 1566275119}
     - target: {fileID: 614256163941222291, guid: b437f0295c953a94691551e1a94d48d3, type: 3}
-      propertyPath: '_starterWeaponPickups.Array.data[1]'
+      propertyPath: _starterWeaponPickups.Array.data[1]
       value: 
       objectReference: {fileID: 129187187}
     - target: {fileID: 1325374163017810342, guid: b437f0295c953a94691551e1a94d48d3, type: 3}
@@ -98707,7 +98707,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: -2
-      type: {class: , ns: , asm: }
+      type: {class: '', ns: '', asm: ''}
     - rid: 6802976759396958209
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
@@ -99962,8 +99962,8 @@ MonoBehaviour:
   _hitSound: {fileID: 8300000, guid: 5ff2f96d1c5a0a14a91f4a938c99caf0, type: 3}
   _fatalSound: {fileID: 8300000, guid: 26a4af5d89dff8a4b93c884f28237c2d, type: 3}
   _numberPrefab: {fileID: 7563277041257280208, guid: 8e402bdc61f658945b3a4d7a68e3385a, type: 3}
-  _fill: {fileID: 551178598}
   _bar: {fileID: 217153661}
+  _fill: {fileID: 551178598}
 --- !u!1 &2129728493
 GameObject:
   m_ObjectHideFlags: 0
