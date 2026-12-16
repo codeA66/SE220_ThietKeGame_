@@ -73,6 +73,12 @@ namespace DeadCells.BossDeath
             _ctx.Motor?.ResetForSkillCharge();
             _ctx.Motor?.MoveConstantTo(new Vector2(_ctx.CenterPosition.x, _ctx.FloorY + 3.8f), 4.0f, _ctx.SpeedMultiplier);
             _ctx.Animator?.PlayState("p2_spire_load", _ctx.SpeedMultiplier);
+            _ctx.PulseCombatLights(2.3f, 2.3f, 0.48f);
+            _ctx.BurstCloakEmbers(22);
+            if (_ctx.Data != null && _ctx.Data.Vfx != null && _ctx.Data.Vfx.OverdriveWaveVfx != null)
+            {
+                _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.OverdriveWaveVfx, _ctx.CenterPosition, scale: 1.30f);
+            }
 
             float[] lanes = _ctx.CurrentStage == DeathPhase2Stage.Stage2B ? Stage2BWaveALanes : Stage2ALanes;
             SpawnPillarWave(lanes, width, height, telegraph, active, damage, isSecondaryWave: false, onStrikeBegan: null);
@@ -142,7 +148,12 @@ namespace DeadCells.BossDeath
                             AudioPriority.Critical);
                     }
 
-                    _ctx.CameraFollow?.Shake(0.22f, 0.20f);
+                    _ctx.PulseCombatLights(2.4f, 2.3f, 0.30f);
+                    _ctx.BurstCloakEmbers(16);
+                    _ctx.TriggerCombatFlash(new Color(1f, 0.84f, 0.48f), 0.24f, 0.12f);
+                    EmitPillarStrikeScorch(secondaryWaveOnly: false);
+                    _ctx.CameraFollow?.Punch(Vector2.down, 0.22f, 0.16f);
+                    _ctx.CameraFollow?.Shake(0.28f, 0.22f);
                 }
 
                 return;
@@ -259,8 +270,37 @@ namespace DeadCells.BossDeath
                 _ctx.PlayCombatSfx(_ctx.ResolveSkillHit(cfg, _ctx.Data.Audio.LightningStrikeSfxB), pos, AudioPriority.Critical);
             }
 
-            _ctx.CameraFollow?.Shake(0.24f, 0.22f);
+            _ctx.PulseCombatLights(2.4f, 2.3f, 0.30f);
+            _ctx.BurstCloakEmbers(16);
+            _ctx.TriggerCombatFlash(new Color(1f, 0.76f, 0.42f), 0.24f, 0.12f);
+            EmitPillarStrikeScorch(secondaryWaveOnly: true);
+            _ctx.CameraFollow?.Punch(Vector2.down, 0.24f, 0.18f);
+            _ctx.CameraFollow?.Shake(0.28f, 0.22f);
             _ctx.Animator?.PlayState("p2_spire", _ctx.SpeedMultiplier);
+        }
+
+        private void EmitPillarStrikeScorch(bool secondaryWaveOnly)
+        {
+            if (_ctx.Pools == null || _ctx.Pools.BurstVfx == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _spawnedCount; i++)
+            {
+                SkyLightningPillarEntity p = _spawnedPillars[i];
+                if (p == null || !p.IsActiveInPool)
+                {
+                    continue;
+                }
+
+                if (p.IsSecondaryWaveStyle != secondaryWaveOnly)
+                {
+                    continue;
+                }
+
+                _ctx.Pools.BurstVfx.PlayGroundScorch(p.GroundBasePosition, Mathf.Max(1.8f, p.WidthUnits * 0.95f), 1.40f);
+            }
         }
 
         private void OnPillarHitTarget(Health target, DamageInfo info)
