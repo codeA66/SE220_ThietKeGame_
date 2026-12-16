@@ -205,7 +205,7 @@ namespace DeadCells.Player
             }
         }
 
-        private void TriggerFlash(float duration)
+        public void TriggerFlash(float duration)
         {
             _flashDuration = Mathf.Max(0.001f, duration);
             SetFlash(1f);
