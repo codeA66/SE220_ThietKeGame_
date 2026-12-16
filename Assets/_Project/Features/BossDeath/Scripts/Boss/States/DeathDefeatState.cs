@@ -360,7 +360,11 @@ namespace DeadCells.BossDeath
                     return;
                 }
 
-                DarkFantasyHud.SetVisible(true);
+                if (IsPlayerAliveForHudRestore())
+                {
+                    DarkFantasyHud.SetVisible(true);
+                }
+
                 IsSequenceCompleted = true;
             }
             catch (OperationCanceledException)
@@ -374,15 +378,23 @@ namespace DeadCells.BossDeath
                 IsRunning = false;
                 _ctx.SetBossRimIntensityMultiplier(1f);
                 _ctx.CinematicLetterbox?.SetSkipProgress(0f, visible: false);
-                _ctx.Player?.RestorePlayerControlAndPhysics();
+                bool playerAlive = IsPlayerAliveForHudRestore();
+                if (playerAlive)
+                {
+                    _ctx.Player?.RestorePlayerControlAndPhysics();
+                }
+
                 if (!canceled && !ct.IsCancellationRequested &&
                     _ctx.Player != null &&
-                    (_ctx.Player.Health == null || _ctx.Player.Health.IsAlive))
+                    playerAlive)
                 {
                     _ctx.Player.GrantBriefInvulnerability(PostDefeatGraceSeconds);
                 }
 
-                DarkFantasyHud.SetVisible(true);
+                if (playerAlive)
+                {
+                    DarkFantasyHud.SetVisible(true);
+                }
             }
         }
 
@@ -633,15 +645,26 @@ namespace DeadCells.BossDeath
             }
 
             _ctx.CancelNonMenuHitStop();
-            DarkFantasyHud.SetVisible(true);
+            bool playerAlive = IsPlayerAliveForHudRestore();
+            if (playerAlive)
+            {
+                DarkFantasyHud.SetVisible(true);
+            }
 
-            if (_ctx.Player != null)
+            if (_ctx.Player != null && playerAlive)
             {
                 _ctx.Player.RestorePlayerControlAndPhysics();
                 _ctx.Player.GrantBriefInvulnerability(PostDefeatGraceSeconds);
             }
 
             IsSequenceCompleted = true;
+        }
+
+        private bool IsPlayerAliveForHudRestore()
+        {
+            bool playerAlive = _ctx.Player == null || _ctx.Player.Health == null || _ctx.Player.Health.IsAlive;
+            bool runDefeated = _ctx.RunSession != null && _ctx.RunSession.IsDefeated;
+            return playerAlive && !runDefeated;
         }
     }
 }
