@@ -22,6 +22,10 @@ namespace DeadCells.RunFlow
         [SerializeField] private Text _description;
         [Tooltip("Seconds after death before the screen appears; long enough to see the scarf get shredded.")]
         [SerializeField, Min(0f)] private float _revealDelay = 2.5f;
+
+        private bool _pendingReveal;
+        private float _revealElapsedUnscaled;
+
         [SerializeField] private string _victoryHeadingOverride;
         [SerializeField] private string _victoryDescriptionOverride;
 
@@ -32,8 +36,6 @@ namespace DeadCells.RunFlow
         [SerializeField, Min(0f)] private float _revealFadeDuration = DefaultRevealFadeDuration;
         [SerializeField, Range(0.5f, 1f)] private float _revealScaleStart = DefaultRevealScaleStart;
 
-        private bool _pendingReveal;
-        private float _revealElapsedUnscaled;
         private bool _isAnimatingReveal;
         private float _revealAnimElapsed;
 
