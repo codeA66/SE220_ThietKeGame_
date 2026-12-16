@@ -440,6 +440,7 @@ namespace DeadCells.BossDeath
 
             CurrentTickDt = dt;
             Context.Animator?.Tick(dt);
+            Context.TickCombatJuice(dt);
             Context.Pools?.TickAll(dt);
             CrossRendState.TickReturnRibbon(dt);
 

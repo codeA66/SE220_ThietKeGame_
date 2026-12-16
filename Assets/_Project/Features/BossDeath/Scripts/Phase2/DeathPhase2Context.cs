@@ -47,7 +47,7 @@ namespace DeadCells.BossDeath
         public const int DefaultPlayerLayer = 7;
         private const float DefaultHeroCenterHeightOffset = 0.8f;
         private const float DefaultHeroHeadHeightOffset = 1.4f;
-        private const float MaxUltiDarknessVeilAlpha = 0.28f;
+        private const float MaxUltiDarknessVeilAlpha = 0.65f;
         private const float CombatHitStopCooldownSeconds = 0.25f;
 
         private static readonly string[] Phase1SkyBurstFxNames =
@@ -75,6 +75,11 @@ namespace DeadCells.BossDeath
         private readonly Action<StormShardEntity, bool> _cachedShardDeactivated;
 
         private float _baseRimIntensity = 1.35f;
+        private float _baseCoreIntensity = 1.25f;
+        private float _lightPulseRemaining;
+        private float _lightPulseDuration;
+        private float _lightPulseRimPeak;
+        private float _lightPulseCorePeak;
 
         public DeathPhase2Controller Controller { get; }
         public BossDeathPhase2Data Data { get; }
@@ -333,9 +338,10 @@ namespace DeadCells.BossDeath
             if (BossCoreLight != null && Data != null)
             {
                 BossCoreLight.color = is2B ? Data.Vfx.CoreColorStage2B : Data.Vfx.CoreColorStage2A;
+                _baseCoreIntensity = is2B ? 1.60f : 1.25f;
                 if (!IsBossVisualHidden)
                 {
-                    BossCoreLight.intensity = is2B ? 1.60f : 1.25f;
+                    BossCoreLight.intensity = _baseCoreIntensity;
                 }
             }
 
@@ -706,6 +712,73 @@ namespace DeadCells.BossDeath
 
             _lastCombatHitStopTime = now;
             HitStop.Trigger(durationSeconds);
+        }
+
+        public void PulseCombatLights(float rimIntensity, float coreIntensity, float durationSeconds)
+        {
+            if (IsBossVisualHidden || durationSeconds <= 0f)
+            {
+                return;
+            }
+
+            _lightPulseDuration = Mathf.Max(0.05f, durationSeconds);
+            _lightPulseRemaining = _lightPulseDuration;
+            _lightPulseRimPeak = Mathf.Max(_baseRimIntensity, rimIntensity);
+            _lightPulseCorePeak = Mathf.Max(_baseCoreIntensity, coreIntensity);
+
+            if (BossRimLight != null)
+            {
+                BossRimLight.intensity = _lightPulseRimPeak;
+            }
+
+            if (BossCoreLight != null)
+            {
+                BossCoreLight.intensity = _lightPulseCorePeak;
+            }
+        }
+
+        public void TickCombatJuice(float dt)
+        {
+            if (_lightPulseRemaining <= 0f || dt <= 0f)
+            {
+                return;
+            }
+
+            _lightPulseRemaining = Mathf.Max(0f, _lightPulseRemaining - dt);
+            float t = _lightPulseDuration > 0f ? (_lightPulseRemaining / _lightPulseDuration) : 0f;
+            float eased = t * t;
+            if (!IsBossVisualHidden)
+            {
+                if (BossRimLight != null)
+                {
+                    BossRimLight.intensity = Mathf.Lerp(_baseRimIntensity, _lightPulseRimPeak, eased);
+                }
+
+                if (BossCoreLight != null)
+                {
+                    BossCoreLight.intensity = Mathf.Lerp(_baseCoreIntensity, _lightPulseCorePeak, eased);
+                }
+            }
+        }
+
+        public void BurstCloakEmbers(int count)
+        {
+            if (count <= 0 || CloakEmbers == null || IsBossVisualHidden)
+            {
+                return;
+            }
+
+            CloakEmbers.Emit(Mathf.Clamp(count, 1, 36));
+        }
+
+        public void TriggerCombatFlash(Color color, float alpha, float durationSeconds)
+        {
+            if (alpha <= 0f || durationSeconds <= 0f || ScreenFlashOverlay == null)
+            {
+                return;
+            }
+
+            ScreenFlashOverlay.TryPulse(color, Mathf.Clamp01(alpha), durationSeconds);
         }
 
         public AudioClip ResolveSkillWarn(BossDeathPhase2Data.Phase2SkillConfig cfg, AudioClip fallback) =>
