@@ -302,7 +302,10 @@ namespace DeadCells.BossDeath
                 }
                 else
                 {
-                    Vector2 floorPos = new Vector2(_ctx.CenterPosition.x, _ctx.FloorY + 0.55f);
+                    bool usingProne = _ctx.Animator != null && _ctx.Animator.PlayProneCorpseLoop();
+                    Vector2 floorPos = new Vector2(
+                        _ctx.CenterPosition.x,
+                        _ctx.FloorY + (usingProne ? DeathContext.ProneCorpseRootOffsetY : 0.55f));
                     _ctx.Motor.SnapTo(floorPos);
                     _ctx.Controller.SyncTransformToMotor();
                 }
@@ -534,13 +537,19 @@ namespace DeadCells.BossDeath
 
         private async Awaitable DropCorpseToFloorAsync(CancellationToken ct)
         {
+            _ctx.CaptureCorpseBaselineVisualLocalPosition();
+            bool hasProneCorpse = _ctx.Animator != null && _ctx.Animator.HasProneCorpseState;
             Vector2 startPos = _ctx.CenterPosition;
-            Vector2 floorPos = new Vector2(startPos.x, _ctx.FloorY + 0.55f);
+            Vector2 floorPos = new Vector2(
+                startPos.x,
+                _ctx.FloorY + (hasProneCorpse ? DeathContext.ProneCorpseRootOffsetY : 0.55f));
             Transform visTr = _ctx.Animator != null && _ctx.Animator.SpriteRenderer != null
                 ? _ctx.Animator.SpriteRenderer.transform
                 : null;
             Vector3 startVisLocal = visTr != null ? visTr.localPosition : Vector3.zero;
-            Vector3 endVisLocal = new Vector3(0f, DeathContext.CorpseVisualLocalOffsetY, 0f);
+            Vector3 endVisLocal = hasProneCorpse
+                ? Vector3.zero
+                : new Vector3(0f, DeathContext.CorpseVisualLocalOffsetY, 0f);
 
             float elapsed = 0f;
             while (elapsed < CorpseFallDurationSeconds)
@@ -575,7 +584,15 @@ namespace DeadCells.BossDeath
 
             _ctx.Motor.SnapTo(floorPos);
             _ctx.Controller.SyncTransformToMotor();
-            _ctx.BurstCloakWisps(28);
+            _ctx.Animator?.PlayProneCorpseLoop();
+            VfxDefinition dustVfx = _ctx.Data != null ? _ctx.Data.Vfx?.CorpseImpactDustVfx : null;
+            if (dustVfx != null && _ctx.Vfx != null)
+            {
+                PooledVfx dustHandle = _ctx.Vfx.PlayHandle(dustVfx, new Vector2(floorPos.x, _ctx.FloorY));
+                dustHandle?.SetUnscaledTime(true);
+            }
+
+            _ctx.BurstCloakWisps(22);
             _ctx.CameraFollow?.Punch(Vector2.down, 0.30f, 0.22f);
             _ctx.CameraFollow?.Shake(0.28f, 0.26f);
             if (_ctx.Data != null && _ctx.Data.Audio.ChainHookSfx != null)
@@ -622,11 +639,13 @@ namespace DeadCells.BossDeath
         {
             _ctx.SetBossRimIntensityMultiplier(1f);
             Vector2 bossSpot = _ctx.Bounds != null ? _ctx.Bounds.BossSpotPosition : _ctx.CenterPosition;
-            _ctx.Motor.SnapTo(new Vector2(bossSpot.x, _ctx.FloorY + 0.55f));
-            _ctx.Controller.SyncTransformToMotor();
             _ctx.Motor.SetFacing(1);
             _ctx.Animator?.SetFacing(1);
-            _ctx.Animator?.PlayState("death_loop");
+            bool usingProne = _ctx.Animator != null && _ctx.Animator.PlayProneCorpseLoop();
+            _ctx.Motor.SnapTo(new Vector2(
+                bossSpot.x,
+                _ctx.FloorY + (usingProne ? DeathContext.ProneCorpseRootOffsetY : 0.55f)));
+            _ctx.Controller.SyncTransformToMotor();
             _ctx.SetBossCorpseOnGround(true, _ctx.FloorY);
             _ctx.DefeatLightningFx?.ClearImmediate();
             _ctx.CinematicLetterbox?.ResetImmediate();
