@@ -3,10 +3,10 @@
 - **Epic**: `boss-death-phase2-overhaul` *(orchestrated via `.stackpowers/task-graph.json` `T01`–`T11`)*
 - **Layer**: `Feature`
 - **Type**: `Visual/Feel`
-- **Status**: `In Progress`
-- **Story Approval**: `Approved (Checkpoint #1 — User approved full T00->T11 overhaul under strict OOM hygiene + keep current working-tree DeathArena_loop.ogg + preserve & refine current Phase 2 Boss hero look; zero remote push)`
+- **Status**: `Complete`
+- **Story Approval**: `Approved (Checkpoint #1 — User approved full T00->T11 overhaul + Round 2 playtest polish; Checkpoint #2 Playtest ACCEPTED by user 2026-12-16, PR authorized without requesting reviewers)`
 - **Handoff Class**: `Player-facing`
-- **Estimate**: `L` *(4 Waves: T01–T03 -> T04–T06 -> T07–T08 -> T09–T11 Unity Root Serial)*
+- **Estimate**: `L` *(4 Waves: T01–T03 -> T04–T06 -> T07–T08 -> T09–T11 Unity Root Serial + Round 2 Playtest Overhaul + Dawn Volumetric Lighting Polish)*
 - **Manifest Version**: `2026-12-16`
 - **Last Updated**: `2026-12-16`
 
@@ -28,17 +28,25 @@
 
 ## Test Evidence
 
-- **Status**: `In Progress (Awaiting Checkpoint #2 Play Mode Acceptance — T00..T10 complete, T11 Studio Panel & Codex PO audited, 4-Step Hash Lock in progress)`
-- **Build (`dotnet build -m:1 --disable-build-servers`)**: `0 Error(s)` (`.stackpowers/runs/p2o-T11/dotnet-build.log`)
-- **Unity EditMode (Unfiltered, `-batchmode -nographics`)**: `482 / 482 PASS`, `0` failed, `0` skipped, `0` inconclusive (`.stackpowers/evidence/p2o-editmode-full.xml`)
-- **Unity PlayMode (Unfiltered, GPU D3D12)**: `26 / 26` runnable PASS, `6` `[Explicit]` manual pilots skipped, `0` failed, `0` inconclusive, `0` NRE/Shader/SRP/OOM errors (`.stackpowers/evidence/p2o-playmode-full.xml`)
+- **Status**: `Complete (Checkpoint #2 Human Playtest ACCEPTED 2026-12-16 on rebuilt StandaloneWindows64 BossDeathP2.exe; PR creation authorized without reviewer assignment)`
+- **Build (`dotnet build -m:1 --disable-build-servers`)**: `0 Error(s)`
+- **CI Guardrails (`python tools/ci/verify_guardrails.py`)**: `PASSED (17,218 tracked files, 8,568 unique GUIDs, 0 orphan/missing .meta, 0 asmdef cycles, 0 missing scripts)`
+- **AGS v4 Verification (`python -B .ags/cli.py verify --json`)**: **`PASS` (`FULL`, `invalidated: false`, `run_id: e6817728-2829-4c54-a53a-363bb0792a1c`, `tree_hash: 42f77d8d215c`, `universal_syntax PASS 6274 files`, `unity_meta_pairs PASS`, `unity_dotnet_build PASS`, `project_commands_test PASS`, `0 errors`)**
+- **Unity EditMode (Unfiltered, `-batchmode -nographics`)**: `481 / 481 PASS`, `0` failed, `0` skipped, `0` inconclusive (`.stackpowers/evidence/r2-dawn-editmode.xml`)
+- **Unity PlayMode (Unfiltered, GPU `-force-d3d11`)**: `26 / 26` runnable PASS, `6` `[Explicit]` manual pilots skipped, `0` failed, `0` inconclusive, `0` NRE/Shader/SRP/OOM errors (`.stackpowers/evidence/r2-dawn-playmode.xml`)
 - **Media, Visual, Audio & Shaders**:
-  - `6/6` canonical Phase 2 GPU captures (`08..13_p2_*.png`): `PASS (0 WARN, 0 FAIL)` (`09` shadow `89.8% -> 65.8%`, `10` `80.8% -> 59.4%`, `11` `75.0% -> 62.8%`, `12` focal `0.246 -> 0.348`).
+  - `6/6` canonical Phase 2 GPU captures (`08..13_p2_*.png`): `PASS` — fresh Dawn Exit capture `12_p2_true_defeat_dawn.png` (`clipped_highlight_pct = 0.0%`, `crushed_shadow_pct = 49.13%`, `focal_luma_delta = 0.3492`, `0 issues`).
   - `30/30` Phase 2 audio manifest (`26 WAV + 4 OGG`, `0` `AUDIO_THIN_PURE_TONE`, `|V5 intro-loop peak| = 0.38 dB`, Overdrive `+2.24 dB`, combined `-3.30 dBTP`); `DeathArena_loop.ogg` untouched since `dbabedb0`.
-  - `180` preserved/refined hero frames + `_normal.png` + `8` `FxAdele` 5-layer pixel VFX packs (`453/453` T02 media PASS); `StormLightningArc2D` & `BossDeathFxAlpha2D` shaders `PASS (0 errors, 0 warnings)`; `ags check creativity` `PASS (281 files, 0 errors, 0 warnings)`.
-- **Read-Only T11 Studio Panel & Cross-Vendor PO (`gpt-6-astra xhigh`)**:
-  - `visual-critic` (`VC-VISUAL-QA`/`LF-LOOKDEV-JUICE`/`UX-FLOW`): `0` visual S1 blockers (~95% hero fidelity, olive/green sky bleed 100% gone, crisp pixel VFX); held only for Step-4 `.ags/state/media-receipt.json` refresh.
-  - `code-reviewer` (`LP-CODE-REVIEW`): `0` S1 blockers; 4 S2 items (`P2GuillotineDiveState` `isLocked`, `Phase2TrueDefeatSequence` static arrays, `PauseMenuController` lease guard, `DeathPhase2Controller` `gameObject.scene`) resolved before final SHA lock.
-  - `unity-specialist` (`TD-UNITY-AUDIT`): `0` S1 blockers (`BossDeath.asmdef` 9 refs locked, SRP Batcher clean, 0 Bilinear/Shader.Find); 2 WebGL atlas S2 items logged to `.stackpowers/deferred-work.md`.
-  - `qa-lead` (`QL-TEST-COVERAGE`): `0` S1 blockers, `0` weakened assertions (`E05` clean); held only for Step-4 dual receipt refresh.
-  - `codex-council` PO (`gpt-6-astra xhigh`): `0` runtime S1 blockers; AC-1..AC-4 automated evidence verified, awaiting Step-4 `ags verify FULL` + `media check all` refresh and Checkpoint #2 human Playtest `Accept`.
+  - `180` preserved/refined Phase 2 hero frames + `_normal.png` + `8` `FxAdele` 5-layer pixel VFX packs (`453/453` T02 media PASS) + `16/16` Round 2 prone corpse & dust PNGs (`16/16 PASS, 0 FAIL, 0 WARN`); `StormLightningArc2D`, `BossDeathFxAlpha2D`, and upgraded `AdditiveGodRay2D` shaders `PASS (0 errors, 0 warnings)`; `ags check creativity` `PASS (281 files, 0 errors, 0 warnings)`; project-wide `media-receipt.json` `0 FAIL` (`media_hash: 47573666`).
+- **Read-Only Studio Panel & Cross-Vendor PO (`gpt-6-astra xhigh`)**:
+  - `visual-critic` (`VC-VISUAL-QA` / `LF-LOOKDEV-JUICE`): **`APPROVE`** (`0 S1, 0 S2`) across Round 1 hero/VFX, Round 2 prone corpse + 16-segment lightning pillars, and Dawn Exit volumetric god-ray shader (`12_p2_true_defeat_dawn.png`).
+  - `code-reviewer` (`LP-CODE-REVIEW`): **`APPROVE`** (`0 S1`).
+  - `unity-specialist` (`TD-UNITY-AUDIT`): **`0 S1`** (`BossDeath.asmdef` 9 refs locked, SRP Batcher clean, 0 `FilterMode.Bilinear`/`Shader.Find("Sprites/Default")` in Phase2/Sequences).
+  - `qa-lead` (`QL-TEST-COVERAGE`) & `codex-council` PO (`gpt-6-astra xhigh`): **`0` runtime S1 blockers**.
+- **Stackpowers Independent Receipt**: `PASS`, `fresh: true`, `violations: []` (`.stackpowers/runs/p2o-T11/evidence.json`).
+
+## Completion Notes
+
+- **Checkpoint #2 Human Playtest Verdict**: `ACCEPTED` (`human: true, played: true, accepted: true` on rebuilt `Builds/BossDeathP2_Playtest/BossDeathP2.exe`, `2026-12-16`).
+- **Shipped Scope on `plan/new-boss-death`**: Round 1 (`T00`–`T11` full Phase 2 art/VFX/OST V5/SFX/cinema/combat/tech overhaul) + Round 2 Playtest Polish & Balance Overhaul (6-frame prone Phase 1 corpse wind-sway + 10-frame impact dust burst; Phase 1 Ult Option 1 fair 2-wave diagonal chains `12 deg/s` homing with pass-through lock & `0.5625u` radius; Phase 2 harder `2300 HP` relentless 2–4 hit combos + 100% guideline removal + 9/10 combat VFX & Cutscenes E/F; `Main_Level` ChainGrab `AttachTo` fix & `ExitWhiteGradient` removal) + AGS v4 `AdditiveGodRay2D` / `DawnVolumetricExitRig` silky volumetric dawn exit lighting polish.
+- **Deferred Follow-Up (Separate Task)**: Legacy Phase 1 `Adele`/`FxAdele`/`FxGhost` & Phase 2 atlas BC7/SpriteAtlas VRAM optimization (`854 MB` textures -> target `~130–180 MB`), Windows D3D11 default & IL2CPP commercial shipping config.

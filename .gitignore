@@ -81,9 +81,16 @@ Thumbs.db
 # Isolated local Fortress agent repositories; never stage their snapshots in the parent repo
 /.fortress-workspaces/
 
-# Unity scene recovery autosaves (never stage or delete user recovery backups)
+# Unity scene recovery & Test Runner temp scenes (never stage or delete user recovery backups)
 /[Aa]ssets/_Recovery/
 /[Aa]ssets/_Recovery.meta
+/[Aa]ssets/InitTestScene*.unity
+/[Aa]ssets/InitTestScene*.unity.meta
+
+# Python caches & temporary outputs
+**/__pycache__/
+*.py[cod]
+/.pytest_cache/
 
 # AI / Agent harnesses, session state, plans & generated scratch outputs
 /.superpowers/
@@ -99,6 +106,7 @@ Thumbs.db
 /.cline/
 /.roo/
 /.opencode/
+/opencode.json
 /.caveman/
 /.ponytail/
 /.aider*

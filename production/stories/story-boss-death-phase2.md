@@ -3,8 +3,8 @@
 - **Epic**: `boss-death-phase2` *(orchestrated via `.stackpowers/task-graph.json` `T01`–`T08`)*
 - **Layer**: `Feature`
 - **Type**: `Visual/Feel`
-- **Status**: `In Progress`
-- **Story Approval**: `Approved (Checkpoint #1 — Merged Unified Boss Death Phase 1 VFX Parity + Phase 2 T09 + OST V4 on plan/new-boss-death; AGS Studio Mode Deep Review Remediated; Checkpoint #2 User Playtest Pending)`
+- **Status**: `Complete`
+- **Story Approval**: `Approved (Checkpoint #1 approved; Checkpoint #2 Human Playtest ACCEPTED 2026-12-16 alongside Story 003 Phase 2 Overhaul)`
 - **Handoff Class**: `Player-facing`
 - **Estimate**: `L` *(8 DAG nodes + T09 Visual Overhaul + V4 OST + Unified 3-Way Merge)*
 - **Manifest Version**: `2026-12-16`
@@ -66,13 +66,13 @@
 - **Verification Method**: `dotnet build thietkegame.slnx -m:1` + unfiltered `unity test --mode EditMode` & `--mode PlayMode` + `python .ags/cli.py simulate combat-ttk` + `python .ags/cli.py verify` + `python .ags/cli.py media check all` + Stackpowers independent verifier (`sp evidence create/validate` & `sp gate evaluate`) + Checkpoint #2 Playtest Card.
 - **Story Type**: `Visual/Feel`
 - **Required evidence**: `EditMode & PlayMode NUnit XMLs + Stackpowers independent SHA receipt + .ags/state/receipt.json (FULL) + 5 viewport PNGs (>=320x180) + .ags/state/media-receipt.json (0 FAIL) + 8 AGS Studio Panel gates + PO Gate APPROVE + media_hash[:8]`
-- **Status**: `In Progress — Unified 3-Way Merge + AGS Studio Mode Deep Review Remediated; Checkpoint #2 User Playtest Pending (Accept)`
+- **Status**: `Complete — Checkpoint #2 Human Playtest ACCEPTED 2026-12-16; superseded and completed by Story 003 (production/stories/story-boss-death-phase2-overhaul.md)`
 - **Automated Tests**: `Unified 3-Way Merge + AGS Studio Mode Deep Review Remediation (2026-12-16): dotnet build thietkegame.slnx -nologo -m:1 --disable-build-servers EXIT_CODE=0 (0 errors); FULL unfiltered headless EditMode (.stackpowers/evidence/remed-editmode-full.xml) 468/468 PASS (0 failed, 0 skipped, 0 inconclusive — includes 6 new cross-branch seam tests covering V4 OST 150 BPM sample counts, orthogonal pixel lightning, DeathAnimatorBridge p2_* + MPB coexistence, SuppressPhase1LingeringFx Vfx.ReleaseAllActive, Health.DamageAmountModifier DR-vs-Lethal + BossArenaContactShadow Phase 2 tracking, SwapArenaAmbience, and PlayerHUD/Main_Level); FULL unfiltered GPU PlayMode (.stackpowers/evidence/remed-playmode-full.xml, D3D12) 23/23 active PASS (0 failed, 6 [Explicit] pilot tests skipped, 0 SRP/Shader/NRE log issues, 0 OOM); ags media check shader 15/15 PASS, audio 56/56 BossDeath (incl. 3 V4 OST stems) PASS (0 FAIL, 0 WARN), font 3/3 PASS; ags simulate combat-ttk --seed 42 PASS (Input Hash 4c98f1061007).`
 - **Run & Visual Observation**: `2026-12-16 Wave D Multimodal Visual Critic Signoff (VC-VISUAL-QA, LF-LOOKDEV-JUICE, UX-FLOW) — 12/12 PASS (0 WARN, 0 FAIL, 0.0% highlight clip): canonical production/qa/evidence/story-boss-death-phase2/08..13.png (08 ambush 61.86% shadow, 09 E5 Title Card "DEATH, STORM-CROWNED" / "Tử Thần — Lôi Thực" + Boss HP refill 62.68% shadow zero letterbox/skip overlap, 10 Stage 2A Cross-Rend + shards 59.17% shadow, 11 Stage 2B Ult 4 ground-hitting crimson-gold lightning pillars to exact FloorY 61.90% shadow, 12 Sequence F moonbreak dawn + feathered god-rays + golden DAExit + zero corpse 44.90% shadow, 13 Room S flask pickup 62.93% shadow) AND 6 archived Wave C2 strips in production/qa/evidence/story-boss-death-phase2/t09_pilots/ (pilot1_strip_720, pilot2_spire_strip_720, pilot2_ult_strip_720, pilot3_seqE_strip_720, pilot3_seqF_strip_720, pilot3_seqE_strip_480). Giant Phase 1 cyan orb & untextured yellow confetti eliminated; F4 upright metallic gold-crimson Storm-Crown drop/bounce/split/ash verified on FloorY. Pending Wave E 4-Step Hash Lock & Checkpoint #2 manual Play Mode Accept.`
 
 ## Completion Notes
 
-- `Pending Checkpoint #2 user Play Mode acceptance on unified plan/new-boss-death.`
+- `Accepted by user at Checkpoint #2 Playtest on StandaloneWindows64 BossDeathP2.exe (2026-12-16) together with Story 003 (story-boss-death-phase2-overhaul.md): AGS verify FULL PASS (42f77d8d215c), EditMode 481/481 PASS, GPU PlayMode 26/26 runnable PASS (0 runtime errors), verify_guardrails.py PASS, visual-critic LF-LOOKDEV-JUICE & VC-VISUAL-QA APPROVE, Stackpowers independent receipt PASS. Ready for PR into main.`
 
 ## Dependencies
 

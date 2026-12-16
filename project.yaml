@@ -43,8 +43,8 @@ engine:
   code_root: "Assets/_Project"
 
 commands:
-  build: "dotnet build d:/thietkegame/thietkegame.slnx"
-  test: "unity test d:/thietkegame --mode EditMode"
+  build: "dotnet build d:/thietkegame/thietkegame.slnx -m:1 --disable-build-servers"
+  test: "unity test d:/thietkegame --mode EditMode --output d:/thietkegame/Logs/ags-editmode-results.xml -- -nographics"
 
 mcp:
   enabled: false
