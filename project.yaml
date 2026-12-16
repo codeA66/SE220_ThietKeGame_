@@ -5,7 +5,7 @@
 schema_version: 3
 
 framework:
-  version: 4.4.2
+  version: 4.5.0
   last_upgraded: 2026-12-16
 
 project:
