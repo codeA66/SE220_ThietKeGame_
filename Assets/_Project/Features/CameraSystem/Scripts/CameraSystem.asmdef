@@ -1,6 +1,8 @@
 {
     "name": "CameraSystem",
     "rootNamespace": "DeadCells.CameraSystem",
-    "references": [],
+    "references": [
+        "Core"
+    ],
     "autoReferenced": true
 }
