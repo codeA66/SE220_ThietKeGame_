@@ -258,6 +258,38 @@ namespace DeadCells.VFX
             }
         }
 
+        private static VfxDefinition s_windupGlint;
+
+        // A four-point star that snaps open and closes: the "about to strike" tell on top of the enemy's glow.
+        // No ResetCache entry needed: IsUsable rejects the destroyed definition of an earlier session.
+        public static VfxDefinition WindupGlint
+        {
+            get
+            {
+                if (!IsUsable(s_windupGlint))
+                    s_windupGlint = Register(VfxDefinition.Create("Vfx_WindupGlint", BuildWindupGlint(), Fps, 1f, 11, 4).AsUnlit());
+                return s_windupGlint;
+            }
+        }
+
+        private static Sprite[] BuildWindupGlint()
+        {
+            const int size = 40;
+            const int frameCount = 9;
+            var frames = new Sprite[frameCount];
+            for (int f = 0; f < frameCount; f++)
+            {
+                float open = Mathf.Sin((f + 1f) / (frameCount + 1f) * Mathf.PI);
+                var pixels = new Pixels(size, size);
+                float c = (size - 1) * 0.5f;
+                pixels.Lens(c, c, 0f, 36f * open, 2.2f * open, White);
+                pixels.Lens(c, c, Mathf.PI * 0.5f, 36f * open, 2.2f * open, White);
+                pixels.Disc(c, c, 3.5f * open, Cream);
+                frames[f] = pixels.ToSprite(new Vector2(0.5f, 0.5f));
+            }
+            return frames;
+        }
+
         public static VfxDefinition DeathPuff
         {
             get
