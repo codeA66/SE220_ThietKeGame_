@@ -572,19 +572,7 @@ namespace DeadCells.BossDeath
 
         public void CancelNonMenuHitStop()
         {
-            if (HitStop != null)
-            {
-                if (!HitStop.IsMenuPaused)
-                {
-                    HitStop.enabled = false;
-                    HitStop.enabled = true;
-                    Time.timeScale = 1f;
-                }
-            }
-            else
-            {
-                Time.timeScale = 1f;
-            }
+            BossEncounterController.ResetNonMenuHitStop(HitStop);
         }
 
         public void ReleasePlayerChokeIfActive()
@@ -612,7 +600,10 @@ namespace DeadCells.BossDeath
                 }
             }
 
-            DarkFantasyHud.SetVisible(true);
+            if (Player == null || Player.Health == null || Player.Health.IsAlive)
+            {
+                DarkFantasyHud.SetVisible(true);
+            }
 
             if (restoreBossHud && BossHealthBarHud != null)
             {
