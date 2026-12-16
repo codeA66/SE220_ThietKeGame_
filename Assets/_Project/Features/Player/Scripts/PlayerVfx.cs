@@ -54,6 +54,8 @@ namespace DeadCells.Player
         // The streaks start this far above the feet, about the middle of the body (units).
         private const float StompStreakHeight = 0.8f;
         // The scarf streaks start at the neck, and wave this fast (radians per second).
+        private int _lastHealth;
+        private int _lastMaxHealth;
         private const float ScarfStreakHeight = 1.25f;
         private const float ScarfFlutterSpeed = 38f;
 
@@ -103,6 +105,9 @@ namespace DeadCells.Player
             _context.Stunned += OnStunned;
             _controller.Health.Damaged += OnHurt;
             _controller.Health.Died += OnKilled;
+            _lastHealth = _controller.Health.Current;
+            _lastMaxHealth = _controller.Health.Max;
+            _controller.Health.Changed += OnHealthChanged;
             _context.Combat.StrikePerformed += OnStrikePerformed;
 
             _bow = _context.Bow;
@@ -192,6 +197,7 @@ namespace DeadCells.Player
             {
                 _controller.Health.Damaged -= OnHurt;
                 _controller.Health.Died -= OnKilled;
+                _controller.Health.Changed -= OnHealthChanged;
             }
             if (_context.Combat != null)
                 _context.Combat.StrikePerformed -= OnStrikePerformed;
@@ -483,6 +489,26 @@ namespace DeadCells.Player
                 _spawner.Play(GeneratedVfx.PlayerHitSpark, chest + new Vector3(-push * 0.25f, 0f, 0f), push < 0, Random.Range(-25f, 25f));
             BloodDrops.Emit(chest, push, BloodBurst.Light, _context.GroundMask);
             StartCoroutine(FlashBody(0.12f));
+        }
+
+        // Healing: green streaks rise around the body. Reviving from zero and max-health upgrades are not heals.
+        private void OnHealthChanged(int current, int max)
+        {
+            bool healed = _lastHealth > 0 && current > _lastHealth && max == _lastMaxHealth;
+            _lastHealth = current;
+            _lastMaxHealth = max;
+            if (!healed)
+                return;
+
+            var head = new Color32(190, 255, 190, 255);
+            var tail = new Color32(40, 190, 90, 255);
+            Vector3 feet = _context.Position;
+            for (int i = 0; i < 6; i++)
+            {
+                Vector3 origin = feet + new Vector3(Mathf.Lerp(-0.45f, 0.45f, i / 5f), Random.Range(0f, 0.6f), 0f);
+                RisingStreak.Spawn(origin, _context.Sprite, head, tail, 0.1f, 0.18f,
+                    Random.Range(2.2f, 3.4f), Random.Range(0.35f, 0.6f), 0.08f, i);
+            }
         }
 
         // Dying: a heavy burst of blood and a mist cloud, thrown the way the killing blow pushed.
