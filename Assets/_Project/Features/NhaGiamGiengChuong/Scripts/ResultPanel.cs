@@ -24,6 +24,9 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private UnityEngine.UI.Text _subtitleText;
         [SerializeField] private UnityEngine.UI.Button _replayButton;
 
+        [Tooltip("Seconds after death before the panel appears; long enough to see the scarf get shredded.")]
+        [SerializeField, Min(0f)] private float _lossRevealDelay = 2.5f;
+
         private int _showCount;
         private LevelOutcome? _displayedOutcome;
 
@@ -171,6 +174,20 @@ namespace DeadCells.NhaGiamGiengChuong
                 _subtitleText.text = details;
             }
 
+            if (outcome == LevelOutcome.Loss && Application.isPlaying)
+                StartCoroutine(RevealAfterDeath(outcome, actionLabel));
+            else
+                Reveal(outcome, actionLabel);
+        }
+
+        private System.Collections.IEnumerator RevealAfterDeath(LevelOutcome outcome, string actionLabel)
+        {
+            yield return new WaitForSecondsRealtime(_lossRevealDelay);
+            Reveal(outcome, actionLabel);
+        }
+
+        private void Reveal(LevelOutcome outcome, string actionLabel)
+        {
             if (_panelRoot != null)
                 _panelRoot.SetActive(true);
 
