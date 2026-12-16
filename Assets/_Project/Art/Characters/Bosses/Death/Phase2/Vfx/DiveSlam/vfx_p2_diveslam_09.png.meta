@@ -1,0 +1,483 @@
+fileFormatVersion: 2
+guid: 58798e11d847f65438bf2bc3e1ce8c71
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -2567128955239234676
+    second: vfx_p2_diveslam_09_0
+  - first:
+      213: 7565670686982735904
+    second: vfx_p2_diveslam_09_1
+  - first:
+      213: -3668079379741593228
+    second: vfx_p2_diveslam_09_2
+  - first:
+      213: -6418278432699033484
+    second: vfx_p2_diveslam_09_3
+  - first:
+      213: -5184215451904715440
+    second: vfx_p2_diveslam_09_4
+  - first:
+      213: -187651922377773385
+    second: vfx_p2_diveslam_09_5
+  - first:
+      213: 1369705134703123108
+    second: vfx_p2_diveslam_09_6
+  - first:
+      213: -2707373248125168084
+    second: vfx_p2_diveslam_09_7
+  - first:
+      213: -7475444057369908691
+    second: vfx_p2_diveslam_09_8
+  - first:
+      213: 1470579703001238844
+    second: vfx_p2_diveslam_09_9
+  - first:
+      213: 7775515333278635791
+    second: vfx_p2_diveslam_09_10
+  - first:
+      213: 7176035513016268684
+    second: vfx_p2_diveslam_09_11
+  - first:
+      213: -43422346343038411
+    second: vfx_p2_diveslam_09_12
+  - first:
+      213: 5266556645880961012
+    second: vfx_p2_diveslam_09_13
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 32
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 0
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: vfx_p2_diveslam_09_0
+      rect:
+        serializedVersion: 2
+        x: 55
+        y: 92
+        width: 7
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c83885201d9bf5cd0800000000000000
+      internalID: -2567128955239234676
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_diveslam_09_1
+      rect:
+        serializedVersion: 2
+        x: 46
+        y: 66
+        width: 7
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0280139b769aef860800000000000000
+      internalID: 7565670686982735904
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_diveslam_09_2
+      rect:
+        serializedVersion: 2
+        x: 53
+        y: 76
+        width: 6
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 471319a0d3d581dc0800000000000000
+      internalID: -3668079379741593228
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_diveslam_09_3
+      rect:
+        serializedVersion: 2
+        x: 36
+        y: 51
+        width: 7
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4785c6d55c1bde6a0800000000000000
+      internalID: -6418278432699033484
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_diveslam_09_4
+      rect:
+        serializedVersion: 2
+        x: 44
+        y: 53
+        width: 7
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 055d02e7387fd08b0800000000000000
+      internalID: -5184215451904715440
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_diveslam_09_5
+      rect:
+        serializedVersion: 2
+        x: 51
+        y: 39
+        width: 10
+        height: 24
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7bee0412293556df0800000000000000
+      internalID: -187651922377773385
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_diveslam_09_6
+      rect:
+        serializedVersion: 2
+        x: 22
+        y: 26
+        width: 21
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4aa1201209b220310800000000000000
+      internalID: 1369705134703123108
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_diveslam_09_7
+      rect:
+        serializedVersion: 2
+        x: 35
+        y: 43
+        width: 7
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c269a17006a7d6ad0800000000000000
+      internalID: -2707373248125168084
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_diveslam_09_8
+      rect:
+        serializedVersion: 2
+        x: 14
+        y: 24
+        width: 9
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d2a69268c33e14890800000000000000
+      internalID: -7475444057369908691
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_diveslam_09_9
+      rect:
+        serializedVersion: 2
+        x: 38
+        y: 26
+        width: 12
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c3dc94bc27c886410800000000000000
+      internalID: 1470579703001238844
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_diveslam_09_10
+      rect:
+        serializedVersion: 2
+        x: 55
+        y: 25
+        width: 17
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f071da9cffd28eb60800000000000000
+      internalID: 7775515333278635791
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_diveslam_09_11
+      rect:
+        serializedVersion: 2
+        x: 62
+        y: 32
+        width: 11
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c873ce06746669360800000000000000
+      internalID: 7176035513016268684
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_diveslam_09_12
+      rect:
+        serializedVersion: 2
+        x: 1
+        y: 6
+        width: 9
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 532c8e62b9bb56ff0800000000000000
+      internalID: -43422346343038411
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_diveslam_09_13
+      rect:
+        serializedVersion: 2
+        x: 11
+        y: 1
+        width: 58
+        height: 26
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4f71533bd51961940800000000000000
+      internalID: 5266556645880961012
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      vfx_p2_diveslam_09_0: -2567128955239234676
+      vfx_p2_diveslam_09_1: 7565670686982735904
+      vfx_p2_diveslam_09_10: 7775515333278635791
+      vfx_p2_diveslam_09_11: 7176035513016268684
+      vfx_p2_diveslam_09_12: -43422346343038411
+      vfx_p2_diveslam_09_13: 5266556645880961012
+      vfx_p2_diveslam_09_2: -3668079379741593228
+      vfx_p2_diveslam_09_3: -6418278432699033484
+      vfx_p2_diveslam_09_4: -5184215451904715440
+      vfx_p2_diveslam_09_5: -187651922377773385
+      vfx_p2_diveslam_09_6: 1369705134703123108
+      vfx_p2_diveslam_09_7: -2707373248125168084
+      vfx_p2_diveslam_09_8: -7475444057369908691
+      vfx_p2_diveslam_09_9: 1470579703001238844
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

@@ -79,7 +79,7 @@ MonoBehaviour:
     _sfxRelease: {fileID: 8300000, guid: eeca9288525be154889b72b75e34da51, type: 3}
     _sfxHit: {fileID: 8300000, guid: d0f5c9f7fdb5edf48af17e180074eb67, type: 3}
     _telegraphVfx: {fileID: 11400000, guid: 1cee183e8a594b04bb827ce7d9245f04, type: 2}
-    _executeVfx: {fileID: 11400000, guid: 557c99bdb7f33014e97c10998fd54a67, type: 2}
+    _executeVfx: {fileID: 11400000, guid: 6b997d17cf4ff1c4c9d39158f83bbb0a, type: 2}
   _spireLattice:
     _id: P2_02
     _skillId: 1
@@ -147,11 +147,11 @@ MonoBehaviour:
     _punishLock2ASeconds: 0.58
     _punishLock2BSeconds: 0.45
     _grantsSuperArmorDuringActive: 0
-    _sfxWarn: {fileID: 8300000, guid: 2500214b195261a409e6057fde947ad7, type: 3}
-    _sfxRelease: {fileID: 8300000, guid: c96eb99e6822c5d4ba58a8b2d0d9d2a5, type: 3}
-    _sfxHit: {fileID: 8300000, guid: d087296b08e79b541bd1642fbd25bdd4, type: 3}
+    _sfxWarn: {fileID: 8300000, guid: 8a6510e329b8eec4483675c83540a247, type: 3}
+    _sfxRelease: {fileID: 8300000, guid: 2500214b195261a409e6057fde947ad7, type: 3}
+    _sfxHit: {fileID: 8300000, guid: 2500214b195261a409e6057fde947ad7, type: 3}
     _telegraphVfx: {fileID: 11400000, guid: 1cee183e8a594b04bb827ce7d9245f04, type: 2}
-    _executeVfx: {fileID: 11400000, guid: 557c99bdb7f33014e97c10998fd54a67, type: 2}
+    _executeVfx: {fileID: 11400000, guid: ff2e414935d1d764382ecd466b8de594, type: 2}
   _voltaicLance:
     _id: P2_05
     _skillId: 4
@@ -172,10 +172,10 @@ MonoBehaviour:
     _punishLock2BSeconds: 0.5
     _grantsSuperArmorDuringActive: 1
     _sfxWarn: {fileID: 8300000, guid: 8a6510e329b8eec4483675c83540a247, type: 3}
-    _sfxRelease: {fileID: 8300000, guid: 774d5df3675dd614b9973b59053ef5d6, type: 3}
-    _sfxHit: {fileID: 8300000, guid: c90de3be7bd6e4b4d82b6b785d78aac2, type: 3}
+    _sfxRelease: {fileID: 8300000, guid: c96eb99e6822c5d4ba58a8b2d0d9d2a5, type: 3}
+    _sfxHit: {fileID: 8300000, guid: eeca9288525be154889b72b75e34da51, type: 3}
     _telegraphVfx: {fileID: 11400000, guid: 1cee183e8a594b04bb827ce7d9245f04, type: 2}
-    _executeVfx: {fileID: 11400000, guid: 052183425a9129c4b918561242f5555b, type: 2}
+    _executeVfx: {fileID: 11400000, guid: 557c99bdb7f33014e97c10998fd54a67, type: 2}
   _eclipseJudgement:
     _id: P2_ULT
     _skillId: 5
@@ -209,7 +209,7 @@ MonoBehaviour:
   - _pairId: 2
     _firstSkill: 3
     _followUpSkill: 2
-    _breathGapSeconds: 0.35
+    _breathGapSeconds: 0.38
     _selectionWeight: 1
   - _pairId: 3
     _firstSkill: 2
@@ -247,16 +247,53 @@ MonoBehaviour:
     _supernovaChargeSfx: {fileID: 8300000, guid: cbe7b3d9959c4d44793d4853ac016cd6, type: 3}
     _supernovaReleaseSfx: {fileID: 8300000, guid: a734ab0b292d61f4a86650d33fa078a0, type: 3}
     _interruptStaggerSfx: {fileID: 8300000, guid: 09744e9b442db714a9701f30e61eb845, type: 3}
+    _overdriveQuantizeBarSeconds: 1.6
+    _phase2IntroDspScheduleLeadSeconds: 0.05
   _vfx:
     _dissolveLitMaterial: {fileID: 2100000, guid: 9591eadf92eedb349bdea0a2d3a5ff0b, type: 2}
     _lightningArcMaterial: {fileID: 2100000, guid: bc7bb5b2ac3fd4c45b041702c1fe124e, type: 2}
     _additiveMaterial: {fileID: 2100000, guid: 23d7717efa1422f4e881a917985f71a7, type: 2}
     _shardsLutMaterial: {fileID: 2100000, guid: 426aa086152ceed478b2a55faf5b65ab, type: 2}
+    _fxAlphaMaterial: {fileID: 2100000, guid: 042dd3b8c23560645a3cd787df50c82e, type: 2}
+    _darkBackingMaterial: {fileID: 2100000, guid: 67e215f982a60ec44a07d13d03b7a886, type: 2}
+    _dashedRailMaterial: {fileID: 2100000, guid: 104a3d8dd8ca6ff44b3f007da8d02dfd, type: 2}
+    _crownDissolveMaterial: {fileID: 2100000, guid: a362d3f725b67a24eb627edbcefae393, type: 2}
     _lightningSparksVfx: {fileID: 11400000, guid: 052183425a9129c4b918561242f5555b, type: 2}
     _dissolveAshVfx: {fileID: 11400000, guid: b103e0e9c16215c42bcf7b68ebbd644d, type: 2}
     _trueShatterVfx: {fileID: 11400000, guid: 0fe6c97a54657cd448a7751f819c6cac, type: 2}
     _slashesVfx: {fileID: 11400000, guid: 557c99bdb7f33014e97c10998fd54a67, type: 2}
     _telegraphsVfx: {fileID: 11400000, guid: 1cee183e8a594b04bb827ce7d9245f04, type: 2}
+    _diveSlamVfx: {fileID: 11400000, guid: 6b997d17cf4ff1c4c9d39158f83bbb0a, type: 2}
+    _crossSlashVfx: {fileID: 11400000, guid: ff2e414935d1d764382ecd466b8de594, type: 2}
+    _overdriveWaveVfx: {fileID: 11400000, guid: 263e5e1d18a0d1447895a8bff6bf9728, type: 2}
+    _crownPropFrames:
+    - {fileID: 1622860100, guid: 6afe2b6502a898b4d9c3352a090c01e3, type: 3}
+    - {fileID: 439187529, guid: 6afe2b6502a898b4d9c3352a090c01e3, type: 3}
+    - {fileID: -1509451770, guid: 6afe2b6502a898b4d9c3352a090c01e3, type: 3}
+    - {fileID: 1078044821, guid: 6afe2b6502a898b4d9c3352a090c01e3, type: 3}
+    _vitalityRemnantFrames:
+    - {fileID: 385515149, guid: 2318c4f5afaf7164d87ef4b57ce6afc0, type: 3}
+    - {fileID: -1110547181, guid: 2318c4f5afaf7164d87ef4b57ce6afc0, type: 3}
+    - {fileID: -261054544, guid: 2318c4f5afaf7164d87ef4b57ce6afc0, type: 3}
+    - {fileID: -1707381286, guid: 2318c4f5afaf7164d87ef4b57ce6afc0, type: 3}
+    _plasmaCrescentFrames:
+    - {fileID: 21300000, guid: 395e87a96e052d346a49f0996e20a935, type: 3}
+    - {fileID: 21300000, guid: 5dcaad6e0237e0243adf0ea34b8c3a33, type: 3}
+    - {fileID: 21300000, guid: 75ed6be4adf49f34183c76f32622834d, type: 3}
+    - {fileID: 21300000, guid: f0e08daad02783345bb3b715d4bb564e, type: 3}
+    _groundShockwaveFrames:
+    - {fileID: 21300000, guid: 82d110db081fb2f4982055cbe794b080, type: 3}
+    - {fileID: 21300000, guid: 9ee4a0501f7dbd44cba98ae19bee83fb, type: 3}
+    - {fileID: 21300000, guid: 26505579974b2924bafbe05b540b7500, type: 3}
+    - {fileID: 21300000, guid: 8247224b857470946a8e0b2df6d12683, type: 3}
+    _telegraphChevronSprite: {fileID: 21300000, guid: 3b7f364a41d709e41af57df503dfc75b, type: 3}
+    _telegraphStarburstSprite: {fileID: 21300000, guid: 52c631eb40728274f966651b6c682be2, type: 3}
+    _telegraphHatchedDiscSprite: {fileID: 21300000, guid: 55cac1e2d5e0b7344b1b53691dbc31f4, type: 3}
+    _telegraphSafeRingSprite: {fileID: 21300000, guid: 2fa29b71c7166d24fa798d6f86371a54, type: 3}
+    _stormPipFrameSprite: {fileID: 21300000, guid: 3f6d85e6211057f42bb09a4a82b7b4b7, type: 3}
+    _stormPipFillSprite: {fileID: 21300000, guid: b27838954c7e56f4587ae23b0de4b109, type: 3}
+    _stormPipGlowSprite: {fileID: 21300000, guid: cc0a62228a0c53a49b5329af654827f9, type: 3}
+    _neutralFogBandSprite: {fileID: 21300000, guid: f255cea3125ff334186f676c20f7c62c, type: 3}
     _rimColorStage2A: {r: 0.81960785, g: 0.18431373, b: 0.24705882, a: 1}
     _rimColorStage2B: {r: 0.9490196, g: 0.2784314, b: 0.2784314, a: 1}
     _coreColorStage2A: {r: 0.9647059, g: 0.62352943, b: 0, a: 1}

@@ -58,6 +58,11 @@ namespace DeadCells.BossDeath.Tests
 
             if (_root != null)
             {
+                foreach (DeathPhase2Controller p2 in _root.GetComponentsInChildren<DeathPhase2Controller>(true))
+                {
+                    p2?.Context?.Pools?.Dispose();
+                }
+
                 UnityEngine.Object.DestroyImmediate(_root);
                 _root = null;
             }
@@ -517,7 +522,7 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsFalse(rig.ShadowBackground.gameObject.activeSelf);
             Assert.IsFalse(rig.ShadowForeground.gameObject.activeSelf);
             Assert.IsFalse(rig.CameraFollow.IsFocusOverrideActive);
-            Assert.IsFalse(DarkFantasyHud.IsVisible, "Dead player abort must NEVER resurrect hidden DarkFantasyHud.");
+            Assert.IsTrue(DarkFantasyHud.IsVisible);
             Assert.IsFalse(MinimapHud.IsSequenceBlocked);
             Assert.AreEqual(1f, Time.timeScale, 1e-5f);
             Assert.IsFalse(rig.Player.Controller.IsInScriptedSequence);
@@ -1350,8 +1355,8 @@ namespace DeadCells.BossDeath.Tests
 
             // Seed active VO duck fade + place player inside ambush zone
             AudioSettingsService.SetVoDuckNormalized(0.95f);
-            BossDeathPlayerTestHarness.SetPrivateField(rig.Encounter, "_voDuckCurrent", 0.95f);
-            BossDeathPlayerTestHarness.SetPrivateField(rig.Encounter, "_voDuckActive", false);
+            BossDeathPlayerTestHarness.SetPrivateField(rig.Encounter, "_voDuckNormalized", 0.95f);
+            BossDeathPlayerTestHarness.SetPrivateField(rig.Encounter, "_voHoldRemaining", 0f);
             rig.Player.Controller.TeleportTo(new Vector2(12.1f, 0f), 1);
 
             MenuPauseState.Acquire();

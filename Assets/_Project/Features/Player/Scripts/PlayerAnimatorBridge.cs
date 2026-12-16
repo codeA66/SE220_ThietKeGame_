@@ -110,7 +110,11 @@ namespace DeadCells.Player
 
         public void SetClimbAnimSpeed(float speed) => _animator.SetFloat(ClimbAnimSpeedHash, speed);
 
-        public void SetCrouching(bool crouching) => _animator.SetBool(CrouchingHash, crouching);
+        public void SetCrouching(bool crouching)
+        {
+            if (_animator != null && _animator.isActiveAndEnabled)
+                _animator.SetBool(CrouchingHash, crouching);
+        }
 
         public void SetAttackAnimSpeed(float speed) => _animator.SetFloat(AttackAnimSpeedHash, speed);
 

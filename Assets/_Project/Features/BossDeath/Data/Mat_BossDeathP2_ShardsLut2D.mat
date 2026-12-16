@@ -36,13 +36,13 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _PaletteTex:
-        m_Texture: {fileID: 2800000, guid: a2d9124808b269246a1061bd3c61719c, type: 3}
+        m_Texture: {fileID: 2800000, guid: 18dc166beca4fbd49beaa5ab9dcf9669, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _Flash: 0
-    - _PaletteRow: 1
+    - _PaletteRow: 2
     - _PaletteRows: 4
     - _SelfLitWeight: 0.58
     m_Colors: []

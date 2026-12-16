@@ -350,7 +350,7 @@ namespace DeadCells.BossDeath
 
         public void Prewarm(Transform parent, Scene ownerScene)
         {
-            EnsurePoolRoot(parent, ownerScene);
+            EnsurePoolRoot(parent, ownerScene, applyParentChange: true);
             ResolveRuntimeServicesOnce();
             Phase2VfxProceduralSprites.ConfigureFromData(_data);
             Phase2VfxProceduralSprites.WarmAll();
@@ -508,11 +508,11 @@ namespace DeadCells.BossDeath
                 ? StormShardEntity.Stage2BPaletteRow
                 : StormShardEntity.Stage2APaletteRow;
 
-        private void EnsurePoolRoot(Transform parent, Scene ownerScene)
+        private void EnsurePoolRoot(Transform parent, Scene ownerScene, bool applyParentChange = false)
         {
             if (_poolRoot != null)
             {
-                if (_ownsPoolRoot)
+                if (applyParentChange && _ownsPoolRoot)
                 {
                     if (parent != null)
                     {

@@ -604,12 +604,16 @@ namespace DeadCells.BossDeath.Tests
                 "Assets/_Project/Features/BossDeath/Data/Mat_BossDeath_Additive.mat");
             Material expectedP2AddMat = AssetDatabase.LoadAssetAtPath<Material>(
                 "Assets/_Project/Features/BossDeath/Data/Mat_BossDeathP2_Additive.mat");
+            Material expectedP2FxAlphaMat = AssetDatabase.LoadAssetAtPath<Material>(
+                "Assets/_Project/Features/BossDeath/Data/Mat_BossDeathP2_FxAlpha.mat");
             Material expectedParticle2DMat = AssetDatabase.LoadAssetAtPath<Material>(
                 "Assets/_Project/Features/BossDeath/Data/Mat_BossDeath_Particle2D.mat");
             Assert.IsNotNull(expectedFxAlphaMat, "Missing Mat_BossDeath_FxAlpha.mat.");
             Assert.AreEqual("DeadCells/BossDeathFxAlpha2D", expectedFxAlphaMat.shader.name);
             Assert.IsNotNull(expectedAddMat, "Missing Mat_BossDeath_Additive.mat.");
             Assert.IsNotNull(expectedP2AddMat, "Missing Mat_BossDeathP2_Additive.mat.");
+            Assert.IsNotNull(expectedP2FxAlphaMat, "Missing Mat_BossDeathP2_FxAlpha.mat.");
+            Assert.AreEqual("DeadCells/BossDeathFxAlpha2D", expectedP2FxAlphaMat.shader.name);
             Assert.IsNotNull(expectedParticle2DMat, "Missing Mat_BossDeath_Particle2D.mat.");
 
             var trueAdditiveVfxNames = new HashSet<string>(StringComparer.Ordinal)
@@ -632,8 +636,8 @@ namespace DeadCells.BossDeath.Tests
 
                 if (vfxDef.name.StartsWith("Vfx_P2_", StringComparison.Ordinal))
                 {
-                    Assert.AreSame(expectedP2AddMat, vfxDef.MaterialOverride,
-                        $"Phase 2 VFX '{vfxDef.name}' must bind Mat_BossDeathP2_Additive.");
+                    Assert.AreSame(expectedP2FxAlphaMat, vfxDef.MaterialOverride,
+                        $"Phase 2 VFX '{vfxDef.name}' must bind Mat_BossDeathP2_FxAlpha (DeadCells/BossDeathFxAlpha2D).");
                 }
                 else if (trueAdditiveVfxNames.Contains(vfxDef.name))
                 {

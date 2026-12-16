@@ -508,7 +508,7 @@ namespace DeadCells.BossDeath
         public void TriggerRoomIntro()
         {
             if (_encounterStarted || _isAborted || _phases.Count == 0 ||
-                BossUnscaledWait.IsMenuPaused(_hitStop) || Time.timeScale <= 0f)
+                BossUnscaledWait.IsMenuPaused(_hitStop))
             {
                 return;
             }
@@ -1065,7 +1065,7 @@ namespace DeadCells.BossDeath
         {
             if (_isAborted || _defeatStarted || _phaseTransitionInProgress ||
                 State != BossEncounterState.FakeVictoryLure ||
-                BossUnscaledWait.IsMenuPaused(_hitStop) || Time.timeScale <= 0f)
+                BossUnscaledWait.IsMenuPaused(_hitStop))
             {
                 return;
             }

@@ -276,6 +276,7 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsInstanceOf<DeathActionSelectState>(bossA.ActiveState);
             Assert.AreEqual(0, bossA.SoulUltimateState.ActiveChains.Count);
             Assert.IsFalse(farPlayer.Controller.IsInForcedLock);
+            Assert.IsTrue(DarkFantasyHud.IsVisible, "Living player abort must restore DarkFantasyHud.");
 
             // Part B: Player dies mid-Ultimate drain -> aborts immediately without soft-locking boss or HUD
             BossDeathPlayerTestHarness playerB = BossDeathPlayerTestHarness.Create(_root.transform, new Vector2(0f, 0f));
@@ -306,7 +307,7 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsTrue(bossB.SoulUltimateState.AbortedByPlayerDeathOrRunEnd);
             Assert.IsInstanceOf<DeathActionSelectState>(bossB.ActiveState);
             Assert.AreEqual(0f, ultiDarkness.alpha, 1e-4f);
-            Assert.IsTrue(DarkFantasyHud.IsVisible);
+            Assert.IsFalse(DarkFantasyHud.IsVisible, "Dead player abort must NEVER resurrect hidden DarkFantasyHud over DefeatScreen.");
             Assert.IsFalse(bossB.Context.IsInvulnerable);
         }
 

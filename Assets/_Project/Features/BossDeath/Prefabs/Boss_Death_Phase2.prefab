@@ -50,7 +50,7 @@ MonoBehaviour:
   m_Light2DProvider:
     rid: -2
   m_SelectionSources:
-    rid: 236975903798198279
+    rid: 236975913417834501
   m_FalloffIntensity: 0.5
   m_Color: {r: 0.95, g: 0.32, b: 0.38, a: 1}
   m_Intensity: 1.15
@@ -96,7 +96,7 @@ MonoBehaviour:
     RefIds:
     - rid: -2
       type: {class: , ns: , asm: }
-    - rid: 236975903798198279
+    - rid: 236975913417834501
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
         m_SelectedHashCode: 3
@@ -445,7 +445,7 @@ MonoBehaviour:
   m_Light2DProvider:
     rid: -2
   m_SelectionSources:
-    rid: 236975903798198278
+    rid: 236975913417834500
   m_FalloffIntensity: 0.55
   m_Color: {r: 1, g: 0.72, b: 0.3, a: 1}
   m_Intensity: 1.05
@@ -491,7 +491,7 @@ MonoBehaviour:
     RefIds:
     - rid: -2
       type: {class: , ns: , asm: }
-    - rid: 236975903798198278
+    - rid: 236975913417834500
       type: {class: Light2DProviderSources, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
         m_SelectedHashCode: 3
@@ -779,7 +779,7 @@ ParticleSystem:
         m_RotationOrder: 4
     randomizeRotationDirection: 0
     gravitySource: 0
-    maxNumParticles: 24
+    maxNumParticles: 22
     customEmitterVelocity: {x: 0, y: 0, z: 0}
     size3D: 0
     rotation3D: 0
@@ -2879,12 +2879,12 @@ SpriteRenderer:
   m_SortingLayer: 5
   m_SortingOrder: 18
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 1007264505, guid: e53ae84baaae72c4d8f95ce17393bf50, type: 3}
+  m_Sprite: {fileID: 21300000, guid: ffeb31b723832214184dd8e1e98ca761, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 5.5, y: 9.75}
+  m_Size: {x: 3.875, y: 4.4375}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1

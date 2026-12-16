@@ -463,8 +463,11 @@ namespace DeadCells.BossDeath.Tests
             Assert.GreaterOrEqual(hudImages.Length, 3, "UI_BossHealthBar must render Frame, TrailFill, and Fill Images.");
             foreach (Image img in hudImages)
             {
-                Assert.IsNotNull(img.sprite, $"UI_BossHealthBar Image '{img.name}' must use a crafted 9-slice sprite (m_Sprite != null).");
-                Assert.AreEqual(Image.Type.Sliced, img.type, $"UI_BossHealthBar Image '{img.name}' must use Image.Type.Sliced.");
+                bool isStormPip = img.name.StartsWith("StormPip_", StringComparison.Ordinal) ||
+                    (img.transform.parent != null && img.transform.parent.name.StartsWith("StormPip_", StringComparison.Ordinal));
+                Assert.IsNotNull(img.sprite, $"UI_BossHealthBar Image '{img.name}' must use a crafted sprite (m_Sprite != null).");
+                Image.Type expectedType = isStormPip ? Image.Type.Simple : Image.Type.Sliced;
+                Assert.AreEqual(expectedType, img.type, $"UI_BossHealthBar Image '{img.name}' must use Image.Type.{expectedType}.");
             }
 
             RectTransform barFrameRt = hudPrefab.transform.Find("SafeAreaContainer/BarFrame") as RectTransform;

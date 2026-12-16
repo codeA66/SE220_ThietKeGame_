@@ -13,18 +13,22 @@ MonoBehaviour:
   m_Name: Vfx_P2_Telegraphs
   m_EditorClassIdentifier: VFX::DeadCells.VFX.VfxDefinition
   _frames:
-  - {fileID: 1723070290, guid: deb502aab3bf43c4ca70d6a4b41bda85, type: 3}
-  - {fileID: -217548267, guid: deb502aab3bf43c4ca70d6a4b41bda85, type: 3}
-  - {fileID: -684402195, guid: deb502aab3bf43c4ca70d6a4b41bda85, type: 3}
-  - {fileID: -1332059489, guid: deb502aab3bf43c4ca70d6a4b41bda85, type: 3}
-  - {fileID: 1294580487, guid: deb502aab3bf43c4ca70d6a4b41bda85, type: 3}
-  - {fileID: -810937968, guid: deb502aab3bf43c4ca70d6a4b41bda85, type: 3}
-  - {fileID: 743410420, guid: deb502aab3bf43c4ca70d6a4b41bda85, type: 3}
-  - {fileID: 154293203, guid: deb502aab3bf43c4ca70d6a4b41bda85, type: 3}
-  _fps: 24
+  - {fileID: 21300000, guid: 3b7f364a41d709e41af57df503dfc75b, type: 3}
+  - {fileID: 21300000, guid: 52c631eb40728274f966651b6c682be2, type: 3}
+  - {fileID: 21300000, guid: 55cac1e2d5e0b7344b1b53691dbc31f4, type: 3}
+  - {fileID: 21300000, guid: 2fa29b71c7166d24fa798d6f86371a54, type: 3}
+  - {fileID: 21300000, guid: 395e87a96e052d346a49f0996e20a935, type: 3}
+  - {fileID: 21300000, guid: 5dcaad6e0237e0243adf0ea34b8c3a33, type: 3}
+  - {fileID: 21300000, guid: 75ed6be4adf49f34183c76f32622834d, type: 3}
+  - {fileID: 21300000, guid: f0e08daad02783345bb3b715d4bb564e, type: 3}
+  - {fileID: 21300000, guid: 82d110db081fb2f4982055cbe794b080, type: 3}
+  - {fileID: 21300000, guid: 9ee4a0501f7dbd44cba98ae19bee83fb, type: 3}
+  - {fileID: 21300000, guid: 26505579974b2924bafbe05b540b7500, type: 3}
+  - {fileID: 21300000, guid: 8247224b857470946a8e0b2df6d12683, type: 3}
+  _fps: 12
   _tint: {r: 1, g: 1, b: 1, a: 1}
   _scale: 1
-  _sortingOrder: 5
+  _sortingOrder: 8
   _prewarmCount: 3
   _unlit: 1
-  _materialOverride: {fileID: 2100000, guid: 23d7717efa1422f4e881a917985f71a7, type: 2}
+  _materialOverride: {fileID: 2100000, guid: 042dd3b8c23560645a3cd787df50c82e, type: 2}

@@ -1,0 +1,613 @@
+fileFormatVersion: 2
+guid: 352b1519fdd341d4dbd3c3945eef69ac
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -4771710931486041171
+    second: vfx_p2_slashes_08_0
+  - first:
+      213: -2679002803347277848
+    second: vfx_p2_slashes_08_1
+  - first:
+      213: 5029978557981374639
+    second: vfx_p2_slashes_08_2
+  - first:
+      213: -8509860130990820209
+    second: vfx_p2_slashes_08_3
+  - first:
+      213: 3950163704747546693
+    second: vfx_p2_slashes_08_4
+  - first:
+      213: 3507311184166116517
+    second: vfx_p2_slashes_08_5
+  - first:
+      213: -8786072931002201609
+    second: vfx_p2_slashes_08_6
+  - first:
+      213: -1909465315692961776
+    second: vfx_p2_slashes_08_7
+  - first:
+      213: 1409288286285487347
+    second: vfx_p2_slashes_08_8
+  - first:
+      213: 3901558062355342554
+    second: vfx_p2_slashes_08_9
+  - first:
+      213: 943929896725670019
+    second: vfx_p2_slashes_08_10
+  - first:
+      213: -7756800869151688306
+    second: vfx_p2_slashes_08_11
+  - first:
+      213: -7256477425173190599
+    second: vfx_p2_slashes_08_12
+  - first:
+      213: 2265055044490502525
+    second: vfx_p2_slashes_08_13
+  - first:
+      213: 5831388184288711879
+    second: vfx_p2_slashes_08_14
+  - first:
+      213: 3103893243612385731
+    second: vfx_p2_slashes_08_15
+  - first:
+      213: 1087560395646100961
+    second: vfx_p2_slashes_08_16
+  - first:
+      213: 4151144185090694346
+    second: vfx_p2_slashes_08_17
+  - first:
+      213: -7964000826349103461
+    second: vfx_p2_slashes_08_18
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 32
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 0
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_0
+      rect:
+        serializedVersion: 2
+        x: 19
+        y: 103
+        width: 9
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dab1ded703a77cdb0800000000000000
+      internalID: -4771710931486041171
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_1
+      rect:
+        serializedVersion: 2
+        x: 22
+        y: 84
+        width: 49
+        height: 46
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8e7b532f42542dad0800000000000000
+      internalID: -2679002803347277848
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_2
+      rect:
+        serializedVersion: 2
+        x: 42
+        y: 79
+        width: 10
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fa8bf4839d21ec540800000000000000
+      internalID: 5029978557981374639
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_3
+      rect:
+        serializedVersion: 2
+        x: 53
+        y: 79
+        width: 6
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f84780c4c47e6e980800000000000000
+      internalID: -8509860130990820209
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_4
+      rect:
+        serializedVersion: 2
+        x: 61
+        y: 81
+        width: 8
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5485e1ae5fcc1d630800000000000000
+      internalID: 3950163704747546693
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_5
+      rect:
+        serializedVersion: 2
+        x: 29
+        y: 59
+        width: 10
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5acd9f080f87ca030800000000000000
+      internalID: 3507311184166116517
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_6
+      rect:
+        serializedVersion: 2
+        x: 38
+        y: 67
+        width: 7
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7f940f84839911680800000000000000
+      internalID: -8786072931002201609
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_7
+      rect:
+        serializedVersion: 2
+        x: 50
+        y: 54
+        width: 7
+        height: 22
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 010213389673085e0800000000000000
+      internalID: -1909465315692961776
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_8
+      rect:
+        serializedVersion: 2
+        x: 55
+        y: 62
+        width: 9
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3fc5a2aca3cce8310800000000000000
+      internalID: 1409288286285487347
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_9
+      rect:
+        serializedVersion: 2
+        x: 64
+        y: 68
+        width: 8
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ad46049e26e152630800000000000000
+      internalID: 3901558062355342554
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_10
+      rect:
+        serializedVersion: 2
+        x: 29
+        y: 44
+        width: 12
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 388643b6d33891d00800000000000000
+      internalID: 943929896725670019
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_11
+      rect:
+        serializedVersion: 2
+        x: 43
+        y: 53
+        width: 7
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e89b5c0f4be4a5490800000000000000
+      internalID: -7756800869151688306
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_12
+      rect:
+        serializedVersion: 2
+        x: 52
+        y: 46
+        width: 8
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 93829ef6a30db4b90800000000000000
+      internalID: -7256477425173190599
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_13
+      rect:
+        serializedVersion: 2
+        x: 62
+        y: 44
+        width: 9
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d71209bef871f6f10800000000000000
+      internalID: 2265055044490502525
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_14
+      rect:
+        serializedVersion: 2
+        x: 25
+        y: 28
+        width: 19
+        height: 19
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7c450f758a04de050800000000000000
+      internalID: 5831388184288711879
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_15
+      rect:
+        serializedVersion: 2
+        x: 46
+        y: 35
+        width: 8
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3c1504eb57e331b20800000000000000
+      internalID: 3103893243612385731
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_16
+      rect:
+        serializedVersion: 2
+        x: 36
+        y: 21
+        width: 6
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1e5e44eea6ac71f00800000000000000
+      internalID: 1087560395646100961
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_17
+      rect:
+        serializedVersion: 2
+        x: 18
+        y: 10
+        width: 8
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: acc52c384a3db9930800000000000000
+      internalID: 4151144185090694346
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_slashes_08_18
+      rect:
+        serializedVersion: 2
+        x: 1
+        y: 1
+        width: 6
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b965b8a817f2a7190800000000000000
+      internalID: -7964000826349103461
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      vfx_p2_slashes_08_0: -4771710931486041171
+      vfx_p2_slashes_08_1: -2679002803347277848
+      vfx_p2_slashes_08_10: 943929896725670019
+      vfx_p2_slashes_08_11: -7756800869151688306
+      vfx_p2_slashes_08_12: -7256477425173190599
+      vfx_p2_slashes_08_13: 2265055044490502525
+      vfx_p2_slashes_08_14: 5831388184288711879
+      vfx_p2_slashes_08_15: 3103893243612385731
+      vfx_p2_slashes_08_16: 1087560395646100961
+      vfx_p2_slashes_08_17: 4151144185090694346
+      vfx_p2_slashes_08_18: -7964000826349103461
+      vfx_p2_slashes_08_2: 5029978557981374639
+      vfx_p2_slashes_08_3: -8509860130990820209
+      vfx_p2_slashes_08_4: 3950163704747546693
+      vfx_p2_slashes_08_5: 3507311184166116517
+      vfx_p2_slashes_08_6: -8786072931002201609
+      vfx_p2_slashes_08_7: -1909465315692961776
+      vfx_p2_slashes_08_8: 1409288286285487347
+      vfx_p2_slashes_08_9: 3901558062355342554
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

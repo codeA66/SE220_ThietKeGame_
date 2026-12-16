@@ -28,6 +28,14 @@ namespace DeadCells.BossDeath.Tests
         [TearDown]
         public void TearDown()
         {
+            if (_root != null)
+            {
+                foreach (DeathPhase2Controller p2 in _root.GetComponentsInChildren<DeathPhase2Controller>(true))
+                {
+                    p2?.Context?.Pools?.Dispose();
+                }
+            }
+
             _pools?.Dispose();
             _pools = null;
 
@@ -731,7 +739,9 @@ namespace DeadCells.BossDeath.Tests
             BossDeathPlayerTestHarness.InvokePrivateMethod(boss, "OnDisable");
             Assert.AreEqual(0, bossPools.TotalActiveCount, "Deactivating Boss must recall all active pooled entities.");
 
-            // DestroyImmediate disposes scene-root pool leaving zero orphan root objects
+            // OnDestroy + DestroyImmediate disposes scene-root pool leaving zero orphan root objects
+            // (Unity EditMode does not invoke OnDestroy natively on non-[ExecuteAlways] MonoBehaviours.)
+            BossDeathPlayerTestHarness.InvokePrivateMethod(boss, "OnDestroy");
             UnityEngine.Object.DestroyImmediate(bossGo);
             Assert.IsTrue(poolRootGo == null, "Destroying Boss must dispose BossPhase2SubEntityPools with 0 orphan roots.");
         }

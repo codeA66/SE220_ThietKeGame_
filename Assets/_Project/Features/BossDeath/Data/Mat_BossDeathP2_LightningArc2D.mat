@@ -34,6 +34,7 @@ Material:
     - _CoronaWidth: 0.24
     - _Intensity: 1
     - _JitterHz: 2.5
+    - _PixelSteps: 24
     - _Segments: 14
     m_Colors:
     - _CoreColor: {r: 2.15, g: 1.92, b: 1.15, a: 1}

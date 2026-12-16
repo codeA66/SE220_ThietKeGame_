@@ -13,14 +13,20 @@ MonoBehaviour:
   m_Name: Vfx_P2_LightningSparks
   m_EditorClassIdentifier: VFX::DeadCells.VFX.VfxDefinition
   _frames:
-  - {fileID: -1476367684, guid: f8bd2da43bcdff947922b843a56e7e49, type: 3}
-  - {fileID: -1697305209, guid: f8bd2da43bcdff947922b843a56e7e49, type: 3}
-  - {fileID: -1627777628, guid: f8bd2da43bcdff947922b843a56e7e49, type: 3}
-  - {fileID: -1764208634, guid: f8bd2da43bcdff947922b843a56e7e49, type: 3}
-  _fps: 30
+  - {fileID: 21300000, guid: 691ee3600b42c3f47bcd779e922bac4e, type: 3}
+  - {fileID: 21300000, guid: 370623012ef980847a42255e13ef315f, type: 3}
+  - {fileID: 21300000, guid: 5a8adbb7ce134824a9affd5011508d59, type: 3}
+  - {fileID: 21300000, guid: ffcc94fcc11f4ce4090f57f308da436c, type: 3}
+  - {fileID: 21300000, guid: 540981dd8cb38b947983585d7f877abe, type: 3}
+  - {fileID: 21300000, guid: 07661e92e5bc4d74d9d47985f8ae6bef, type: 3}
+  - {fileID: 21300000, guid: 796a21d1bb704be4190fab2a9ff6e48e, type: 3}
+  - {fileID: 21300000, guid: 900000cd5f895304da0a07072024f228, type: 3}
+  - {fileID: 21300000, guid: b0ba455cf8f07d345a988ca0be7de87f, type: 3}
+  - {fileID: 21300000, guid: 42b5e012513fc5440a3c103fce832f49, type: 3}
+  _fps: 24
   _tint: {r: 1, g: 1, b: 1, a: 1}
   _scale: 1
-  _sortingOrder: 9
+  _sortingOrder: 13
   _prewarmCount: 3
   _unlit: 1
-  _materialOverride: {fileID: 2100000, guid: 23d7717efa1422f4e881a917985f71a7, type: 2}
+  _materialOverride: {fileID: 2100000, guid: 042dd3b8c23560645a3cd787df50c82e, type: 2}

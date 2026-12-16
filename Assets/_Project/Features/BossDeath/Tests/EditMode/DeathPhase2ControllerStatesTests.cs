@@ -25,6 +25,14 @@ namespace DeadCells.BossDeath.Tests
         public void TearDown()
         {
             BossDamagePopup.ClearPoolForTests();
+            if (_root != null)
+            {
+                foreach (DeathPhase2Controller p2 in _root.GetComponentsInChildren<DeathPhase2Controller>(true))
+                {
+                    p2?.Context?.Pools?.Dispose();
+                }
+            }
+
             for (int i = _created.Count - 1; i >= 0; i--)
             {
                 if (_created[i] != null)
@@ -35,6 +43,7 @@ namespace DeadCells.BossDeath.Tests
 
             _created.Clear();
             Time.timeScale = 1f;
+            Physics2D.SyncTransforms();
         }
 
         [Test]
@@ -699,9 +708,14 @@ namespace DeadCells.BossDeath.Tests
         private static LineRenderer[] CrossCue(DeathPhase2Controller boss)
         {
             Transform searchRoot = boss.Context?.Pools?.PoolRoot != null ? boss.Context.Pools.PoolRoot : boss.transform;
-            var cue = Array.FindAll(searchRoot.GetComponentsInChildren<LineRenderer>(true),
+            var allCue = Array.FindAll(searchRoot.GetComponentsInChildren<LineRenderer>(true),
                 line => line.name.StartsWith("P2_ReturnCue_", StringComparison.Ordinal));
-            Assert.AreEqual(2, cue.Length, "A single prewarmed cue pair per pool");
+            var cue = Array.FindAll(allCue,
+                line => !line.name.EndsWith("Backing", StringComparison.Ordinal));
+            var backing = Array.FindAll(allCue,
+                line => line.name.EndsWith("Backing", StringComparison.Ordinal));
+            Assert.AreEqual(2, cue.Length, "A single prewarmed plasma cue pair per pool");
+            Assert.AreEqual(2, backing.Length, "A single prewarmed #07040C backing pair per pool");
             return cue;
         }
 
@@ -778,7 +792,13 @@ namespace DeadCells.BossDeath.Tests
                     Assert.IsTrue(overdrive && step >= snap);
                     live++;
                     ribbon = b;
-                    AssertCrossBars(lines, b.Position, side);
+                    var plasmaLines = Array.FindAll(lines,
+                        line => !line.name.EndsWith("Backing", StringComparison.Ordinal));
+                    var backingLines = Array.FindAll(lines,
+                        line => line.name.EndsWith("Backing", StringComparison.Ordinal));
+                    Assert.AreEqual(2, backingLines.Length, "Inbound return wire must render 2 #07040C backing wires.");
+                    foreach (var backing in backingLines) Assert.IsTrue(backing.enabled, "Inbound backing wire must be enabled.");
+                    AssertCrossBars(plasmaLines, b.Position, side);
                 }
             }
             Assert.AreEqual(overdrive ? 9 : 0, warnings);

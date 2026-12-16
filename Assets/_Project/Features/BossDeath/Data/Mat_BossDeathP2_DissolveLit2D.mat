@@ -38,7 +38,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _DissolveAmount: 0
-    - _DissolveHeight: 9.75
+    - _DissolveHeight: 5.5
     - _EdgeWidth: 0.12
     - _Flash: 0
     - _NoiseScale: 24

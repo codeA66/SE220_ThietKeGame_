@@ -13,14 +13,22 @@ MonoBehaviour:
   m_Name: Vfx_P2_TrueShatter
   m_EditorClassIdentifier: VFX::DeadCells.VFX.VfxDefinition
   _frames:
-  - {fileID: -1240461483, guid: f8bd2da43bcdff947922b843a56e7e49, type: 3}
-  - {fileID: 832467682, guid: f8bd2da43bcdff947922b843a56e7e49, type: 3}
-  - {fileID: -3137044879209599054, guid: f8bd2da43bcdff947922b843a56e7e49, type: 3}
-  - {fileID: 2851791423043436340, guid: f8bd2da43bcdff947922b843a56e7e49, type: 3}
+  - {fileID: 21300000, guid: 1ff1eac7e4d256e4a8f53b9480e80d75, type: 3}
+  - {fileID: 21300000, guid: 89e91d441c258d54eb76f474d4ba66b2, type: 3}
+  - {fileID: 21300000, guid: dca353c745f6f514a8e8cb277fa7b8ca, type: 3}
+  - {fileID: 21300000, guid: 8bb62a88ba4537e4d83ee90ef339d17b, type: 3}
+  - {fileID: 21300000, guid: 2d4c798aa8539d0449a88707cc29b139, type: 3}
+  - {fileID: 21300000, guid: d61c592ba4cb2bd4283322c7378b8e2a, type: 3}
+  - {fileID: 21300000, guid: c991d07e49a928744b04e1eccbc1731f, type: 3}
+  - {fileID: 21300000, guid: db3b0520b5e61fa45855b5aebef53a72, type: 3}
+  - {fileID: 21300000, guid: 9197d2baaef49dc438ab19235185031d, type: 3}
+  - {fileID: 21300000, guid: abad8369540f8a24a80d4a51f05173cc, type: 3}
+  - {fileID: 21300000, guid: ea75f4d6048bfa048bf564851260e4a7, type: 3}
+  - {fileID: 21300000, guid: 45665058d41fdff4cb1f506e10cf9290, type: 3}
   _fps: 24
   _tint: {r: 1, g: 1, b: 1, a: 1}
   _scale: 1
-  _sortingOrder: 10
+  _sortingOrder: 14
   _prewarmCount: 3
   _unlit: 1
-  _materialOverride: {fileID: 2100000, guid: 23d7717efa1422f4e881a917985f71a7, type: 2}
+  _materialOverride: {fileID: 2100000, guid: 042dd3b8c23560645a3cd787df50c82e, type: 2}
