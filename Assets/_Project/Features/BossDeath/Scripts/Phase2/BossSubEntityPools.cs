@@ -996,6 +996,7 @@ namespace DeadCells.BossDeath
         private static Sprite _pixelChevron;
         private static Sprite _pixelColumn;
         private static Sprite _pixelCrescent;
+        private static Sprite _pixelScorch;
 
         internal static void ConfigureFromData(BossDeathPhase2Data data)
         {
@@ -1028,6 +1029,7 @@ namespace DeadCells.BossDeath
         internal static Sprite SoftGlow => TelegraphStarburst;
         internal static Sprite SoftRing => TelegraphSafeRing;
         internal static Sprite SoftColumn => _pixelColumn != null ? _pixelColumn : (_pixelColumn = BuildPixelColumn());
+        internal static Sprite GroundScorch => _pixelScorch != null ? _pixelScorch : (_pixelScorch = BuildPixelScorch());
 
         internal static Sprite CrescentBlade
         {
@@ -1053,6 +1055,7 @@ namespace DeadCells.BossDeath
             _ = TelegraphSafeRing;
             _ = SoftColumn;
             _ = CrescentBlade;
+            _ = GroundScorch;
         }
 
         private static Sprite BuildPixelStarburst()
@@ -1195,6 +1198,31 @@ namespace DeadCells.BossDeath
             return CreatePointSprite("P2_PixelCrescent", size, pixels);
         }
 
+        private static Sprite BuildPixelScorch()
+        {
+            const int size = 32;
+            var pixels = new Color32[size * size];
+            float cx = (size - 1) * 0.5f;
+            float cy = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                float dy = (y - cy) / 14.5f;
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - cx) / 14.5f;
+                    float r2 = dx * dx + dy * dy;
+                    int hash = ((x * 73) ^ (y * 151)) & 7;
+                    bool innerCore = r2 <= 0.42f;
+                    bool crackedMid = r2 <= 0.78f && hash >= 2;
+                    bool scorchEdge = r2 <= 0.96f && hash >= 5;
+                    bool lit = innerCore || crackedMid || scorchEdge;
+                    pixels[y * size + x] = lit ? new Color32(255, 255, 255, 255) : new Color32(0, 0, 0, 0);
+                }
+            }
+
+            return CreatePointSprite("P2_PixelScorch", size, pixels);
+        }
+
         private static Sprite CreatePointSprite(string name, int size, Color32[] pixels)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
@@ -1215,13 +1243,17 @@ namespace DeadCells.BossDeath
     }
 
     /// <summary>
-    /// Prewarmed zero-GC combat impact sparks, muzzle flash, dive slam burst, and Cross-Rend wall-anchor charge flare.
+    /// Prewarmed zero-GC combat impact sparks, muzzle flash, dive slam burst, lingering ground scorch
+    /// with rising molten embers, and Cross-Rend wall-embedded crimson crackle arcs.
     /// Uses 100% FilterMode.Point pixel sprites and VfxSpawner pixel definitions when wired.
     /// </summary>
     internal sealed class CombatBurstVfxPool
     {
         private const int SlotCount = 6;
         private const int SparksPerSlot = 6;
+        private const int ScorchSlotCount = 4;
+        private const int EmbersPerScorch = 6;
+        private const int WallArcPointCount = 4;
 
         private sealed class BurstSlot
         {
@@ -1240,8 +1272,27 @@ namespace DeadCells.BossDeath
             public bool Active;
         }
 
+        private sealed class ScorchSlot
+        {
+            public SpriteRenderer ScorchMark;
+            public SpriteRenderer ScorchGlow;
+            public LineRenderer[] Embers;
+            public Vector2 Origin;
+            public Vector2[] EmberOffsets;
+            public float[] EmberRiseSpeeds;
+            public float[] EmberDriftX;
+            public float Width;
+            public float Duration;
+            public float Elapsed;
+            public bool VerticalWall;
+            public bool Active;
+        }
+
         private readonly BurstSlot[] _slots = new BurstSlot[SlotCount];
+        private readonly ScorchSlot[] _scorchSlots = new ScorchSlot[ScorchSlotCount];
+        private readonly Vector3[] _wallArcScratch = new Vector3[WallArcPointCount];
         private int _nextSlot;
+        private int _nextScorchSlot;
 
         private readonly SpriteRenderer _wallAnchorGlow;
         private readonly SpriteRenderer _wallAnchorRing;
@@ -1270,9 +1321,11 @@ namespace DeadCells.BossDeath
             root.transform.SetParent(parent, false);
 
             Material spriteMat = fxAlphaMat != null ? fxAlphaMat : additiveMat;
+            Material scorchMat = darkBackingMat != null ? darkBackingMat : spriteMat;
             Material sparkMat = lightningArcMat != null ? lightningArcMat : additiveMat;
             Sprite flashSprite = starburstSprite != null ? starburstSprite : Phase2VfxProceduralSprites.TelegraphStarburst;
             Sprite ringSprite = safeRingSprite != null ? safeRingSprite : Phase2VfxProceduralSprites.TelegraphSafeRing;
+            Sprite scorchSprite = Phase2VfxProceduralSprites.GroundScorch;
 
             for (int i = 0; i < SlotCount; i++)
             {
@@ -1294,10 +1347,31 @@ namespace DeadCells.BossDeath
                 _slots[i] = slot;
             }
 
+            for (int i = 0; i < ScorchSlotCount; i++)
+            {
+                var scorch = new ScorchSlot
+                {
+                    Embers = new LineRenderer[EmbersPerScorch],
+                    EmberOffsets = new Vector2[EmbersPerScorch],
+                    EmberRiseSpeeds = new float[EmbersPerScorch],
+                    EmberDriftX = new float[EmbersPerScorch]
+                };
+
+                scorch.ScorchMark = CreateSprite(root.transform, $"P2_GroundScorchMark_{i}", scorchSprite, scorchMat, sortingLayerId, 11);
+                scorch.ScorchGlow = CreateSprite(root.transform, $"P2_GroundScorchGlow_{i}", scorchSprite, additiveMat != null ? additiveMat : spriteMat, sortingLayerId, 12);
+
+                for (int e = 0; e < EmbersPerScorch; e++)
+                {
+                    scorch.Embers[e] = CreateLine(root.transform, $"P2_ScorchEmber_{i}_{e}", sparkMat, sortingLayerId, 17, 2);
+                }
+
+                _scorchSlots[i] = scorch;
+            }
+
             _wallAnchorGlow = CreateSprite(root.transform, "P2_WallAnchorGlow", flashSprite, spriteMat, sortingLayerId, 17);
             _wallAnchorRing = CreateSprite(root.transform, "P2_WallAnchorRing", ringSprite, spriteMat, sortingLayerId, 18);
-            _wallAnchorSpikeUp = CreateLine(root.transform, "P2_WallAnchorSpikeUp", sparkMat, sortingLayerId, 19, 2);
-            _wallAnchorSpikeDown = CreateLine(root.transform, "P2_WallAnchorSpikeDown", sparkMat, sortingLayerId, 19, 2);
+            _wallAnchorSpikeUp = CreateLine(root.transform, "P2_WallAnchorSpikeUp", sparkMat, sortingLayerId, 19, WallArcPointCount);
+            _wallAnchorSpikeDown = CreateLine(root.transform, "P2_WallAnchorSpikeDown", sparkMat, sortingLayerId, 19, WallArcPointCount);
         }
 
         internal void ApplyServices(
@@ -1314,6 +1388,8 @@ namespace DeadCells.BossDeath
             _vfxSpawner = vfxSpawner;
 
             Material spriteMat = fxAlphaMat != null ? fxAlphaMat : additiveMat;
+            Material scorchMat = darkBackingMat != null ? darkBackingMat : spriteMat;
+            Material glowMat = additiveMat != null ? additiveMat : spriteMat;
             Material sparkMat = lightningArcMat != null ? lightningArcMat : additiveMat;
 
             for (int i = 0; i < SlotCount; i++)
@@ -1340,6 +1416,28 @@ namespace DeadCells.BossDeath
                 }
             }
 
+            for (int i = 0; i < ScorchSlotCount; i++)
+            {
+                ScorchSlot scorch = _scorchSlots[i];
+                if (scorch.ScorchMark != null && scorchMat != null)
+                {
+                    scorch.ScorchMark.sharedMaterial = scorchMat;
+                }
+
+                if (scorch.ScorchGlow != null && glowMat != null)
+                {
+                    scorch.ScorchGlow.sharedMaterial = glowMat;
+                }
+
+                for (int e = 0; e < EmbersPerScorch; e++)
+                {
+                    if (scorch.Embers[e] != null && sparkMat != null)
+                    {
+                        scorch.Embers[e].sharedMaterial = sparkMat;
+                    }
+                }
+            }
+
             if (_wallAnchorGlow != null)
             {
                 if (starburstSprite != null) _wallAnchorGlow.sprite = starburstSprite;
@@ -1358,60 +1456,125 @@ namespace DeadCells.BossDeath
 
         internal void PlayMuzzleBurst(Vector2 origin, Vector2 direction)
         {
-            if (_vfxSpawner != null && _data != null && _data.Vfx != null && _data.Vfx.LightningSparksVfx != null)
+            if (_vfxSpawner != null && _data != null && _data.Vfx != null)
             {
-                _vfxSpawner.Play(_data.Vfx.LightningSparksVfx, new Vector3(origin.x, origin.y, 0f), flipX: direction.x < 0f);
+                if (_data.Vfx.LightningSparksVfx != null)
+                {
+                    _vfxSpawner.Play(
+                        _data.Vfx.LightningSparksVfx,
+                        new Vector3(origin.x, origin.y, 0f),
+                        flipX: direction.x < 0f,
+                        scale: 1.45f);
+                }
+                else if (_data.Vfx.SlashesVfx != null)
+                {
+                    _vfxSpawner.Play(
+                        _data.Vfx.SlashesVfx,
+                        new Vector3(origin.x, origin.y, 0f),
+                        flipX: direction.x < 0f,
+                        scale: 1.35f);
+                }
             }
 
             PlayBurst(
                 origin,
                 direction.sqrMagnitude > 0.001f ? direction.normalized : Vector2.right,
-                new Color(1.0f, 0.96f, 0.84f, 0.90f),
-                new Color(0.88f, 0.22f, 0.30f, 0.82f),
-                radius: 1.15f,
-                duration: 0.16f,
-                spreadDeg: 58f,
+                new Color(1.0f, 0.96f, 0.82f, 0.95f),
+                new Color(0.92f, 0.24f, 0.28f, 0.88f),
+                radius: 1.45f,
+                duration: 0.20f,
+                spreadDeg: 68f,
                 aspectY: 0.85f);
         }
 
         internal void PlayWallImpactBurst(Vector2 hitPos, Vector2 inwardNormal)
         {
-            if (_vfxSpawner != null && _data != null && _data.Vfx != null && _data.Vfx.LightningSparksVfx != null)
+            if (_vfxSpawner != null && _data != null && _data.Vfx != null)
             {
-                _vfxSpawner.Play(_data.Vfx.LightningSparksVfx, new Vector3(hitPos.x, hitPos.y, 0f), flipX: inwardNormal.x < 0f);
+                if (_data.Vfx.LightningSparksVfx != null)
+                {
+                    _vfxSpawner.Play(
+                        _data.Vfx.LightningSparksVfx,
+                        new Vector3(hitPos.x, hitPos.y, 0f),
+                        flipX: inwardNormal.x < 0f,
+                        scale: 1.55f);
+                }
+
+                if (_data.Vfx.DissolveAshVfx != null)
+                {
+                    _vfxSpawner.Play(
+                        _data.Vfx.DissolveAshVfx,
+                        new Vector3(hitPos.x, hitPos.y, 0f),
+                        flipX: inwardNormal.x < 0f,
+                        scale: 1.35f);
+                }
             }
 
             PlayBurst(
                 hitPos,
                 inwardNormal.sqrMagnitude > 0.001f ? inwardNormal.normalized : Vector2.left,
-                new Color(1.0f, 0.92f, 0.68f, 0.92f),
-                new Color(0.85f, 0.20f, 0.28f, 0.85f),
-                radius: 1.35f,
-                duration: 0.22f,
-                spreadDeg: 110f,
+                new Color(1.0f, 0.94f, 0.72f, 0.96f),
+                new Color(0.90f, 0.22f, 0.28f, 0.90f),
+                radius: 1.75f,
+                duration: 0.26f,
+                spreadDeg: 120f,
                 aspectY: 1.0f);
+
+            PlayGroundScorch(hitPos, widthUnits: 1.85f, durationSeconds: 1.45f, verticalWall: true);
         }
 
-        internal void PlayDiveImpactBurst(Vector2 floorPos, float impactWidth)
+        internal void PlayDiveImpactBurst(Vector2 floorPos, float impactWidth, bool spawnAuthoredVfx = true)
         {
-            if (_vfxSpawner != null && _data != null && _data.Vfx != null)
+            if (spawnAuthoredVfx && _vfxSpawner != null && _data != null && _data.Vfx != null)
             {
-                VfxDefinition slamDef = _data.Vfx.DiveSlamVfx != null ? _data.Vfx.DiveSlamVfx : _data.Vfx.LightningSparksVfx;
-                if (slamDef != null)
+                if (_data.Vfx.DiveSlamVfx != null)
                 {
-                    _vfxSpawner.Play(slamDef, new Vector3(floorPos.x, floorPos.y, 0f));
+                    _vfxSpawner.Play(_data.Vfx.DiveSlamVfx, new Vector3(floorPos.x, floorPos.y, 0f), scale: 1.65f);
+                }
+
+                if (_data.Vfx.LightningSparksVfx != null)
+                {
+                    _vfxSpawner.Play(_data.Vfx.LightningSparksVfx, new Vector3(floorPos.x, floorPos.y, 0f), scale: 1.50f);
                 }
             }
 
             PlayBurst(
                 new Vector2(floorPos.x, floorPos.y + 0.10f),
                 Vector2.up,
-                new Color(1.0f, 0.96f, 0.82f, 0.96f),
-                new Color(0.88f, 0.22f, 0.26f, 0.92f),
-                radius: Mathf.Max(2.4f, impactWidth * 0.96f),
-                duration: 0.36f,
-                spreadDeg: 160f,
+                new Color(1.0f, 0.97f, 0.84f, 0.98f),
+                new Color(0.92f, 0.24f, 0.26f, 0.94f),
+                radius: Mathf.Max(2.8f, impactWidth * 1.08f),
+                duration: 0.40f,
+                spreadDeg: 164f,
                 aspectY: 0.30f);
+
+            PlayGroundScorch(floorPos, Mathf.Max(2.6f, impactWidth * 1.15f), durationSeconds: 1.75f, verticalWall: false);
+        }
+
+        internal void PlayGroundScorch(Vector2 pos, float widthUnits, float durationSeconds = 1.65f, bool verticalWall = false)
+        {
+            ScorchSlot scorch = _scorchSlots[_nextScorchSlot];
+            _nextScorchSlot = (_nextScorchSlot + 1) % ScorchSlotCount;
+
+            scorch.Origin = pos;
+            scorch.Width = Mathf.Clamp(widthUnits, 1.0f, 6.5f);
+            scorch.Duration = Mathf.Max(0.45f, durationSeconds);
+            scorch.Elapsed = 0f;
+            scorch.VerticalWall = verticalWall;
+            scorch.Active = true;
+
+            float halfW = scorch.Width * 0.44f;
+            for (int e = 0; e < EmbersPerScorch; e++)
+            {
+                float frac = EmbersPerScorch > 1 ? ((float)e / (EmbersPerScorch - 1)) * 2f - 1f : 0f;
+                scorch.EmberOffsets[e] = verticalWall
+                    ? new Vector2((e % 2 == 0 ? 0.08f : -0.08f), frac * halfW)
+                    : new Vector2(frac * halfW, 0.06f + (e % 3) * 0.05f);
+                scorch.EmberRiseSpeeds[e] = 0.75f + (e % 3) * 0.42f;
+                scorch.EmberDriftX[e] = ((e & 1) == 0 ? 1f : -1f) * (0.22f + (e % 3) * 0.14f);
+            }
+
+            ApplyScorchVisual(scorch, 0f);
         }
 
         internal void PlayBurst(
@@ -1455,27 +1618,27 @@ namespace DeadCells.BossDeath
             float flashScale = Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale);
             float glare = Mathf.Lerp(0.45f, 1f, flashScale);
 
+            // Diegetic wall-embedded blade vibration + tight crimson crackle arcs (NO contracting countdown ring).
+            if (_wallAnchorRing != null)
+            {
+                _wallAnchorRing.enabled = false;
+            }
+
+            float jitterY = Mathf.Sin(p * 42f) * Mathf.Lerp(0.03f, 0.11f, p);
+            Vector2 vibratedPos = new Vector2(wallPos.x + inwardDir * 0.08f, wallPos.y + jitterY);
+
             if (_wallAnchorGlow != null)
             {
-                _wallAnchorGlow.transform.position = new Vector3(wallPos.x, wallPos.y, 0f);
-                float gScale = Mathf.Lerp(0.75f, 1.50f, p);
-                ApplySpriteScale(_wallAnchorGlow, gScale * 0.85f, gScale * 1.15f);
-                _wallAnchorGlow.color = new Color(0.92f, 0.28f, 0.32f, Mathf.Lerp(0.24f, 0.55f, p) * glare);
+                _wallAnchorGlow.transform.position = new Vector3(vibratedPos.x, vibratedPos.y, 0f);
+                float gScale = Mathf.Lerp(0.42f, 0.78f, p);
+                ApplySpriteScale(_wallAnchorGlow, gScale * 0.70f, gScale * 0.95f);
+                _wallAnchorGlow.color = new Color(1.0f, 0.42f, 0.30f, Mathf.Lerp(0.28f, 0.76f, p) * glare);
                 _wallAnchorGlow.enabled = true;
             }
 
-            if (_wallAnchorRing != null)
-            {
-                _wallAnchorRing.transform.position = new Vector3(wallPos.x, wallPos.y, 0f);
-                float rScale = Mathf.Lerp(1.35f, 0.52f, p);
-                ApplySpriteScale(_wallAnchorRing, rScale * 0.55f, rScale * 1.25f);
-                _wallAnchorRing.color = new Color(1.0f, 0.82f, 0.42f, Mathf.Lerp(0.36f, 0.88f, p) * glare);
-                _wallAnchorRing.enabled = true;
-            }
-
-            float spikeLen = Mathf.Lerp(0.35f, 0.95f, p);
-            UpdateAnchorSpike(_wallAnchorSpikeUp, wallPos, new Vector2(inwardDir * 0.55f, 0.82f).normalized, spikeLen, p, glare);
-            UpdateAnchorSpike(_wallAnchorSpikeDown, wallPos, new Vector2(inwardDir * 0.55f, -0.82f).normalized, spikeLen, p, glare);
+            float arcLen = Mathf.Lerp(0.26f, 0.56f, p);
+            UpdateAnchorCrackleArc(_wallAnchorSpikeUp, vibratedPos, new Vector2(inwardDir * 0.65f, 0.76f).normalized, arcLen, p, glare, phaseSign: 1f);
+            UpdateAnchorCrackleArc(_wallAnchorSpikeDown, vibratedPos, new Vector2(inwardDir * 0.65f, -0.76f).normalized, arcLen, p, glare, phaseSign: -1f);
         }
 
         internal void HideWallAnchorCharge()
@@ -1507,6 +1670,26 @@ namespace DeadCells.BossDeath
                     ApplySlotVisual(slot, t);
                 }
             }
+
+            for (int i = 0; i < ScorchSlotCount; i++)
+            {
+                ScorchSlot scorch = _scorchSlots[i];
+                if (!scorch.Active)
+                {
+                    continue;
+                }
+
+                scorch.Elapsed += dt;
+                float t = scorch.Elapsed / scorch.Duration;
+                if (t >= 1f)
+                {
+                    DisableScorchSlot(scorch);
+                }
+                else
+                {
+                    ApplyScorchVisual(scorch, t);
+                }
+            }
         }
 
         internal void HideAll()
@@ -1516,19 +1699,97 @@ namespace DeadCells.BossDeath
                 DisableSlot(_slots[i]);
             }
 
+            for (int i = 0; i < ScorchSlotCount; i++)
+            {
+                DisableScorchSlot(_scorchSlots[i]);
+            }
+
             HideWallAnchorCharge();
         }
 
-        private static void UpdateAnchorSpike(LineRenderer lr, Vector2 origin, Vector2 dir, float len, float p, float glare)
+        private void UpdateAnchorCrackleArc(LineRenderer lr, Vector2 origin, Vector2 dir, float len, float p, float glare, float phaseSign)
         {
             if (lr == null) return;
-            lr.SetPosition(0, new Vector3(origin.x, origin.y, 0f));
-            lr.SetPosition(1, new Vector3(origin.x + dir.x * len, origin.y + dir.y * len, 0f));
-            lr.startWidth = Mathf.Lerp(0.06f, 0.14f, p);
-            lr.endWidth = 0.02f;
-            lr.startColor = new Color(1.0f, 0.94f, 0.72f, Mathf.Lerp(0.38f, 0.92f, p) * glare);
-            lr.endColor = new Color(0.88f, 0.22f, 0.28f, 0f);
+            Vector2 perp = new Vector2(-dir.y, dir.x);
+            float jag = Mathf.Lerp(0.05f, 0.13f, p) * ((Mathf.Sin(p * 31f * phaseSign) >= 0f) ? 1f : -1f);
+            for (int i = 0; i < WallArcPointCount; i++)
+            {
+                float f = (float)i / (WallArcPointCount - 1);
+                float offset = (i == 0 || i == WallArcPointCount - 1) ? 0f : ((i == 1 ? 1f : -0.85f) * jag);
+                Vector2 pt = origin + dir * (len * f) + perp * offset;
+                _wallArcScratch[i] = new Vector3(pt.x, pt.y, 0f);
+            }
+
+            lr.positionCount = WallArcPointCount;
+            lr.SetPositions(_wallArcScratch);
+            lr.startWidth = Mathf.Lerp(0.05f, 0.10f, p);
+            lr.endWidth = 0.015f;
+            lr.startColor = new Color(1.0f, 0.92f, 0.68f, Mathf.Lerp(0.45f, 0.95f, p) * glare);
+            lr.endColor = new Color(0.92f, 0.20f, 0.26f, 0f);
             lr.enabled = true;
+        }
+
+        private static void ApplyScorchVisual(ScorchSlot scorch, float t)
+        {
+            float decay = (1f - t) * (1f - t);
+            float emberDecay = Mathf.Clamp01(1f - t * 1.15f);
+            float flashScale = Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale);
+            float glare = Mathf.Lerp(0.50f, 1f, flashScale);
+
+            float markW = scorch.VerticalWall ? scorch.Width * 0.28f : scorch.Width;
+            float markH = scorch.VerticalWall ? scorch.Width : scorch.Width * 0.22f;
+            Vector3 anchor = new Vector3(scorch.Origin.x, scorch.Origin.y + (scorch.VerticalWall ? 0f : 0.06f), 0f);
+
+            if (scorch.ScorchMark != null)
+            {
+                scorch.ScorchMark.transform.position = anchor;
+                ApplySpriteScale(scorch.ScorchMark, markW, markH);
+                scorch.ScorchMark.color = new Color(0.06f, 0.03f, 0.07f, 0.68f * decay);
+                scorch.ScorchMark.enabled = decay > 0.01f;
+            }
+
+            if (scorch.ScorchGlow != null)
+            {
+                scorch.ScorchGlow.transform.position = anchor;
+                ApplySpriteScale(scorch.ScorchGlow, markW * 0.78f, markH * 0.74f);
+                scorch.ScorchGlow.color = new Color(0.96f, 0.34f, 0.18f, 0.56f * decay * decay * glare);
+                scorch.ScorchGlow.enabled = decay > 0.02f;
+            }
+
+            for (int e = 0; e < EmbersPerScorch; e++)
+            {
+                LineRenderer lr = scorch.Embers[e];
+                if (lr == null) continue;
+                if (emberDecay <= 0.02f)
+                {
+                    lr.enabled = false;
+                    continue;
+                }
+
+                float age = scorch.Elapsed;
+                Vector2 baseOff = scorch.EmberOffsets[e];
+                float x = scorch.Origin.x + baseOff.x + scorch.EmberDriftX[e] * age + Mathf.Sin(age * 5.5f + e) * 0.08f;
+                float y = scorch.Origin.y + baseOff.y + scorch.EmberRiseSpeeds[e] * age;
+                float streak = 0.09f + 0.07f * emberDecay;
+                lr.SetPosition(0, new Vector3(x, y, 0f));
+                lr.SetPosition(1, new Vector3(x + scorch.EmberDriftX[e] * 0.04f, y + streak, 0f));
+                lr.startWidth = 0.055f * emberDecay;
+                lr.endWidth = 0.02f;
+                lr.startColor = new Color(1.0f, 0.86f, 0.42f, 0.90f * emberDecay * glare);
+                lr.endColor = new Color(0.95f, 0.28f, 0.20f, 0.30f * emberDecay * glare);
+                lr.enabled = true;
+            }
+        }
+
+        private static void DisableScorchSlot(ScorchSlot scorch)
+        {
+            scorch.Active = false;
+            if (scorch.ScorchMark != null) scorch.ScorchMark.enabled = false;
+            if (scorch.ScorchGlow != null) scorch.ScorchGlow.enabled = false;
+            for (int e = 0; e < EmbersPerScorch; e++)
+            {
+                if (scorch.Embers[e] != null) scorch.Embers[e].enabled = false;
+            }
         }
 
         private static void ApplySlotVisual(BurstSlot slot, float t)
@@ -1873,43 +2134,71 @@ namespace DeadCells.BossDeath
 
         private void ApplyTelegraph(float t)
         {
+            // Pure diegetic telegraph: NO jump-ceiling rail (_topBoundLine) and NO painted warning lane (_darkBackingLine).
+            if (_darkBackingLine != null) _darkBackingLine.enabled = false;
+            if (_topBoundLine != null) _topBoundLine.enabled = false;
+            if (_coreBeamLine != null) _coreBeamLine.enabled = false;
+            if (_crestArcUpper != null) _crestArcUpper.enabled = false;
+
             // Strictly 2.0 Hz smooth breathing (WCAG <= 3 Hz)
             float pulse = 0.82f + 0.18f * Mathf.Sin(_elapsed * (Mathf.PI * 4.0f));
             float ramp = Mathf.Lerp(0.45f, 1.0f, t) * pulse;
             float glare = Mathf.Lerp(0.50f, 1f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
-
-            Color backing = DarkBackingColor;
-            backing.a = Mathf.Lerp(0.18f, 0.40f, t) * glare;
-            SetHorizontalLine(_darkBackingLine, _leftX, _rightX, _floorY + _height * 0.5f, _height * 0.92f, backing, backing);
-
-            // Crisp dashed top boundary warning rail
-            SetHorizontalLine(_topBoundLine, _leftX, _rightX, _floorY + _height, Mathf.Lerp(0.08f, 0.15f, t),
-                new Color(0.95f, 0.26f, 0.28f, 0.72f * ramp), new Color(1.0f, 0.72f, 0.34f, 0.72f * ramp));
+            bool altStep = ((int)(_elapsed * 4.0f) & 1) == 1;
+            float[] primaryJag = altStep ? JaggedOffsetsB : JaggedOffsetsA;
+            float[] secondaryJag = altStep ? JaggedOffsetsA : JaggedOffsetsB;
 
             for (int i = 0; i < WavePointCount; i++)
             {
                 float u = (float)i / (WavePointCount - 1);
                 float x = Mathf.Lerp(_leftX, _rightX, u);
-                float jag = JaggedOffsetsA[i] * Mathf.Lerp(0.18f, 0.42f, t);
-                _lowerPts[i] = new Vector3(x, Mathf.Max(_floorY + 0.08f, _floorY + 0.24f + jag), 0f);
+                float jag1 = primaryJag[i] * Mathf.Lerp(0.16f, 0.36f, t);
+                float jag2 = secondaryJag[i] * Mathf.Lerp(0.12f, 0.28f, t);
+                _lowerPts[i] = new Vector3(x, Mathf.Clamp(_floorY + 0.15f + jag1, _floorY + 0.04f, _floorY + 0.38f), 0f);
+                _upperPts[i] = new Vector3(x, Mathf.Clamp(_floorY + 0.22f + jag2, _floorY + 0.06f, _floorY + 0.44f), 0f);
             }
 
             if (_floorScorchLine != null)
             {
                 _floorScorchLine.SetPositions(_lowerPts);
-                _floorScorchLine.startWidth = Mathf.Lerp(0.12f, 0.24f, t);
-                _floorScorchLine.endWidth = Mathf.Lerp(0.12f, 0.24f, t);
-                _floorScorchLine.startColor = new Color(1.0f, 0.78f, 0.36f, 0.84f * ramp);
-                _floorScorchLine.endColor = new Color(0.92f, 0.24f, 0.28f, 0.84f * ramp);
+                _floorScorchLine.startWidth = Mathf.Lerp(0.10f, 0.22f, t);
+                _floorScorchLine.endWidth = Mathf.Lerp(0.10f, 0.22f, t);
+                _floorScorchLine.startColor = new Color(1.0f, 0.78f, 0.34f, 0.86f * ramp * glare);
+                _floorScorchLine.endColor = new Color(0.86f, 0.22f, 0.24f, 0.86f * ramp * glare);
                 _floorScorchLine.enabled = true;
             }
 
-            if (_coreBeamLine != null) _coreBeamLine.enabled = false;
-            if (_crestArcUpper != null) _crestArcUpper.enabled = false;
-            if (_crestArcLower != null) _crestArcLower.enabled = false;
+            if (_crestArcLower != null)
+            {
+                _crestArcLower.SetPositions(_upperPts);
+                _crestArcLower.startWidth = Mathf.Lerp(0.05f, 0.13f, t);
+                _crestArcLower.endWidth = Mathf.Lerp(0.05f, 0.13f, t);
+                _crestArcLower.startColor = new Color(0.95f, 0.62f, 0.20f, 0.72f * ramp * glare);
+                _crestArcLower.endColor = new Color(1.0f, 0.90f, 0.56f, 0.72f * ramp * glare);
+                _crestArcLower.enabled = t >= 0.22f;
+            }
+
             for (int i = 0; i < SkimSparkCount; i++)
             {
-                if (_skimSparks[i] != null) _skimSparks[i].enabled = false;
+                LineRenderer sp = _skimSparks[i];
+                if (sp == null) continue;
+                if (t < 0.30f)
+                {
+                    sp.enabled = false;
+                    continue;
+                }
+
+                float sx = Mathf.Lerp(_leftX, _rightX, SkimSparkFracX[i]);
+                float dirX = ((i + (altStep ? 1 : 0)) % 2 == 0) ? 1f : -1f;
+                float sparkT = Mathf.Clamp01((t - 0.30f) / 0.70f);
+                float len = Mathf.Lerp(0.14f, 0.36f, sparkT);
+                sp.SetPosition(0, new Vector3(sx, _floorY + 0.06f, 0f));
+                sp.SetPosition(1, new Vector3(sx + dirX * len * 0.75f, _floorY + 0.08f + len * 0.85f, 0f));
+                sp.startWidth = 0.03f;
+                sp.endWidth = 0.08f * sparkT;
+                sp.startColor = new Color(0.90f, 0.24f, 0.22f, 0.18f * glare);
+                sp.endColor = new Color(1.0f, 0.90f, 0.52f, 0.85f * sparkT * glare);
+                sp.enabled = true;
             }
         }
 
@@ -1972,18 +2261,6 @@ namespace DeadCells.BossDeath
             }
         }
 
-        private static void SetHorizontalLine(LineRenderer lr, float x0, float x1, float y, float width, Color startCol, Color endCol)
-        {
-            if (lr == null) return;
-            lr.SetPosition(0, new Vector3(x0, y, 0f));
-            lr.SetPosition(1, new Vector3(x1, y, 0f));
-            lr.startWidth = width;
-            lr.endWidth = width;
-            lr.startColor = startCol;
-            lr.endColor = endCol;
-            lr.enabled = startCol.a > 0.01f || endCol.a > 0.01f;
-        }
-
         private static void ApplyWaveLine(LineRenderer lr, float width, Color startCol, Color endCol)
         {
             if (lr == null) return;
@@ -1996,12 +2273,13 @@ namespace DeadCells.BossDeath
     }
 
     /// <summary>
-    /// Prewarmed zero-GC vertical twin dashed rails, chevron/starburst markers, and StormLightningArc2D plunge wake
-    /// for P2GuillotineDiveState. Tightens rail corridor width 1.0x -> 0.55x when dive X locks.
+    /// Prewarmed zero-GC diegetic floor static crackle (&lt;= 0.55u during final lock window)
+    /// and StormLightningArc2D plunge wake for P2GuillotineDiveState. Zero painted vertical rails or reticles.
     /// </summary>
     internal sealed class DiveSightlineVfx
     {
-        private const float LockedWidthMultiplier = 0.55f;
+        private const int StaticPointCount = 5;
+        private const float MaxFloorStaticHalfSpan = 0.26f; // <= 0.52u total width (< 0.55u)
         private static readonly Color DarkBackingColor = new Color32(7, 4, 12, 224);
 
         private readonly LineRenderer _plumbBacking;
@@ -2010,8 +2288,12 @@ namespace DeadCells.BossDeath
         private readonly LineRenderer _railRight;
         private readonly LineRenderer _wakeBacking;
         private readonly LineRenderer _wakeCore;
+        private readonly LineRenderer _floorStaticA;
+        private readonly LineRenderer _floorStaticB;
         private readonly SpriteRenderer _zenithChevron;
         private readonly SpriteRenderer _floorReticle;
+        private readonly Vector3[] _staticPtsA = new Vector3[StaticPointCount];
+        private readonly Vector3[] _staticPtsB = new Vector3[StaticPointCount];
 
         internal DiveSightlineVfx(
             Transform parent,
@@ -2041,6 +2323,8 @@ namespace DeadCells.BossDeath
             _wakeBacking = CombatBurstVfxPool.CreateLine(root.transform, "P2_DiveWakeBacking", backingMat, sortingLayerId, 15, 2);
             _wakeCore = CombatBurstVfxPool.CreateLine(root.transform, "P2_DiveWakeCore", arcMat, sortingLayerId, 17, 2);
             _wakeCore.textureMode = LineTextureMode.Stretch;
+            _floorStaticA = CombatBurstVfxPool.CreateLine(root.transform, "P2_DiveFloorStaticA", arcMat, sortingLayerId, 16, StaticPointCount);
+            _floorStaticB = CombatBurstVfxPool.CreateLine(root.transform, "P2_DiveFloorStaticB", arcMat, sortingLayerId, 17, StaticPointCount);
 
             Sprite chev = chevronSprite != null ? chevronSprite : Phase2VfxProceduralSprites.TelegraphChevron;
             Sprite star = starburstSprite != null ? starburstSprite : Phase2VfxProceduralSprites.TelegraphStarburst;
@@ -2083,6 +2367,9 @@ namespace DeadCells.BossDeath
                 _wakeCore.textureMode = LineTextureMode.Stretch;
             }
 
+            if (_floorStaticA != null && arcMat != null) _floorStaticA.sharedMaterial = arcMat;
+            if (_floorStaticB != null && arcMat != null) _floorStaticB.sharedMaterial = arcMat;
+
             if (_zenithChevron != null)
             {
                 if (chevronSprite != null) _zenithChevron.sprite = chevronSprite;
@@ -2103,72 +2390,64 @@ namespace DeadCells.BossDeath
 
         internal void UpdateTelegraph(Vector2 bossPos, float targetX, float floorY, float impactWidth, float progress01, bool isLocked)
         {
-            float p = Mathf.Clamp01(progress01);
-            float glare = Mathf.Lerp(0.50f, 1f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
-            float topY = Mathf.Max(floorY + 2.0f, bossPos.y);
-            float widthFactor = isLocked ? LockedWidthMultiplier : 1.0f;
-            float halfSpan = Mathf.Max(0.35f, impactWidth * 0.5f * widthFactor);
-
-            if (_plumbBacking != null)
-            {
-                _plumbBacking.SetPosition(0, new Vector3(targetX, topY, 0f));
-                _plumbBacking.SetPosition(1, new Vector3(targetX, floorY + 0.06f, 0f));
-                _plumbBacking.startWidth = isLocked ? 0.22f : 0.16f;
-                _plumbBacking.endWidth = isLocked ? 0.26f : 0.20f;
-                Color backing = DarkBackingColor;
-                backing.a = (isLocked ? 0.80f : Mathf.Lerp(0.35f, 0.65f, p)) * glare;
-                _plumbBacking.startColor = backing;
-                _plumbBacking.endColor = backing;
-                _plumbBacking.enabled = true;
-            }
-
-            if (_plumbLine != null)
-            {
-                _plumbLine.SetPosition(0, new Vector3(targetX, topY, 0f));
-                _plumbLine.SetPosition(1, new Vector3(targetX, floorY + 0.06f, 0f));
-                _plumbLine.startWidth = isLocked ? 0.11f : Mathf.Lerp(0.05f, 0.09f, p);
-                _plumbLine.endWidth = isLocked ? 0.15f : Mathf.Lerp(0.08f, 0.14f, p);
-                _plumbLine.startColor = isLocked
-                    ? new Color(1.0f, 0.96f, 0.82f, 0.92f * glare)
-                    : new Color(0.88f, 0.22f, 0.28f, Mathf.Lerp(0.32f, 0.72f, p) * glare);
-                _plumbLine.endColor = isLocked
-                    ? new Color(1.0f, 0.84f, 0.38f, 0.96f * glare)
-                    : new Color(1.0f, 0.80f, 0.36f, Mathf.Lerp(0.45f, 0.88f, p) * glare);
-                _plumbLine.enabled = true;
-            }
-
-            Color railTop = isLocked
-                ? new Color(1.0f, 0.90f, 0.56f, 0.90f * glare)
-                : new Color(0.95f, 0.28f, 0.28f, Mathf.Lerp(0.38f, 0.78f, p) * glare);
-            Color railBot = isLocked
-                ? new Color(1.0f, 0.97f, 0.84f, 0.96f * glare)
-                : new Color(1.0f, 0.74f, 0.30f, Mathf.Lerp(0.50f, 0.88f, p) * glare);
-            float railWidth = isLocked ? 0.16f : Mathf.Lerp(0.10f, 0.14f, p);
-            ApplyVerticalRail(_railLeft, targetX - halfSpan, topY, floorY + 0.06f, railWidth, railTop, railBot);
-            ApplyVerticalRail(_railRight, targetX + halfSpan, topY, floorY + 0.06f, railWidth, railTop, railBot);
-
-            if (_zenithChevron != null)
-            {
-                _zenithChevron.transform.position = new Vector3(targetX, Mathf.Min(topY - 0.35f, floorY + 6.4f), 0f);
-                float cSize = (isLocked ? 1.15f : 1.45f) * widthFactor;
-                CombatBurstVfxPool.ApplySpriteScale(_zenithChevron, cSize, cSize);
-                _zenithChevron.color = railBot;
-                _zenithChevron.enabled = true;
-            }
-
-            if (_floorReticle != null)
-            {
-                _floorReticle.transform.position = new Vector3(targetX, floorY + 0.10f, 0f);
-                float w = impactWidth * widthFactor * Mathf.Lerp(1.08f, 0.92f, p);
-                CombatBurstVfxPool.ApplySpriteScale(_floorReticle, w, w * 0.40f);
-                _floorReticle.color = isLocked
-                    ? new Color(1.0f, 0.94f, 0.66f, 0.96f * glare)
-                    : new Color(0.95f, 0.28f, 0.30f, Mathf.Lerp(0.42f, 0.86f, p) * glare);
-                _floorReticle.enabled = true;
-            }
-
+            // Pure diegetic telegraph: keep all vertical rails, plumb lines, zenith chevron, and giant floor reticle OFF.
+            if (_plumbBacking != null) _plumbBacking.enabled = false;
+            if (_plumbLine != null) _plumbLine.enabled = false;
+            if (_railLeft != null) _railLeft.enabled = false;
+            if (_railRight != null) _railRight.enabled = false;
+            if (_zenithChevron != null) _zenithChevron.enabled = false;
+            if (_floorReticle != null) _floorReticle.enabled = false;
             if (_wakeCore != null) _wakeCore.enabled = false;
             if (_wakeBacking != null) _wakeBacking.enabled = false;
+
+            float p = Mathf.Clamp01(progress01);
+            bool showStatic = isLocked || p >= 0.55f;
+            if (!showStatic)
+            {
+                if (_floorStaticA != null) _floorStaticA.enabled = false;
+                if (_floorStaticB != null) _floorStaticB.enabled = false;
+                return;
+            }
+
+            float lockFrac = Mathf.Clamp01((p - 0.55f) / 0.45f);
+            float intensity = isLocked ? Mathf.Max(0.55f, lockFrac) : lockFrac;
+            float glare = Mathf.Lerp(0.50f, 1f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
+            float halfSpan = Mathf.Lerp(0.14f, MaxFloorStaticHalfSpan, intensity);
+            float phaseSign = ((int)(p * 18f) & 1) == 0 ? 1f : -1f;
+
+            for (int i = 0; i < StaticPointCount; i++)
+            {
+                float f = (float)i / (StaticPointCount - 1);
+                float x = Mathf.Lerp(targetX - halfSpan, targetX + halfSpan, f);
+                float env = Mathf.Sin(f * Mathf.PI);
+                float jagA = (i == 0 || i == StaticPointCount - 1) ? 0f : ((i % 2 == 0 ? 0.10f : -0.05f) * phaseSign * env);
+                float jagB = (i == 0 || i == StaticPointCount - 1) ? 0f : ((i % 2 == 0 ? -0.06f : 0.14f) * phaseSign * env);
+                _staticPtsA[i] = new Vector3(x, floorY + 0.07f + Mathf.Max(0f, jagA + 0.05f * env), 0f);
+                _staticPtsB[i] = new Vector3(
+                    Mathf.Lerp(targetX - halfSpan * 0.72f, targetX + halfSpan * 0.72f, f),
+                    floorY + 0.05f + Mathf.Max(0f, 0.16f * env + jagB),
+                    0f);
+            }
+
+            if (_floorStaticA != null)
+            {
+                _floorStaticA.SetPositions(_staticPtsA);
+                _floorStaticA.startWidth = Mathf.Lerp(0.035f, 0.075f, intensity);
+                _floorStaticA.endWidth = Mathf.Lerp(0.035f, 0.075f, intensity);
+                _floorStaticA.startColor = new Color(1.0f, 0.90f, 0.56f, Mathf.Lerp(0.45f, 0.92f, intensity) * glare);
+                _floorStaticA.endColor = new Color(0.92f, 0.24f, 0.28f, Mathf.Lerp(0.45f, 0.92f, intensity) * glare);
+                _floorStaticA.enabled = true;
+            }
+
+            if (_floorStaticB != null)
+            {
+                _floorStaticB.SetPositions(_staticPtsB);
+                _floorStaticB.startWidth = Mathf.Lerp(0.025f, 0.055f, intensity);
+                _floorStaticB.endWidth = Mathf.Lerp(0.025f, 0.055f, intensity);
+                _floorStaticB.startColor = new Color(1.0f, 0.97f, 0.84f, Mathf.Lerp(0.35f, 0.85f, intensity) * glare);
+                _floorStaticB.endColor = new Color(1.0f, 0.76f, 0.34f, Mathf.Lerp(0.35f, 0.85f, intensity) * glare);
+                _floorStaticB.enabled = true;
+            }
         }
 
         internal void UpdatePlungeWake(float targetX, float startY, float currentY)
@@ -2179,6 +2458,8 @@ namespace DeadCells.BossDeath
             if (_railRight != null) _railRight.enabled = false;
             if (_zenithChevron != null) _zenithChevron.enabled = false;
             if (_floorReticle != null) _floorReticle.enabled = false;
+            if (_floorStaticA != null) _floorStaticA.enabled = false;
+            if (_floorStaticB != null) _floorStaticB.enabled = false;
 
             float topY = Mathf.Max(startY, currentY + 0.4f);
             float glare = Mathf.Lerp(0.50f, 1f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
@@ -2216,34 +2497,26 @@ namespace DeadCells.BossDeath
             if (_railRight != null) _railRight.enabled = false;
             if (_wakeBacking != null) _wakeBacking.enabled = false;
             if (_wakeCore != null) _wakeCore.enabled = false;
+            if (_floorStaticA != null) _floorStaticA.enabled = false;
+            if (_floorStaticB != null) _floorStaticB.enabled = false;
             if (_zenithChevron != null) _zenithChevron.enabled = false;
             if (_floorReticle != null) _floorReticle.enabled = false;
-        }
-
-        private static void ApplyVerticalRail(LineRenderer lr, float x, float topY, float bottomY, float width, Color topCol, Color botCol)
-        {
-            if (lr == null) return;
-            lr.SetPosition(0, new Vector3(x, topY, 0f));
-            lr.SetPosition(1, new Vector3(x, bottomY, 0f));
-            lr.startWidth = width;
-            lr.endWidth = width;
-            lr.startColor = topCol;
-            lr.endColor = botCol;
-            lr.enabled = true;
         }
     }
 
     /// <summary>
-    /// Prewarmed zero-GC directional targeting rail (#07040C void backing + dashed rail + pixel starburst)
+    /// Prewarmed zero-GC diegetic weapon-tip charge flare + sparks (zero long dash lane rails)
     /// and StormLightningArc2D high-speed dash wake for P2VoltaicLanceState.
     /// </summary>
     internal sealed class LanceSightlineVfx
     {
+        private const int ChargeSparkCount = 3;
         private static readonly Color DarkBackingColor = new Color32(7, 4, 12, 224);
 
         private readonly LineRenderer _railBacking;
         private readonly LineRenderer _railDashed;
         private readonly LineRenderer _dashArcWake;
+        private readonly LineRenderer[] _chargeSparks = new LineRenderer[ChargeSparkCount];
         private readonly SpriteRenderer _originFlare;
 
         private bool _hasDashedRailMat;
@@ -2273,6 +2546,12 @@ namespace DeadCells.BossDeath
             _railDashed.textureMode = _hasDashedRailMat ? LineTextureMode.Tile : LineTextureMode.Stretch;
             _dashArcWake = CombatBurstVfxPool.CreateLine(root.transform, "P2_LanceDashArcWake", arcMat, sortingLayerId, 17, 2);
             _dashArcWake.textureMode = LineTextureMode.Stretch;
+
+            for (int i = 0; i < ChargeSparkCount; i++)
+            {
+                _chargeSparks[i] = CombatBurstVfxPool.CreateLine(root.transform, $"P2_LanceTipSpark_{i}", arcMat, sortingLayerId, 19, 2);
+            }
+
             Sprite flare = starburstSprite != null ? starburstSprite : Phase2VfxProceduralSprites.TelegraphStarburst;
             _originFlare = CombatBurstVfxPool.CreateSprite(root.transform, "P2_LanceOriginFlare", flare, spriteMat, sortingLayerId, 18);
         }
@@ -2305,6 +2584,14 @@ namespace DeadCells.BossDeath
                 _dashArcWake.textureMode = LineTextureMode.Stretch;
             }
 
+            for (int i = 0; i < ChargeSparkCount; i++)
+            {
+                if (_chargeSparks[i] != null && arcMat != null)
+                {
+                    _chargeSparks[i].sharedMaterial = arcMat;
+                }
+            }
+
             if (_originFlare != null)
             {
                 if (starburstSprite != null) _originFlare.sprite = starburstSprite;
@@ -2316,47 +2603,44 @@ namespace DeadCells.BossDeath
         {
             float p = Mathf.Clamp01(progress01);
             float glare = Mathf.Lerp(0.50f, 1f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
-            Vector2 end = origin + dir * Mathf.Max(2f, length);
+            Vector2 aimDir = dir.sqrMagnitude > 0.001f ? dir.normalized : Vector2.right;
+            Vector2 tipPos = origin + aimDir * 0.72f;
 
+            // Pure diegetic telegraph: NO 13.5u painted dash lane rail!
+            if (_railBacking != null) _railBacking.enabled = false;
+            if (_railDashed != null) _railDashed.enabled = false;
             if (_dashArcWake != null) _dashArcWake.enabled = false;
-
-            if (_railBacking != null)
-            {
-                _railBacking.SetPosition(0, new Vector3(origin.x, origin.y, 0f));
-                _railBacking.SetPosition(1, new Vector3(end.x, end.y, 0f));
-                _railBacking.startWidth = locked ? 0.36f : Mathf.Lerp(0.20f, 0.30f, p);
-                _railBacking.endWidth = locked ? 0.20f : 0.12f;
-                Color backing = DarkBackingColor;
-                backing.a = (locked ? 0.84f : Mathf.Lerp(0.36f, 0.66f, p)) * glare;
-                _railBacking.startColor = backing;
-                _railBacking.endColor = new Color(backing.r, backing.g, backing.b, backing.a * 0.25f);
-                _railBacking.enabled = true;
-            }
-
-            if (_railDashed != null)
-            {
-                _railDashed.SetPosition(0, new Vector3(origin.x, origin.y, 0f));
-                _railDashed.SetPosition(1, new Vector3(end.x, end.y, 0f));
-                _railDashed.startWidth = locked ? 0.16f : Mathf.Lerp(0.09f, 0.13f, p);
-                _railDashed.endWidth = locked ? 0.12f : 0.06f;
-                _railDashed.startColor = locked
-                    ? new Color(1.0f, 0.97f, 0.86f, 0.96f * glare)
-                    : new Color(1.0f, 0.80f, 0.40f, Mathf.Lerp(0.48f, 0.82f, p) * glare);
-                _railDashed.endColor = locked
-                    ? new Color(1.0f, 0.76f, 0.34f, 0.60f * glare)
-                    : new Color(0.92f, 0.24f, 0.28f, 0.22f * glare);
-                _railDashed.enabled = true;
-            }
 
             if (_originFlare != null)
             {
-                _originFlare.transform.position = new Vector3(origin.x, origin.y, 0f);
-                float size = locked ? 1.50f : Mathf.Lerp(0.70f, 1.20f, p);
+                _originFlare.transform.position = new Vector3(tipPos.x, tipPos.y, 0f);
+                _originFlare.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg + p * 45f);
+                float size = locked ? 1.55f : Mathf.Lerp(0.65f, 1.25f, p);
                 CombatBurstVfxPool.ApplySpriteScale(_originFlare, size, size);
                 _originFlare.color = locked
-                    ? new Color(1.0f, 0.92f, 0.56f, 0.92f * glare)
-                    : new Color(0.95f, 0.34f, 0.26f, Mathf.Lerp(0.35f, 0.72f, p) * glare);
+                    ? new Color(1.0f, 0.95f, 0.68f, 0.96f * glare)
+                    : new Color(0.98f, 0.36f, 0.24f, Mathf.Lerp(0.45f, 0.84f, p) * glare);
                 _originFlare.enabled = true;
+            }
+
+            float baseAngle = Mathf.Atan2(aimDir.y, aimDir.x);
+            for (int i = 0; i < ChargeSparkCount; i++)
+            {
+                LineRenderer sp = _chargeSparks[i];
+                if (sp == null) continue;
+                float spread = (i - 1) * (locked ? 0.42f : 0.68f) + Mathf.Sin(p * 16f + i * 2.1f) * 0.14f;
+                float ang = baseAngle + spread;
+                Vector2 sDir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+                float len = (locked ? 0.78f : Mathf.Lerp(0.28f, 0.62f, p)) * (i == 1 ? 1.15f : 0.82f);
+                sp.SetPosition(0, new Vector3(tipPos.x, tipPos.y, 0f));
+                sp.SetPosition(1, new Vector3(tipPos.x + sDir.x * len, tipPos.y + sDir.y * len, 0f));
+                sp.startWidth = locked ? 0.11f : Mathf.Lerp(0.05f, 0.085f, p);
+                sp.endWidth = 0.015f;
+                sp.startColor = locked
+                    ? new Color(1.0f, 0.98f, 0.86f, 0.96f * glare)
+                    : new Color(1.0f, 0.80f, 0.38f, Mathf.Lerp(0.45f, 0.86f, p) * glare);
+                sp.endColor = new Color(0.92f, 0.22f, 0.26f, 0f);
+                sp.enabled = true;
             }
         }
 
@@ -2366,16 +2650,20 @@ namespace DeadCells.BossDeath
 
             if (_railDashed != null) _railDashed.enabled = false;
             if (_originFlare != null) _originFlare.enabled = false;
+            for (int i = 0; i < ChargeSparkCount; i++)
+            {
+                if (_chargeSparks[i] != null) _chargeSparks[i].enabled = false;
+            }
 
             if (_railBacking != null)
             {
                 _railBacking.SetPosition(0, new Vector3(startPos.x, startPos.y, 0f));
                 _railBacking.SetPosition(1, new Vector3(currentPos.x, currentPos.y, 0f));
-                _railBacking.startWidth = 0.16f;
-                _railBacking.endWidth = 0.86f;
+                _railBacking.startWidth = 0.20f;
+                _railBacking.endWidth = 0.96f;
                 Color backing = DarkBackingColor;
-                _railBacking.startColor = new Color(backing.r, backing.g, backing.b, 0.10f);
-                _railBacking.endColor = new Color(backing.r, backing.g, backing.b, 0.82f * glare);
+                _railBacking.startColor = new Color(backing.r, backing.g, backing.b, 0.12f);
+                _railBacking.endColor = new Color(backing.r, backing.g, backing.b, 0.86f * glare);
                 _railBacking.enabled = true;
             }
 
@@ -2383,10 +2671,10 @@ namespace DeadCells.BossDeath
             {
                 _dashArcWake.SetPosition(0, new Vector3(startPos.x, startPos.y, 0f));
                 _dashArcWake.SetPosition(1, new Vector3(currentPos.x, currentPos.y, 0f));
-                _dashArcWake.startWidth = 0.24f;
-                _dashArcWake.endWidth = 1.15f;
-                _dashArcWake.startColor = new Color(1.0f, 0.84f, 0.44f, 0.16f);
-                _dashArcWake.endColor = new Color(1.0f, 0.96f, 0.86f, 0.96f * glare);
+                _dashArcWake.startWidth = 0.28f;
+                _dashArcWake.endWidth = 1.30f;
+                _dashArcWake.startColor = new Color(1.0f, 0.86f, 0.46f, 0.20f);
+                _dashArcWake.endColor = new Color(1.0f, 0.97f, 0.86f, 0.98f * glare);
                 _dashArcWake.enabled = true;
             }
         }
@@ -2397,6 +2685,10 @@ namespace DeadCells.BossDeath
             if (_railDashed != null) _railDashed.enabled = false;
             if (_dashArcWake != null) _dashArcWake.enabled = false;
             if (_originFlare != null) _originFlare.enabled = false;
+            for (int i = 0; i < ChargeSparkCount; i++)
+            {
+                if (_chargeSparks[i] != null) _chargeSparks[i].enabled = false;
+            }
         }
     }
 }
