@@ -213,11 +213,18 @@ namespace DeadCells.BossDeath.Editor
         }
 
         private const string Phase2ArtRoot = DeathArtRoot + "/Phase2";
+        private const string Phase2IdleFrame0Path = Phase2ArtRoot + "/Frames/p2_idle/spr_bossdeath_p2_idle_00.png";
+        private const string Phase2BladeFrame0Path = Phase2ArtRoot + "/Vfx/Telegraphs/vfx_p2_plasma_crescent_00.png";
+        private const string Phase2NeutralFogBandSpritePath = Phase2ArtRoot + "/tex_deatharena_fogband_neutral.png";
+        private const string Phase2StormPipFramePath = Phase2ArtRoot + "/UI/UI_StormPip_Frame.png";
+        private const string Phase2StormPipFillPath = Phase2ArtRoot + "/UI/UI_StormPip_Fill.png";
+        private const string Phase2StormPipGlowPath = Phase2ArtRoot + "/UI/UI_StormPip_Glow.png";
         private const string BossPhase2DataPath = BossFeatureRoot + "/Data/BossDeathPhase2Data.asset";
         private const string BossPhase2ControllerPath = BossAnimRoot + "/Phase2/BossDeathP2.controller";
         private const string BossPhase2DissolveMatPath = BossFeatureRoot + "/Data/Mat_BossDeathP2_DissolveLit2D.mat";
         private const string BossPhase2LightningArcMatPath = BossFeatureRoot + "/Data/Mat_BossDeathP2_LightningArc2D.mat";
         private const string BossPhase2AddMatPath = BossFeatureRoot + "/Data/Mat_BossDeathP2_Additive.mat";
+        private const string BossPhase2FxAlphaMatPath = BossDeathAssetImporter.Phase2FxAlphaMatPath;
         private const string BossPhase2ShardsLutMatPath = BossFeatureRoot + "/Data/Mat_BossDeathP2_ShardsLut2D.mat";
         private const string FlaskHudFilledSpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/fioleBliquidGreen_00.png";
         private const string FlaskHudEmptySpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/fioleB_00.png";
@@ -324,11 +331,12 @@ namespace DeadCells.BossDeath.Editor
             Material dissolveMat = LoadRequired<Material>(BossPhase2DissolveMatPath);
             Material lightningArcMat = LoadRequired<Material>(BossPhase2LightningArcMatPath);
             Material addMatP2 = LoadRequired<Material>(BossPhase2AddMatPath);
+            Material fxAlphaMatP2 = LoadRequired<Material>(BossPhase2FxAlphaMatPath);
             Material shardsLutMat = LoadRequired<Material>(BossPhase2ShardsLutMatPath);
 
             result.DeathP2StormShard = BuildStormShardPrefab(addMatP2, lightningArcMat, shardsLutMat);
             result.DeathP2LightningPillar = BuildLightningPillarPrefab(addMatP2, lightningArcMat);
-            result.DeathP2EclipseBlade = BuildEclipseBladePrefab(addMatP2);
+            result.DeathP2EclipseBlade = BuildEclipseBladePrefab(addMatP2, fxAlphaMatP2);
             result.DeathP2Afterimage = BuildAfterimagePrefab(addMatP2);
             result.DeathP2SafeRing = BuildSafeRingPrefab(addMatP2);
             result.BossDeathPhase2 = BuildBossDeathPhase2Prefab(p2Data, dissolveMat, addMatP2, result);
@@ -500,9 +508,9 @@ namespace DeadCells.BossDeath.Editor
             }
         }
 
-        private static GameObject BuildEclipseBladePrefab(Material addMatP2)
+        private static GameObject BuildEclipseBladePrefab(Material addMatP2, Material fxAlphaMatP2)
         {
-            Sprite bladeSprite = LoadSlicedPhase2Sprite("vfx_bossdeath_p2_slashes_01.png", "vfx_bossdeath_p2_slashes_01_00");
+            Sprite bladeSprite = LoadRequired<Sprite>(Phase2BladeFrame0Path);
             var root = new GameObject("DeathP2_EclipseBlade");
             try
             {
@@ -512,7 +520,7 @@ namespace DeadCells.BossDeath.Editor
 
                 SpriteRenderer sr = root.AddComponent<SpriteRenderer>();
                 sr.sprite = bladeSprite;
-                sr.sharedMaterial = addMatP2;
+                sr.sharedMaterial = fxAlphaMatP2;
                 sr.sortingLayerName = "VFX";
                 sr.sortingOrder = 16;
 
@@ -555,7 +563,7 @@ namespace DeadCells.BossDeath.Editor
 
         private static GameObject BuildAfterimagePrefab(Material addMatP2)
         {
-            Sprite idleSprite = LoadSlicedPhase2Sprite("spr_bossdeath_p2_idle_01.png", "spr_bossdeath_p2_idle_01_00");
+            Sprite idleSprite = LoadRequired<Sprite>(Phase2IdleFrame0Path);
             var root = new GameObject("DeathP2_Afterimage");
             try
             {
@@ -622,7 +630,7 @@ namespace DeadCells.BossDeath.Editor
             Material addMatP2,
             BuiltPrefabs built)
         {
-            Sprite idleSprite = LoadSlicedPhase2Sprite("spr_bossdeath_p2_idle_01.png", "spr_bossdeath_p2_idle_01_00");
+            Sprite idleSprite = LoadRequired<Sprite>(Phase2IdleFrame0Path);
             AnimatorController controller = LoadRequired<AnimatorController>(BossPhase2ControllerPath);
 
             var root = new GameObject("Boss_Death_Phase2") { layer = EnemyLayer };
@@ -684,7 +692,7 @@ namespace DeadCells.BossDeath.Editor
                 embersGo.transform.localPosition = new Vector3(0f, -0.35f, 0f);
                 ParticleSystem embersPs = embersGo.AddComponent<ParticleSystem>();
                 ParticleSystem.MainModule embersMain = embersPs.main;
-                embersMain.maxParticles = 24;
+                embersMain.maxParticles = 22;
                 embersMain.loop = true;
                 embersMain.playOnAwake = false;
                 embersMain.startLifetime = 0.9f;
@@ -975,7 +983,7 @@ namespace DeadCells.BossDeath.Editor
 
             var phase2Go = (GameObject)PrefabUtility.InstantiatePrefab(phase2Prefab);
             phase2Go.name = "Boss_Death_Phase2";
-            phase2Go.transform.position = new Vector3(3.50f, FloorY + 2.75f, 0f);
+            phase2Go.transform.position = new Vector3(3.50f, FloorY + 3.45f, 0f);
             phase2Go.transform.localScale = Vector3.one;
 
             DeathPhase2Controller phase2Ctrl = phase2Go.GetComponent<DeathPhase2Controller>();
@@ -1038,7 +1046,66 @@ namespace DeadCells.BossDeath.Editor
                 }
             }
 
+            // Ensure Mat_GroundMist_DeathArena is pure neutral white while Mist_ArenaFloor supplies Phase 1 chartreuse
+            Material mistMat = AssetDatabase.LoadAssetAtPath<Material>(GroundMistMatPath);
+            if (mistMat != null)
+            {
+                mistMat.SetColor("_MistColor", new Color(1f, 1f, 1f, 0.46f));
+                EditorUtility.SetDirty(mistMat);
+            }
+
+            SpriteRenderer floorMistSr = GameObject.Find("GroundMist_DeathArena/Mist_ArenaFloor")?.GetComponent<SpriteRenderer>()
+                ?? GameObject.Find("Mist_ArenaFloor")?.GetComponent<SpriteRenderer>();
+            if (floorMistSr != null)
+            {
+                floorMistSr.color = new Color(0.65f, 0.85f, 0.14f, 1f);
+                EditorUtility.SetDirty(floorMistSr);
+            }
+
             EnsureAndWireSkyAtmosphereTargets(skyRig);
+
+            // Build VitalityRemnantOrb child GameObject under encounter (inactive by default, zero shadows)
+            Transform oldOrb = encounter.transform.Find("VitalityRemnantOrb");
+            if (oldOrb != null)
+            {
+                UnityEngine.Object.DestroyImmediate(oldOrb.gameObject);
+            }
+
+            var orbGo = new GameObject("VitalityRemnantOrb");
+            orbGo.transform.SetParent(encounter.transform, false);
+            orbGo.transform.position = new Vector3(5.85f, FloorY + 0.95f, 0f);
+
+            SpriteRenderer orbSr = orbGo.AddComponent<SpriteRenderer>();
+            Sprite orbSprite = p2Data.Vfx.VitalityRemnantFrames.Length > 0
+                ? p2Data.Vfx.VitalityRemnantFrames[0]
+                : LoadSlicedPhase2Sprite("spr_bossdeath_vitality_remnant_01.png", "spr_bossdeath_vitality_remnant_01_00");
+            orbSr.sprite = orbSprite;
+            Material orbMat = p2Data.Vfx.FxAlphaMaterial != null ? p2Data.Vfx.FxAlphaMaterial : p2Data.Vfx.AdditiveMaterial;
+            if (orbMat != null)
+            {
+                orbSr.sharedMaterial = orbMat;
+            }
+            orbSr.sortingLayerName = "VFX";
+            orbSr.sortingOrder = 22;
+
+            Light2D orbLight = orbGo.AddComponent<Light2D>();
+            orbLight.lightType = Light2D.LightType.Point;
+            orbLight.color = new Color32(108, 232, 198, 255); // #6CE8C6
+            orbLight.intensity = 0.95f;
+            orbLight.pointLightInnerRadius = 0.35f;
+            orbLight.pointLightOuterRadius = 2.4f;
+            orbLight.falloffIntensity = 0.55f;
+            ConfigureLightSortingLayers(
+                orbLight,
+                new[] { SortingLayer.NameToID("Actors"), SortingLayer.NameToID("Ground"), SortingLayer.NameToID("VFX") },
+                shadowsEnabled: false);
+
+            CircleCollider2D orbCol = orbGo.AddComponent<CircleCollider2D>();
+            orbCol.isTrigger = true;
+            orbCol.radius = 1.25f;
+
+            orbGo.SetActive(false);
+            encounter.ConfigureVitalityRemnantOrb(orbGo.transform, orbSr, orbLight, orbCol);
 
             var soEnc = new SerializedObject(encounter);
             SerializedProperty phasesProp = soEnc.FindProperty("_phaseBehaviours");
@@ -1051,6 +1118,10 @@ namespace DeadCells.BossDeath.Editor
             soEnc.FindProperty("_voSource").objectReferenceValue = voSrc;
             soEnc.FindProperty("_skyRig").objectReferenceValue = skyRig;
             soEnc.FindProperty("_phase2Data").objectReferenceValue = p2Data;
+            soEnc.FindProperty("_vitalityRemnantRoot").objectReferenceValue = orbGo.transform;
+            soEnc.FindProperty("_vitalityRemnantRenderer").objectReferenceValue = orbSr;
+            soEnc.FindProperty("_vitalityRemnantLight").objectReferenceValue = orbLight;
+            soEnc.FindProperty("_vitalityRemnantCollider").objectReferenceValue = orbCol;
             soEnc.ApplyModifiedPropertiesWithoutUndo();
         }
 
@@ -1199,9 +1270,19 @@ namespace DeadCells.BossDeath.Editor
                 }
             }
 
+            Sprite neutralFogSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Phase2NeutralFogBandSpritePath);
+            if (neutralFogSprite != null)
+            {
+                skyRig.SetPhase2NeutralFogSprite(neutralFogSprite);
+            }
+
             var soRig = new SerializedObject(skyRig);
             soRig.FindProperty("_skyAtmosphereWash").objectReferenceValue = skyWashRenderer;
             soRig.FindProperty("_fogBandRenderer").objectReferenceValue = fogBandRenderer;
+            if (neutralFogSprite != null)
+            {
+                soRig.FindProperty("_phase2NeutralFogSprite").objectReferenceValue = neutralFogSprite;
+            }
             soRig.FindProperty("_globalLight").objectReferenceValue = globalLight;
             soRig.FindProperty("_moonKeyLight").objectReferenceValue = moonKeyLight;
 
@@ -3697,10 +3778,13 @@ namespace DeadCells.BossDeath.Editor
                 sortingLayer: "Background",
                 sortingOrder: -3);
 
-            // Low-lying spectral GroundMist hugging FloorY (pixel-snapped chartreuse mist; fades out during SoulUltimate!)
+            // Low-lying spectral GroundMist hugging FloorY (pure neutral _MistColor so Phase 1 Mist_ArenaFloor supplies chartreuse and Phase 2 stays neutral!)
             SpriteRenderer mistArenaFloorSr = null;
             if (mistMat != null)
             {
+                mistMat.SetColor("_MistColor", new Color(1f, 1f, 1f, 0.46f));
+                EditorUtility.SetDirty(mistMat);
+
                 Sprite whitePixel = LoadRequired<Sprite>(WhitePixelSpritePath);
                 var mistRoot = new GameObject("GroundMist_DeathArena");
                 var strip = new GameObject("Mist_ArenaFloor");
@@ -3712,7 +3796,7 @@ namespace DeadCells.BossDeath.Editor
                 mistArenaFloorSr.sharedMaterial = mistMat;
                 mistArenaFloorSr.sortingLayerName = "Background";
                 mistArenaFloorSr.sortingOrder = 105;
-                mistArenaFloorSr.color = new Color(0.84f, 0.94f, 1.0f, 0.72f);
+                mistArenaFloorSr.color = new Color(0.65f, 0.85f, 0.14f, 1f);
             }
 
             return mistArenaFloorSr;
