@@ -23,6 +23,9 @@ namespace DeadCells.BossDeath
         public const float MaxTelegraphPulseHz = 2.0f;
         public const float MaxJitterWidthRatio = 0.13f;
         public const float PlayerHitStopSeconds = 0.045f;
+        private const int IonCracklePointCount = 5;
+        private const float IonGatherWindowSeconds = 0.28f;
+        private const float IonGatherMaxHalfSpan = 0.31f; // <= 0.62u total width (< 0.65u)
         private const float SecondaryWaveGhostAlpha = 0.35f;
 
         private static readonly Color DarkBackingColor = new Color32(7, 4, 12, 232); // #07040C void backing
@@ -38,18 +41,12 @@ namespace DeadCells.BossDeath
         private static readonly Color GroundRingStrikeColor = new Color(1.00f, 0.900f, 0.560f, 0.92f);
         private static readonly Color GroundScorchStrikeColor = new Color(0.851f, 0.240f, 0.260f, 0.46f);
 
-        // Telegraph palettes: Wave A (hot crimson-gold imminent) vs Wave B (distinct amber-violet pre-weave)
-        private static readonly Color WaveASpineTop = new Color(1.00f, 0.930f, 0.720f, 0.78f);
-        private static readonly Color WaveASpineBottom = new Color(0.950f, 0.320f, 0.260f, 0.92f);
-        private static readonly Color WaveAEdgeTop = new Color(0.950f, 0.280f, 0.280f, 0.52f);
-        private static readonly Color WaveAEdgeBottom = new Color(1.00f, 0.720f, 0.280f, 0.88f);
-        private static readonly Color WaveAFloorColor = new Color(1.00f, 0.620f, 0.240f, 0.88f);
+        // Diegetic ground ion gather palettes: Wave A (hot crimson-gold) vs Wave B (amber-violet to crimson-gold)
+        private static readonly Color WaveAEdgeBottom = new Color(1.00f, 0.780f, 0.340f, 0.92f);
+        private static readonly Color WaveAFloorColor = new Color(1.00f, 0.560f, 0.240f, 0.88f);
 
-        private static readonly Color WaveBSpineTop = new Color(0.860f, 0.700f, 1.00f, 0.64f);
-        private static readonly Color WaveBSpineBottom = new Color(0.760f, 0.460f, 1.00f, 0.78f);
-        private static readonly Color WaveBEdgeTop = new Color(0.560f, 0.320f, 0.920f, 0.46f);
-        private static readonly Color WaveBEdgeBottom = new Color(0.920f, 0.640f, 0.360f, 0.74f);
-        private static readonly Color WaveBFloorColor = new Color(0.680f, 0.380f, 0.960f, 0.78f);
+        private static readonly Color WaveBEdgeBottom = new Color(0.920f, 0.640f, 0.380f, 0.80f);
+        private static readonly Color WaveBFloorColor = new Color(0.720f, 0.420f, 0.960f, 0.78f);
 
         // Deterministic cathedral stepped offsets (tight & vertical, zero sketchy scribbles)
         private static readonly float[] StepBiasA =
@@ -71,6 +68,8 @@ namespace DeadCells.BossDeath
         private readonly Vector3[] _boltPoints = new Vector3[BoltSegmentCount];
         private readonly Vector3[] _forkLeftPoints = new Vector3[ForkSegmentCount];
         private readonly Vector3[] _forkRightPoints = new Vector3[ForkSegmentCount];
+        private readonly Vector3[] _ionScratchA = new Vector3[IonCracklePointCount];
+        private readonly Vector3[] _ionScratchB = new Vector3[IonCracklePointCount];
         private readonly Collider2D[] _hitScratch = new Collider2D[8];
         private readonly HashSet<Health> _hitDedup = new HashSet<Health>(8);
 
@@ -78,6 +77,8 @@ namespace DeadCells.BossDeath
         private LineRenderer _telegraphEdgeLeft;
         private LineRenderer _telegraphEdgeRight;
         private LineRenderer _telegraphFloorBar;
+        private LineRenderer _ionCrackleA;
+        private LineRenderer _ionCrackleB;
         private LineRenderer _darkBackingBolt;
         private LineRenderer _outerCoronaBolt;
         private LineRenderer _forkLeft;
@@ -273,19 +274,12 @@ namespace DeadCells.BossDeath
             }
 
             DisableStrikeVisuals();
-            ApplyTelegraphVisuals();
-
-            if (_pillarLight != null)
+            if (_pillarLight != null && _pillarLight.transform != transform)
             {
-                if (_pillarLight.transform != transform)
-                {
-                    _pillarLight.transform.position = new Vector3(groundBasePosition.x, groundBasePosition.y + 1.4f, center.z);
-                }
-
-                _pillarLight.color = new Color(1.0f, 0.74f, 0.32f, 1f);
-                _pillarLight.intensity = 0.42f;
-                _pillarLight.enabled = true;
+                _pillarLight.transform.position = new Vector3(groundBasePosition.x, groundBasePosition.y + 0.55f, center.z);
             }
+
+            ApplyTelegraphVisuals();
 
             _isTelegraphing = true;
             _isStriking = false;
@@ -426,7 +420,8 @@ namespace DeadCells.BossDeath
             {
                 _vfxSpawner.Play(
                     _data.Vfx.LightningSparksVfx,
-                    new Vector3(_groundBasePosition.x, _groundBasePosition.y, transform.position.z));
+                    new Vector3(_groundBasePosition.x, _groundBasePosition.y, transform.position.z),
+                    scale: 1.50f);
             }
 
             _onStrikeBegan?.Invoke(this);
@@ -561,122 +556,103 @@ namespace DeadCells.BossDeath
 
         private void ApplyTelegraphVisuals()
         {
+            // Pure diegetic telegraph: keep full-height spine, left/right rails, floor bar, zenith chevron, and hitbox ring OFF.
+            if (_telegraphRenderer != null) _telegraphRenderer.enabled = false;
+            if (_telegraphEdgeLeft != null) _telegraphEdgeLeft.enabled = false;
+            if (_telegraphEdgeRight != null) _telegraphEdgeRight.enabled = false;
+            if (_telegraphFloorBar != null) _telegraphFloorBar.enabled = false;
+            if (_zenithChevron != null) _zenithChevron.enabled = false;
+            if (_groundContactRing != null) _groundContactRing.enabled = false;
+
+            // Show compact ground-level electrical ion gather (<= 0.65u) ONLY during the final 0.28s before strike!
+            if (_telegraphRemaining > IonGatherWindowSeconds)
+            {
+                if (_ionCrackleA != null) _ionCrackleA.enabled = false;
+                if (_ionCrackleB != null) _ionCrackleB.enabled = false;
+                if (_groundAnchorGlow != null) _groundAnchorGlow.enabled = false;
+                if (_pillarLight != null)
+                {
+                    _pillarLight.intensity = 0f;
+                    _pillarLight.enabled = false;
+                }
+
+                return;
+            }
+
             float baseX = _groundBasePosition.x;
             float baseY = _groundBasePosition.y;
-            float topY = baseY + _heightUnits;
             float z = transform.position.z;
 
-            float progress = Mathf.Clamp01(_telegraphElapsed / Mathf.Max(0.01f, _telegraphTotal));
+            float windowDur = Mathf.Min(IonGatherWindowSeconds, Mathf.Max(0.01f, _telegraphTotal));
+            float ionT = Mathf.Clamp01(1f - (_telegraphRemaining / windowDur));
             // Strictly <= 2.0 Hz smooth breathing (WCAG 2.3.1 <= 3.0 Hz)
-            float pulse = 0.80f + 0.20f * Mathf.Sin(_telegraphElapsed * (2f * Mathf.PI * MaxTelegraphPulseHz));
-            float ramp = Mathf.Lerp(0.58f, 1.0f, progress) * pulse;
+            float pulse = 0.84f + 0.16f * Mathf.Sin(_telegraphElapsed * (2f * Mathf.PI * MaxTelegraphPulseHz));
             float glare = Mathf.Lerp(0.55f, 1.0f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
 
-            // Stage 2B Wave B: muted ghost pre-weave style (35% alpha) locking into crimson-gold in final 0.38s
-            float waveBlend = 0f;
-            float ghostAlphaScale = 1f;
-            if (_isSecondaryWave)
+            float waveBlend = _isSecondaryWave ? Mathf.Clamp01(_telegraphRemaining / IonGatherWindowSeconds) : 0f;
+            float ghostAlphaScale = _isSecondaryWave ? Mathf.Lerp(1f, SecondaryWaveGhostAlpha + 0.35f, waveBlend) : 1f;
+            float alphaGain = Mathf.Lerp(0.45f, 1.0f, ionT) * pulse * glare * ghostAlphaScale;
+
+            Color ionHot = Color.Lerp(WaveAEdgeBottom, WaveBEdgeBottom, waveBlend);
+            Color ionFloor = Color.Lerp(WaveAFloorColor, WaveBFloorColor, waveBlend);
+            ionHot.a *= alphaGain;
+            ionFloor.a *= alphaGain;
+
+            float halfSpan = Mathf.Lerp(0.16f, IonGatherMaxHalfSpan, ionT);
+            float phaseSign = ((int)(ionT * 12f) & 1) == 0 ? 1f : -1f;
+            for (int i = 0; i < IonCracklePointCount; i++)
             {
-                waveBlend = _telegraphRemaining > 0.38f ? 1f : Mathf.Clamp01(_telegraphRemaining / 0.38f);
-                ghostAlphaScale = Mathf.Lerp(1f, SecondaryWaveGhostAlpha, waveBlend);
+                float f = (float)i / (IonCracklePointCount - 1);
+                float env = Mathf.Sin(f * Mathf.PI);
+                float xA = Mathf.Lerp(baseX - halfSpan, baseX + halfSpan, f);
+                float yA = baseY + 0.05f + Mathf.Max(0f, (0.14f + (i % 2 == 0 ? 0.08f : -0.05f) * phaseSign) * env);
+                _ionScratchA[i] = new Vector3(xA, yA, z);
+
+                float xB = Mathf.Lerp(baseX - halfSpan * 0.70f, baseX + halfSpan * 0.70f, f);
+                float yB = baseY + 0.06f + Mathf.Max(0f, (0.24f * ionT + (i % 2 == 0 ? -0.06f : 0.10f) * phaseSign) * env);
+                _ionScratchB[i] = new Vector3(xB, yB, z);
             }
 
-            Color spineTop = Color.Lerp(WaveASpineTop, WaveBSpineTop, waveBlend);
-            Color spineBot = Color.Lerp(WaveASpineBottom, WaveBSpineBottom, waveBlend);
-            Color edgeTop = Color.Lerp(WaveAEdgeTop, WaveBEdgeTop, waveBlend);
-            Color edgeBot = Color.Lerp(WaveAEdgeBottom, WaveBEdgeBottom, waveBlend);
-            Color floorCol = Color.Lerp(WaveAFloorColor, WaveBFloorColor, waveBlend);
-
-            float alphaGain = ramp * glare * ghostAlphaScale;
-            spineTop.a *= alphaGain;
-            spineBot.a *= alphaGain;
-            edgeTop.a *= alphaGain;
-            edgeBot.a *= alphaGain;
-            floorCol.a *= alphaGain;
-
-            float halfEdge = _widthUnits * Mathf.Lerp(0.50f, 0.46f, progress);
-
-            if (_telegraphRenderer != null)
+            if (_ionCrackleA != null)
             {
-                _telegraphRenderer.useWorldSpace = true;
-                _telegraphRenderer.positionCount = 2;
-                _telegraphRenderer.widthMultiplier = Mathf.Lerp(0.75f, 1.15f, progress);
-                _telegraphRenderer.startColor = spineTop;
-                _telegraphRenderer.endColor = spineBot;
-                _telegraphRenderer.SetPosition(0, new Vector3(baseX, topY, z));
-                _telegraphRenderer.SetPosition(1, new Vector3(baseX, baseY + 0.04f, z));
-                _telegraphRenderer.enabled = true;
+                _ionCrackleA.SetPositions(_ionScratchA);
+                _ionCrackleA.widthMultiplier = Mathf.Lerp(0.55f, 1.05f, ionT);
+                _ionCrackleA.startColor = ionHot;
+                _ionCrackleA.endColor = ionFloor;
+                _ionCrackleA.enabled = true;
             }
 
-            ApplyTelegraphEdge(_telegraphEdgeLeft, baseX - halfEdge, topY, baseY + 0.04f, z, progress, edgeTop, edgeBot);
-            ApplyTelegraphEdge(_telegraphEdgeRight, baseX + halfEdge, topY, baseY + 0.04f, z, progress, edgeTop, edgeBot);
-
-            if (_telegraphFloorBar != null)
+            if (_ionCrackleB != null)
             {
-                _telegraphFloorBar.useWorldSpace = true;
-                _telegraphFloorBar.positionCount = 2;
-                _telegraphFloorBar.widthMultiplier = Mathf.Lerp(0.85f, 1.35f, progress);
-                _telegraphFloorBar.startColor = floorCol;
-                _telegraphFloorBar.endColor = floorCol;
-                _telegraphFloorBar.SetPosition(0, new Vector3(baseX - halfEdge, baseY + 0.06f, z));
-                _telegraphFloorBar.SetPosition(1, new Vector3(baseX + halfEdge, baseY + 0.06f, z));
-                _telegraphFloorBar.enabled = true;
+                _ionCrackleB.SetPositions(_ionScratchB);
+                _ionCrackleB.widthMultiplier = Mathf.Lerp(0.45f, 0.90f, ionT);
+                _ionCrackleB.startColor = new Color(1.0f, 0.96f, 0.82f, Mathf.Clamp01(0.92f * alphaGain));
+                _ionCrackleB.endColor = ionHot;
+                _ionCrackleB.enabled = true;
             }
 
             if (_groundAnchorGlow != null)
             {
                 _groundAnchorGlow.transform.position = new Vector3(baseX, baseY + 0.08f, z);
-                float gW = _widthUnits * Mathf.Lerp(1.05f, 1.25f, progress);
-                _groundAnchorGlow.transform.localScale = new Vector3(gW, gW * 0.34f, 1f);
-                Color gCol = floorCol;
-                gCol.a = Mathf.Min(0.32f, floorCol.a * 0.36f);
+                float gW = Mathf.Lerp(0.38f, 0.62f, ionT);
+                ApplySpriteScale(_groundAnchorGlow, gW, gW * 0.36f);
+                Color gCol = ionFloor;
+                gCol.a = Mathf.Min(0.46f, ionFloor.a * 0.52f);
                 _groundAnchorGlow.color = gCol;
                 _groundAnchorGlow.enabled = true;
             }
 
-            if (_groundContactRing != null)
-            {
-                _groundContactRing.transform.position = new Vector3(baseX, baseY + 0.10f, z);
-                float rW = _widthUnits * Mathf.Lerp(1.16f, 0.94f, progress);
-                ApplySpriteScale(_groundContactRing, rW, rW * 0.42f);
-                Color rCol = edgeBot;
-                rCol.a = Mathf.Min(0.90f, rCol.a);
-                _groundContactRing.color = rCol;
-                _groundContactRing.enabled = true;
-            }
-
-            if (_zenithChevron != null)
-            {
-                float chevronY = Mathf.Min(topY - 0.6f, baseY + 7.2f);
-                float bob = Mathf.Sin(_telegraphElapsed * (2f * Mathf.PI * MaxTelegraphPulseHz)) * 0.16f;
-                _zenithChevron.transform.position = new Vector3(baseX, chevronY + bob, z);
-                float cSize = _widthUnits * Mathf.Lerp(0.62f, 0.50f, progress);
-                ApplySpriteScale(_zenithChevron, cSize, cSize);
-                Color cCol = edgeBot;
-                cCol.a = Mathf.Clamp01(0.92f * alphaGain);
-                _zenithChevron.color = cCol;
-                _zenithChevron.enabled = true;
-            }
-
             if (_pillarLight != null)
             {
-                _pillarLight.color = Color.Lerp(new Color(1.0f, 0.74f, 0.34f, 1f), new Color(0.78f, 0.52f, 1.0f, 1f), waveBlend);
-                _pillarLight.intensity = Mathf.Lerp(0.55f, 0.96f, progress) * pulse * glare * ghostAlphaScale;
+                if (_pillarLight.transform != transform)
+                {
+                    _pillarLight.transform.position = new Vector3(baseX, baseY + 0.55f, z);
+                }
+
+                _pillarLight.color = Color.Lerp(new Color(1.0f, 0.76f, 0.36f, 1f), new Color(0.78f, 0.52f, 1.0f, 1f), waveBlend);
+                _pillarLight.intensity = Mathf.Lerp(0.35f, 1.15f, ionT) * pulse * glare * ghostAlphaScale;
                 _pillarLight.enabled = true;
             }
-        }
-
-        private static void ApplyTelegraphEdge(LineRenderer lr, float x, float topY, float baseY, float z, float progress, Color topCol, Color botCol)
-        {
-            if (lr == null) return;
-            lr.useWorldSpace = true;
-            lr.positionCount = 2;
-            lr.widthMultiplier = Mathf.Lerp(0.85f, 1.25f, progress);
-            lr.startColor = topCol;
-            lr.endColor = botCol;
-            lr.SetPosition(0, new Vector3(x, topY, z));
-            lr.SetPosition(1, new Vector3(x, baseY, z));
-            lr.enabled = true;
         }
 
         private void ApplyStrikeVisuals(float decay01, float normalizedTime)
@@ -754,8 +730,8 @@ namespace DeadCells.BossDeath
 
             if (_pillarLight != null)
             {
-                _pillarLight.color = new Color(1.0f, 0.82f, 0.44f, 1f);
-                _pillarLight.intensity = 1.75f * glareAlpha;
+                _pillarLight.color = new Color(1.0f, 0.84f, 0.48f, 1f);
+                _pillarLight.intensity = 2.35f * glareAlpha;
                 _pillarLight.enabled = glareAlpha > 0.01f;
             }
         }
@@ -778,6 +754,8 @@ namespace DeadCells.BossDeath
             if (_telegraphEdgeLeft != null) _telegraphEdgeLeft.enabled = false;
             if (_telegraphEdgeRight != null) _telegraphEdgeRight.enabled = false;
             if (_telegraphFloorBar != null) _telegraphFloorBar.enabled = false;
+            if (_ionCrackleA != null) _ionCrackleA.enabled = false;
+            if (_ionCrackleB != null) _ionCrackleB.enabled = false;
             if (_zenithChevron != null) _zenithChevron.enabled = false;
             if (!_isStriking)
             {
@@ -925,6 +903,8 @@ namespace DeadCells.BossDeath
             _telegraphEdgeLeft = CreateChildLine("TelegraphEdgeLeft", mat, sortingLayerId, 14, 0.14f, 0.14f, 2);
             _telegraphEdgeRight = CreateChildLine("TelegraphEdgeRight", mat, sortingLayerId, 14, 0.14f, 0.14f, 2);
             _telegraphFloorBar = CreateChildLine("TelegraphFloorBar", mat, sortingLayerId, 15, 0.12f, 0.12f, 2);
+            _ionCrackleA = CreateChildLine("IonGatherCrackleA", mat, sortingLayerId, 16, 0.065f, 0.055f, IonCracklePointCount);
+            _ionCrackleB = CreateChildLine("IonGatherCrackleB", mat, sortingLayerId, 17, 0.050f, 0.040f, IonCracklePointCount);
             _darkBackingBolt = CreateChildLine("DarkBackingBolt", mat, sortingLayerId, 15, _widthUnits * 0.62f, _widthUnits * 0.62f, 2);
             _outerCoronaBolt = CreateChildLine("OuterCoronaBolt", mat, sortingLayerId, 16, 0.96f, 0.72f, BoltSegmentCount);
             _forkLeft = CreateChildLine("ForkLeft", mat, sortingLayerId, 17, 0.14f, 0.025f, ForkSegmentCount);
@@ -980,6 +960,8 @@ namespace DeadCells.BossDeath
 
             if (_telegraphRenderer != null && addMat != null) _telegraphRenderer.sharedMaterial = addMat;
             if (_telegraphFloorBar != null && addMat != null) _telegraphFloorBar.sharedMaterial = addMat;
+            if (_ionCrackleA != null && arcMat != null) _ionCrackleA.sharedMaterial = arcMat;
+            if (_ionCrackleB != null && arcMat != null) _ionCrackleB.sharedMaterial = arcMat;
             if (_outerCoronaBolt != null && addMat != null) _outerCoronaBolt.sharedMaterial = addMat;
             if (_forkLeft != null && addMat != null) _forkLeft.sharedMaterial = addMat;
             if (_forkRight != null && addMat != null) _forkRight.sharedMaterial = addMat;
