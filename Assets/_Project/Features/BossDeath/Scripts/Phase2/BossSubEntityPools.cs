@@ -571,8 +571,7 @@ namespace DeadCells.BossDeath
             if (_ownerController == null && (_data == null || _vfxSpawner == null || _hitStop == null))
             {
                 DeathPhase2Controller[] controllers = UnityEngine.Object.FindObjectsByType<DeathPhase2Controller>(
-                    FindObjectsInactive.Include,
-                    FindObjectsSortMode.None);
+                    FindObjectsInactive.Include);
                 for (int i = 0; i < controllers.Length; i++)
                 {
                     DeathPhase2Controller candidate = controllers[i];
