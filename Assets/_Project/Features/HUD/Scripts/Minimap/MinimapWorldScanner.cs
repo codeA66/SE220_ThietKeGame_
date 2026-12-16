@@ -106,7 +106,7 @@ namespace DeadCells.HUD
             _staticLandmarks.Clear();
             _markerSources.Clear();
 
-            Transform[] allTransforms = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None);
+            Transform[] allTransforms = UnityEngine.Object.FindObjectsByType<Transform>();
             for (int i = 0; i < allTransforms.Length; i++)
             {
                 Transform t = allTransforms[i];

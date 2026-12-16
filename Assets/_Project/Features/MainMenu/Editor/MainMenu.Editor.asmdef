@@ -1,0 +1,12 @@
+{
+    "name": "MainMenu.Editor",
+    "rootNamespace": "DeadCells.MainMenu.Editor",
+    "references": [
+        "MainMenu",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "autoReferenced": false
+}
