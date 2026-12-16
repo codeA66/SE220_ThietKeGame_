@@ -20,8 +20,8 @@ namespace DeadCells.RunFlow
         [SerializeField] private Button _retry;
         [SerializeField] private Text _heading;
         [SerializeField] private Text _description;
-        [Tooltip("Seconds after death before the screen appears; long enough for the scarf to float away on the beam.")]
-        [SerializeField, Min(0f)] private float _revealDelay = 1.7f;
+        [Tooltip("Seconds after death before the screen appears; long enough to see the scarf get shredded.")]
+        [SerializeField, Min(0f)] private float _revealDelay = 2.5f;
         [SerializeField] private string _victoryHeadingOverride;
         [SerializeField] private string _victoryDescriptionOverride;
 
