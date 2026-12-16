@@ -84,6 +84,7 @@ namespace DeadCells.BossDeath.Editor
         private const string SpriteLitMatPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Sprite-Lit-Default.mat";
         private const string SpriteUnlitMatPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Sprite-Unlit-Default.mat";
 
+        private const string MainMenuScenePath = "Assets/_Project/Scenes/MainMenu.unity";
         private const string DeathArenaScenePath = RunSession.ThirdStagePath;
         private const string MainLevelScenePath = RunSession.SecondStagePath;
 
@@ -1757,7 +1758,7 @@ namespace DeadCells.BossDeath.Editor
             soTrigger.FindProperty("_chainGrabVfx").objectReferenceValue = data.Vfx.ChainGrabVfx;
             soTrigger.FindProperty("_chainGrabSfx").objectReferenceValue = data.Audio.ChainGrabSfx;
             soTrigger.FindProperty("_sfxSource").objectReferenceValue = doorAudio;
-            soTrigger.FindProperty("_deathArenaBuildIndex").intValue = 2;
+            soTrigger.FindProperty("_deathArenaBuildIndex").intValue = 3;
             soTrigger.FindProperty("_diveSpeed").floatValue = ExitToAdeleSequence.DefaultDiveSpeed;
             soTrigger.ApplyModifiedPropertiesWithoutUndo();
 
@@ -1791,9 +1792,10 @@ namespace DeadCells.BossDeath.Editor
         public static void EnsureBuildSettings()
         {
             var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes ?? Array.Empty<EditorBuildSettingsScene>());
-            EnsureSceneAtIndex(scenes, 0, RunSession.FirstStagePath);
-            EnsureSceneAtIndex(scenes, 1, RunSession.SecondStagePath);
-            EnsureSceneAtIndex(scenes, 2, RunSession.ThirdStagePath);
+            EnsureSceneAtIndex(scenes, 0, MainMenuScenePath);
+            EnsureSceneAtIndex(scenes, 1, RunSession.FirstStagePath);
+            EnsureSceneAtIndex(scenes, 2, RunSession.SecondStagePath);
+            EnsureSceneAtIndex(scenes, 3, RunSession.ThirdStagePath);
             EditorBuildSettings.scenes = scenes.ToArray();
         }
 
