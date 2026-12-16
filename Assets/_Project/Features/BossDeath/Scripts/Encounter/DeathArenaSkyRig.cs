@@ -38,6 +38,7 @@ namespace DeadCells.BossDeath
         [Header("Atmosphere & Lighting Sweep Targets (Phase 2)")]
         [SerializeField] private SpriteRenderer _skyAtmosphereWash;
         [SerializeField] private SpriteRenderer _fogBandRenderer;
+        [SerializeField] private Sprite _phase2NeutralFogSprite;
         [SerializeField] private Light2D _globalLight;
         [SerializeField] private Light2D _moonKeyLight;
         [SerializeField] private SpriteRenderer[] _moonRayRenderers = Array.Empty<SpriteRenderer>();
@@ -53,6 +54,7 @@ namespace DeadCells.BossDeath
         private Color[] _baseLayerColors = Array.Empty<Color>();
         private Color _baseSkyWashColor = new Color(0f, 0f, 0f, 0f);
         private Color _baseFogColor = new Color(0.36f, 0.64f, 0.76f, 0.70f);
+        private Sprite _baseFogBandSprite;
         private Color _baseGlobalLightColor = Color.white;
         private float _baseGlobalLightIntensity = 0.43f;
         private Color _baseMoonKeyColor = Color.white;
@@ -74,6 +76,13 @@ namespace DeadCells.BossDeath
         public float EclipseSpeedMultiplier => _eclipseSpeedMultiplier;
         public bool HasEclipseTint => _hasEclipseTint;
         public Color ActiveEclipseTint => _eclipseTint;
+        public Sprite Phase2NeutralFogSprite => _phase2NeutralFogSprite;
+        public Sprite BaseFogBandSprite => _baseFogBandSprite;
+
+        public void SetPhase2NeutralFogSprite(Sprite neutralFogSprite)
+        {
+            _phase2NeutralFogSprite = neutralFogSprite;
+        }
 
         private void Awake()
         {
@@ -182,7 +191,9 @@ namespace DeadCells.BossDeath
             Color? moonRayTintOverride = null,
             Color? parallaxMidTint = null,
             Color? groundMistTint = null,
-            bool suppressPhase1BurstFx = false)
+            bool suppressPhase1BurstFx = false,
+            float? moonKeyIntensityOverride = null,
+            Color? moonKeyColorOverride = null)
         {
             SetEclipseState(speedMultiplier, vortexTint);
 
@@ -193,6 +204,16 @@ namespace DeadCells.BossDeath
 
             if (_fogBandRenderer != null)
             {
+                if (_phase2NeutralFogSprite != null && _fogBandRenderer.sprite != _phase2NeutralFogSprite)
+                {
+                    if (_baseFogBandSprite == null)
+                    {
+                        _baseFogBandSprite = _fogBandRenderer.sprite;
+                    }
+
+                    _fogBandRenderer.sprite = _phase2NeutralFogSprite;
+                }
+
                 _fogBandRenderer.color = fogColor;
             }
 
@@ -204,8 +225,10 @@ namespace DeadCells.BossDeath
 
             if (_moonKeyLight != null)
             {
-                _moonKeyLight.color = moonRayTintOverride ?? globalLightColor;
-                _moonKeyLight.intensity = Mathf.Lerp(0.45f, 1.15f, Mathf.Clamp01(moonRayAlpha));
+                _moonKeyLight.color = moonKeyColorOverride ?? moonRayTintOverride ?? globalLightColor;
+                _moonKeyLight.intensity = moonKeyIntensityOverride.HasValue
+                    ? Mathf.Max(0f, moonKeyIntensityOverride.Value)
+                    : Mathf.Lerp(0.45f, 1.15f, Mathf.Clamp01(moonRayAlpha));
             }
 
             if (_moonRayRenderers != null)
@@ -307,6 +330,11 @@ namespace DeadCells.BossDeath
 
             if (_fogBandRenderer != null)
             {
+                if (_baseFogBandSprite != null && _fogBandRenderer.sprite != _baseFogBandSprite)
+                {
+                    _fogBandRenderer.sprite = _baseFogBandSprite;
+                }
+
                 _fogBandRenderer.color = _baseFogColor;
             }
 
@@ -472,7 +500,14 @@ namespace DeadCells.BossDeath
             }
 
             if (_skyAtmosphereWash != null) _baseSkyWashColor = _skyAtmosphereWash.color;
-            if (_fogBandRenderer != null) _baseFogColor = _fogBandRenderer.color;
+            if (_fogBandRenderer != null)
+            {
+                _baseFogColor = _fogBandRenderer.color;
+                if (_fogBandRenderer.sprite != null && _fogBandRenderer.sprite != _phase2NeutralFogSprite)
+                {
+                    _baseFogBandSprite = _fogBandRenderer.sprite;
+                }
+            }
             if (_globalLight != null)
             {
                 _baseGlobalLightColor = _globalLight.color;
@@ -590,5 +625,180 @@ namespace DeadCells.BossDeath
 
             return _vortexDegreesPerSecond * 0.75f;
         }
+    }
+
+    /// <summary>
+    /// Unified 5-beat neutral-white-ramp Color Script for Boss Death Phase 2
+    /// (Awakening, Stage 2A, Stage 2B, ShatterWarm, Dawn) designed to pair with
+    /// DeathArenaSkyRig's neutral Phase 2 fog band sprite for zero green-bleed contamination.
+    /// </summary>
+    public static class Phase2AtmospherePalettes
+    {
+        public readonly struct BeatPalette
+        {
+            public readonly float SpeedMultiplier;
+            public readonly Color VortexTint;
+            public readonly Color SkyWashColor;
+            public readonly Color FogColor;
+            public readonly Color GlobalLightColor;
+            public readonly float GlobalLightIntensity;
+            public readonly Color BrazierColor;
+            public readonly float MoonRayAlpha;
+            public readonly Color MoonRayTint;
+            public readonly Color ParallaxMidTint;
+            public readonly Color GroundMistTint;
+            public readonly float MoonKeyIntensity;
+            public readonly Color MoonKeyColor;
+
+            public BeatPalette(
+                float speedMultiplier,
+                Color vortexTint,
+                Color skyWashColor,
+                Color fogColor,
+                Color globalLightColor,
+                float globalLightIntensity,
+                Color brazierColor,
+                float moonRayAlpha,
+                Color moonRayTint,
+                Color parallaxMidTint,
+                Color groundMistTint,
+                float moonKeyIntensity,
+                Color moonKeyColor)
+            {
+                SpeedMultiplier = speedMultiplier;
+                VortexTint = vortexTint;
+                SkyWashColor = skyWashColor;
+                FogColor = fogColor;
+                GlobalLightColor = globalLightColor;
+                GlobalLightIntensity = globalLightIntensity;
+                BrazierColor = brazierColor;
+                MoonRayAlpha = moonRayAlpha;
+                MoonRayTint = moonRayTint;
+                ParallaxMidTint = parallaxMidTint;
+                GroundMistTint = groundMistTint;
+                MoonKeyIntensity = moonKeyIntensity;
+                MoonKeyColor = moonKeyColor;
+            }
+
+            public void ApplyTo(DeathArenaSkyRig skyRig, bool suppressPhase1BurstFx = true)
+            {
+                if (skyRig == null)
+                {
+                    return;
+                }
+
+                skyRig.SetAtmosphere(
+                    SpeedMultiplier,
+                    VortexTint,
+                    SkyWashColor,
+                    FogColor,
+                    GlobalLightColor,
+                    GlobalLightIntensity,
+                    BrazierColor,
+                    MoonRayAlpha,
+                    MoonRayTint,
+                    ParallaxMidTint,
+                    GroundMistTint,
+                    suppressPhase1BurstFx,
+                    MoonKeyIntensity,
+                    MoonKeyColor);
+            }
+
+            public static BeatPalette Lerp(in BeatPalette a, in BeatPalette b, float t)
+            {
+                float k = Mathf.Clamp01(t);
+                return new BeatPalette(
+                    Mathf.Lerp(a.SpeedMultiplier, b.SpeedMultiplier, k),
+                    Color.Lerp(a.VortexTint, b.VortexTint, k),
+                    Color.Lerp(a.SkyWashColor, b.SkyWashColor, k),
+                    Color.Lerp(a.FogColor, b.FogColor, k),
+                    Color.Lerp(a.GlobalLightColor, b.GlobalLightColor, k),
+                    Mathf.Lerp(a.GlobalLightIntensity, b.GlobalLightIntensity, k),
+                    Color.Lerp(a.BrazierColor, b.BrazierColor, k),
+                    Mathf.Lerp(a.MoonRayAlpha, b.MoonRayAlpha, k),
+                    Color.Lerp(a.MoonRayTint, b.MoonRayTint, k),
+                    Color.Lerp(a.ParallaxMidTint, b.ParallaxMidTint, k),
+                    Color.Lerp(a.GroundMistTint, b.GroundMistTint, k),
+                    Mathf.Lerp(a.MoonKeyIntensity, b.MoonKeyIntensity, k),
+                    Color.Lerp(a.MoonKeyColor, b.MoonKeyColor, k));
+            }
+        }
+
+        public static readonly Color AwakeningFlashColor = new Color32(255, 242, 209, 77); // #FFF2D1 a=0.30
+
+        public static readonly BeatPalette Awakening = new BeatPalette(
+            speedMultiplier: 1.45f,
+            vortexTint: new Color32(220, 74, 136, 255),
+            skyWashColor: new Color32(34, 16, 36, 215),        // #221024
+            fogColor: new Color32(110, 36, 72, 185),           // #6E2448
+            globalLightColor: new Color32(230, 168, 184, 255), // #E6A8B8
+            globalLightIntensity: 0.62f,
+            brazierColor: new Color32(246, 159, 0, 255),       // #F69F00
+            moonRayAlpha: 0.36f,
+            moonRayTint: new Color32(242, 182, 156, 255),      // #F2B69C
+            parallaxMidTint: new Color32(184, 96, 138, 255),   // #B8608A
+            groundMistTint: new Color32(164, 58, 94, 195),     // #A43A5E
+            moonKeyIntensity: 1.15f,
+            moonKeyColor: new Color32(246, 159, 0, 255));      // #F69F00
+
+        public static readonly BeatPalette Stage2A = new BeatPalette(
+            speedMultiplier: 1.80f,
+            vortexTint: new Color32(236, 72, 108, 255),
+            skyWashColor: new Color32(38, 20, 32, 210),        // #261420
+            fogColor: new Color32(98, 34, 56, 185),            // #622238
+            globalLightColor: new Color32(224, 164, 174, 255), // #E0A4AE
+            globalLightIntensity: 0.68f,
+            brazierColor: new Color32(246, 159, 0, 255),       // #F69F00
+            moonRayAlpha: 0.34f,
+            moonRayTint: new Color32(234, 138, 144, 255),      // #EA8A90
+            parallaxMidTint: new Color32(176, 94, 124, 255),   // #B05E7C
+            groundMistTint: new Color32(156, 44, 68, 185),     // #9C2C44
+            moonKeyIntensity: 0.85f,
+            moonKeyColor: new Color32(242, 166, 150, 255));
+
+        public static readonly BeatPalette Stage2B = new BeatPalette(
+            speedMultiplier: 2.30f,
+            vortexTint: new Color32(255, 84, 88, 255),
+            skyWashColor: new Color32(54, 16, 28, 215),        // #36101C
+            fogColor: new Color32(124, 26, 42, 195),           // #7C1A2A
+            globalLightColor: new Color32(236, 156, 150, 255), // #EC9C96
+            globalLightIntensity: 0.72f,
+            brazierColor: new Color32(255, 136, 42, 255),      // #FF882A
+            moonRayAlpha: 0.38f,
+            moonRayTint: new Color32(255, 154, 114, 255),      // #FF9A72
+            parallaxMidTint: new Color32(208, 94, 100, 255),   // #D05E64
+            groundMistTint: new Color32(182, 38, 52, 195),     // #B62634
+            moonKeyIntensity: 0.95f,
+            moonKeyColor: new Color32(255, 164, 118, 255));
+
+        public static readonly BeatPalette ShatterWarm = new BeatPalette(
+            speedMultiplier: 1.45f,
+            vortexTint: new Color32(246, 148, 108, 255),
+            skyWashColor: new Color32(74, 28, 38, 195),        // #4A1C26
+            fogColor: new Color32(142, 58, 60, 185),           // #8E3A3C
+            globalLightColor: new Color32(236, 182, 144, 255), // #ECB690
+            globalLightIntensity: 0.78f,
+            brazierColor: new Color32(255, 178, 86, 255),      // #FFB256
+            moonRayAlpha: 0.52f,
+            moonRayTint: new Color32(255, 204, 142, 255),      // #FFCC8E
+            parallaxMidTint: new Color32(206, 142, 126, 255),  // #CE8E7E
+            groundMistTint: new Color32(184, 90, 86, 175),     // #B85A56
+            moonKeyIntensity: 1.05f,
+            moonKeyColor: new Color32(255, 204, 142, 255));
+
+        public static readonly BeatPalette Dawn = new BeatPalette(
+            speedMultiplier: 0.05f,
+            vortexTint: new Color32(148, 172, 236, 255),
+            skyWashColor: new Color32(29, 46, 66, 232),        // #1D2E42
+            fogColor: new Color32(58, 83, 131, 165),           // #3A5383
+            globalLightColor: new Color32(182, 206, 236, 255), // #B6CEEC
+            globalLightIntensity: 0.72f,
+            brazierColor: new Color32(232, 184, 114, 255),     // #E8B872
+            moonRayAlpha: 0.72f,
+            moonRayTint: new Color32(204, 232, 250, 255),      // #CCE8FA
+            parallaxMidTint: new Color32(174, 196, 236, 255),  // #AEC4EC
+            groundMistTint: new Color32(140, 170, 216, 165),   // #8CAAD8
+            moonKeyIntensity: 1.10f,
+            moonKeyColor: new Color32(204, 232, 250, 255));
     }
 }

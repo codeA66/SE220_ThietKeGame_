@@ -1,14 +1,18 @@
 using System;
 using System.Collections.Generic;
+using DeadCells.Combat;
+using DeadCells.VFX;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace DeadCells.BossDeath
 {
     /// <summary>
     /// Zero-GC prewarmed pool coordinator for all 5 Phase 2 Boss sub-entities:
     /// StormShards (4/4), SkyLightningPillars (6/8), EclipseBlades (6/8), Afterimages (6/8),
-    /// and SafeRingOverlays (2/2). Enforces hard caps by recycling oldest active entities and
-    /// clears every active instance cleanly on AbortAndCleanup().
+    /// and SafeRingOverlays (2/2). Lives at scene root when Prewarm(null) is called, enforces
+    /// hard caps by recycling oldest active entities, drives 5-layer pixel VFX assets, and
+    /// clears every active instance cleanly on ReturnAllToPool().
     /// </summary>
     public sealed class BossSubEntityPools
     {
@@ -26,6 +30,8 @@ namespace DeadCells.BossDeath
 
         public const int SafeRingPrewarm = 2;
         public const int SafeRingHardCap = 2;
+
+        private const float EntityHitStopCooldownSeconds = 0.25f;
 
         private sealed class PoolLane<T> where T : MonoBehaviour, IPooledBossSubEntity
         {
@@ -58,6 +64,7 @@ namespace DeadCells.BossDeath
             public int PooledCount => _available.Count;
             public int TotalCreated => _allCreated.Count;
             public IReadOnlyList<T> ActiveItems => _active;
+            public IReadOnlyList<T> AllCreatedItems => _allCreated;
 
             public void Prewarm()
             {
@@ -189,9 +196,24 @@ namespace DeadCells.BossDeath
         private readonly PoolLane<EclipseBladeProjectile> _bladeLane;
         private readonly PoolLane<EclipseAfterimageEntity> _afterimageLane;
         private readonly PoolLane<EclipseSafeRingOverlay> _ringLane;
+        private readonly Action<float> _cachedTriggerHitStop;
 
         private Transform _poolRoot;
         private bool _ownsPoolRoot;
+        private BossDeathPhase2Data _data;
+        private VfxSpawner _vfxSpawner;
+        private HitStop _hitStop;
+        private DeathPhase2Controller _ownerController;
+        private DeathPhase2Stage _currentStage = DeathPhase2Stage.Stage2A;
+        private float _lastEntityHitStopTime = -1f;
+
+        private Material _sharedAdditiveMaterial;
+        private Material _darkBackingMaterial;
+        private Material _dashedRailMaterial;
+        private Material _lightningArcMaterial;
+        private Material _fxAlphaMaterial;
+        private int _vfxSortingLayerId;
+        private bool _vfxSortingResolved;
 
         public StormShardEntity StormShardPrefab { get; set; }
         public SkyLightningPillarEntity LightningPillarPrefab { get; set; }
@@ -199,15 +221,18 @@ namespace DeadCells.BossDeath
         public EclipseAfterimageEntity AfterimagePrefab { get; set; }
         public EclipseSafeRingOverlay SafeRingPrefab { get; set; }
 
+        public Transform PoolRoot => _poolRoot;
+        public BossDeathPhase2Data Data => _data;
+        public VfxSpawner VfxSpawner => _vfxSpawner;
+        public HitStop HitStop => _hitStop;
+        public DeathPhase2Stage CurrentStage => _currentStage;
+
         internal event Action RecallingAll;
         internal CrossReturnWire ReturnCue { get; private set; }
         internal CombatBurstVfxPool BurstVfx { get; private set; }
         internal EclipseFloorSweepVfx FloorSweepVfx { get; private set; }
         internal DiveSightlineVfx DiveVfx { get; private set; }
         internal LanceSightlineVfx LanceVfx { get; private set; }
-        private Material _sharedAdditiveMaterial;
-        private int _vfxSortingLayerId;
-        private bool _vfxSortingResolved;
         public bool IsPrewarmed { get; private set; }
         public IReadOnlyList<StormShardEntity> ActiveStormShards => _shardLane.ActiveItems;
         public IReadOnlyList<SkyLightningPillarEntity> ActiveLightningPillars => _pillarLane.ActiveItems;
@@ -242,11 +267,13 @@ namespace DeadCells.BossDeath
 
         public BossSubEntityPools()
         {
+            _cachedTriggerHitStop = TriggerEntityPlayerHitStop;
+
             _shardLane = new PoolLane<StormShardEntity>(
                 StormShardPrewarm,
                 StormShardHardCap,
                 CreateStormShard,
-                (item, release) => item.SetPoolRelease(release));
+                BindStormShard);
 
             _pillarLane = new PoolLane<SkyLightningPillarEntity>(
                 LightningPillarPrewarm,
@@ -270,7 +297,7 @@ namespace DeadCells.BossDeath
                 SafeRingPrewarm,
                 SafeRingHardCap,
                 CreateSafeRing,
-                (item, release) => item.SetPoolRelease(release));
+                BindSafeRing);
         }
 
         public void ConfigurePrefabs(
@@ -287,9 +314,45 @@ namespace DeadCells.BossDeath
             if (safeRingPrefab != null) SafeRingPrefab = safeRingPrefab;
         }
 
+        public void ConfigureRuntimeServices(
+            BossDeathPhase2Data data,
+            VfxSpawner vfxSpawner = null,
+            HitStop hitStop = null)
+        {
+            if (data != null) _data = data;
+            if (vfxSpawner != null) _vfxSpawner = vfxSpawner;
+            if (hitStop != null) _hitStop = hitStop;
+
+            Phase2VfxProceduralSprites.ConfigureFromData(_data);
+            ResolveSharedVfxStyle();
+            RefreshPresentationAndEntities();
+        }
+
+        public void ApplyStageVisuals(DeathPhase2Stage stage)
+        {
+            _currentStage = stage;
+            float row = ResolveShardPaletteRow(stage);
+            IReadOnlyList<StormShardEntity> activeShards = _shardLane.ActiveItems;
+            for (int i = 0; i < activeShards.Count; i++)
+            {
+                StormShardEntity shard = activeShards[i];
+                if (shard != null)
+                {
+                    shard.SetPaletteRow(row);
+                }
+            }
+        }
+
         public void Prewarm(Transform parent = null)
         {
-            EnsurePoolRoot(parent);
+            Prewarm(parent, default);
+        }
+
+        public void Prewarm(Transform parent, Scene ownerScene)
+        {
+            EnsurePoolRoot(parent, ownerScene);
+            ResolveRuntimeServicesOnce();
+            Phase2VfxProceduralSprites.ConfigureFromData(_data);
             Phase2VfxProceduralSprites.WarmAll();
             ResolveSharedVfxStyle();
             EnsurePresentationHelpers();
@@ -298,36 +361,43 @@ namespace DeadCells.BossDeath
             _bladeLane.Prewarm();
             _afterimageLane.Prewarm();
             _ringLane.Prewarm();
+            RefreshPresentationAndEntities();
             IsPrewarmed = true;
         }
 
         public StormShardEntity RentStormShard()
         {
-            EnsurePoolRoot(null);
-            return _shardLane.Rent();
+            EnsurePoolRoot(null, default);
+            StormShardEntity shard = _shardLane.Rent();
+            if (shard != null)
+            {
+                shard.SetPaletteRow(ResolveShardPaletteRow(_currentStage));
+            }
+
+            return shard;
         }
 
         public SkyLightningPillarEntity RentLightningPillar()
         {
-            EnsurePoolRoot(null);
+            EnsurePoolRoot(null, default);
             return _pillarLane.Rent();
         }
 
         public EclipseBladeProjectile RentEclipseBlade()
         {
-            EnsurePoolRoot(null);
+            EnsurePoolRoot(null, default);
             return _bladeLane.Rent();
         }
 
         public EclipseAfterimageEntity RentAfterimage()
         {
-            EnsurePoolRoot(null);
+            EnsurePoolRoot(null, default);
             return _afterimageLane.Rent();
         }
 
         public EclipseSafeRingOverlay RentSafeRing()
         {
-            EnsurePoolRoot(null);
+            EnsurePoolRoot(null, default);
             return _ringLane.Rent();
         }
 
@@ -336,6 +406,13 @@ namespace DeadCells.BossDeath
             if (dt <= 0f)
             {
                 return;
+            }
+
+            if (_ownerController != null &&
+                _ownerController.Context != null &&
+                _ownerController.Context.CurrentStage != _currentStage)
+            {
+                ApplyStageVisuals(_ownerController.Context.CurrentStage);
             }
 
             _shardLane.TickAll(dt);
@@ -375,7 +452,17 @@ namespace DeadCells.BossDeath
             LanceVfx?.Hide();
             LanceVfx = null;
             _sharedAdditiveMaterial = null;
+            _darkBackingMaterial = null;
+            _dashedRailMaterial = null;
+            _lightningArcMaterial = null;
+            _fxAlphaMaterial = null;
             _vfxSortingResolved = false;
+            _ownerController = null;
+            _data = null;
+            _vfxSpawner = null;
+            _hitStop = null;
+            _currentStage = DeathPhase2Stage.Stage2A;
+            _lastEntityHitStopTime = -1f;
             _shardLane.Dispose();
             _pillarLane.Dispose();
             _bladeLane.Dispose();
@@ -399,13 +486,50 @@ namespace DeadCells.BossDeath
             _ownsPoolRoot = false;
         }
 
-        private void EnsurePoolRoot(Transform parent)
+        internal void TriggerEntityPlayerHitStop(float durationSeconds)
+        {
+            if (durationSeconds <= 0f || _hitStop == null || BossUnscaledWait.IsMenuPaused(_hitStop))
+            {
+                return;
+            }
+
+            float now = Time.unscaledTime;
+            if (now - _lastEntityHitStopTime < EntityHitStopCooldownSeconds)
+            {
+                return;
+            }
+
+            _lastEntityHitStopTime = now;
+            _hitStop.Trigger(durationSeconds);
+        }
+
+        private static float ResolveShardPaletteRow(DeathPhase2Stage stage) =>
+            stage == DeathPhase2Stage.Stage2B
+                ? StormShardEntity.Stage2BPaletteRow
+                : StormShardEntity.Stage2APaletteRow;
+
+        private void EnsurePoolRoot(Transform parent, Scene ownerScene)
         {
             if (_poolRoot != null)
             {
-                if (parent != null && _ownsPoolRoot && _poolRoot.parent != parent)
+                if (_ownsPoolRoot)
                 {
-                    _poolRoot.SetParent(parent, false);
+                    if (parent != null)
+                    {
+                        if (_poolRoot.parent != parent)
+                        {
+                            _poolRoot.SetParent(parent, false);
+                        }
+                    }
+                    else
+                    {
+                        if (_poolRoot.parent != null)
+                        {
+                            _poolRoot.SetParent(null, false);
+                        }
+
+                        MoveRootToTargetScene(_poolRoot.gameObject, ownerScene);
+                    }
                 }
 
                 return;
@@ -416,9 +540,172 @@ namespace DeadCells.BossDeath
             {
                 rootGo.transform.SetParent(parent, false);
             }
+            else
+            {
+                rootGo.transform.SetParent(null, false);
+                MoveRootToTargetScene(rootGo, ownerScene);
+            }
 
             _poolRoot = rootGo.transform;
             _ownsPoolRoot = true;
+        }
+
+        private static void MoveRootToTargetScene(GameObject rootGo, Scene ownerScene)
+        {
+            if (rootGo == null || rootGo.transform.parent != null)
+            {
+                return;
+            }
+
+            Scene targetScene = ownerScene.IsValid() && ownerScene.isLoaded
+                ? ownerScene
+                : SceneManager.GetActiveScene();
+            if (targetScene.IsValid() && targetScene.isLoaded && rootGo.scene != targetScene)
+            {
+                SceneManager.MoveGameObjectToScene(rootGo, targetScene);
+            }
+        }
+
+        private void ResolveRuntimeServicesOnce()
+        {
+            if (_ownerController == null && (_data == null || _vfxSpawner == null || _hitStop == null))
+            {
+                DeathPhase2Controller[] controllers = UnityEngine.Object.FindObjectsByType<DeathPhase2Controller>(
+                    FindObjectsInactive.Include);
+                for (int i = 0; i < controllers.Length; i++)
+                {
+                    DeathPhase2Controller candidate = controllers[i];
+                    if (candidate != null && candidate.Context != null && ReferenceEquals(candidate.Context.Pools, this))
+                    {
+                        _ownerController = candidate;
+                        break;
+                    }
+                }
+            }
+
+            if (_ownerController != null && _ownerController.Context != null)
+            {
+                _data ??= _ownerController.Context.Data;
+                _vfxSpawner ??= _ownerController.Context.Vfx;
+                _hitStop ??= _ownerController.Context.HitStop;
+                _currentStage = _ownerController.Context.CurrentStage;
+            }
+
+            if (_hitStop == null)
+            {
+                _hitStop = UnityEngine.Object.FindAnyObjectByType<HitStop>();
+            }
+        }
+
+        private void RefreshPresentationAndEntities()
+        {
+            Sprite chevron = Phase2VfxProceduralSprites.TelegraphChevron;
+            Sprite starburst = Phase2VfxProceduralSprites.TelegraphStarburst;
+            Sprite hatchedDisc = Phase2VfxProceduralSprites.TelegraphHatchedDisc;
+            Sprite safeRing = Phase2VfxProceduralSprites.TelegraphSafeRing;
+
+            BurstVfx?.ApplyServices(
+                _sharedAdditiveMaterial,
+                _darkBackingMaterial,
+                _lightningArcMaterial,
+                _fxAlphaMaterial,
+                starburst,
+                safeRing,
+                _data,
+                _vfxSpawner);
+
+            FloorSweepVfx?.ApplyMaterials(
+                _sharedAdditiveMaterial,
+                _darkBackingMaterial,
+                _dashedRailMaterial,
+                _lightningArcMaterial,
+                starburst);
+
+            DiveVfx?.ApplyAssets(
+                _sharedAdditiveMaterial,
+                _darkBackingMaterial,
+                _dashedRailMaterial,
+                _lightningArcMaterial,
+                _fxAlphaMaterial,
+                chevron,
+                starburst);
+
+            LanceVfx?.ApplyAssets(
+                _sharedAdditiveMaterial,
+                _darkBackingMaterial,
+                _dashedRailMaterial,
+                _lightningArcMaterial,
+                _fxAlphaMaterial,
+                chevron,
+                starburst);
+
+            ReturnCue?.ApplyMaterials(_darkBackingMaterial, _lightningArcMaterial);
+
+            float shardRow = ResolveShardPaletteRow(_currentStage);
+            IReadOnlyList<StormShardEntity> allShards = _shardLane.AllCreatedItems;
+            for (int i = 0; i < allShards.Count; i++)
+            {
+                StormShardEntity shard = allShards[i];
+                if (shard != null)
+                {
+                    shard.ConfigureAudio(_data);
+                    shard.SetPaletteRow(shardRow);
+                }
+            }
+
+            IReadOnlyList<SkyLightningPillarEntity> allPillars = _pillarLane.AllCreatedItems;
+            for (int i = 0; i < allPillars.Count; i++)
+            {
+                SkyLightningPillarEntity pillar = allPillars[i];
+                if (pillar != null)
+                {
+                    pillar.ConfigureVfxServices(
+                        _cachedTriggerHitStop,
+                        _data,
+                        _vfxSpawner,
+                        _hitStop,
+                        _lightningArcMaterial,
+                        _darkBackingMaterial,
+                        _dashedRailMaterial,
+                        _fxAlphaMaterial,
+                        _sharedAdditiveMaterial,
+                        chevron,
+                        starburst);
+                }
+            }
+
+            IReadOnlyList<EclipseBladeProjectile> allBlades = _bladeLane.AllCreatedItems;
+            for (int i = 0; i < allBlades.Count; i++)
+            {
+                EclipseBladeProjectile blade = allBlades[i];
+                if (blade != null)
+                {
+                    blade.ConfigureVfxServices(
+                        _data,
+                        _hitStop,
+                        _cachedTriggerHitStop,
+                        _fxAlphaMaterial,
+                        _darkBackingMaterial,
+                        _lightningArcMaterial);
+                }
+            }
+
+            IReadOnlyList<EclipseSafeRingOverlay> allRings = _ringLane.AllCreatedItems;
+            for (int i = 0; i < allRings.Count; i++)
+            {
+                EclipseSafeRingOverlay ring = allRings[i];
+                if (ring != null)
+                {
+                    ring.ConfigureVfxAssets(
+                        hatchedDisc,
+                        safeRing,
+                        starburst,
+                        _lightningArcMaterial,
+                        _fxAlphaMaterial,
+                        _dashedRailMaterial,
+                        _sharedAdditiveMaterial);
+                }
+            }
         }
 
         private StormShardEntity CreateStormShard()
@@ -436,6 +723,13 @@ namespace DeadCells.BossDeath
             var shard = go.AddComponent<StormShardEntity>();
             shard.AutoTickInUnityLifecycle = false;
             return shard;
+        }
+
+        private void BindStormShard(StormShardEntity shard, Action<StormShardEntity> release)
+        {
+            shard.SetPoolRelease(release);
+            shard.ConfigureAudio(_data);
+            shard.SetPaletteRow(ResolveShardPaletteRow(_currentStage));
         }
 
         private SkyLightningPillarEntity CreateLightningPillar()
@@ -460,24 +754,84 @@ namespace DeadCells.BossDeath
         {
             pillar.SetPoolRelease(release);
             ResolveSharedVfxStyle();
-            if (_sharedAdditiveMaterial != null)
-            {
-                pillar.SetSharedAdditiveMaterial(_sharedAdditiveMaterial);
-            }
+            pillar.ConfigureVfxServices(
+                _cachedTriggerHitStop,
+                _data,
+                _vfxSpawner,
+                _hitStop,
+                _lightningArcMaterial,
+                _darkBackingMaterial,
+                _dashedRailMaterial,
+                _fxAlphaMaterial,
+                _sharedAdditiveMaterial,
+                Phase2VfxProceduralSprites.TelegraphChevron,
+                Phase2VfxProceduralSprites.TelegraphStarburst);
         }
 
         private void BindEclipseBlade(EclipseBladeProjectile blade, Action<EclipseBladeProjectile> release)
         {
             blade.SetPoolRelease(release);
             blade.SetPoolsPresentation(this);
+            ResolveSharedVfxStyle();
             var style = blade.GetComponent<SpriteRenderer>();
-            if (style == null) return;
-            ReturnCue ??= new CrossReturnWire(_poolRoot, style, true);
-            blade.PrewarmReturnWire(style);
+            if (style != null)
+            {
+                ReturnCue ??= new CrossReturnWire(_poolRoot, style, true, _darkBackingMaterial, _lightningArcMaterial);
+                blade.PrewarmReturnWire(style, _darkBackingMaterial, _lightningArcMaterial);
+            }
+
+            blade.ConfigureVfxServices(
+                _data,
+                _hitStop,
+                _cachedTriggerHitStop,
+                _fxAlphaMaterial,
+                _darkBackingMaterial,
+                _lightningArcMaterial);
+        }
+
+        private void BindSafeRing(EclipseSafeRingOverlay ring, Action<EclipseSafeRingOverlay> release)
+        {
+            ring.SetPoolRelease(release);
+            ResolveSharedVfxStyle();
+            ring.ConfigureVfxAssets(
+                Phase2VfxProceduralSprites.TelegraphHatchedDisc,
+                Phase2VfxProceduralSprites.TelegraphSafeRing,
+                Phase2VfxProceduralSprites.TelegraphStarburst,
+                _lightningArcMaterial,
+                _fxAlphaMaterial,
+                _dashedRailMaterial,
+                _sharedAdditiveMaterial);
         }
 
         internal Material ResolveSharedVfxStyle()
         {
+            if (_data != null && _data.Vfx != null)
+            {
+                if (_data.Vfx.AdditiveMaterial != null) _sharedAdditiveMaterial = _data.Vfx.AdditiveMaterial;
+                if (_data.Vfx.DarkBackingMaterial != null) _darkBackingMaterial = _data.Vfx.DarkBackingMaterial;
+                if (_data.Vfx.DashedRailMaterial != null) _dashedRailMaterial = _data.Vfx.DashedRailMaterial;
+                if (_data.Vfx.LightningArcMaterial != null) _lightningArcMaterial = _data.Vfx.LightningArcMaterial;
+                if (_data.Vfx.FxAlphaMaterial != null) _fxAlphaMaterial = _data.Vfx.FxAlphaMaterial;
+            }
+
+            if (_lightningArcMaterial == null && LightningPillarPrefab != null)
+            {
+                LineRenderer[] lines = LightningPillarPrefab.GetComponentsInChildren<LineRenderer>(true);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (lines[i] != null && lines[i].sharedMaterial != null)
+                    {
+                        _lightningArcMaterial = lines[i].sharedMaterial;
+                        if (!_vfxSortingResolved)
+                        {
+                            _vfxSortingLayerId = lines[i].sortingLayerID;
+                            _vfxSortingResolved = true;
+                        }
+                        break;
+                    }
+                }
+            }
+
             if (_sharedAdditiveMaterial == null)
             {
                 if (SafeRingPrefab != null)
@@ -523,12 +877,51 @@ namespace DeadCells.BossDeath
 
         internal void EnsurePresentationHelpers()
         {
-            EnsurePoolRoot(null);
+            EnsurePoolRoot(null, default);
             ResolveSharedVfxStyle();
-            BurstVfx ??= new CombatBurstVfxPool(_poolRoot, _sharedAdditiveMaterial, _vfxSortingLayerId);
-            FloorSweepVfx ??= new EclipseFloorSweepVfx(_poolRoot, _sharedAdditiveMaterial, _vfxSortingLayerId);
-            DiveVfx ??= new DiveSightlineVfx(_poolRoot, _sharedAdditiveMaterial, _vfxSortingLayerId);
-            LanceVfx ??= new LanceSightlineVfx(_poolRoot, _sharedAdditiveMaterial, _vfxSortingLayerId);
+            Sprite chevron = Phase2VfxProceduralSprites.TelegraphChevron;
+            Sprite starburst = Phase2VfxProceduralSprites.TelegraphStarburst;
+            Sprite safeRing = Phase2VfxProceduralSprites.TelegraphSafeRing;
+
+            BurstVfx ??= new CombatBurstVfxPool(
+                _poolRoot,
+                _sharedAdditiveMaterial,
+                _darkBackingMaterial,
+                _lightningArcMaterial,
+                _fxAlphaMaterial,
+                starburst,
+                safeRing,
+                _data,
+                _vfxSpawner,
+                _vfxSortingLayerId);
+            FloorSweepVfx ??= new EclipseFloorSweepVfx(
+                _poolRoot,
+                _sharedAdditiveMaterial,
+                _darkBackingMaterial,
+                _dashedRailMaterial,
+                _lightningArcMaterial,
+                starburst,
+                _vfxSortingLayerId);
+            DiveVfx ??= new DiveSightlineVfx(
+                _poolRoot,
+                _sharedAdditiveMaterial,
+                _darkBackingMaterial,
+                _dashedRailMaterial,
+                _lightningArcMaterial,
+                _fxAlphaMaterial,
+                chevron,
+                starburst,
+                _vfxSortingLayerId);
+            LanceVfx ??= new LanceSightlineVfx(
+                _poolRoot,
+                _sharedAdditiveMaterial,
+                _darkBackingMaterial,
+                _dashedRailMaterial,
+                _lightningArcMaterial,
+                _fxAlphaMaterial,
+                chevron,
+                starburst,
+                _vfxSortingLayerId);
         }
 
         private EclipseBladeProjectile CreateEclipseBlade()
@@ -590,191 +983,240 @@ namespace DeadCells.BossDeath
         }
     }
 
+    /// <summary>
+    /// Backward-compatible pixel-art VFX sprite provider. Prefers wired Data.Vfx 32 PPU Point sprites
+    /// and falls back exclusively to 100% FilterMode.Point 1-bit pixel sprites (zero soft gradients).
+    /// </summary>
     internal static class Phase2VfxProceduralSprites
     {
-        private static Sprite _softGlow;
-        private static Sprite _softRing;
-        private static Sprite _softColumn;
-        private static Sprite _crescentBlade;
+        private static BossDeathPhase2Data _data;
+        private static Sprite _pixelStarburst;
+        private static Sprite _pixelSafeRing;
+        private static Sprite _pixelHatchedDisc;
+        private static Sprite _pixelChevron;
+        private static Sprite _pixelColumn;
+        private static Sprite _pixelCrescent;
 
-        internal static Sprite SoftGlow => _softGlow != null ? _softGlow : (_softGlow = BuildSoftGlow());
-        internal static Sprite SoftRing => _softRing != null ? _softRing : (_softRing = BuildSoftRing());
-        internal static Sprite SoftColumn => _softColumn != null ? _softColumn : (_softColumn = BuildSoftColumn());
-        internal static Sprite CrescentBlade => _crescentBlade != null ? _crescentBlade : (_crescentBlade = BuildCrescentBlade());
+        internal static void ConfigureFromData(BossDeathPhase2Data data)
+        {
+            if (data != null)
+            {
+                _data = data;
+            }
+        }
+
+        internal static Sprite TelegraphChevron =>
+            (_data != null && _data.Vfx != null && _data.Vfx.TelegraphChevronSprite != null)
+                ? _data.Vfx.TelegraphChevronSprite
+                : (_pixelChevron != null ? _pixelChevron : (_pixelChevron = BuildPixelChevron()));
+
+        internal static Sprite TelegraphStarburst =>
+            (_data != null && _data.Vfx != null && _data.Vfx.TelegraphStarburstSprite != null)
+                ? _data.Vfx.TelegraphStarburstSprite
+                : (_pixelStarburst != null ? _pixelStarburst : (_pixelStarburst = BuildPixelStarburst()));
+
+        internal static Sprite TelegraphHatchedDisc =>
+            (_data != null && _data.Vfx != null && _data.Vfx.TelegraphHatchedDiscSprite != null)
+                ? _data.Vfx.TelegraphHatchedDiscSprite
+                : (_pixelHatchedDisc != null ? _pixelHatchedDisc : (_pixelHatchedDisc = BuildPixelHatchedDisc()));
+
+        internal static Sprite TelegraphSafeRing =>
+            (_data != null && _data.Vfx != null && _data.Vfx.TelegraphSafeRingSprite != null)
+                ? _data.Vfx.TelegraphSafeRingSprite
+                : (_pixelSafeRing != null ? _pixelSafeRing : (_pixelSafeRing = BuildPixelSafeRing()));
+
+        internal static Sprite SoftGlow => TelegraphStarburst;
+        internal static Sprite SoftRing => TelegraphSafeRing;
+        internal static Sprite SoftColumn => _pixelColumn != null ? _pixelColumn : (_pixelColumn = BuildPixelColumn());
+
+        internal static Sprite CrescentBlade
+        {
+            get
+            {
+                if (_data != null && _data.Vfx != null &&
+                    _data.Vfx.PlasmaCrescentFrames != null &&
+                    _data.Vfx.PlasmaCrescentFrames.Length > 0 &&
+                    _data.Vfx.PlasmaCrescentFrames[0] != null)
+                {
+                    return _data.Vfx.PlasmaCrescentFrames[0];
+                }
+
+                return _pixelCrescent != null ? _pixelCrescent : (_pixelCrescent = BuildPixelCrescent());
+            }
+        }
 
         internal static void WarmAll()
         {
-            _ = SoftGlow;
-            _ = SoftRing;
+            _ = TelegraphChevron;
+            _ = TelegraphStarburst;
+            _ = TelegraphHatchedDisc;
+            _ = TelegraphSafeRing;
             _ = SoftColumn;
             _ = CrescentBlade;
         }
 
-        private static Sprite BuildSoftGlow()
-        {
-            const int size = 64;
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                name = "P2_ProcSoftGlow",
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp,
-                hideFlags = HideFlags.HideAndDontSave
-            };
-
-            var pixels = new Color32[size * size];
-            float inv = 1f / (size - 1);
-            for (int y = 0; y < size; y++)
-            {
-                float ny = y * inv * 2f - 1f;
-                for (int x = 0; x < size; x++)
-                {
-                    float nx = x * inv * 2f - 1f;
-                    float r = Mathf.Sqrt(nx * nx + ny * ny);
-                    float a = r >= 1f ? 0f : Mathf.Pow(1f - r, 2.2f);
-                    byte ab = (byte)Mathf.RoundToInt(Mathf.Clamp01(a) * 255f);
-                    pixels[y * size + x] = new Color32(255, 255, 255, ab);
-                }
-            }
-
-            tex.SetPixels32(pixels);
-            tex.Apply(false, true);
-            var sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size, 0, SpriteMeshType.FullRect);
-            sprite.name = "P2_ProcSoftGlow_Spr";
-            sprite.hideFlags = HideFlags.HideAndDontSave;
-            return sprite;
-        }
-
-        private static Sprite BuildSoftRing()
-        {
-            const int size = 64;
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                name = "P2_ProcSoftRing",
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp,
-                hideFlags = HideFlags.HideAndDontSave
-            };
-
-            var pixels = new Color32[size * size];
-            float inv = 1f / (size - 1);
-            for (int y = 0; y < size; y++)
-            {
-                float ny = y * inv * 2f - 1f;
-                for (int x = 0; x < size; x++)
-                {
-                    float nx = x * inv * 2f - 1f;
-                    float r = Mathf.Sqrt(nx * nx + ny * ny);
-                    if (r >= 1f)
-                    {
-                        pixels[y * size + x] = new Color32(255, 255, 255, 0);
-                        continue;
-                    }
-
-                    float band = (r - 0.78f) / 0.095f;
-                    float ring = Mathf.Exp(-(band * band));
-                    float innerWash = r < 0.84f ? Mathf.Clamp01((r - 0.10f) / 0.74f) * 0.16f : 0f;
-                    float outerFade = Mathf.Clamp01((1f - r) / 0.12f);
-                    float a = Mathf.Clamp01((ring + innerWash) * outerFade);
-                    byte ab = (byte)Mathf.RoundToInt(a * 255f);
-                    pixels[y * size + x] = new Color32(255, 255, 255, ab);
-                }
-            }
-
-            tex.SetPixels32(pixels);
-            tex.Apply(false, true);
-            var sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size, 0, SpriteMeshType.FullRect);
-            sprite.name = "P2_ProcSoftRing_Spr";
-            sprite.hideFlags = HideFlags.HideAndDontSave;
-            return sprite;
-        }
-
-        private static Sprite BuildSoftColumn()
+        private static Sprite BuildPixelStarburst()
         {
             const int size = 32;
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                name = "P2_ProcSoftColumn",
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp,
-                hideFlags = HideFlags.HideAndDontSave
-            };
-
             var pixels = new Color32[size * size];
-            float inv = 1f / (size - 1);
+            int c = size / 2;
             for (int y = 0; y < size; y++)
             {
-                float v = y * inv;
-                float bottomFeather = Mathf.Clamp01(v / 0.06f);
-                float topFade = v > 0.68f ? Mathf.Clamp01((1f - v) / 0.32f) : 1f;
-                float vMask = bottomFeather * topFade;
+                int dy = y - c;
+                int ady = Mathf.Abs(dy);
                 for (int x = 0; x < size; x++)
                 {
-                    float u = x * inv;
-                    float hMask = Mathf.Pow(Mathf.Sin(u * Mathf.PI), 2.1f);
-                    byte ab = (byte)Mathf.RoundToInt(Mathf.Clamp01(hMask * vMask) * 255f);
-                    pixels[y * size + x] = new Color32(255, 255, 255, ab);
+                    int dx = x - c;
+                    int adx = Mathf.Abs(dx);
+                    int r2 = dx * dx + dy * dy;
+                    bool onCore = r2 <= 20;
+                    bool onCardinal = (adx <= 1 && ady <= 14) || (ady <= 1 && adx <= 14);
+                    bool onDiagonal = Mathf.Abs(adx - ady) <= 1 && adx <= 10;
+                    bool lit = onCore || onCardinal || onDiagonal;
+                    pixels[y * size + x] = lit ? new Color32(255, 255, 255, 255) : new Color32(0, 0, 0, 0);
                 }
             }
 
-            tex.SetPixels32(pixels);
-            tex.Apply(false, true);
-            var sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size, 0, SpriteMeshType.FullRect);
-            sprite.name = "P2_ProcSoftColumn_Spr";
-            sprite.hideFlags = HideFlags.HideAndDontSave;
-            return sprite;
+            return CreatePointSprite("P2_PixelStarburst", size, pixels);
         }
 
-        private static Sprite BuildCrescentBlade()
+        private static Sprite BuildPixelSafeRing()
         {
-            const int size = 64;
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            const int size = 32;
+            var pixels = new Color32[size * size];
+            float c = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
             {
-                name = "P2_ProcCrescentBlade",
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp,
-                hideFlags = HideFlags.HideAndDontSave
-            };
+                float dy = y - c;
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - c;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float ang = Mathf.Atan2(dy, dx);
+                    int sector = Mathf.FloorToInt((ang + Mathf.PI) / (Mathf.PI / 8f));
+                    bool dashOn = (sector & 1) == 0;
+                    bool outerRing = r >= 13.5f && r <= 15.2f && dashOn;
+                    bool innerRing = r >= 10.5f && r <= 11.7f && !dashOn;
+                    pixels[y * size + x] = (outerRing || innerRing)
+                        ? new Color32(255, 255, 255, 255)
+                        : new Color32(0, 0, 0, 0);
+                }
+            }
 
+            return CreatePointSprite("P2_PixelSafeRing", size, pixels);
+        }
+
+        private static Sprite BuildPixelHatchedDisc()
+        {
+            const int size = 32;
+            var pixels = new Color32[size * size];
+            float c = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                float dy = y - c;
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - c;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    bool onRim = r >= 11.5f && r <= 13.0f;
+                    bool onHatch = r < 11.5f && (((x + y) % 4) == 0);
+                    bool onSpike = r > 13.0f && r <= 15.2f && (Mathf.Abs(dx) <= 1.2f || Mathf.Abs(dy) <= 1.2f || Mathf.Abs(Mathf.Abs(dx) - Mathf.Abs(dy)) <= 1.1f);
+                    pixels[y * size + x] = (onRim || onHatch || onSpike)
+                        ? new Color32(255, 255, 255, 255)
+                        : new Color32(0, 0, 0, 0);
+                }
+            }
+
+            return CreatePointSprite("P2_PixelHatchedDisc", size, pixels);
+        }
+
+        private static Sprite BuildPixelChevron()
+        {
+            const int size = 32;
+            var pixels = new Color32[size * size];
+            int cx = size / 2;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    int adx = Mathf.Abs(x - cx);
+                    int upperArm = y - 16;
+                    int lowerArm = y - 6;
+                    bool topChevron = upperArm >= 0 && upperArm <= 12 && Mathf.Abs(adx - upperArm) <= 2;
+                    bool botChevron = lowerArm >= 0 && lowerArm <= 10 && Mathf.Abs(adx - lowerArm) <= 2;
+                    pixels[y * size + x] = (topChevron || botChevron)
+                        ? new Color32(255, 255, 255, 255)
+                        : new Color32(0, 0, 0, 0);
+                }
+            }
+
+            return CreatePointSprite("P2_PixelChevron", size, pixels);
+        }
+
+        private static Sprite BuildPixelColumn()
+        {
+            const int size = 32;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool core = x >= 12 && x <= 19;
+                    bool flank = (x == 9 || x == 22) && ((y & 1) == 0);
+                    pixels[y * size + x] = (core || flank)
+                        ? new Color32(255, 255, 255, 255)
+                        : new Color32(0, 0, 0, 0);
+                }
+            }
+
+            return CreatePointSprite("P2_PixelColumn", size, pixels);
+        }
+
+        private static Sprite BuildPixelCrescent()
+        {
+            const int size = 32;
             var pixels = new Color32[size * size];
             float inv = 1f / (size - 1);
             for (int y = 0; y < size; y++)
             {
                 float ny = y * inv * 2f - 1f;
-                float absY = Mathf.Abs(ny);
-                float tipMask = Mathf.Clamp01((0.96f - absY) / 0.14f);
-                float outerX = 0.88f - 0.86f * ny * ny;
-                float innerX = 0.16f - 0.96f * ny * ny;
+                float outerX = 0.86f - 0.88f * ny * ny;
+                float innerX = 0.24f - 0.96f * ny * ny;
                 for (int x = 0; x < size; x++)
                 {
                     float nx = x * inv * 2f - 1f;
-                    if (tipMask <= 0f || nx > outerX + 0.08f || nx < innerX - 0.08f)
-                    {
-                        pixels[y * size + x] = new Color32(255, 255, 255, 0);
-                        continue;
-                    }
-
-                    float leadEdge = Mathf.Clamp01((outerX - nx) / 0.10f + 0.5f);
-                    float backEdge = Mathf.Clamp01((nx - innerX) / 0.24f);
-                    float edgeBoost = Mathf.Clamp01((nx - innerX) / Mathf.Max(0.08f, outerX - innerX));
-                    float alpha = Mathf.Clamp01(leadEdge * backEdge * tipMask * (0.45f + 0.55f * edgeBoost));
-                    byte rgb = (byte)Mathf.RoundToInt(Mathf.Lerp(215f, 255f, edgeBoost));
-                    byte ab = (byte)Mathf.RoundToInt(alpha * 255f);
-                    pixels[y * size + x] = new Color32(rgb, rgb, rgb, ab);
+                    bool inside = Mathf.Abs(ny) <= 0.90f && nx <= outerX && nx >= innerX;
+                    pixels[y * size + x] = inside
+                        ? new Color32(255, 255, 255, 255)
+                        : new Color32(0, 0, 0, 0);
                 }
             }
+
+            return CreatePointSprite("P2_PixelCrescent", size, pixels);
+        }
+
+        private static Sprite CreatePointSprite(string name, int size, Color32[] pixels)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = name,
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave
+            };
 
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
             var sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size, 0, SpriteMeshType.FullRect);
-            sprite.name = "P2_ProcCrescentBlade_Spr";
+            sprite.name = name + "_Spr";
             sprite.hideFlags = HideFlags.HideAndDontSave;
             return sprite;
         }
     }
 
     /// <summary>
-    /// Prewarmed zero-GC combat impact sparks, muzzle flash, dive slam ring, and Cross-Rend wall-anchor charge flare.
-    /// Lives under the pool root (never adds LineRenderers under EclipseBladeProjectile or counts toward PoolLane caps).
+    /// Prewarmed zero-GC combat impact sparks, muzzle flash, dive slam burst, and Cross-Rend wall-anchor charge flare.
+    /// Uses 100% FilterMode.Point pixel sprites and VfxSpawner pixel definitions when wired.
     /// </summary>
     internal sealed class CombatBurstVfxPool
     {
@@ -806,10 +1248,31 @@ namespace DeadCells.BossDeath
         private readonly LineRenderer _wallAnchorSpikeUp;
         private readonly LineRenderer _wallAnchorSpikeDown;
 
-        internal CombatBurstVfxPool(Transform parent, Material additiveMat, int sortingLayerId)
+        private BossDeathPhase2Data _data;
+        private VfxSpawner _vfxSpawner;
+
+        internal CombatBurstVfxPool(
+            Transform parent,
+            Material additiveMat,
+            Material darkBackingMat,
+            Material lightningArcMat,
+            Material fxAlphaMat,
+            Sprite starburstSprite,
+            Sprite safeRingSprite,
+            BossDeathPhase2Data data,
+            VfxSpawner vfxSpawner,
+            int sortingLayerId)
         {
+            _data = data;
+            _vfxSpawner = vfxSpawner;
+
             var root = new GameObject("P2_CombatBurstVfx");
             root.transform.SetParent(parent, false);
+
+            Material spriteMat = fxAlphaMat != null ? fxAlphaMat : additiveMat;
+            Material sparkMat = lightningArcMat != null ? lightningArcMat : additiveMat;
+            Sprite flashSprite = starburstSprite != null ? starburstSprite : Phase2VfxProceduralSprites.TelegraphStarburst;
+            Sprite ringSprite = safeRingSprite != null ? safeRingSprite : Phase2VfxProceduralSprites.TelegraphSafeRing;
 
             for (int i = 0; i < SlotCount; i++)
             {
@@ -820,25 +1283,86 @@ namespace DeadCells.BossDeath
                     SparkLengths = new float[SparksPerSlot]
                 };
 
-                slot.Flash = CreateSprite(root.transform, $"P2_BurstFlash_{i}", Phase2VfxProceduralSprites.SoftGlow, additiveMat, sortingLayerId, 18);
-                slot.Ring = CreateSprite(root.transform, $"P2_BurstRing_{i}", Phase2VfxProceduralSprites.SoftRing, additiveMat, sortingLayerId, 19);
+                slot.Flash = CreateSprite(root.transform, $"P2_BurstFlash_{i}", flashSprite, spriteMat, sortingLayerId, 18);
+                slot.Ring = CreateSprite(root.transform, $"P2_BurstRing_{i}", ringSprite, spriteMat, sortingLayerId, 19);
 
                 for (int s = 0; s < SparksPerSlot; s++)
                 {
-                    slot.Sparks[s] = CreateLine(root.transform, $"P2_BurstSpark_{i}_{s}", additiveMat, sortingLayerId, 20, 2);
+                    slot.Sparks[s] = CreateLine(root.transform, $"P2_BurstSpark_{i}_{s}", sparkMat, sortingLayerId, 20, 2);
                 }
 
                 _slots[i] = slot;
             }
 
-            _wallAnchorGlow = CreateSprite(root.transform, "P2_WallAnchorGlow", Phase2VfxProceduralSprites.SoftGlow, additiveMat, sortingLayerId, 17);
-            _wallAnchorRing = CreateSprite(root.transform, "P2_WallAnchorRing", Phase2VfxProceduralSprites.SoftRing, additiveMat, sortingLayerId, 18);
-            _wallAnchorSpikeUp = CreateLine(root.transform, "P2_WallAnchorSpikeUp", additiveMat, sortingLayerId, 19, 2);
-            _wallAnchorSpikeDown = CreateLine(root.transform, "P2_WallAnchorSpikeDown", additiveMat, sortingLayerId, 19, 2);
+            _wallAnchorGlow = CreateSprite(root.transform, "P2_WallAnchorGlow", flashSprite, spriteMat, sortingLayerId, 17);
+            _wallAnchorRing = CreateSprite(root.transform, "P2_WallAnchorRing", ringSprite, spriteMat, sortingLayerId, 18);
+            _wallAnchorSpikeUp = CreateLine(root.transform, "P2_WallAnchorSpikeUp", sparkMat, sortingLayerId, 19, 2);
+            _wallAnchorSpikeDown = CreateLine(root.transform, "P2_WallAnchorSpikeDown", sparkMat, sortingLayerId, 19, 2);
+        }
+
+        internal void ApplyServices(
+            Material additiveMat,
+            Material darkBackingMat,
+            Material lightningArcMat,
+            Material fxAlphaMat,
+            Sprite starburstSprite,
+            Sprite safeRingSprite,
+            BossDeathPhase2Data data,
+            VfxSpawner vfxSpawner)
+        {
+            _data = data;
+            _vfxSpawner = vfxSpawner;
+
+            Material spriteMat = fxAlphaMat != null ? fxAlphaMat : additiveMat;
+            Material sparkMat = lightningArcMat != null ? lightningArcMat : additiveMat;
+
+            for (int i = 0; i < SlotCount; i++)
+            {
+                BurstSlot slot = _slots[i];
+                if (slot.Flash != null)
+                {
+                    if (starburstSprite != null) slot.Flash.sprite = starburstSprite;
+                    if (spriteMat != null) slot.Flash.sharedMaterial = spriteMat;
+                }
+
+                if (slot.Ring != null)
+                {
+                    if (safeRingSprite != null) slot.Ring.sprite = safeRingSprite;
+                    if (spriteMat != null) slot.Ring.sharedMaterial = spriteMat;
+                }
+
+                for (int s = 0; s < SparksPerSlot; s++)
+                {
+                    if (slot.Sparks[s] != null && sparkMat != null)
+                    {
+                        slot.Sparks[s].sharedMaterial = sparkMat;
+                    }
+                }
+            }
+
+            if (_wallAnchorGlow != null)
+            {
+                if (starburstSprite != null) _wallAnchorGlow.sprite = starburstSprite;
+                if (spriteMat != null) _wallAnchorGlow.sharedMaterial = spriteMat;
+            }
+
+            if (_wallAnchorRing != null)
+            {
+                if (safeRingSprite != null) _wallAnchorRing.sprite = safeRingSprite;
+                if (spriteMat != null) _wallAnchorRing.sharedMaterial = spriteMat;
+            }
+
+            if (_wallAnchorSpikeUp != null && sparkMat != null) _wallAnchorSpikeUp.sharedMaterial = sparkMat;
+            if (_wallAnchorSpikeDown != null && sparkMat != null) _wallAnchorSpikeDown.sharedMaterial = sparkMat;
         }
 
         internal void PlayMuzzleBurst(Vector2 origin, Vector2 direction)
         {
+            if (_vfxSpawner != null && _data != null && _data.Vfx != null && _data.Vfx.LightningSparksVfx != null)
+            {
+                _vfxSpawner.Play(_data.Vfx.LightningSparksVfx, new Vector3(origin.x, origin.y, 0f), flipX: direction.x < 0f);
+            }
+
             PlayBurst(
                 origin,
                 direction.sqrMagnitude > 0.001f ? direction.normalized : Vector2.right,
@@ -852,6 +1376,11 @@ namespace DeadCells.BossDeath
 
         internal void PlayWallImpactBurst(Vector2 hitPos, Vector2 inwardNormal)
         {
+            if (_vfxSpawner != null && _data != null && _data.Vfx != null && _data.Vfx.LightningSparksVfx != null)
+            {
+                _vfxSpawner.Play(_data.Vfx.LightningSparksVfx, new Vector3(hitPos.x, hitPos.y, 0f), flipX: inwardNormal.x < 0f);
+            }
+
             PlayBurst(
                 hitPos,
                 inwardNormal.sqrMagnitude > 0.001f ? inwardNormal.normalized : Vector2.left,
@@ -865,6 +1394,15 @@ namespace DeadCells.BossDeath
 
         internal void PlayDiveImpactBurst(Vector2 floorPos, float impactWidth)
         {
+            if (_vfxSpawner != null && _data != null && _data.Vfx != null)
+            {
+                VfxDefinition slamDef = _data.Vfx.DiveSlamVfx != null ? _data.Vfx.DiveSlamVfx : _data.Vfx.LightningSparksVfx;
+                if (slamDef != null)
+                {
+                    _vfxSpawner.Play(slamDef, new Vector3(floorPos.x, floorPos.y, 0f));
+                }
+            }
+
             PlayBurst(
                 new Vector2(floorPos.x, floorPos.y + 0.10f),
                 Vector2.up,
@@ -920,9 +1458,9 @@ namespace DeadCells.BossDeath
             if (_wallAnchorGlow != null)
             {
                 _wallAnchorGlow.transform.position = new Vector3(wallPos.x, wallPos.y, 0f);
-                float gScale = Mathf.Lerp(0.75f, 1.65f, p);
-                _wallAnchorGlow.transform.localScale = new Vector3(gScale * 0.80f, gScale * 1.15f, 1f);
-                _wallAnchorGlow.color = new Color(0.92f, 0.28f, 0.32f, Mathf.Lerp(0.14f, 0.36f, p) * glare);
+                float gScale = Mathf.Lerp(0.75f, 1.50f, p);
+                ApplySpriteScale(_wallAnchorGlow, gScale * 0.85f, gScale * 1.15f);
+                _wallAnchorGlow.color = new Color(0.92f, 0.28f, 0.32f, Mathf.Lerp(0.24f, 0.55f, p) * glare);
                 _wallAnchorGlow.enabled = true;
             }
 
@@ -930,8 +1468,8 @@ namespace DeadCells.BossDeath
             {
                 _wallAnchorRing.transform.position = new Vector3(wallPos.x, wallPos.y, 0f);
                 float rScale = Mathf.Lerp(1.35f, 0.52f, p);
-                _wallAnchorRing.transform.localScale = new Vector3(rScale * 0.55f, rScale * 1.25f, 1f);
-                _wallAnchorRing.color = new Color(1.0f, 0.82f, 0.42f, Mathf.Lerp(0.32f, 0.84f, p) * glare);
+                ApplySpriteScale(_wallAnchorRing, rScale * 0.55f, rScale * 1.25f);
+                _wallAnchorRing.color = new Color(1.0f, 0.82f, 0.42f, Mathf.Lerp(0.36f, 0.88f, p) * glare);
                 _wallAnchorRing.enabled = true;
             }
 
@@ -986,9 +1524,9 @@ namespace DeadCells.BossDeath
             if (lr == null) return;
             lr.SetPosition(0, new Vector3(origin.x, origin.y, 0f));
             lr.SetPosition(1, new Vector3(origin.x + dir.x * len, origin.y + dir.y * len, 0f));
-            lr.startWidth = Mathf.Lerp(0.05f, 0.11f, p);
-            lr.endWidth = 0.015f;
-            lr.startColor = new Color(1.0f, 0.94f, 0.72f, Mathf.Lerp(0.35f, 0.90f, p) * glare);
+            lr.startWidth = Mathf.Lerp(0.06f, 0.14f, p);
+            lr.endWidth = 0.02f;
+            lr.startColor = new Color(1.0f, 0.94f, 0.72f, Mathf.Lerp(0.38f, 0.92f, p) * glare);
             lr.endColor = new Color(0.88f, 0.22f, 0.28f, 0f);
             lr.enabled = true;
         }
@@ -1004,9 +1542,9 @@ namespace DeadCells.BossDeath
             {
                 slot.Flash.transform.position = new Vector3(slot.Origin.x, slot.Origin.y, 0f);
                 float fSize = slot.Radius * Mathf.Lerp(0.55f, 1.35f, expand);
-                slot.Flash.transform.localScale = new Vector3(fSize, fSize * slot.AspectY, 1f);
+                ApplySpriteScale(slot.Flash, fSize, fSize * slot.AspectY);
                 Color c = slot.CoreColor;
-                c.a = Mathf.Min(0.38f, c.a * 0.42f) * decay * glare;
+                c.a = Mathf.Min(0.62f, c.a * 0.65f) * decay * glare;
                 slot.Flash.color = c;
                 slot.Flash.enabled = c.a > 0.01f;
             }
@@ -1015,7 +1553,7 @@ namespace DeadCells.BossDeath
             {
                 slot.Ring.transform.position = new Vector3(slot.Origin.x, slot.Origin.y, 0f);
                 float rSize = slot.Radius * Mathf.Lerp(0.45f, 2.05f, expand);
-                slot.Ring.transform.localScale = new Vector3(rSize, rSize * slot.AspectY, 1f);
+                ApplySpriteScale(slot.Ring, rSize, rSize * slot.AspectY);
                 Color c = Color.Lerp(slot.CoreColor, slot.RimColor, expand);
                 c.a = Mathf.Min(0.86f, c.a) * decay * glare;
                 slot.Ring.color = c;
@@ -1055,6 +1593,17 @@ namespace DeadCells.BossDeath
             }
         }
 
+        internal static void ApplySpriteScale(SpriteRenderer sr, float targetWidth, float targetHeight)
+        {
+            if (sr == null) return;
+            Sprite sprite = sr.sprite;
+            float sw = sprite != null ? sprite.bounds.size.x : 1f;
+            float sh = sprite != null ? sprite.bounds.size.y : 1f;
+            float sx = sw > 1e-4f ? targetWidth / sw : targetWidth;
+            float sy = sh > 1e-4f ? targetHeight / sh : targetHeight;
+            sr.transform.localScale = new Vector3(sx, sy, 1f);
+        }
+
         internal static SpriteRenderer CreateSprite(Transform parent, string name, Sprite sprite, Material mat, int sortingLayerId, int order)
         {
             var go = new GameObject(name);
@@ -1079,6 +1628,7 @@ namespace DeadCells.BossDeath
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             lr.receiveShadows = false;
             lr.useWorldSpace = true;
+            lr.textureMode = LineTextureMode.Stretch;
             lr.numCapVertices = 2;
             lr.numCornerVertices = 2;
             lr.positionCount = count;
@@ -1089,14 +1639,15 @@ namespace DeadCells.BossDeath
 
     /// <summary>
     /// Prewarmed zero-GC horizontal plasma floor wave visual for Eclipse Judgement Beat 2 (FloorY..FloorY+2.5u).
-    /// Renders feathered additive crimson-gold plasma haze + 3 crackling jagged horizontal lightning arcs + FloorY skim sparks.
-    /// Zero hard progress-bar boxes; preserves Hero silhouette legibility cleanly.
+    /// Renders a #07040C void-backed horizontal StormLightningArc2D plasma beam, tiled dashed telegraph rail,
+    /// crackling crest arcs, and FloorY skim sparks with zero soft-gradient blobs.
     /// </summary>
     internal sealed class EclipseFloorSweepVfx
     {
         private const int WavePointCount = 18;
         private const int SkimSparkCount = 4;
 
+        private static readonly Color DarkBackingColor = new Color32(7, 4, 12, 224); // #07040C void backing
         private static readonly float[] JaggedOffsetsA =
         {
             0f, 0.18f, -0.22f, 0.26f, -0.16f, 0.28f, -0.24f, 0.19f, -0.27f,
@@ -1109,19 +1660,17 @@ namespace DeadCells.BossDeath
         };
         private static readonly float[] SkimSparkFracX = { 0.18f, 0.39f, 0.61f, 0.82f };
 
-        private readonly SpriteRenderer _bandGlow;
-        private readonly SpriteRenderer _floorSkimGlow;
+        private readonly LineRenderer _darkBackingLine;
         private readonly LineRenderer _topBoundLine;
         private readonly LineRenderer _floorScorchLine;
         private readonly LineRenderer _coreBeamLine;
-        private readonly LineRenderer _coronaBeamLine;
         private readonly LineRenderer _crestArcUpper;
         private readonly LineRenderer _crestArcLower;
         private readonly LineRenderer[] _skimSparks = new LineRenderer[SkimSparkCount];
-        private readonly Vector3[] _corePts = new Vector3[WavePointCount];
         private readonly Vector3[] _upperPts = new Vector3[WavePointCount];
         private readonly Vector3[] _lowerPts = new Vector3[WavePointCount];
 
+        private bool _hasDashedRailMat;
         private bool _isTelegraph;
         private bool _isSweeping;
         private bool _useAltJagged;
@@ -1134,23 +1683,69 @@ namespace DeadCells.BossDeath
 
         internal bool IsActive => _isTelegraph || _isSweeping;
 
-        internal EclipseFloorSweepVfx(Transform parent, Material additiveMat, int sortingLayerId)
+        internal EclipseFloorSweepVfx(
+            Transform parent,
+            Material additiveMat,
+            Material darkBackingMat,
+            Material dashedRailMat,
+            Material lightningArcMat,
+            Sprite starburstSprite,
+            int sortingLayerId)
         {
             var root = new GameObject("P2_EclipseFloorSweepVfx");
             root.transform.SetParent(parent, false);
 
-            _bandGlow = CombatBurstVfxPool.CreateSprite(root.transform, "P2_FloorSweepBand", Phase2VfxProceduralSprites.SoftGlow, additiveMat, sortingLayerId, 13);
-            _floorSkimGlow = CombatBurstVfxPool.CreateSprite(root.transform, "P2_FloorSweepSkimGlow", Phase2VfxProceduralSprites.SoftGlow, additiveMat, sortingLayerId, 14);
-            _topBoundLine = CombatBurstVfxPool.CreateLine(root.transform, "P2_FloorSweepTopEdge", additiveMat, sortingLayerId, 15, 2);
-            _floorScorchLine = CombatBurstVfxPool.CreateLine(root.transform, "P2_FloorSweepFloorSeam", additiveMat, sortingLayerId, 15, WavePointCount);
-            _coronaBeamLine = CombatBurstVfxPool.CreateLine(root.transform, "P2_FloorSweepCorona", additiveMat, sortingLayerId, 16, WavePointCount);
+            Material backingMat = darkBackingMat != null ? darkBackingMat : additiveMat;
+            Material railMat = dashedRailMat != null ? dashedRailMat : additiveMat;
+            Material arcMat = lightningArcMat != null ? lightningArcMat : additiveMat;
+            _hasDashedRailMat = dashedRailMat != null;
+
+            _darkBackingLine = CombatBurstVfxPool.CreateLine(root.transform, "P2_FloorSweepBacking", backingMat, sortingLayerId, 14, 2);
+            _topBoundLine = CombatBurstVfxPool.CreateLine(root.transform, "P2_FloorSweepTopEdge", railMat, sortingLayerId, 15, 2);
+            _topBoundLine.textureMode = _hasDashedRailMat ? LineTextureMode.Tile : LineTextureMode.Stretch;
+            _floorScorchLine = CombatBurstVfxPool.CreateLine(root.transform, "P2_FloorSweepFloorSeam", arcMat, sortingLayerId, 15, WavePointCount);
             _crestArcUpper = CombatBurstVfxPool.CreateLine(root.transform, "P2_FloorSweepCrestUp", additiveMat, sortingLayerId, 17, WavePointCount);
             _crestArcLower = CombatBurstVfxPool.CreateLine(root.transform, "P2_FloorSweepCrestLow", additiveMat, sortingLayerId, 17, WavePointCount);
-            _coreBeamLine = CombatBurstVfxPool.CreateLine(root.transform, "P2_FloorSweepCore", additiveMat, sortingLayerId, 18, WavePointCount);
+            _coreBeamLine = CombatBurstVfxPool.CreateLine(root.transform, "P2_FloorSweepCore", arcMat, sortingLayerId, 18, 2);
+            _coreBeamLine.textureMode = LineTextureMode.Stretch;
 
             for (int i = 0; i < SkimSparkCount; i++)
             {
-                _skimSparks[i] = CombatBurstVfxPool.CreateLine(root.transform, $"P2_FloorSkimSpark_{i}", additiveMat, sortingLayerId, 19, 2);
+                _skimSparks[i] = CombatBurstVfxPool.CreateLine(root.transform, $"P2_FloorSkimSpark_{i}", arcMat, sortingLayerId, 19, 2);
+            }
+        }
+
+        internal void ApplyMaterials(
+            Material additiveMat,
+            Material darkBackingMat,
+            Material dashedRailMat,
+            Material lightningArcMat,
+            Sprite starburstSprite)
+        {
+            Material backingMat = darkBackingMat != null ? darkBackingMat : additiveMat;
+            Material railMat = dashedRailMat != null ? dashedRailMat : additiveMat;
+            Material arcMat = lightningArcMat != null ? lightningArcMat : additiveMat;
+            _hasDashedRailMat = dashedRailMat != null;
+
+            if (_darkBackingLine != null && backingMat != null) _darkBackingLine.sharedMaterial = backingMat;
+            if (_topBoundLine != null)
+            {
+                if (railMat != null) _topBoundLine.sharedMaterial = railMat;
+                _topBoundLine.textureMode = _hasDashedRailMat ? LineTextureMode.Tile : LineTextureMode.Stretch;
+            }
+
+            if (_floorScorchLine != null && arcMat != null) _floorScorchLine.sharedMaterial = arcMat;
+            if (_coreBeamLine != null && arcMat != null)
+            {
+                _coreBeamLine.sharedMaterial = arcMat;
+                _coreBeamLine.textureMode = LineTextureMode.Stretch;
+            }
+
+            if (_crestArcUpper != null && additiveMat != null) _crestArcUpper.sharedMaterial = additiveMat;
+            if (_crestArcLower != null && additiveMat != null) _crestArcLower.sharedMaterial = additiveMat;
+            for (int i = 0; i < SkimSparkCount; i++)
+            {
+                if (_skimSparks[i] != null && arcMat != null) _skimSparks[i].sharedMaterial = arcMat;
             }
         }
 
@@ -1228,11 +1823,9 @@ namespace DeadCells.BossDeath
         {
             _isTelegraph = false;
             _isSweeping = false;
-            if (_bandGlow != null) _bandGlow.enabled = false;
-            if (_floorSkimGlow != null) _floorSkimGlow.enabled = false;
+            if (_darkBackingLine != null) _darkBackingLine.enabled = false;
             if (_topBoundLine != null) _topBoundLine.enabled = false;
             if (_floorScorchLine != null) _floorScorchLine.enabled = false;
-            if (_coronaBeamLine != null) _coronaBeamLine.enabled = false;
             if (_coreBeamLine != null) _coreBeamLine.enabled = false;
             if (_crestArcUpper != null) _crestArcUpper.enabled = false;
             if (_crestArcLower != null) _crestArcLower.enabled = false;
@@ -1244,11 +1837,24 @@ namespace DeadCells.BossDeath
 
         private void RebuildSweepGeometry(bool useAlt)
         {
-            float[] jagA = useAlt ? JaggedOffsetsB : JaggedOffsetsA;
             float[] jagB = useAlt ? JaggedOffsetsA : JaggedOffsetsB;
-            float midY = _floorY + _height * 0.46f;
+            float midY = _floorY + _height * 0.48f;
             float upperY = _floorY + _height * 0.80f;
             float lowerY = _floorY + _height * 0.16f;
+
+            if (_coreBeamLine != null)
+            {
+                _coreBeamLine.positionCount = 2;
+                _coreBeamLine.SetPosition(0, new Vector3(_leftX, midY, 0f));
+                _coreBeamLine.SetPosition(1, new Vector3(_rightX, midY, 0f));
+            }
+
+            if (_darkBackingLine != null)
+            {
+                _darkBackingLine.positionCount = 2;
+                _darkBackingLine.SetPosition(0, new Vector3(_leftX, midY, 0f));
+                _darkBackingLine.SetPosition(1, new Vector3(_rightX, midY, 0f));
+            }
 
             for (int i = 0; i < WavePointCount; i++)
             {
@@ -1256,13 +1862,10 @@ namespace DeadCells.BossDeath
                 float x = Mathf.Lerp(_leftX, _rightX, u);
                 float env = Mathf.Sin(u * Mathf.PI);
                 float centerCrest = env * 0.18f;
-                _corePts[i] = new Vector3(x, midY + centerCrest + jagA[i] * 0.95f, 0f);
-                _upperPts[i] = new Vector3(x, Mathf.Min(_floorY + _height, upperY + centerCrest + jagB[i] * 1.15f), 0f);
+                _upperPts[i] = new Vector3(x, Mathf.Min(_floorY + _height, upperY + centerCrest + jagB[i] * 1.10f), 0f);
                 _lowerPts[i] = new Vector3(x, Mathf.Max(_floorY + 0.08f, lowerY + jagB[i] * 0.72f), 0f);
             }
 
-            if (_coreBeamLine != null) _coreBeamLine.SetPositions(_corePts);
-            if (_coronaBeamLine != null) _coronaBeamLine.SetPositions(_corePts);
             if (_crestArcUpper != null) _crestArcUpper.SetPositions(_upperPts);
             if (_crestArcLower != null) _crestArcLower.SetPositions(_lowerPts);
             if (_floorScorchLine != null) _floorScorchLine.SetPositions(_lowerPts);
@@ -1270,55 +1873,38 @@ namespace DeadCells.BossDeath
 
         private void ApplyTelegraph(float t)
         {
-            float span = Mathf.Max(2f, _rightX - _leftX);
-            float centerX = (_leftX + _rightX) * 0.5f;
             // Strictly 2.0 Hz smooth breathing (WCAG <= 3 Hz)
             float pulse = 0.82f + 0.18f * Mathf.Sin(_elapsed * (Mathf.PI * 4.0f));
             float ramp = Mathf.Lerp(0.45f, 1.0f, t) * pulse;
             float glare = Mathf.Lerp(0.50f, 1f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
 
-            if (_bandGlow != null)
-            {
-                _bandGlow.transform.position = new Vector3(centerX, _floorY + _height * 0.45f, 0f);
-                _bandGlow.transform.rotation = Quaternion.identity;
-                _bandGlow.transform.localScale = new Vector3(span * 1.06f, _height * 1.10f, 1f);
-                _bandGlow.color = new Color(0.86f, 0.22f, 0.28f, Mathf.Lerp(0.06f, 0.16f, t) * pulse * glare);
-                _bandGlow.enabled = true;
-            }
+            Color backing = DarkBackingColor;
+            backing.a = Mathf.Lerp(0.18f, 0.40f, t) * glare;
+            SetHorizontalLine(_darkBackingLine, _leftX, _rightX, _floorY + _height * 0.5f, _height * 0.92f, backing, backing);
 
-            if (_floorSkimGlow != null)
-            {
-                _floorSkimGlow.transform.position = new Vector3(centerX, _floorY + 0.28f, 0f);
-                _floorSkimGlow.transform.rotation = Quaternion.identity;
-                _floorSkimGlow.transform.localScale = new Vector3(span * 1.04f, 0.95f, 1f);
-                _floorSkimGlow.color = new Color(1.0f, 0.68f, 0.28f, Mathf.Lerp(0.10f, 0.24f, t) * pulse * glare);
-                _floorSkimGlow.enabled = true;
-            }
-
-            // Thin height-boundary warning wire + floor-skim crackle guide (no boxy progress bar)
-            SetHorizontalLine(_topBoundLine, _leftX, _rightX, _floorY + _height, Mathf.Lerp(0.045f, 0.085f, t),
-                new Color(0.95f, 0.26f, 0.28f, 0.56f * ramp), new Color(1.0f, 0.72f, 0.34f, 0.56f * ramp));
+            // Crisp dashed top boundary warning rail
+            SetHorizontalLine(_topBoundLine, _leftX, _rightX, _floorY + _height, Mathf.Lerp(0.08f, 0.15f, t),
+                new Color(0.95f, 0.26f, 0.28f, 0.72f * ramp), new Color(1.0f, 0.72f, 0.34f, 0.72f * ramp));
 
             for (int i = 0; i < WavePointCount; i++)
             {
                 float u = (float)i / (WavePointCount - 1);
                 float x = Mathf.Lerp(_leftX, _rightX, u);
                 float jag = JaggedOffsetsA[i] * Mathf.Lerp(0.18f, 0.42f, t);
-                _lowerPts[i] = new Vector3(x, Mathf.Max(_floorY + 0.08f, _floorY + 0.22f + jag), 0f);
+                _lowerPts[i] = new Vector3(x, Mathf.Max(_floorY + 0.08f, _floorY + 0.24f + jag), 0f);
             }
 
             if (_floorScorchLine != null)
             {
                 _floorScorchLine.SetPositions(_lowerPts);
-                _floorScorchLine.startWidth = Mathf.Lerp(0.06f, 0.12f, t);
-                _floorScorchLine.endWidth = Mathf.Lerp(0.06f, 0.12f, t);
-                _floorScorchLine.startColor = new Color(1.0f, 0.78f, 0.36f, 0.80f * ramp);
-                _floorScorchLine.endColor = new Color(0.92f, 0.24f, 0.28f, 0.80f * ramp);
+                _floorScorchLine.startWidth = Mathf.Lerp(0.12f, 0.24f, t);
+                _floorScorchLine.endWidth = Mathf.Lerp(0.12f, 0.24f, t);
+                _floorScorchLine.startColor = new Color(1.0f, 0.78f, 0.36f, 0.84f * ramp);
+                _floorScorchLine.endColor = new Color(0.92f, 0.24f, 0.28f, 0.84f * ramp);
                 _floorScorchLine.enabled = true;
             }
 
             if (_coreBeamLine != null) _coreBeamLine.enabled = false;
-            if (_coronaBeamLine != null) _coronaBeamLine.enabled = false;
             if (_crestArcUpper != null) _crestArcUpper.enabled = false;
             if (_crestArcLower != null) _crestArcLower.enabled = false;
             for (int i = 0; i < SkimSparkCount; i++)
@@ -1331,63 +1917,43 @@ namespace DeadCells.BossDeath
         {
             float decay = (1f - t) * (1f - t);
             float expand = 1f - decay;
-            float span = Mathf.Max(2f, _rightX - _leftX);
-            float centerX = (_leftX + _rightX) * 0.5f;
             float flashScale = Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale);
             float coreAlpha = decay * Mathf.Lerp(0.55f, 1f, flashScale);
             float glareAlpha = decay * flashScale;
 
-            // Hide straight top guide line so sweep reads as pure organic plasma energy with zero box outline
             if (_topBoundLine != null) _topBoundLine.enabled = false;
             if (_floorScorchLine != null) _floorScorchLine.enabled = false;
 
-            if (_bandGlow != null)
+            if (_darkBackingLine != null)
             {
-                _bandGlow.transform.position = new Vector3(centerX, _floorY + _height * 0.50f, 0f);
-                _bandGlow.transform.rotation = Quaternion.identity;
-                _bandGlow.transform.localScale = new Vector3(span * 1.08f, _height * 1.18f, 1f);
-                _bandGlow.color = new Color(0.88f, 0.22f, 0.26f, 0.22f * glareAlpha);
-                _bandGlow.enabled = glareAlpha > 0.01f;
+                float backW = _height * Mathf.Lerp(0.32f, 0.86f, decay);
+                _darkBackingLine.startWidth = backW;
+                _darkBackingLine.endWidth = backW;
+                Color backing = DarkBackingColor;
+                backing.a *= coreAlpha;
+                _darkBackingLine.startColor = backing;
+                _darkBackingLine.endColor = backing;
+                _darkBackingLine.enabled = coreAlpha > 0.01f;
             }
 
-            if (_floorSkimGlow != null)
-            {
-                _floorSkimGlow.transform.position = new Vector3(centerX, _floorY + 0.34f, 0f);
-                _floorSkimGlow.transform.rotation = Quaternion.identity;
-                _floorSkimGlow.transform.localScale = new Vector3(span * 1.06f, 1.25f, 1f);
-                _floorSkimGlow.color = new Color(1.0f, 0.66f, 0.26f, 0.28f * glareAlpha);
-                _floorSkimGlow.enabled = glareAlpha > 0.01f;
-            }
-
-            // Jagged crimson-gold corona following the central crackling arc (NOT a flat bar!)
-            if (_coronaBeamLine != null)
-            {
-                _coronaBeamLine.startWidth = Mathf.Lerp(0.14f, 0.56f, decay);
-                _coronaBeamLine.endWidth = Mathf.Lerp(0.14f, 0.56f, decay);
-                _coronaBeamLine.startColor = new Color(0.84f, 0.18f, 0.26f, 0.48f * glareAlpha);
-                _coronaBeamLine.endColor = new Color(0.88f, 0.58f, 0.24f, 0.48f * glareAlpha);
-                _coronaBeamLine.enabled = glareAlpha > 0.01f;
-            }
-
-            // Razor-sharp white-gold crackling core bolt
+            // Horizontal StormLightningArc2D plasma beam
             if (_coreBeamLine != null)
             {
-                _coreBeamLine.startWidth = Mathf.Lerp(0.04f, 0.17f, decay);
-                _coreBeamLine.endWidth = Mathf.Lerp(0.04f, 0.17f, decay);
-                _coreBeamLine.startColor = new Color(1.0f, 0.98f, 0.90f, 0.96f * coreAlpha);
-                _coreBeamLine.endColor = new Color(1.0f, 0.82f, 0.40f, 0.96f * coreAlpha);
+                float beamW = _height * Mathf.Lerp(0.35f, 0.92f, decay);
+                _coreBeamLine.startWidth = beamW;
+                _coreBeamLine.endWidth = beamW;
+                _coreBeamLine.startColor = new Color(1.0f, 0.98f, 0.90f, 0.98f * coreAlpha);
+                _coreBeamLine.endColor = new Color(1.0f, 0.82f, 0.40f, 0.98f * coreAlpha);
                 _coreBeamLine.enabled = coreAlpha > 0.01f;
             }
 
-            // Upper & lower jagged crackling plasma crest arcs
-            ApplyWaveLine(_crestArcUpper, Mathf.Lerp(0.025f, 0.12f, decay),
+            ApplyWaveLine(_crestArcUpper, Mathf.Lerp(0.03f, 0.14f, decay),
                 new Color(1.0f, 0.86f, 0.44f, 0.86f * coreAlpha),
-                new Color(0.86f, 0.20f, 0.28f, 0.78f * coreAlpha));
-            ApplyWaveLine(_crestArcLower, Mathf.Lerp(0.03f, 0.13f, decay),
+                new Color(0.86f, 0.20f, 0.28f, 0.78f * glareAlpha));
+            ApplyWaveLine(_crestArcLower, Mathf.Lerp(0.035f, 0.14f, decay),
                 new Color(1.0f, 0.95f, 0.80f, 0.90f * coreAlpha),
-                new Color(0.92f, 0.30f, 0.26f, 0.82f * coreAlpha));
+                new Color(0.92f, 0.30f, 0.26f, 0.82f * glareAlpha));
 
-            // Grounded FloorY skim sparks kicking up along the floor sweep
             for (int i = 0; i < SkimSparkCount; i++)
             {
                 LineRenderer sp = _skimSparks[i];
@@ -1398,8 +1964,8 @@ namespace DeadCells.BossDeath
                 float tail = Mathf.Lerp(0.02f, 0.68f, expand);
                 sp.SetPosition(0, new Vector3(sx + dirX * tail, _floorY + 0.06f + tail * 0.42f, 0f));
                 sp.SetPosition(1, new Vector3(sx + dirX * dist, _floorY + 0.12f + dist * 0.58f, 0f));
-                sp.startWidth = 0.02f;
-                sp.endWidth = Mathf.Lerp(0.10f, 0.025f, expand);
+                sp.startWidth = 0.025f;
+                sp.endWidth = Mathf.Lerp(0.12f, 0.03f, expand);
                 sp.startColor = new Color(0.88f, 0.22f, 0.26f, 0f);
                 sp.endColor = new Color(1.0f, 0.94f, 0.74f, 0.92f * coreAlpha);
                 sp.enabled = coreAlpha > 0.02f;
@@ -1430,112 +1996,320 @@ namespace DeadCells.BossDeath
     }
 
     /// <summary>
-    /// Prewarmed zero-GC vertical plumb sightline, grounded floor reticle, and downward plunge wake for P2GuillotineDiveState.
+    /// Prewarmed zero-GC vertical twin dashed rails, chevron/starburst markers, and StormLightningArc2D plunge wake
+    /// for P2GuillotineDiveState. Tightens rail corridor width 1.0x -> 0.55x when dive X locks.
     /// </summary>
     internal sealed class DiveSightlineVfx
     {
+        private const float LockedWidthMultiplier = 0.55f;
+        private static readonly Color DarkBackingColor = new Color32(7, 4, 12, 224);
+
+        private readonly LineRenderer _plumbBacking;
         private readonly LineRenderer _plumbLine;
+        private readonly LineRenderer _railLeft;
+        private readonly LineRenderer _railRight;
+        private readonly LineRenderer _wakeBacking;
         private readonly LineRenderer _wakeCore;
-        private readonly LineRenderer _wakeCorona;
+        private readonly SpriteRenderer _zenithChevron;
         private readonly SpriteRenderer _floorReticle;
 
-        internal DiveSightlineVfx(Transform parent, Material additiveMat, int sortingLayerId)
+        internal DiveSightlineVfx(
+            Transform parent,
+            Material additiveMat,
+            Material darkBackingMat,
+            Material dashedRailMat,
+            Material lightningArcMat,
+            Material fxAlphaMat,
+            Sprite chevronSprite,
+            Sprite starburstSprite,
+            int sortingLayerId)
         {
             var root = new GameObject("P2_DiveSightlineVfx");
             root.transform.SetParent(parent, false);
 
+            Material backingMat = darkBackingMat != null ? darkBackingMat : additiveMat;
+            Material railMat = dashedRailMat != null ? dashedRailMat : additiveMat;
+            Material arcMat = lightningArcMat != null ? lightningArcMat : additiveMat;
+            Material spriteMat = fxAlphaMat != null ? fxAlphaMat : additiveMat;
+
+            _plumbBacking = CombatBurstVfxPool.CreateLine(root.transform, "P2_DivePlumbBacking", backingMat, sortingLayerId, 13, 2);
             _plumbLine = CombatBurstVfxPool.CreateLine(root.transform, "P2_DivePlumbLine", additiveMat, sortingLayerId, 14, 2);
-            _wakeCorona = CombatBurstVfxPool.CreateLine(root.transform, "P2_DiveWakeCorona", additiveMat, sortingLayerId, 15, 2);
-            _wakeCore = CombatBurstVfxPool.CreateLine(root.transform, "P2_DiveWakeCore", additiveMat, sortingLayerId, 17, 2);
-            _floorReticle = CombatBurstVfxPool.CreateSprite(root.transform, "P2_DiveFloorReticle", Phase2VfxProceduralSprites.SoftRing, additiveMat, sortingLayerId, 15);
+            _railLeft = CombatBurstVfxPool.CreateLine(root.transform, "P2_DiveRailLeft", railMat, sortingLayerId, 15, 2);
+            _railRight = CombatBurstVfxPool.CreateLine(root.transform, "P2_DiveRailRight", railMat, sortingLayerId, 15, 2);
+            _railLeft.textureMode = dashedRailMat != null ? LineTextureMode.Tile : LineTextureMode.Stretch;
+            _railRight.textureMode = dashedRailMat != null ? LineTextureMode.Tile : LineTextureMode.Stretch;
+            _wakeBacking = CombatBurstVfxPool.CreateLine(root.transform, "P2_DiveWakeBacking", backingMat, sortingLayerId, 15, 2);
+            _wakeCore = CombatBurstVfxPool.CreateLine(root.transform, "P2_DiveWakeCore", arcMat, sortingLayerId, 17, 2);
+            _wakeCore.textureMode = LineTextureMode.Stretch;
+
+            Sprite chev = chevronSprite != null ? chevronSprite : Phase2VfxProceduralSprites.TelegraphChevron;
+            Sprite star = starburstSprite != null ? starburstSprite : Phase2VfxProceduralSprites.TelegraphStarburst;
+            _zenithChevron = CombatBurstVfxPool.CreateSprite(root.transform, "P2_DiveChevron", chev, spriteMat, sortingLayerId, 18);
+            _floorReticle = CombatBurstVfxPool.CreateSprite(root.transform, "P2_DiveFloorReticle", star, spriteMat, sortingLayerId, 16);
         }
 
-        internal void UpdateTelegraph(Vector2 bossPos, float targetX, float floorY, float impactWidth, float progress01)
+        internal void ApplyAssets(
+            Material additiveMat,
+            Material darkBackingMat,
+            Material dashedRailMat,
+            Material lightningArcMat,
+            Material fxAlphaMat,
+            Sprite chevronSprite,
+            Sprite starburstSprite)
         {
-            float p = Mathf.Clamp01(progress01);
-            float glare = Mathf.Lerp(0.50f, 1f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
+            Material backingMat = darkBackingMat != null ? darkBackingMat : additiveMat;
+            Material railMat = dashedRailMat != null ? dashedRailMat : additiveMat;
+            Material arcMat = lightningArcMat != null ? lightningArcMat : additiveMat;
+            Material spriteMat = fxAlphaMat != null ? fxAlphaMat : additiveMat;
 
-            if (_plumbLine != null)
+            if (_plumbBacking != null && backingMat != null) _plumbBacking.sharedMaterial = backingMat;
+            if (_plumbLine != null && additiveMat != null) _plumbLine.sharedMaterial = additiveMat;
+            if (_railLeft != null)
             {
-                _plumbLine.SetPosition(0, new Vector3(targetX, Mathf.Max(floorY + 2.0f, bossPos.y), 0f));
-                _plumbLine.SetPosition(1, new Vector3(targetX, floorY + 0.06f, 0f));
-                _plumbLine.startWidth = Mathf.Lerp(0.05f, 0.10f, p);
-                _plumbLine.endWidth = Mathf.Lerp(0.08f, 0.16f, p);
-                _plumbLine.startColor = new Color(0.88f, 0.22f, 0.28f, Mathf.Lerp(0.28f, 0.72f, p) * glare);
-                _plumbLine.endColor = new Color(1.0f, 0.80f, 0.36f, Mathf.Lerp(0.42f, 0.88f, p) * glare);
-                _plumbLine.enabled = true;
+                if (railMat != null) _railLeft.sharedMaterial = railMat;
+                _railLeft.textureMode = dashedRailMat != null ? LineTextureMode.Tile : LineTextureMode.Stretch;
+            }
+
+            if (_railRight != null)
+            {
+                if (railMat != null) _railRight.sharedMaterial = railMat;
+                _railRight.textureMode = dashedRailMat != null ? LineTextureMode.Tile : LineTextureMode.Stretch;
+            }
+
+            if (_wakeBacking != null && backingMat != null) _wakeBacking.sharedMaterial = backingMat;
+            if (_wakeCore != null && arcMat != null)
+            {
+                _wakeCore.sharedMaterial = arcMat;
+                _wakeCore.textureMode = LineTextureMode.Stretch;
+            }
+
+            if (_zenithChevron != null)
+            {
+                if (chevronSprite != null) _zenithChevron.sprite = chevronSprite;
+                if (spriteMat != null) _zenithChevron.sharedMaterial = spriteMat;
             }
 
             if (_floorReticle != null)
             {
-                _floorReticle.transform.position = new Vector3(targetX, floorY + 0.08f, 0f);
-                float w = Mathf.Lerp(impactWidth * 1.12f, impactWidth * 0.92f, p);
-                _floorReticle.transform.localScale = new Vector3(w, w * 0.28f, 1f);
-                _floorReticle.color = new Color(0.95f, 0.28f, 0.30f, Mathf.Lerp(0.32f, 0.82f, p) * glare);
+                if (starburstSprite != null) _floorReticle.sprite = starburstSprite;
+                if (spriteMat != null) _floorReticle.sharedMaterial = spriteMat;
+            }
+        }
+
+        internal void UpdateTelegraph(Vector2 bossPos, float targetX, float floorY, float impactWidth, float progress01)
+        {
+            UpdateTelegraph(bossPos, targetX, floorY, impactWidth, progress01, isLocked: false);
+        }
+
+        internal void UpdateTelegraph(Vector2 bossPos, float targetX, float floorY, float impactWidth, float progress01, bool isLocked)
+        {
+            float p = Mathf.Clamp01(progress01);
+            float glare = Mathf.Lerp(0.50f, 1f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
+            float topY = Mathf.Max(floorY + 2.0f, bossPos.y);
+            float widthFactor = isLocked ? LockedWidthMultiplier : 1.0f;
+            float halfSpan = Mathf.Max(0.35f, impactWidth * 0.5f * widthFactor);
+
+            if (_plumbBacking != null)
+            {
+                _plumbBacking.SetPosition(0, new Vector3(targetX, topY, 0f));
+                _plumbBacking.SetPosition(1, new Vector3(targetX, floorY + 0.06f, 0f));
+                _plumbBacking.startWidth = isLocked ? 0.22f : 0.16f;
+                _plumbBacking.endWidth = isLocked ? 0.26f : 0.20f;
+                Color backing = DarkBackingColor;
+                backing.a = (isLocked ? 0.80f : Mathf.Lerp(0.35f, 0.65f, p)) * glare;
+                _plumbBacking.startColor = backing;
+                _plumbBacking.endColor = backing;
+                _plumbBacking.enabled = true;
+            }
+
+            if (_plumbLine != null)
+            {
+                _plumbLine.SetPosition(0, new Vector3(targetX, topY, 0f));
+                _plumbLine.SetPosition(1, new Vector3(targetX, floorY + 0.06f, 0f));
+                _plumbLine.startWidth = isLocked ? 0.11f : Mathf.Lerp(0.05f, 0.09f, p);
+                _plumbLine.endWidth = isLocked ? 0.15f : Mathf.Lerp(0.08f, 0.14f, p);
+                _plumbLine.startColor = isLocked
+                    ? new Color(1.0f, 0.96f, 0.82f, 0.92f * glare)
+                    : new Color(0.88f, 0.22f, 0.28f, Mathf.Lerp(0.32f, 0.72f, p) * glare);
+                _plumbLine.endColor = isLocked
+                    ? new Color(1.0f, 0.84f, 0.38f, 0.96f * glare)
+                    : new Color(1.0f, 0.80f, 0.36f, Mathf.Lerp(0.45f, 0.88f, p) * glare);
+                _plumbLine.enabled = true;
+            }
+
+            Color railTop = isLocked
+                ? new Color(1.0f, 0.90f, 0.56f, 0.90f * glare)
+                : new Color(0.95f, 0.28f, 0.28f, Mathf.Lerp(0.38f, 0.78f, p) * glare);
+            Color railBot = isLocked
+                ? new Color(1.0f, 0.97f, 0.84f, 0.96f * glare)
+                : new Color(1.0f, 0.74f, 0.30f, Mathf.Lerp(0.50f, 0.88f, p) * glare);
+            float railWidth = isLocked ? 0.16f : Mathf.Lerp(0.10f, 0.14f, p);
+            ApplyVerticalRail(_railLeft, targetX - halfSpan, topY, floorY + 0.06f, railWidth, railTop, railBot);
+            ApplyVerticalRail(_railRight, targetX + halfSpan, topY, floorY + 0.06f, railWidth, railTop, railBot);
+
+            if (_zenithChevron != null)
+            {
+                _zenithChevron.transform.position = new Vector3(targetX, Mathf.Min(topY - 0.35f, floorY + 6.4f), 0f);
+                float cSize = (isLocked ? 1.15f : 1.45f) * widthFactor;
+                CombatBurstVfxPool.ApplySpriteScale(_zenithChevron, cSize, cSize);
+                _zenithChevron.color = railBot;
+                _zenithChevron.enabled = true;
+            }
+
+            if (_floorReticle != null)
+            {
+                _floorReticle.transform.position = new Vector3(targetX, floorY + 0.10f, 0f);
+                float w = impactWidth * widthFactor * Mathf.Lerp(1.08f, 0.92f, p);
+                CombatBurstVfxPool.ApplySpriteScale(_floorReticle, w, w * 0.40f);
+                _floorReticle.color = isLocked
+                    ? new Color(1.0f, 0.94f, 0.66f, 0.96f * glare)
+                    : new Color(0.95f, 0.28f, 0.30f, Mathf.Lerp(0.42f, 0.86f, p) * glare);
                 _floorReticle.enabled = true;
             }
 
             if (_wakeCore != null) _wakeCore.enabled = false;
-            if (_wakeCorona != null) _wakeCorona.enabled = false;
+            if (_wakeBacking != null) _wakeBacking.enabled = false;
         }
 
         internal void UpdatePlungeWake(float targetX, float startY, float currentY)
         {
+            if (_plumbBacking != null) _plumbBacking.enabled = false;
             if (_plumbLine != null) _plumbLine.enabled = false;
+            if (_railLeft != null) _railLeft.enabled = false;
+            if (_railRight != null) _railRight.enabled = false;
+            if (_zenithChevron != null) _zenithChevron.enabled = false;
             if (_floorReticle != null) _floorReticle.enabled = false;
 
             float topY = Mathf.Max(startY, currentY + 0.4f);
             float glare = Mathf.Lerp(0.50f, 1f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
 
-            if (_wakeCorona != null)
+            if (_wakeBacking != null)
             {
-                _wakeCorona.SetPosition(0, new Vector3(targetX, topY, 0f));
-                _wakeCorona.SetPosition(1, new Vector3(targetX, currentY, 0f));
-                _wakeCorona.startWidth = 0.08f;
-                _wakeCorona.endWidth = 0.78f;
-                _wakeCorona.startColor = new Color(0.85f, 0.18f, 0.26f, 0.05f);
-                _wakeCorona.endColor = new Color(0.90f, 0.26f, 0.28f, 0.48f * glare);
-                _wakeCorona.enabled = true;
+                _wakeBacking.SetPosition(0, new Vector3(targetX, topY, 0f));
+                _wakeBacking.SetPosition(1, new Vector3(targetX, currentY, 0f));
+                _wakeBacking.startWidth = 0.16f;
+                _wakeBacking.endWidth = 0.85f;
+                Color backing = DarkBackingColor;
+                backing.a *= 0.78f * glare;
+                _wakeBacking.startColor = new Color(backing.r, backing.g, backing.b, 0.08f);
+                _wakeBacking.endColor = backing;
+                _wakeBacking.enabled = true;
             }
 
             if (_wakeCore != null)
             {
                 _wakeCore.SetPosition(0, new Vector3(targetX, topY, 0f));
                 _wakeCore.SetPosition(1, new Vector3(targetX, currentY, 0f));
-                _wakeCore.startWidth = 0.03f;
-                _wakeCore.endWidth = 0.24f;
-                _wakeCore.startColor = new Color(1.0f, 0.85f, 0.46f, 0.08f);
-                _wakeCore.endColor = new Color(1.0f, 0.96f, 0.84f, 0.86f * glare);
+                _wakeCore.startWidth = 0.24f;
+                _wakeCore.endWidth = 1.10f;
+                _wakeCore.startColor = new Color(1.0f, 0.85f, 0.46f, 0.18f);
+                _wakeCore.endColor = new Color(1.0f, 0.96f, 0.84f, 0.96f * glare);
                 _wakeCore.enabled = true;
             }
         }
 
         internal void Hide()
         {
+            if (_plumbBacking != null) _plumbBacking.enabled = false;
             if (_plumbLine != null) _plumbLine.enabled = false;
+            if (_railLeft != null) _railLeft.enabled = false;
+            if (_railRight != null) _railRight.enabled = false;
+            if (_wakeBacking != null) _wakeBacking.enabled = false;
             if (_wakeCore != null) _wakeCore.enabled = false;
-            if (_wakeCorona != null) _wakeCorona.enabled = false;
+            if (_zenithChevron != null) _zenithChevron.enabled = false;
             if (_floorReticle != null) _floorReticle.enabled = false;
+        }
+
+        private static void ApplyVerticalRail(LineRenderer lr, float x, float topY, float bottomY, float width, Color topCol, Color botCol)
+        {
+            if (lr == null) return;
+            lr.SetPosition(0, new Vector3(x, topY, 0f));
+            lr.SetPosition(1, new Vector3(x, bottomY, 0f));
+            lr.startWidth = width;
+            lr.endWidth = width;
+            lr.startColor = topCol;
+            lr.endColor = botCol;
+            lr.enabled = true;
         }
     }
 
     /// <summary>
-    /// Prewarmed zero-GC directional targeting rail and high-speed dash wake for P2VoltaicLanceState.
+    /// Prewarmed zero-GC directional targeting rail (#07040C void backing + dashed rail + pixel starburst)
+    /// and StormLightningArc2D high-speed dash wake for P2VoltaicLanceState.
     /// </summary>
     internal sealed class LanceSightlineVfx
     {
-        private readonly LineRenderer _railCore;
-        private readonly LineRenderer _railCorona;
+        private static readonly Color DarkBackingColor = new Color32(7, 4, 12, 224);
+
+        private readonly LineRenderer _railBacking;
+        private readonly LineRenderer _railDashed;
+        private readonly LineRenderer _dashArcWake;
         private readonly SpriteRenderer _originFlare;
 
-        internal LanceSightlineVfx(Transform parent, Material additiveMat, int sortingLayerId)
+        private bool _hasDashedRailMat;
+
+        internal LanceSightlineVfx(
+            Transform parent,
+            Material additiveMat,
+            Material darkBackingMat,
+            Material dashedRailMat,
+            Material lightningArcMat,
+            Material fxAlphaMat,
+            Sprite chevronSprite,
+            Sprite starburstSprite,
+            int sortingLayerId)
         {
             var root = new GameObject("P2_LanceSightlineVfx");
             root.transform.SetParent(parent, false);
 
-            _railCorona = CombatBurstVfxPool.CreateLine(root.transform, "P2_LanceRailCorona", additiveMat, sortingLayerId, 14, 2);
-            _railCore = CombatBurstVfxPool.CreateLine(root.transform, "P2_LanceRailCore", additiveMat, sortingLayerId, 16, 2);
-            _originFlare = CombatBurstVfxPool.CreateSprite(root.transform, "P2_LanceOriginFlare", Phase2VfxProceduralSprites.SoftGlow, additiveMat, sortingLayerId, 17);
+            Material backingMat = darkBackingMat != null ? darkBackingMat : additiveMat;
+            Material railMat = dashedRailMat != null ? dashedRailMat : additiveMat;
+            Material arcMat = lightningArcMat != null ? lightningArcMat : additiveMat;
+            Material spriteMat = fxAlphaMat != null ? fxAlphaMat : additiveMat;
+            _hasDashedRailMat = dashedRailMat != null;
+
+            _railBacking = CombatBurstVfxPool.CreateLine(root.transform, "P2_LanceRailBacking", backingMat, sortingLayerId, 14, 2);
+            _railDashed = CombatBurstVfxPool.CreateLine(root.transform, "P2_LanceRailDashed", railMat, sortingLayerId, 16, 2);
+            _railDashed.textureMode = _hasDashedRailMat ? LineTextureMode.Tile : LineTextureMode.Stretch;
+            _dashArcWake = CombatBurstVfxPool.CreateLine(root.transform, "P2_LanceDashArcWake", arcMat, sortingLayerId, 17, 2);
+            _dashArcWake.textureMode = LineTextureMode.Stretch;
+            Sprite flare = starburstSprite != null ? starburstSprite : Phase2VfxProceduralSprites.TelegraphStarburst;
+            _originFlare = CombatBurstVfxPool.CreateSprite(root.transform, "P2_LanceOriginFlare", flare, spriteMat, sortingLayerId, 18);
+        }
+
+        internal void ApplyAssets(
+            Material additiveMat,
+            Material darkBackingMat,
+            Material dashedRailMat,
+            Material lightningArcMat,
+            Material fxAlphaMat,
+            Sprite chevronSprite,
+            Sprite starburstSprite)
+        {
+            Material backingMat = darkBackingMat != null ? darkBackingMat : additiveMat;
+            Material railMat = dashedRailMat != null ? dashedRailMat : additiveMat;
+            Material arcMat = lightningArcMat != null ? lightningArcMat : additiveMat;
+            Material spriteMat = fxAlphaMat != null ? fxAlphaMat : additiveMat;
+            _hasDashedRailMat = dashedRailMat != null;
+
+            if (_railBacking != null && backingMat != null) _railBacking.sharedMaterial = backingMat;
+            if (_railDashed != null)
+            {
+                if (railMat != null) _railDashed.sharedMaterial = railMat;
+                _railDashed.textureMode = _hasDashedRailMat ? LineTextureMode.Tile : LineTextureMode.Stretch;
+            }
+
+            if (_dashArcWake != null && arcMat != null)
+            {
+                _dashArcWake.sharedMaterial = arcMat;
+                _dashArcWake.textureMode = LineTextureMode.Stretch;
+            }
+
+            if (_originFlare != null)
+            {
+                if (starburstSprite != null) _originFlare.sprite = starburstSprite;
+                if (spriteMat != null) _originFlare.sharedMaterial = spriteMat;
+            }
         }
 
         internal void UpdateTelegraph(Vector2 origin, Vector2 dir, float length, bool locked, float progress01)
@@ -1544,40 +2318,44 @@ namespace DeadCells.BossDeath
             float glare = Mathf.Lerp(0.50f, 1f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
             Vector2 end = origin + dir * Mathf.Max(2f, length);
 
-            if (_railCorona != null)
+            if (_dashArcWake != null) _dashArcWake.enabled = false;
+
+            if (_railBacking != null)
             {
-                _railCorona.SetPosition(0, new Vector3(origin.x, origin.y, 0f));
-                _railCorona.SetPosition(1, new Vector3(end.x, end.y, 0f));
-                _railCorona.startWidth = locked ? 0.34f : Mathf.Lerp(0.18f, 0.28f, p);
-                _railCorona.endWidth = locked ? 0.16f : 0.08f;
-                _railCorona.startColor = locked
-                    ? new Color(0.95f, 0.24f, 0.28f, 0.68f * glare)
-                    : new Color(0.88f, 0.42f, 0.20f, Mathf.Lerp(0.24f, 0.48f, p) * glare);
-                _railCorona.endColor = new Color(0.88f, 0.20f, 0.28f, 0.06f);
-                _railCorona.enabled = true;
+                _railBacking.SetPosition(0, new Vector3(origin.x, origin.y, 0f));
+                _railBacking.SetPosition(1, new Vector3(end.x, end.y, 0f));
+                _railBacking.startWidth = locked ? 0.36f : Mathf.Lerp(0.20f, 0.30f, p);
+                _railBacking.endWidth = locked ? 0.20f : 0.12f;
+                Color backing = DarkBackingColor;
+                backing.a = (locked ? 0.84f : Mathf.Lerp(0.36f, 0.66f, p)) * glare;
+                _railBacking.startColor = backing;
+                _railBacking.endColor = new Color(backing.r, backing.g, backing.b, backing.a * 0.25f);
+                _railBacking.enabled = true;
             }
 
-            if (_railCore != null)
+            if (_railDashed != null)
             {
-                _railCore.SetPosition(0, new Vector3(origin.x, origin.y, 0f));
-                _railCore.SetPosition(1, new Vector3(end.x, end.y, 0f));
-                _railCore.startWidth = locked ? 0.11f : 0.055f;
-                _railCore.endWidth = locked ? 0.06f : 0.025f;
-                _railCore.startColor = locked
-                    ? new Color(1.0f, 0.97f, 0.86f, 0.94f * glare)
-                    : new Color(1.0f, 0.80f, 0.40f, Mathf.Lerp(0.45f, 0.78f, p) * glare);
-                _railCore.endColor = new Color(1.0f, 0.76f, 0.34f, locked ? 0.42f * glare : 0.12f);
-                _railCore.enabled = true;
+                _railDashed.SetPosition(0, new Vector3(origin.x, origin.y, 0f));
+                _railDashed.SetPosition(1, new Vector3(end.x, end.y, 0f));
+                _railDashed.startWidth = locked ? 0.16f : Mathf.Lerp(0.09f, 0.13f, p);
+                _railDashed.endWidth = locked ? 0.12f : 0.06f;
+                _railDashed.startColor = locked
+                    ? new Color(1.0f, 0.97f, 0.86f, 0.96f * glare)
+                    : new Color(1.0f, 0.80f, 0.40f, Mathf.Lerp(0.48f, 0.82f, p) * glare);
+                _railDashed.endColor = locked
+                    ? new Color(1.0f, 0.76f, 0.34f, 0.60f * glare)
+                    : new Color(0.92f, 0.24f, 0.28f, 0.22f * glare);
+                _railDashed.enabled = true;
             }
 
             if (_originFlare != null)
             {
                 _originFlare.transform.position = new Vector3(origin.x, origin.y, 0f);
-                float size = locked ? 1.45f : Mathf.Lerp(0.65f, 1.15f, p);
-                _originFlare.transform.localScale = new Vector3(size, size, 1f);
+                float size = locked ? 1.50f : Mathf.Lerp(0.70f, 1.20f, p);
+                CombatBurstVfxPool.ApplySpriteScale(_originFlare, size, size);
                 _originFlare.color = locked
-                    ? new Color(1.0f, 0.86f, 0.48f, 0.38f * glare)
-                    : new Color(0.92f, 0.34f, 0.24f, Mathf.Lerp(0.14f, 0.28f, p) * glare);
+                    ? new Color(1.0f, 0.92f, 0.56f, 0.92f * glare)
+                    : new Color(0.95f, 0.34f, 0.26f, Mathf.Lerp(0.35f, 0.72f, p) * glare);
                 _originFlare.enabled = true;
             }
         }
@@ -1586,38 +2364,38 @@ namespace DeadCells.BossDeath
         {
             float glare = Mathf.Lerp(0.50f, 1f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
 
-            if (_railCorona != null)
+            if (_railDashed != null) _railDashed.enabled = false;
+            if (_originFlare != null) _originFlare.enabled = false;
+
+            if (_railBacking != null)
             {
-                _railCorona.SetPosition(0, new Vector3(startPos.x, startPos.y, 0f));
-                _railCorona.SetPosition(1, new Vector3(currentPos.x, currentPos.y, 0f));
-                _railCorona.startWidth = 0.12f;
-                _railCorona.endWidth = 0.82f;
-                _railCorona.startColor = new Color(0.86f, 0.18f, 0.26f, 0.06f);
-                _railCorona.endColor = new Color(0.94f, 0.32f, 0.26f, 0.50f * glare);
-                _railCorona.enabled = true;
+                _railBacking.SetPosition(0, new Vector3(startPos.x, startPos.y, 0f));
+                _railBacking.SetPosition(1, new Vector3(currentPos.x, currentPos.y, 0f));
+                _railBacking.startWidth = 0.16f;
+                _railBacking.endWidth = 0.86f;
+                Color backing = DarkBackingColor;
+                _railBacking.startColor = new Color(backing.r, backing.g, backing.b, 0.10f);
+                _railBacking.endColor = new Color(backing.r, backing.g, backing.b, 0.82f * glare);
+                _railBacking.enabled = true;
             }
 
-            if (_railCore != null)
+            if (_dashArcWake != null)
             {
-                _railCore.SetPosition(0, new Vector3(startPos.x, startPos.y, 0f));
-                _railCore.SetPosition(1, new Vector3(currentPos.x, currentPos.y, 0f));
-                _railCore.startWidth = 0.04f;
-                _railCore.endWidth = 0.24f;
-                _railCore.startColor = new Color(1.0f, 0.84f, 0.44f, 0.08f);
-                _railCore.endColor = new Color(1.0f, 0.96f, 0.86f, 0.88f * glare);
-                _railCore.enabled = true;
-            }
-
-            if (_originFlare != null)
-            {
-                _originFlare.enabled = false;
+                _dashArcWake.SetPosition(0, new Vector3(startPos.x, startPos.y, 0f));
+                _dashArcWake.SetPosition(1, new Vector3(currentPos.x, currentPos.y, 0f));
+                _dashArcWake.startWidth = 0.24f;
+                _dashArcWake.endWidth = 1.15f;
+                _dashArcWake.startColor = new Color(1.0f, 0.84f, 0.44f, 0.16f);
+                _dashArcWake.endColor = new Color(1.0f, 0.96f, 0.86f, 0.96f * glare);
+                _dashArcWake.enabled = true;
             }
         }
 
         internal void Hide()
         {
-            if (_railCore != null) _railCore.enabled = false;
-            if (_railCorona != null) _railCorona.enabled = false;
+            if (_railBacking != null) _railBacking.enabled = false;
+            if (_railDashed != null) _railDashed.enabled = false;
+            if (_dashArcWake != null) _dashArcWake.enabled = false;
             if (_originFlare != null) _originFlare.enabled = false;
         }
     }

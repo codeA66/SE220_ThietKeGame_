@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using DeadCells.Combat;
+using DeadCells.Core.Audio;
 using DeadCells.Player;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -22,8 +23,11 @@ namespace DeadCells.BossDeath
         public const float DefaultLifetimeSeconds = 8.0f;
         public const float DefaultArcTelegraphSeconds = 0.42f;
         public const float DefaultArcWidthUnits = 0.45f;
+        public const float Stage2APaletteRow = 2f;
+        public const float Stage2BPaletteRow = 3f;
         private const float DefaultArcPostFlashSeconds = 0.08f;
 
+        private static readonly int PaletteRowPropId = Shader.PropertyToID("_PaletteRow");
         private static readonly FieldInfo HurtboxHealthField =
             typeof(Hurtbox).GetField("_health", BindingFlags.Instance | BindingFlags.NonPublic);
 
@@ -38,6 +42,9 @@ namespace DeadCells.BossDeath
         private readonly Collider2D[] _hitScratch = new Collider2D[8];
         private readonly HashSet<Health> _arcHitDedup = new HashSet<Health>(8);
 
+        private MaterialPropertyBlock _paletteMpb;
+        private BossDeathPhase2Data _data;
+        private float _paletteRow = Stage2APaletteRow;
         private Action<DamageInfo> _cachedOnShardDied;
         private Action<StormShardEntity> _poolRelease;
         private Action<StormShardEntity, bool> _onDeactivated;
@@ -70,6 +77,7 @@ namespace DeadCells.BossDeath
         public int LastRefundedArrows { get; private set; }
         public bool IsArcTelegraphing => _isArcTelegraphing;
         public bool IsArcLingering => _isArcLingering;
+        public float PaletteRow => _paletteRow;
 
         private void Awake()
         {
@@ -101,6 +109,18 @@ namespace DeadCells.BossDeath
         public void SetPoolRelease(Action<StormShardEntity> poolRelease)
         {
             _poolRelease = poolRelease;
+        }
+
+        public void ConfigureAudio(BossDeathPhase2Data data)
+        {
+            _data = data;
+        }
+
+        public void SetPaletteRow(float row)
+        {
+            EnsureComponents();
+            _paletteRow = Mathf.Clamp(row, 0f, 3f);
+            ApplyPaletteRow();
         }
 
         public void Activate(
@@ -139,6 +159,7 @@ namespace DeadCells.BossDeath
             if (_spriteRenderer != null)
             {
                 _spriteRenderer.enabled = true;
+                ApplyPaletteRow();
             }
 
             if (_shardLight != null)
@@ -191,11 +212,18 @@ namespace DeadCells.BossDeath
             if (_arcRenderer != null)
             {
                 _arcRenderer.useWorldSpace = true;
+                _arcRenderer.textureMode = LineTextureMode.Stretch;
                 _arcRenderer.positionCount = 2;
+                _arcRenderer.startWidth = 0.10f;
+                _arcRenderer.endWidth = 0.08f;
+                _arcRenderer.startColor = new Color(1.0f, 0.78f, 0.34f, 0.72f);
+                _arcRenderer.endColor = new Color(0.92f, 0.24f, 0.28f, 0.72f);
                 _arcRenderer.SetPosition(0, transform.position);
                 _arcRenderer.SetPosition(1, new Vector3(targetPoint.x, targetPoint.y, transform.position.z));
                 _arcRenderer.enabled = true;
             }
+
+            PlayArcTelegraphSfx();
         }
 
         public void CancelArc()
@@ -258,6 +286,17 @@ namespace DeadCells.BossDeath
             _isArcLingering = true;
             _arcTimer = DefaultArcPostFlashSeconds;
             _arcHitDedup.Clear();
+
+            if (_arcRenderer != null)
+            {
+                _arcRenderer.startWidth = 0.24f;
+                _arcRenderer.endWidth = 0.18f;
+                _arcRenderer.startColor = new Color(1.0f, 0.97f, 0.86f, 0.98f);
+                _arcRenderer.endColor = new Color(1.0f, 0.78f, 0.34f, 0.95f);
+                _arcRenderer.enabled = true;
+            }
+
+            PlayArcStrikeSfx();
 
             Vector2 origin = Position;
             Vector2 delta = _arcTargetPoint - origin;
@@ -405,9 +444,71 @@ namespace DeadCells.BossDeath
             }
         }
 
+        private void ApplyPaletteRow()
+        {
+            if (_spriteRenderer == null)
+            {
+                return;
+            }
+
+            _paletteMpb ??= new MaterialPropertyBlock();
+            _spriteRenderer.GetPropertyBlock(_paletteMpb);
+            _paletteMpb.SetFloat(PaletteRowPropId, _paletteRow);
+            _spriteRenderer.SetPropertyBlock(_paletteMpb);
+        }
+
+        private void PlayArcTelegraphSfx()
+        {
+            if (_data == null || _data.Audio == null || !CombatAudioHub.HasInstance)
+            {
+                return;
+            }
+
+            AudioClip warnClip = _data.Audio.LightningWarnSfx;
+            if (warnClip == null)
+            {
+                return;
+            }
+
+            CombatAudioHub.PlayClip(
+                warnClip,
+                volume: 0.55f,
+                pitchJitter: 0.04f,
+                panStereo: CombatAudioHub.ComputeWorldPan(transform.position),
+                priority: AudioPriority.High,
+                bus: AudioBus.SfxGameplay,
+                captionKey: "sfx_boss2_shard_arc_warn",
+                captionText: null);
+        }
+
+        private void PlayArcStrikeSfx()
+        {
+            if (_data == null || _data.Audio == null || !CombatAudioHub.HasInstance)
+            {
+                return;
+            }
+
+            AudioClip zapClip = _data.Audio.LightningStrikeSfxB;
+            if (zapClip == null)
+            {
+                return;
+            }
+
+            CombatAudioHub.PlayClip(
+                zapClip,
+                volume: 0.68f,
+                pitchJitter: 0.05f,
+                panStereo: CombatAudioHub.ComputeWorldPan(transform.position),
+                priority: AudioPriority.High,
+                bus: AudioBus.SfxGameplay,
+                captionKey: "sfx_boss2_shard_arc_strike",
+                captionText: "[Tia sét Mảnh Bão!]");
+        }
+
         private void EnsureComponents()
         {
             _cachedOnShardDied ??= OnShardDied;
+            _paletteMpb ??= new MaterialPropertyBlock();
             if (_health == null)
             {
                 _health = GetComponent<Health>();

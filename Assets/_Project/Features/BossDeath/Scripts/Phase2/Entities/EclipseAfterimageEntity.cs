@@ -96,6 +96,9 @@ namespace DeadCells.BossDeath
             EnsureComponents();
             RestoreBlink();
             IsBlink = blink;
+            var shared = _spriteRenderer != null ? _spriteRenderer.sharedMaterial : null;
+            _usesEmission = shared != null && shared.HasProperty(EmissionPropId);
+
             if (blink)
             {
                 _anchor = position;
@@ -105,10 +108,15 @@ namespace DeadCells.BossDeath
                 _savedSprite = _spriteRenderer.sprite;
                 _spriteRenderer.GetPropertyBlock(_savedProperties);
                 _spriteRenderer.GetPropertyBlock(_mpb);
-                var shared = _spriteRenderer.sharedMaterial;
-                _usesEmission = shared != null && shared.HasProperty(EmissionPropId);
             }
-            else position.z = transform.position.z;
+            else
+            {
+                position.z = transform.position.z;
+                if (_spriteRenderer != null)
+                {
+                    _spriteRenderer.GetPropertyBlock(_mpb);
+                }
+            }
 
             _isReturning = false;
             _initialTint = initialTint;
@@ -209,14 +217,22 @@ namespace DeadCells.BossDeath
             }
 
             // EmissiveHdr2D multiplies tex.a by _EmissionColor.a and vertex alpha.
-            // A generated fallback renderer has no emission input; use vertex tint there.
-            if (IsBlink && !_usesEmission)
+            // Apply _EmissionColor on EmissiveHdr2D for BOTH Activate() and ActivateBlink();
+            // fall back cleanly when renderer uses a non-emission material.
+            if (_usesEmission)
+            {
+                _mpb.SetColor(EmissionPropId, tint);
+                _spriteRenderer.SetPropertyBlock(_mpb);
+                return;
+            }
+
+            if (IsBlink)
             {
                 _spriteRenderer.color = tint;
                 return;
             }
 
-            _mpb.SetColor(IsBlink ? EmissionPropId : ColorPropId, tint);
+            _mpb.SetColor(ColorPropId, tint);
             _spriteRenderer.SetPropertyBlock(_mpb);
         }
 

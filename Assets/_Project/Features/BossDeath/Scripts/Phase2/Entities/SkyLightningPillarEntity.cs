@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DeadCells.Combat;
+using DeadCells.VFX;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
@@ -21,6 +22,10 @@ namespace DeadCells.BossDeath
         public const float DefaultActiveSeconds = 0.22f;
         public const float MaxTelegraphPulseHz = 2.0f;
         public const float MaxJitterWidthRatio = 0.13f;
+        public const float PlayerHitStopSeconds = 0.045f;
+        private const float SecondaryWaveGhostAlpha = 0.35f;
+
+        private static readonly Color DarkBackingColor = new Color32(7, 4, 12, 232); // #07040C void backing
 
         // Phase 2 Crimson-Gold Eclipse palette (Wave A / default strike)
         private static readonly Color CoreBoltStartColor = new Color(1.00f, 0.976f, 0.902f, 1.0f);   // #FFF9E6
@@ -73,13 +78,25 @@ namespace DeadCells.BossDeath
         private LineRenderer _telegraphEdgeLeft;
         private LineRenderer _telegraphEdgeRight;
         private LineRenderer _telegraphFloorBar;
+        private LineRenderer _darkBackingBolt;
         private LineRenderer _outerCoronaBolt;
         private LineRenderer _forkLeft;
         private LineRenderer _forkRight;
         private SpriteRenderer _volumetricColumn;
         private SpriteRenderer _groundAnchorGlow;
         private SpriteRenderer _groundContactRing;
+        private SpriteRenderer _zenithChevron;
         private Material _sharedAdditiveMaterial;
+        private Material _lightningArcMaterial;
+        private Material _darkBackingMaterial;
+        private Material _dashedRailMaterial;
+        private Material _fxAlphaMaterial;
+        private Sprite _chevronSprite;
+        private Sprite _starburstSprite;
+        private BossDeathPhase2Data _data;
+        private VfxSpawner _vfxSpawner;
+        private HitStop _hitStop;
+        private Action<float> _triggerHitStop;
         private bool _visualRigBuilt;
 
         private Action<SkyLightningPillarEntity> _poolRelease;
@@ -116,11 +133,16 @@ namespace DeadCells.BossDeath
         public BoxCollider2D StrikeCollider => _strikeCollider;
         public Light2D PillarLight => _pillarLight;
         public int BoltPointCapacity => _boltPoints.Length;
+        public LineRenderer BoltLineRenderer => _boltLineRenderer;
+        public LineRenderer DarkBackingBolt => _darkBackingBolt;
+        public LineRenderer TelegraphEdgeLeft => _telegraphEdgeLeft;
+        public LineRenderer TelegraphEdgeRight => _telegraphEdgeRight;
         public LineRenderer OuterCoronaBolt => _outerCoronaBolt;
         public LineRenderer ForkLeft => _forkLeft;
         public LineRenderer ForkRight => _forkRight;
         public SpriteRenderer VolumetricColumn => _volumetricColumn;
         public SpriteRenderer GroundContactRing => _groundContactRing;
+        public SpriteRenderer ZenithChevron => _zenithChevron;
 
         private void Awake()
         {
@@ -156,6 +178,33 @@ namespace DeadCells.BossDeath
             }
 
             _sharedAdditiveMaterial = additiveMaterial;
+            ApplySharedMaterialToRig();
+        }
+
+        internal void ConfigureVfxServices(
+            Action<float> triggerHitStop,
+            BossDeathPhase2Data data,
+            VfxSpawner vfxSpawner,
+            HitStop hitStop,
+            Material lightningArcMaterial,
+            Material darkBackingMaterial,
+            Material dashedRailMaterial,
+            Material fxAlphaMaterial,
+            Material additiveMaterial,
+            Sprite chevronSprite,
+            Sprite starburstSprite)
+        {
+            _triggerHitStop = triggerHitStop;
+            _data = data;
+            _vfxSpawner = vfxSpawner;
+            _hitStop = hitStop;
+            if (lightningArcMaterial != null) _lightningArcMaterial = lightningArcMaterial;
+            if (darkBackingMaterial != null) _darkBackingMaterial = darkBackingMaterial;
+            if (dashedRailMaterial != null) _dashedRailMaterial = dashedRailMaterial;
+            if (fxAlphaMaterial != null) _fxAlphaMaterial = fxAlphaMaterial;
+            if (additiveMaterial != null) _sharedAdditiveMaterial = additiveMaterial;
+            if (chevronSprite != null) _chevronSprite = chevronSprite;
+            if (starburstSprite != null) _starburstSprite = starburstSprite;
             ApplySharedMaterialToRig();
         }
 
@@ -373,6 +422,13 @@ namespace DeadCells.BossDeath
                 _strikeCollider.enabled = true;
             }
 
+            if (_vfxSpawner != null && _data != null && _data.Vfx != null && _data.Vfx.LightningSparksVfx != null)
+            {
+                _vfxSpawner.Play(
+                    _data.Vfx.LightningSparksVfx,
+                    new Vector3(_groundBasePosition.x, _groundBasePosition.y, transform.position.z));
+            }
+
             _onStrikeBegan?.Invoke(this);
             EvaluateStrikeOverlap();
         }
@@ -422,11 +478,35 @@ namespace DeadCells.BossDeath
 
         private void PushBoltGeometryToLines()
         {
+            float halfH = _heightUnits * 0.5f;
+            float baseX = _groundBasePosition.x;
+            float baseY = _groundBasePosition.y;
+            float topY = baseY + _heightUnits;
+            float z = transform.position.z;
+
+            // Resurrected StormLightningArc2D bolt: 2-point SkyTop -> FloorY in local space so
+            // TransformObjectToWorld(0) carries exact groundBasePosition.x for unique per-pillar world seeds.
             if (_boltLineRenderer != null)
             {
-                _boltLineRenderer.useWorldSpace = true;
-                _boltLineRenderer.positionCount = BoltSegmentCount;
-                _boltLineRenderer.SetPositions(_boltPoints);
+                _boltLineRenderer.useWorldSpace = false;
+                _boltLineRenderer.textureMode = LineTextureMode.Stretch;
+                _boltLineRenderer.positionCount = 2;
+                float boltWidth = _widthUnits * 1.15f;
+                _boltLineRenderer.startWidth = boltWidth;
+                _boltLineRenderer.endWidth = boltWidth;
+                _boltLineRenderer.SetPosition(0, new Vector3(0f, halfH, 0f));
+                _boltLineRenderer.SetPosition(1, new Vector3(0f, -halfH, 0f));
+            }
+
+            if (_darkBackingBolt != null)
+            {
+                _darkBackingBolt.useWorldSpace = true;
+                _darkBackingBolt.positionCount = 2;
+                float backWidth = _widthUnits * 0.62f;
+                _darkBackingBolt.startWidth = backWidth;
+                _darkBackingBolt.endWidth = backWidth;
+                _darkBackingBolt.SetPosition(0, new Vector3(baseX, topY, z));
+                _darkBackingBolt.SetPosition(1, new Vector3(baseX, baseY, z));
             }
 
             if (_outerCoronaBolt != null)
@@ -492,11 +572,13 @@ namespace DeadCells.BossDeath
             float ramp = Mathf.Lerp(0.58f, 1.0f, progress) * pulse;
             float glare = Mathf.Lerp(0.55f, 1.0f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
 
-            // Stage 2B Wave B: distinct amber-violet pre-weave contour locking to hot crimson-gold in final 0.38s
+            // Stage 2B Wave B: muted ghost pre-weave style (35% alpha) locking into crimson-gold in final 0.38s
             float waveBlend = 0f;
+            float ghostAlphaScale = 1f;
             if (_isSecondaryWave)
             {
                 waveBlend = _telegraphRemaining > 0.38f ? 1f : Mathf.Clamp01(_telegraphRemaining / 0.38f);
+                ghostAlphaScale = Mathf.Lerp(1f, SecondaryWaveGhostAlpha, waveBlend);
             }
 
             Color spineTop = Color.Lerp(WaveASpineTop, WaveBSpineTop, waveBlend);
@@ -505,11 +587,12 @@ namespace DeadCells.BossDeath
             Color edgeBot = Color.Lerp(WaveAEdgeBottom, WaveBEdgeBottom, waveBlend);
             Color floorCol = Color.Lerp(WaveAFloorColor, WaveBFloorColor, waveBlend);
 
-            spineTop.a *= ramp * glare;
-            spineBot.a *= ramp * glare;
-            edgeTop.a *= ramp * glare;
-            edgeBot.a *= ramp * glare;
-            floorCol.a *= ramp * glare;
+            float alphaGain = ramp * glare * ghostAlphaScale;
+            spineTop.a *= alphaGain;
+            spineBot.a *= alphaGain;
+            edgeTop.a *= alphaGain;
+            edgeBot.a *= alphaGain;
+            floorCol.a *= alphaGain;
 
             float halfEdge = _widthUnits * Mathf.Lerp(0.50f, 0.46f, progress);
 
@@ -553,19 +636,32 @@ namespace DeadCells.BossDeath
 
             if (_groundContactRing != null)
             {
-                _groundContactRing.transform.position = new Vector3(baseX, baseY + 0.08f, z);
+                _groundContactRing.transform.position = new Vector3(baseX, baseY + 0.10f, z);
                 float rW = _widthUnits * Mathf.Lerp(1.16f, 0.94f, progress);
-                _groundContactRing.transform.localScale = new Vector3(rW, rW * 0.30f, 1f);
+                ApplySpriteScale(_groundContactRing, rW, rW * 0.42f);
                 Color rCol = edgeBot;
-                rCol.a = Mathf.Min(0.88f, rCol.a);
+                rCol.a = Mathf.Min(0.90f, rCol.a);
                 _groundContactRing.color = rCol;
                 _groundContactRing.enabled = true;
+            }
+
+            if (_zenithChevron != null)
+            {
+                float chevronY = Mathf.Min(topY - 0.6f, baseY + 7.2f);
+                float bob = Mathf.Sin(_telegraphElapsed * (2f * Mathf.PI * MaxTelegraphPulseHz)) * 0.16f;
+                _zenithChevron.transform.position = new Vector3(baseX, chevronY + bob, z);
+                float cSize = _widthUnits * Mathf.Lerp(0.62f, 0.50f, progress);
+                ApplySpriteScale(_zenithChevron, cSize, cSize);
+                Color cCol = edgeBot;
+                cCol.a = Mathf.Clamp01(0.92f * alphaGain);
+                _zenithChevron.color = cCol;
+                _zenithChevron.enabled = true;
             }
 
             if (_pillarLight != null)
             {
                 _pillarLight.color = Color.Lerp(new Color(1.0f, 0.74f, 0.34f, 1f), new Color(0.78f, 0.52f, 1.0f, 1f), waveBlend);
-                _pillarLight.intensity = Mathf.Lerp(0.55f, 0.96f, progress) * pulse * glare;
+                _pillarLight.intensity = Mathf.Lerp(0.55f, 0.96f, progress) * pulse * glare * ghostAlphaScale;
                 _pillarLight.enabled = true;
             }
         }
@@ -593,13 +689,23 @@ namespace DeadCells.BossDeath
             if (_boltLineRenderer != null)
             {
                 _boltLineRenderer.enabled = coreAlpha > 0.01f;
-                _boltLineRenderer.widthMultiplier = Mathf.Lerp(0.32f, 1.0f, clamped);
+                _boltLineRenderer.widthMultiplier = Mathf.Lerp(0.42f, 1.0f, clamped);
                 Color s = CoreBoltStartColor;
                 Color e = CoreBoltEndColor;
                 s.a *= coreAlpha;
                 e.a *= coreAlpha;
                 _boltLineRenderer.startColor = s;
                 _boltLineRenderer.endColor = e;
+            }
+
+            if (_darkBackingBolt != null)
+            {
+                _darkBackingBolt.enabled = coreAlpha > 0.01f;
+                _darkBackingBolt.widthMultiplier = Mathf.Lerp(0.35f, 1.0f, clamped);
+                Color backing = DarkBackingColor;
+                backing.a *= coreAlpha;
+                _darkBackingBolt.startColor = backing;
+                _darkBackingBolt.endColor = backing;
             }
 
             if (_outerCoronaBolt != null)
@@ -630,7 +736,7 @@ namespace DeadCells.BossDeath
             {
                 _groundContactRing.enabled = coreAlpha > 0.01f;
                 float ringW = _widthUnits * Mathf.Lerp(0.75f, 1.52f, ringExpand);
-                _groundContactRing.transform.localScale = new Vector3(ringW, ringW * 0.34f, 1f);
+                ApplySpriteScale(_groundContactRing, ringW, ringW * 0.42f);
                 Color c = Color.Lerp(GroundRingStrikeColor, OuterCoronaStartColor, ringExpand * 0.65f);
                 c.a = GroundRingStrikeColor.a * coreAlpha;
                 _groundContactRing.color = c;
@@ -640,7 +746,7 @@ namespace DeadCells.BossDeath
             {
                 _groundAnchorGlow.enabled = glareAlpha > 0.01f;
                 float glowW = _widthUnits * Mathf.Lerp(1.10f, 1.70f, ringExpand);
-                _groundAnchorGlow.transform.localScale = new Vector3(glowW, glowW * 0.42f, 1f);
+                ApplySpriteScale(_groundAnchorGlow, glowW, glowW * 0.46f);
                 Color c = GroundScorchStrikeColor;
                 c.a = GroundScorchStrikeColor.a * glareAlpha;
                 _groundAnchorGlow.color = c;
@@ -672,6 +778,7 @@ namespace DeadCells.BossDeath
             if (_telegraphEdgeLeft != null) _telegraphEdgeLeft.enabled = false;
             if (_telegraphEdgeRight != null) _telegraphEdgeRight.enabled = false;
             if (_telegraphFloorBar != null) _telegraphFloorBar.enabled = false;
+            if (_zenithChevron != null) _zenithChevron.enabled = false;
             if (!_isStriking)
             {
                 if (_groundAnchorGlow != null) _groundAnchorGlow.enabled = false;
@@ -682,6 +789,7 @@ namespace DeadCells.BossDeath
         private void DisableStrikeVisuals()
         {
             if (_boltLineRenderer != null) _boltLineRenderer.enabled = false;
+            if (_darkBackingBolt != null) _darkBackingBolt.enabled = false;
             if (_outerCoronaBolt != null) _outerCoronaBolt.enabled = false;
             if (_forkLeft != null) _forkLeft.enabled = false;
             if (_forkRight != null) _forkRight.enabled = false;
@@ -732,8 +840,23 @@ namespace DeadCells.BossDeath
 
                 if (targetHealth.TakeDamage(in info))
                 {
+                    TriggerPlayerHitStop();
                     _onHitTarget?.Invoke(targetHealth, info);
                 }
+            }
+        }
+
+        private void TriggerPlayerHitStop()
+        {
+            if (_triggerHitStop != null)
+            {
+                _triggerHitStop(PlayerHitStopSeconds);
+                return;
+            }
+
+            if (_hitStop != null && !BossUnscaledWait.IsMenuPaused(_hitStop))
+            {
+                _hitStop.Trigger(PlayerHitStopSeconds);
             }
         }
 
@@ -799,39 +922,92 @@ namespace DeadCells.BossDeath
             ConfigureExistingLine(_telegraphRenderer, 0.11f, 0.14f, sortingLayerId, 14);
             ConfigureExistingLine(_boltLineRenderer, 0.28f, 0.18f, sortingLayerId, 18);
 
-            _telegraphEdgeLeft = CreateChildLine("TelegraphEdgeLeft", mat, sortingLayerId, 14, 0.08f, 0.055f, 2);
-            _telegraphEdgeRight = CreateChildLine("TelegraphEdgeRight", mat, sortingLayerId, 14, 0.08f, 0.055f, 2);
+            _telegraphEdgeLeft = CreateChildLine("TelegraphEdgeLeft", mat, sortingLayerId, 14, 0.14f, 0.14f, 2);
+            _telegraphEdgeRight = CreateChildLine("TelegraphEdgeRight", mat, sortingLayerId, 14, 0.14f, 0.14f, 2);
             _telegraphFloorBar = CreateChildLine("TelegraphFloorBar", mat, sortingLayerId, 15, 0.12f, 0.12f, 2);
+            _darkBackingBolt = CreateChildLine("DarkBackingBolt", mat, sortingLayerId, 15, _widthUnits * 0.62f, _widthUnits * 0.62f, 2);
             _outerCoronaBolt = CreateChildLine("OuterCoronaBolt", mat, sortingLayerId, 16, 0.96f, 0.72f, BoltSegmentCount);
             _forkLeft = CreateChildLine("ForkLeft", mat, sortingLayerId, 17, 0.14f, 0.025f, ForkSegmentCount);
             _forkRight = CreateChildLine("ForkRight", mat, sortingLayerId, 17, 0.14f, 0.025f, ForkSegmentCount);
 
+            Sprite starburst = _starburstSprite != null ? _starburstSprite : Phase2VfxProceduralSprites.SoftRing;
+            Sprite chevron = _chevronSprite != null ? _chevronSprite : Phase2VfxProceduralSprites.SoftGlow;
             _volumetricColumn = CreateChildSprite("VolumetricColumn", Phase2VfxProceduralSprites.SoftColumn, mat, sortingLayerId, 13);
             _groundAnchorGlow = CreateChildSprite("GroundAnchorGlow", Phase2VfxProceduralSprites.SoftGlow, mat, sortingLayerId, 15);
-            _groundContactRing = CreateChildSprite("GroundContactRing", Phase2VfxProceduralSprites.SoftRing, mat, sortingLayerId, 19);
+            _groundContactRing = CreateChildSprite("GroundContactRing", starburst, mat, sortingLayerId, 19);
+            _zenithChevron = CreateChildSprite("ZenithChevron", chevron, mat, sortingLayerId, 19);
 
             ApplySharedMaterialToRig();
         }
 
         private void ApplySharedMaterialToRig()
         {
-            if (_sharedAdditiveMaterial == null)
+            Material addMat = _sharedAdditiveMaterial;
+            Material arcMat = _lightningArcMaterial != null
+                ? _lightningArcMaterial
+                : (_boltLineRenderer != null && _boltLineRenderer.sharedMaterial != null
+                    ? _boltLineRenderer.sharedMaterial
+                    : addMat);
+            Material backingMat = _darkBackingMaterial != null ? _darkBackingMaterial : addMat;
+            Material railMat = _dashedRailMaterial != null ? _dashedRailMaterial : addMat;
+            Material alphaMat = _fxAlphaMaterial != null ? _fxAlphaMaterial : addMat;
+
+            // Resurrect StormLightningArc2D on _boltLineRenderer (NEVER overwrite with EmissiveHdr2D!).
+            if (_boltLineRenderer != null)
             {
-                return;
+                if (arcMat != null) _boltLineRenderer.sharedMaterial = arcMat;
+                _boltLineRenderer.textureMode = LineTextureMode.Stretch;
+                _boltLineRenderer.sortingOrder = 18;
             }
 
-            // Replace UV-swapped StormLightningArc2D with continuous additive EmissiveHdr2D so bolts strike exact FloorY cleanly.
-            if (_telegraphRenderer != null) _telegraphRenderer.sharedMaterial = _sharedAdditiveMaterial;
-            if (_boltLineRenderer != null) _boltLineRenderer.sharedMaterial = _sharedAdditiveMaterial;
-            if (_telegraphEdgeLeft != null) _telegraphEdgeLeft.sharedMaterial = _sharedAdditiveMaterial;
-            if (_telegraphEdgeRight != null) _telegraphEdgeRight.sharedMaterial = _sharedAdditiveMaterial;
-            if (_telegraphFloorBar != null) _telegraphFloorBar.sharedMaterial = _sharedAdditiveMaterial;
-            if (_outerCoronaBolt != null) _outerCoronaBolt.sharedMaterial = _sharedAdditiveMaterial;
-            if (_forkLeft != null) _forkLeft.sharedMaterial = _sharedAdditiveMaterial;
-            if (_forkRight != null) _forkRight.sharedMaterial = _sharedAdditiveMaterial;
-            if (_volumetricColumn != null) _volumetricColumn.sharedMaterial = _sharedAdditiveMaterial;
-            if (_groundAnchorGlow != null) _groundAnchorGlow.sharedMaterial = _sharedAdditiveMaterial;
-            if (_groundContactRing != null) _groundContactRing.sharedMaterial = _sharedAdditiveMaterial;
+            if (_darkBackingBolt != null)
+            {
+                if (backingMat != null) _darkBackingBolt.sharedMaterial = backingMat;
+                _darkBackingBolt.sortingOrder = 15;
+            }
+
+            if (_telegraphEdgeLeft != null)
+            {
+                if (railMat != null) _telegraphEdgeLeft.sharedMaterial = railMat;
+                _telegraphEdgeLeft.textureMode = _dashedRailMaterial != null ? LineTextureMode.Tile : LineTextureMode.Stretch;
+            }
+
+            if (_telegraphEdgeRight != null)
+            {
+                if (railMat != null) _telegraphEdgeRight.sharedMaterial = railMat;
+                _telegraphEdgeRight.textureMode = _dashedRailMaterial != null ? LineTextureMode.Tile : LineTextureMode.Stretch;
+            }
+
+            if (_telegraphRenderer != null && addMat != null) _telegraphRenderer.sharedMaterial = addMat;
+            if (_telegraphFloorBar != null && addMat != null) _telegraphFloorBar.sharedMaterial = addMat;
+            if (_outerCoronaBolt != null && addMat != null) _outerCoronaBolt.sharedMaterial = addMat;
+            if (_forkLeft != null && addMat != null) _forkLeft.sharedMaterial = addMat;
+            if (_forkRight != null && addMat != null) _forkRight.sharedMaterial = addMat;
+            if (_volumetricColumn != null && addMat != null) _volumetricColumn.sharedMaterial = addMat;
+            if (_groundAnchorGlow != null && addMat != null) _groundAnchorGlow.sharedMaterial = addMat;
+
+            if (_groundContactRing != null)
+            {
+                if (_starburstSprite != null) _groundContactRing.sprite = _starburstSprite;
+                if (alphaMat != null) _groundContactRing.sharedMaterial = alphaMat;
+            }
+
+            if (_zenithChevron != null)
+            {
+                if (_chevronSprite != null) _zenithChevron.sprite = _chevronSprite;
+                if (alphaMat != null) _zenithChevron.sharedMaterial = alphaMat;
+            }
+        }
+
+        private static void ApplySpriteScale(SpriteRenderer sr, float targetWidth, float targetHeight)
+        {
+            if (sr == null) return;
+            Sprite sprite = sr.sprite;
+            float sw = sprite != null ? sprite.bounds.size.x : 1f;
+            float sh = sprite != null ? sprite.bounds.size.y : 1f;
+            float sx = sw > 1e-4f ? targetWidth / sw : targetWidth;
+            float sy = sh > 1e-4f ? targetHeight / sh : targetHeight;
+            sr.transform.localScale = new Vector3(sx, sy, 1f);
         }
 
         private static void ConfigureExistingLine(LineRenderer lr, float startWidth, float endWidth, int sortingLayerId, int order)

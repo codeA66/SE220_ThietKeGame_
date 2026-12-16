@@ -19,13 +19,12 @@ namespace DeadCells.BossDeath
     [DisallowMultipleComponent]
     public sealed class EclipseBladeProjectile : MonoBehaviour, IPooledBossSubEntity
     {
-        private static readonly Color CrescentCoreColor = new Color(1.00f, 0.976f, 0.902f, 0.96f);   // #FFF9E6
-        private static readonly Color CrescentBodyColor = new Color(0.850f, 0.200f, 0.360f, 0.90f);  // crimson-magenta
-        private static readonly Color CrescentWakeColor = new Color(0.920f, 0.320f, 0.240f, 0.30f);
+        public const float FrameRateFps = 20f;
+        public const float FrameDurationSeconds = 1f / FrameRateFps;
+        public const float PlayerHitStopSeconds = 0.040f;
 
-        private static readonly Color ShockwaveCoreColor = new Color(1.00f, 0.976f, 0.860f, 0.98f);  // #FFF9DB
-        private static readonly Color ShockwaveBodyColor = new Color(0.920f, 0.240f, 0.200f, 0.94f); // molten crimson-amber
-        private static readonly Color ShockwaveWakeColor = new Color(0.980f, 0.580f, 0.200f, 0.42f);
+        private static readonly Color CrescentFallbackTint = new Color(1.00f, 0.90f, 0.72f, 1.0f);
+        private static readonly Color ShockwaveFallbackTint = new Color(1.00f, 0.72f, 0.42f, 1.0f);
 
         [SerializeField] private BoxCollider2D _hitboxCollider;
         [SerializeField] private SpriteRenderer _spriteRenderer;
@@ -34,14 +33,17 @@ namespace DeadCells.BossDeath
         private readonly Collider2D[] _hitScratch = new Collider2D[8];
         private readonly HashSet<Health> _hitDedup = new HashSet<Health>(8);
 
-        // Preallocated sprite-only layered outbound rig (ZERO LineRenderers under blade so CrossReturnWire stays isolated)
-        private Transform _visualPivot;
-        private SpriteRenderer _bodyCrescentRenderer;
-        private SpriteRenderer _coreEdgeRenderer;
-        private SpriteRenderer _wakeRenderer;
-        private bool _visualRigBuilt;
         private BossSubEntityPools _pools;
+        private BossDeathPhase2Data _data;
+        private HitStop _hitStop;
+        private Action<float> _triggerHitStop;
+        private Material _fxAlphaMaterial;
+        private Material _darkBackingMaterial;
+        private Material _lightningArcMaterial;
         private EclipseBladeVisualStyle _visualStyle;
+        private float _travelAngleDeg;
+        private float _animElapsed;
+        private int _currentFrameIndex = -1;
 
         private Action<EclipseBladeProjectile> _poolRelease;
         private Action<Health, DamageInfo> _onHitTarget;
@@ -68,7 +70,9 @@ namespace DeadCells.BossDeath
         internal uint LeaseId { get; private set; }
         public Vector2 Position => _position;
         public Vector2 Velocity => _velocity;
+        public float TravelAngleDeg => _travelAngleDeg;
         public Vector2 HitboxSize => _hitboxSize;
+        public SpriteRenderer SpriteRenderer => _spriteRenderer;
         public TrailRenderer TrailRenderer => _trailRenderer;
         public int TrailClearCount { get; private set; }
         public Vector3 PositionAtLastPreEnableClear { get; private set; }
@@ -105,12 +109,37 @@ namespace DeadCells.BossDeath
             _pools = pools;
         }
 
+        internal void ConfigureVfxServices(
+            BossDeathPhase2Data data,
+            HitStop hitStop,
+            Action<float> triggerHitStop,
+            Material fxAlphaMaterial,
+            Material darkBackingMaterial,
+            Material lightningArcMaterial)
+        {
+            _data = data;
+            _hitStop = hitStop;
+            _triggerHitStop = triggerHitStop;
+            if (fxAlphaMaterial != null) _fxAlphaMaterial = fxAlphaMaterial;
+            if (darkBackingMaterial != null) _darkBackingMaterial = darkBackingMaterial;
+            if (lightningArcMaterial != null) _lightningArcMaterial = lightningArcMaterial;
+
+            if (_spriteRenderer != null && _fxAlphaMaterial != null)
+            {
+                _spriteRenderer.sharedMaterial = _fxAlphaMaterial;
+            }
+
+            _returnWire?.ApplyMaterials(_darkBackingMaterial, _lightningArcMaterial);
+        }
+
         public void SetVisualVariant(EclipseBladeVisualStyle style)
         {
             _visualStyle = style;
+            _animElapsed = 0f;
+            _currentFrameIndex = -1;
             if (_isActiveInPool && !_wireLease.HasValue)
             {
-                ApplyOutboundVisualRig();
+                ApplyOutboundSpriteFrame(forceApply: true);
             }
         }
 
@@ -135,6 +164,11 @@ namespace DeadCells.BossDeath
             _visualStyle = EclipseBladeVisualStyle.PlasmaCrescent;
             _position = origin;
             _velocity = velocity;
+            _travelAngleDeg = _velocity.sqrMagnitude > 1e-4f
+                ? Mathf.Atan2(_velocity.y, _velocity.x) * Mathf.Rad2Deg
+                : 0f;
+            _animElapsed = 0f;
+            _currentFrameIndex = -1;
             _hitboxSize = new Vector2(Mathf.Max(0.2f, hitboxSize.x), Mathf.Max(0.2f, hitboxSize.y));
             _remainingLifetime = Mathf.Max(0.02f, lifetimeSeconds);
             _damage = Mathf.Max(1, damage);
@@ -162,9 +196,13 @@ namespace DeadCells.BossDeath
 
             if (_spriteRenderer != null)
             {
-                _spriteRenderer.flipX = velocity.x < 0f;
-                // Keep original sprite & sharedMaterial untouched; dim oversized 8x5 prefab base sprite so hitbox-fitted crescent layers carry the read cleanly.
-                _spriteRenderer.color = new Color(1f, 1f, 1f, 0f);
+                if (_fxAlphaMaterial != null)
+                {
+                    _spriteRenderer.sharedMaterial = _fxAlphaMaterial;
+                }
+
+                _spriteRenderer.flipX = false;
+                _spriteRenderer.flipY = _velocity.x < 0f;
                 _spriteRenderer.enabled = true;
             }
 
@@ -176,12 +214,12 @@ namespace DeadCells.BossDeath
                 _trailRenderer.endWidth = 0.01f;
             }
 
-            ApplyOutboundVisualRig();
+            ApplyOutboundSpriteFrame(forceApply: true);
 
-            // Snap transform & reset rotation BEFORE clearing trail and enabling GameObject to eliminate pooled smears.
+            // Snap transform & travel rotation BEFORE clearing trail and enabling GameObject to eliminate pooled smears.
             transform.SetPositionAndRotation(
                 new Vector3(_position.x, _position.y, transform.position.z),
-                Quaternion.identity);
+                Quaternion.Euler(0f, 0f, _travelAngleDeg));
             ClearTrail();
 
             _isActiveInPool = true;
@@ -197,9 +235,9 @@ namespace DeadCells.BossDeath
             }
         }
 
-        internal void PrewarmReturnWire(SpriteRenderer style)
+        internal void PrewarmReturnWire(SpriteRenderer style, Material darkBackingMaterial = null, Material lightningArcMaterial = null)
         {
-            _returnWire = new CrossReturnWire(transform, style, false);
+            _returnWire = new CrossReturnWire(transform, style, false, darkBackingMaterial, lightningArcMaterial);
         }
 
         // Explicit opt-in after Activate: no velocity, stage, hitbox or name heuristics.
@@ -209,7 +247,6 @@ namespace DeadCells.BossDeath
             _wireLease = LeaseId;
             _oldSpriteOff = _spriteRenderer.forceRenderingOff;
             _spriteRenderer.forceRenderingOff = true;
-            SetOutboundVisualRigEnabled(false);
             if (_trailRenderer != null)
             {
                 _oldTrailOff = _trailRenderer.forceRenderingOff;
@@ -242,6 +279,12 @@ namespace DeadCells.BossDeath
 
             _position += _velocity * dt;
             transform.position = new Vector3(_position.x, _position.y, transform.position.z);
+
+            if (!_wireLease.HasValue)
+            {
+                _animElapsed += dt;
+                ApplyOutboundSpriteFrame(forceApply: false);
+            }
 
             DrawReturnWire();
             EvaluateOverlapHit();
@@ -294,13 +337,13 @@ namespace DeadCells.BossDeath
             if (_spriteRenderer != null)
             {
                 _spriteRenderer.enabled = false;
+                _spriteRenderer.flipY = false;
             }
 
-            SetOutboundVisualRigEnabled(false);
-            if (_visualPivot != null)
-            {
-                _visualPivot.localRotation = Quaternion.identity;
-            }
+            _travelAngleDeg = 0f;
+            _animElapsed = 0f;
+            _currentFrameIndex = -1;
+            transform.rotation = Quaternion.identity;
 
             if (_trailRenderer != null)
             {
@@ -338,7 +381,7 @@ namespace DeadCells.BossDeath
 
         private void EvaluateOverlapHit()
         {
-            int hitCount = Physics2D.OverlapBox(_position, _hitboxSize, 0f, _contactFilter, _hitScratch);
+            int hitCount = Physics2D.OverlapBox(_position, _hitboxSize, _travelAngleDeg, _contactFilter, _hitScratch);
             int pushDir = _velocity.x >= 0f ? 1 : -1;
 
             for (int i = 0; i < hitCount; i++)
@@ -373,8 +416,23 @@ namespace DeadCells.BossDeath
 
                 if (targetHealth.TakeDamage(in info))
                 {
+                    TriggerPlayerHitStop();
                     _onHitTarget?.Invoke(targetHealth, info);
                 }
+            }
+        }
+
+        private void TriggerPlayerHitStop()
+        {
+            if (_triggerHitStop != null)
+            {
+                _triggerHitStop(PlayerHitStopSeconds);
+                return;
+            }
+
+            if (_hitStop != null && !BossUnscaledWait.IsMenuPaused(_hitStop))
+            {
+                _hitStop.Trigger(PlayerHitStopSeconds);
             }
         }
 
@@ -400,108 +458,60 @@ namespace DeadCells.BossDeath
             {
                 _trailRenderer = GetComponent<TrailRenderer>();
             }
-
-            EnsureVisualRig();
         }
 
-        private void EnsureVisualRig()
+        private void ApplyOutboundSpriteFrame(bool forceApply)
         {
-            if (_visualRigBuilt)
+            if (_spriteRenderer == null)
             {
                 return;
             }
-
-            _visualRigBuilt = true;
-            var pivotGo = new GameObject("P2_BladeVisualPivot") { layer = gameObject.layer };
-            pivotGo.transform.SetParent(transform, false);
-            _visualPivot = pivotGo.transform;
-
-            Material mat = _spriteRenderer != null ? _spriteRenderer.sharedMaterial : null;
-            int sortingLayerId = _spriteRenderer != null ? _spriteRenderer.sortingLayerID : SortingLayer.NameToID("VFX");
-
-            _wakeRenderer = CreateChildSprite(_visualPivot, "P2_BladeWake", Phase2VfxProceduralSprites.SoftGlow, mat, sortingLayerId, 14);
-            _bodyCrescentRenderer = CreateChildSprite(_visualPivot, "P2_BladeCrescentBody", Phase2VfxProceduralSprites.CrescentBlade, mat, sortingLayerId, 16);
-            _coreEdgeRenderer = CreateChildSprite(_visualPivot, "P2_BladeCrescentCore", Phase2VfxProceduralSprites.CrescentBlade, mat, sortingLayerId, 18);
-        }
-
-        private SpriteRenderer CreateChildSprite(Transform parent, string name, Sprite sprite, Material mat, int sortingLayerId, int order)
-        {
-            var go = new GameObject(name) { layer = gameObject.layer };
-            go.transform.SetParent(parent, false);
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = sprite;
-            if (mat != null) sr.sharedMaterial = mat;
-            sr.sortingLayerID = sortingLayerId;
-            sr.sortingOrder = order;
-            sr.enabled = false;
-            return sr;
-        }
-
-        private void ApplyOutboundVisualRig()
-        {
-            if (_visualPivot == null)
-            {
-                return;
-            }
-
-            float angleDeg = _velocity.sqrMagnitude > 0.0001f
-                ? Mathf.Atan2(_velocity.y, _velocity.x) * Mathf.Rad2Deg
-                : 0f;
-            _visualPivot.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
 
             bool isShockwave = _visualStyle == EclipseBladeVisualStyle.GroundShockwave;
-            float glare = Mathf.Lerp(0.55f, 1.0f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
-            Color bodyCol = isShockwave ? ShockwaveBodyColor : CrescentBodyColor;
-            Color coreCol = isShockwave ? ShockwaveCoreColor : CrescentCoreColor;
-            Color wakeCol = isShockwave ? ShockwaveWakeColor : CrescentWakeColor;
-            wakeCol.a *= glare;
-
-            float w = _hitboxSize.x;
-            float h = _hitboxSize.y;
-
-            if (_bodyCrescentRenderer != null)
+            Sprite[] frames = null;
+            if (_data != null && _data.Vfx != null)
             {
-                _bodyCrescentRenderer.transform.localPosition = Vector3.zero;
-                _bodyCrescentRenderer.transform.localScale = isShockwave
-                    ? new Vector3(w * 1.15f, h * 1.16f, 1f)
-                    : new Vector3(w * 0.95f, h * 1.12f, 1f);
-                _bodyCrescentRenderer.color = bodyCol;
-                _bodyCrescentRenderer.enabled = true;
+                frames = isShockwave ? _data.Vfx.GroundShockwaveFrames : _data.Vfx.PlasmaCrescentFrames;
             }
 
-            if (_coreEdgeRenderer != null)
+            if (frames != null && frames.Length > 0)
             {
-                _coreEdgeRenderer.transform.localPosition = new Vector3(w * (isShockwave ? 0.14f : 0.11f), 0f, 0f);
-                _coreEdgeRenderer.transform.localScale = isShockwave
-                    ? new Vector3(w * 0.86f, h * 0.86f, 1f)
-                    : new Vector3(w * 0.76f, h * 0.78f, 1f);
-                _coreEdgeRenderer.color = coreCol;
-                _coreEdgeRenderer.enabled = true;
+                int frameIndex = ((int)(_animElapsed * FrameRateFps)) % frames.Length;
+                if (frameIndex < 0) frameIndex = 0;
+                if (forceApply || frameIndex != _currentFrameIndex)
+                {
+                    _currentFrameIndex = frameIndex;
+                    Sprite frame = frames[frameIndex];
+                    if (frame != null)
+                    {
+                        _spriteRenderer.sprite = frame;
+                    }
+
+                    if (_fxAlphaMaterial != null && _spriteRenderer.sharedMaterial != _fxAlphaMaterial)
+                    {
+                        _spriteRenderer.sharedMaterial = _fxAlphaMaterial;
+                    }
+
+                    _spriteRenderer.color = Color.white;
+                }
+
+                return;
             }
 
-            if (_wakeRenderer != null)
+            if (forceApply)
             {
-                _wakeRenderer.transform.localPosition = new Vector3(-w * 0.38f, isShockwave ? -h * 0.16f : 0f, 0f);
-                _wakeRenderer.transform.localScale = isShockwave
-                    ? new Vector3(w * 1.32f, h * 0.52f, 1f)
-                    : new Vector3(w * 0.96f, h * 0.50f, 1f);
-                _wakeRenderer.color = wakeCol;
-                _wakeRenderer.enabled = true;
+                _currentFrameIndex = 0;
+                _spriteRenderer.sprite = Phase2VfxProceduralSprites.CrescentBlade;
+                _spriteRenderer.color = isShockwave ? ShockwaveFallbackTint : CrescentFallbackTint;
             }
-        }
-
-        private void SetOutboundVisualRigEnabled(bool enabled)
-        {
-            if (_bodyCrescentRenderer != null) _bodyCrescentRenderer.enabled = enabled;
-            if (_coreEdgeRenderer != null) _coreEdgeRenderer.enabled = enabled;
-            if (_wakeRenderer != null) _wakeRenderer.enabled = enabled;
         }
     }
 
     // One mirrored pair, prewarmed under the pool (tell) or a blade (live).
-    // Coordinates are fractions of the real overlap rectangle, tail to inward tip.
+    // Coordinates are fractions of the real overlap rectangle, tail to inward tip (y = 2.4u crouchable gap).
     internal sealed class CrossReturnWire
     {
+        private static readonly Color DarkBackingColor = new Color32(7, 4, 12, 232); // #07040C void backing
         private static readonly Vector2[] Stroke =
         {
             new(-.49f, .36f), new(-.415f, .36f), new(-.34f, .18f), new(-.296f, .36f),
@@ -510,32 +520,85 @@ namespace DeadCells.BossDeath
         };
 
         private readonly Vector3[] _points = new Vector3[Stroke.Length];
+        private readonly LineRenderer _upperBacking, _lowerBacking;
         private readonly LineRenderer _upper, _lower;
         private readonly bool _cue;
 
-        internal CrossReturnWire(Transform parent, SpriteRenderer style, bool cue)
+        internal CrossReturnWire(
+            Transform parent,
+            SpriteRenderer style,
+            bool cue,
+            Material darkBackingMaterial = null,
+            Material lightningArcMaterial = null)
         {
             _cue = cue;
             string name = cue ? "P2_ReturnCue_" : "P2_ReturnSnap_";
-            _upper = Bar(name + "Upper", parent, style, cue);
-            _lower = Bar(name + "Lower", parent, style, cue);
+            Material backingMat = darkBackingMaterial != null ? darkBackingMaterial : style.sharedMaterial;
+            Material arcMat = lightningArcMaterial != null ? lightningArcMaterial : style.sharedMaterial;
+            _upperBacking = Bar(name + "UpperBacking", parent, style, backingMat, style.sortingOrder - 1, isBacking: true, cue);
+            _lowerBacking = Bar(name + "LowerBacking", parent, style, backingMat, style.sortingOrder - 1, isBacking: true, cue);
+            _upper = Bar(name + "Upper", parent, style, arcMat, style.sortingOrder, isBacking: false, cue);
+            _lower = Bar(name + "Lower", parent, style, arcMat, style.sortingOrder, isBacking: false, cue);
         }
 
-        private static LineRenderer Bar(string name, Transform parent, SpriteRenderer style, bool cue)
+        internal void ApplyMaterials(Material darkBackingMaterial, Material lightningArcMaterial)
+        {
+            if (darkBackingMaterial != null)
+            {
+                if (_upperBacking != null) _upperBacking.sharedMaterial = darkBackingMaterial;
+                if (_lowerBacking != null) _lowerBacking.sharedMaterial = darkBackingMaterial;
+            }
+
+            if (lightningArcMaterial != null)
+            {
+                if (_upper != null)
+                {
+                    _upper.sharedMaterial = lightningArcMaterial;
+                    _upper.textureMode = LineTextureMode.Stretch;
+                }
+
+                if (_lower != null)
+                {
+                    _lower.sharedMaterial = lightningArcMaterial;
+                    _lower.textureMode = LineTextureMode.Stretch;
+                }
+            }
+        }
+
+        private static LineRenderer Bar(
+            string name,
+            Transform parent,
+            SpriteRenderer style,
+            Material mat,
+            int sortingOrder,
+            bool isBacking,
+            bool cue)
         {
             var go = new GameObject(name) { layer = style.gameObject.layer };
             go.transform.SetParent(parent, false);
             var bar = go.AddComponent<LineRenderer>();
             bar.enabled = false;
-            bar.sharedMaterial = style.sharedMaterial;
+            if (mat != null) bar.sharedMaterial = mat;
             bar.sortingLayerID = style.sortingLayerID;
-            bar.sortingOrder = style.sortingOrder;
+            bar.sortingOrder = sortingOrder;
             bar.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             bar.receiveShadows = false;
             bar.useWorldSpace = true;
+            bar.textureMode = LineTextureMode.Stretch;
             bar.positionCount = Stroke.Length;
-            bar.startColor = new Color32(242, 71, 71, cue ? (byte)142 : (byte)235);
-            bar.endColor = new Color32(255, 204, 122, cue ? (byte)174 : (byte)255);
+            if (isBacking)
+            {
+                Color backing = DarkBackingColor;
+                backing.a = cue ? 0.55f : 0.90f;
+                bar.startColor = backing;
+                bar.endColor = backing;
+            }
+            else
+            {
+                bar.startColor = new Color32(242, 71, 71, cue ? (byte)155 : (byte)245);
+                bar.endColor = new Color32(255, 204, 122, cue ? (byte)185 : (byte)255);
+            }
+
             return bar;
         }
 
@@ -544,20 +607,34 @@ namespace DeadCells.BossDeath
             // The boss can move after Tick. Never derive world geometry from its child transform.
             float span = direction * size.x;
             float rise = size.y * (_cue ? .8f : 1f);
-            float width = size.y * (_cue ? .10f : .17f);
+            float coreWidth = size.y * (_cue ? .14f : .24f);
+            float backingWidth = coreWidth * 1.65f;
             for (int sign = 1; sign >= -1; sign -= 2)
             {
+                var backing = sign > 0 ? _upperBacking : _lowerBacking;
                 var bar = sign > 0 ? _upper : _lower;
                 for (int i = 0; i < Stroke.Length; i++)
                     _points[i] = new Vector3(center.x + span * Stroke[i].x, center.y + sign * rise * Stroke[i].y, 0f);
-                bar.widthMultiplier = width;
-                bar.SetPositions(_points);
-                bar.enabled = true;
+                if (backing != null)
+                {
+                    backing.widthMultiplier = backingWidth;
+                    backing.SetPositions(_points);
+                    backing.enabled = true;
+                }
+
+                if (bar != null)
+                {
+                    bar.widthMultiplier = coreWidth;
+                    bar.SetPositions(_points);
+                    bar.enabled = true;
+                }
             }
         }
 
         internal void Hide()
         {
+            if (_upperBacking != null) _upperBacking.enabled = false;
+            if (_lowerBacking != null) _lowerBacking.enabled = false;
             if (_upper != null) _upper.enabled = false;
             if (_lower != null) _lower.enabled = false;
         }
