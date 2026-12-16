@@ -80,11 +80,8 @@ namespace DeadCells.NhaGiamGiengChuong
             SetCenteredRect(fill != null ? fill.Find("SubtitleText") as RectTransform : null, new Vector2(780f, 156f), new Vector2(0f, -28f));
             SetCenteredRect(fill != null ? fill.Find("ReplayButton") as RectTransform : null, new Vector2(320f, 68f), new Vector2(0f, -168f));
 
-            Font displayFont = DeadCells.HUD.HudFontCatalog.LoadDisplayFont();
-            Font bodyFont = DeadCells.HUD.HudFontCatalog.LoadBodyFont() ?? displayFont;
             if (_titleText != null)
             {
-                if (displayFont != null) _titleText.font = displayFont;
                 _titleText.resizeTextForBestFit = true;
                 _titleText.resizeTextMinSize = 36;
                 _titleText.resizeTextMaxSize = 64;
@@ -92,7 +89,6 @@ namespace DeadCells.NhaGiamGiengChuong
             }
             if (_subtitleText != null)
             {
-                if (bodyFont != null) _subtitleText.font = bodyFont;
                 _subtitleText.alignment = TextAnchor.MiddleCenter;
                 _subtitleText.resizeTextForBestFit = true;
                 _subtitleText.resizeTextMinSize = 16;
