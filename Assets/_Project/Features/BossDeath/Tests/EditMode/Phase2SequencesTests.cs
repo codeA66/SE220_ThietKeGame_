@@ -1071,6 +1071,7 @@ namespace DeadCells.BossDeath.Tests
             Vector3 rootPosBefore = p2.transform.position;
 
             p2.BeginCombat();
+            p2.Context.LockAi(4.0f, p2.Now);
             p2.Context.Motor.SetVelocityForTests(new Vector2(8.0f, 0f));
             for (int i = 0; i < 12; i++)
             {

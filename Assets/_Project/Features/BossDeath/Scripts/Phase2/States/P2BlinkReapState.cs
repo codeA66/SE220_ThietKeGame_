@@ -113,7 +113,7 @@ namespace DeadCells.BossDeath
                         if (_ctx.CurrentStage == DeathPhase2Stage.Stage2B)
                         {
                             _phase = Phase.Breath2B;
-                            _timer = Stage2BBreathSeconds;
+                            _timer = _ctx.Data != null ? _ctx.Data.BlinkReapStage2BFollowUpBreathSeconds : 0.22f;
                         }
                         else
                         {
@@ -131,7 +131,7 @@ namespace DeadCells.BossDeath
                     if (_timer <= 0f)
                     {
                         _phase = Phase.Telegraph2B;
-                        _timer = Stage2BSecondTellSeconds;
+                        _timer = _ctx.Data != null ? _ctx.Data.BlinkReapStage2BFollowUpTelegraphSeconds : 0.26f;
                         _elapsedTelegraph = 0f;
                         _chimePlayed = false;
                         _ctx.IsChargingSkill = true;
@@ -160,7 +160,7 @@ namespace DeadCells.BossDeath
                     if (_timer <= 0f)
                     {
                         _phase = Phase.Recover;
-                        _timer = Stage2BRecoverSeconds;
+                        _timer = _ctx.Data != null ? _ctx.Data.BlinkReapStage2BChainPunishSeconds : 0.42f;
                     }
 
                     break;

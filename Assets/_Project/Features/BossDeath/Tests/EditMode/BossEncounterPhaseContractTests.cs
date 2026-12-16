@@ -896,16 +896,16 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsTrue(rig.BossDoorWall.IsClosed);
             Assert.IsFalse(rig.ExitCollider.enabled);
 
-            // Verify auto-applied Vitality Remnant (+2 flasks -> 2/3, +30% MaxHP -> 70/100, Bow arrows recalled) & idempotency.
+            // Verify auto-applied Vitality Remnant (Round 2: +1 flask -> 1/3, +20% MaxHP -> 60/100, Bow arrows recalled) & idempotency.
             Assert.AreEqual(1, remnantEvents);
             Assert.IsTrue(rig.Encounter.VitalityRemnantCollected);
             Assert.IsFalse(rig.Encounter.IsVitalityRemnantAvailable);
-            Assert.AreEqual(2, rig.Player.Controller.Flasks.CurrentFlasks);
-            Assert.AreEqual(70, rig.Player.Health.Current);
+            Assert.AreEqual(1, rig.Player.Controller.Flasks.CurrentFlasks);
+            Assert.AreEqual(60, rig.Player.Health.Current);
             Assert.AreEqual(bow.Data.AmmoCapacity, bow.Ammo);
             Assert.IsFalse(rig.Encounter.TryCollectVitalityRemnant(), "Vitality Remnant must be single-grant idempotent.");
-            Assert.AreEqual(2, rig.Player.Controller.Flasks.CurrentFlasks);
-            Assert.AreEqual(70, rig.Player.Health.Current);
+            Assert.AreEqual(1, rig.Player.Controller.Flasks.CurrentFlasks);
+            Assert.AreEqual(60, rig.Player.Health.Current);
 
             // Finish Sequence E -> enters Phase 2 Fighting and rebinds BossHud.
             pendingSequenceE.TrySetResult();

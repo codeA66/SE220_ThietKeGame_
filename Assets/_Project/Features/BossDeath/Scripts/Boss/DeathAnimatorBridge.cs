@@ -214,10 +214,20 @@ namespace DeadCells.BossDeath
             if (HasProneCorpseState)
             {
                 PlayState(DeathProneLoopStateName, speed);
+                if (_animator != null && _animator.isActiveAndEnabled)
+                {
+                    _animator.Update(0f);
+                }
+
                 return true;
             }
 
             PlayState(DeathLoopStateName, speed);
+            if (_animator != null && _animator.isActiveAndEnabled)
+            {
+                _animator.Update(0f);
+            }
+
             return false;
         }
 

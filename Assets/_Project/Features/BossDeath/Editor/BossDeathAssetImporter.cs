@@ -191,6 +191,7 @@ namespace DeadCells.BossDeath.Editor
             BuildAnimations();
             Dictionary<string, VfxDefinition> vfxMap = BuildVfxDefinitions();
             BuildBossDeathDataAsset(cdbExtract, fleshColor, vfxMap);
+            ImportPhase1CorpseProneAndDustAssets();
             WireGlobalWebGlFonts();
 
             DeleteLegacyPhase2AssetsFromManifest();
@@ -219,6 +220,173 @@ namespace DeadCells.BossDeath.Editor
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             UnloadEditorMemory();
             GameDebug.Log("BossDeathAssetImporter.ImportPhase2AssetsFromCli completed cleanly.", LogTopic.Gameplay);
+        }
+
+        [MenuItem("Tools/DeadCells/BossDeath/Import Round 2 Playtest Assets (Prone Corpse + Dust)")]
+        public static void ImportRound2PlaytestAssetsFromCli()
+        {
+            EnsureFolderHierarchy(BossDataRoot);
+            EnsureFolderHierarchy(BossVfxDataRoot);
+            EnsureFolderHierarchy(BossAnimRoot);
+
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            ImportPhase1CorpseProneAndDustAssets();
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            UnloadEditorMemory();
+            GameDebug.Log("BossDeathAssetImporter.ImportRound2PlaytestAssetsFromCli completed cleanly.", LogTopic.Gameplay);
+        }
+
+        private const string Phase1CorpseProneArtRoot = DeathArtRoot + "/CorpseProne";
+
+        public static void ImportPhase1CorpseProneAndDustAssets()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string fullFolder = Path.Combine(projectRoot, Phase1CorpseProneArtRoot.Replace('/', Path.DirectorySeparatorChar));
+            if (!Directory.Exists(fullFolder))
+            {
+                return;
+            }
+
+            string[] pngFiles = Directory.GetFiles(fullFolder, "*.png", SearchOption.TopDirectoryOnly);
+            Array.Sort(pngFiles, StringComparer.OrdinalIgnoreCase);
+
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                for (int i = 0; i < pngFiles.Length; i++)
+                {
+                    string assetPath = pngFiles[i].Substring(projectRoot.Length + 1).Replace('\\', '/');
+                    if (AssetImporter.GetAtPath(assetPath) is TextureImporter importer)
+                    {
+                        bool changed = false;
+                        if (importer.textureType != TextureImporterType.Sprite)
+                        {
+                            importer.textureType = TextureImporterType.Sprite;
+                            changed = true;
+                        }
+
+                        if (importer.spriteImportMode != SpriteImportMode.Single)
+                        {
+                            importer.spriteImportMode = SpriteImportMode.Single;
+                            changed = true;
+                        }
+
+                        if (!Mathf.Approximately(importer.spritePixelsPerUnit, 32f))
+                        {
+                            importer.spritePixelsPerUnit = 32f;
+                            changed = true;
+                        }
+
+                        if (importer.filterMode != FilterMode.Point)
+                        {
+                            importer.filterMode = FilterMode.Point;
+                            changed = true;
+                        }
+
+                        if (importer.textureCompression != TextureImporterCompression.Uncompressed)
+                        {
+                            importer.textureCompression = TextureImporterCompression.Uncompressed;
+                            changed = true;
+                        }
+
+                        if (importer.mipmapEnabled)
+                        {
+                            importer.mipmapEnabled = false;
+                            changed = true;
+                        }
+
+                        var settings = new TextureImporterSettings();
+                        importer.ReadTextureSettings(settings);
+                        if (settings.spriteAlignment != (int)SpriteAlignment.BottomCenter ||
+                            (settings.spritePivot - new Vector2(0.5f, 0f)).sqrMagnitude > 0.0001f)
+                        {
+                            settings.spriteAlignment = (int)SpriteAlignment.BottomCenter;
+                            settings.spritePivot = new Vector2(0.5f, 0f);
+                            importer.SetTextureSettings(settings);
+                            changed = true;
+                        }
+
+                        if (changed)
+                        {
+                            importer.SaveAndReimport();
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+            }
+
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
+            // 1. Build 6-frame prone wind-sway loop clip and wire state "death_prone_loop" into Boss_Death.controller
+            List<Sprite> proneFrames = LoadSpritesMatching(Phase1CorpseProneArtRoot, "spr_bossdeath_p1_corpse_prone_");
+            if (proneFrames.Count > 0)
+            {
+                AnimationClip proneClip = CreateOrUpdateSpriteClip(
+                    $"{BossAnimRoot}/BossDeath_death_prone_loop.anim",
+                    "BossDeath_death_prone_loop",
+                    proneFrames,
+                    fps: 6f,
+                    loop: true);
+
+                string controllerPath = BossAnimRoot + "/Boss_Death.controller";
+                AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
+                if (controller != null)
+                {
+                    AnimatorStateMachine sm = controller.layers[0].stateMachine;
+                    AnimatorState targetState = null;
+                    ChildAnimatorState[] childStates = sm.states;
+                    for (int i = 0; i < childStates.Length; i++)
+                    {
+                        if (string.Equals(childStates[i].state.name, DeathAnimatorBridge.DeathProneLoopStateName, StringComparison.Ordinal))
+                        {
+                            targetState = childStates[i].state;
+                            break;
+                        }
+                    }
+
+                    if (targetState == null)
+                    {
+                        targetState = sm.AddState(DeathAnimatorBridge.DeathProneLoopStateName, new Vector3(260f, -110f, 0f));
+                    }
+
+                    targetState.motion = proneClip;
+                    targetState.speed = 1.0f;
+                    EditorUtility.SetDirty(controller);
+                }
+            }
+
+            // 2. Build 10-frame bilateral ground impact dust VFX and wire onto BossDeathData._vfx._corpseImpactDustVfx
+            List<Sprite> dustFrames = LoadSpritesMatching(Phase1CorpseProneArtRoot, "spr_bossdeath_p1_corpse_dust_");
+            if (dustFrames.Count > 0)
+            {
+                Material fxAlphaMat = AssetDatabase.LoadAssetAtPath<Material>(BossFxAlphaMatPath);
+                VfxDefinition dustDef = CreateOrUpdateVfx(
+                    "Vfx_Death_CorpseImpactDust",
+                    dustFrames,
+                    fps: 24f,
+                    sortingOrder: 16,
+                    materialOverride: fxAlphaMat,
+                    prewarmCount: 2);
+
+                BossDeathData p1Data = AssetDatabase.LoadAssetAtPath<BossDeathData>(BossDataRoot + "/BossDeathData.asset");
+                if (p1Data != null && dustDef != null)
+                {
+                    var soData = new SerializedObject(p1Data);
+                    SerializedProperty vfxProp = soData.FindProperty("_vfx");
+                    if (vfxProp != null)
+                    {
+                        SetObjectRefRelative(vfxProp, "_corpseImpactDustVfx", dustDef);
+                    }
+
+                    soData.ApplyModifiedPropertiesWithoutUndo();
+                    EditorUtility.SetDirty(p1Data);
+                }
+            }
         }
 
         private static Dictionary<string, object> LoadPhase2SpriteManifest()
@@ -573,12 +741,13 @@ namespace DeadCells.BossDeath.Editor
             data.VoltaicLance.SetEditorAssets(lightningWarn, blinkSlash, plungeSlam, vfxTelegraphs, vfxSlashes);
             data.EclipseJudgement.SetEditorAssets(supernovaCharge, supernovaRelease, lightningStrikeB, vfxTelegraphs, vfxLightningSparks);
 
-            // Enforce >= 0.38f breath gap across all 3 Rhythm Pairs (fixes legacy Pair #2 0.35f)
+            // Enforce >= MinSafeRhythmBreathGapSeconds (0.22f) breath gap across all Rhythm Pairs
+            float minSafeBreath = DeathPhase2AiDirector.MinSafeRhythmBreathGapSeconds;
             var soData = new SerializedObject(data);
             SerializedProperty globalBreathProp = soData.FindProperty("_rhythmPairBreathGapSeconds");
-            if (globalBreathProp != null && globalBreathProp.floatValue < 0.38f)
+            if (globalBreathProp != null && globalBreathProp.floatValue < minSafeBreath)
             {
-                globalBreathProp.floatValue = 0.38f;
+                globalBreathProp.floatValue = minSafeBreath;
             }
 
             SerializedProperty rhythmPairsProp = soData.FindProperty("_rhythmPairs");
@@ -588,9 +757,9 @@ namespace DeadCells.BossDeath.Editor
                 {
                     SerializedProperty entry = rhythmPairsProp.GetArrayElementAtIndex(i);
                     SerializedProperty gapProp = entry.FindPropertyRelative("_breathGapSeconds");
-                    if (gapProp != null && gapProp.floatValue < 0.38f)
+                    if (gapProp != null && gapProp.floatValue < minSafeBreath)
                     {
-                        gapProp.floatValue = 0.38f;
+                        gapProp.floatValue = minSafeBreath;
                     }
                 }
             }

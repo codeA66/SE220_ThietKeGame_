@@ -118,6 +118,17 @@ namespace DeadCells.BossDeath.Editor
             GameDebug.Log("BossDeathSceneBuilder.OverhaulDeathArenaFromCli completed cleanly (DeathArena + BossDeath prefabs only).", LogTopic.Gameplay);
         }
 
+        [MenuItem("Tools/DeadCells/BossDeath/Apply Round 2 Playtest Overhaul")]
+        public static void ApplyRound2PlaytestOverhaulFromCli()
+        {
+            BossDeathAssetImporter.ImportRound2PlaytestAssetsFromCli();
+            WireMainLevelExitTrigger();
+            WirePhase2PrefabsAndDeathArenaFromCli();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            GameDebug.Log("BossDeathSceneBuilder.ApplyRound2PlaytestOverhaulFromCli completed cleanly.", LogTopic.Gameplay);
+        }
+
         public static void RepairMissingMonoScriptsFromCli()
         {
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
@@ -1562,7 +1573,7 @@ namespace DeadCells.BossDeath.Editor
             TuneSkillProp(so.FindProperty("_scytheThrow"), damage: 24, charge: 1.40f, cooldown: 5.5f, aiLock: new Vector2(0.70f, 1.20f));
             TuneSkillProp(so.FindProperty("_soulShot"), damage: 16, charge: 0.85f, cooldown: 3.2f, aiLock: new Vector2(0.45f, 0.85f));
             TuneSkillProp(so.FindProperty("_soulBlast"), damage: 25, charge: 0.58f, cooldown: 1.8f, aiLock: new Vector2(0.50f, 0.90f));
-            TuneSkillProp(so.FindProperty("_soulUltimate"), damage: 0, charge: 7.0f, cooldown: 18.0f, aiLock: new Vector2(1.50f, 1.50f));
+            TuneSkillProp(so.FindProperty("_soulUltimate"), damage: 0, charge: 7.0f, cooldown: 26.0f, aiLock: new Vector2(1.50f, 1.50f));
 
             SerializedProperty ultiProp = so.FindProperty("_ultimate");
             if (ultiProp != null)
@@ -1571,6 +1582,12 @@ namespace DeadCells.BossDeath.Editor
                 if (harvestProp != null)
                 {
                     harvestProp.intValue = 1;
+                }
+
+                SerializedProperty grabRadiusProp = ultiProp.FindPropertyRelative("_chainGrabRadiusPx");
+                if (grabRadiusProp != null)
+                {
+                    grabRadiusProp.intValue = 18;
                 }
 
                 SerializedProperty nukeProp = ultiProp.FindPropertyRelative("_nukeMaxHpRatio");
@@ -1582,7 +1599,7 @@ namespace DeadCells.BossDeath.Editor
                 SerializedProperty missTimeoutProp = ultiProp.FindPropertyRelative("_chainMissTimeoutSeconds");
                 if (missTimeoutProp != null)
                 {
-                    missTimeoutProp.floatValue = 3.5f;
+                    missTimeoutProp.floatValue = 2.8f;
                 }
 
                 ultiProp.FindPropertyRelative("_postUltimateAiLock").floatValue = 1.5f;
@@ -1715,27 +1732,12 @@ namespace DeadCells.BossDeath.Editor
 
             Configure2DAudioSource(doorAudio);
 
+            // Round 2: remove ExitWhiteGradient blue rectangle completely from Main_Level exit trigger.
             Transform gradientTr = exitDoorGo.transform.Find("ExitWhiteGradient");
-            GameObject gradientGo = gradientTr != null ? gradientTr.gameObject : new GameObject("ExitWhiteGradient");
-            if (gradientTr == null)
+            if (gradientTr != null)
             {
-                gradientGo.transform.SetParent(exitDoorGo.transform, false);
+                UnityEngine.Object.DestroyImmediate(gradientTr.gameObject);
             }
-
-            gradientGo.transform.localPosition = new Vector3(0f, 1.5f, 0f);
-            gradientGo.transform.localScale = new Vector3(1.5f, 2.5f, 1f);
-            if (!gradientGo.TryGetComponent(out SpriteRenderer gradientSr))
-            {
-                gradientSr = gradientGo.AddComponent<SpriteRenderer>();
-            }
-
-            Sprite whiteGradientSprite = LoadRequired<Sprite>(DeathArtRoot + "/ChainAndWall/whiteGradient.png");
-            gradientSr.sprite = whiteGradientSprite;
-            gradientSr.sharedMaterial = addMat;
-            gradientSr.sortingLayerName = "VFX";
-            gradientSr.sortingOrder = 115;
-            gradientSr.color = new Color(0.25f, 0.92f, 1f, 0.85f);
-            gradientGo.SetActive(false);
 
             if (!exitDoorGo.TryGetComponent(out ExitToDeathTrigger deathTrigger))
             {
@@ -1751,7 +1753,7 @@ namespace DeadCells.BossDeath.Editor
             soTrigger.FindProperty("_hitStop").objectReferenceValue = hitStop;
             soTrigger.FindProperty("_vfxSpawner").objectReferenceValue = vfxSpawner;
             soTrigger.FindProperty("_chainPrefab").objectReferenceValue = chainPrefab;
-            soTrigger.FindProperty("_whiteGradientOverlay").objectReferenceValue = gradientSr;
+            soTrigger.FindProperty("_whiteGradientOverlay").objectReferenceValue = null;
             soTrigger.FindProperty("_chainGrabVfx").objectReferenceValue = data.Vfx.ChainGrabVfx;
             soTrigger.FindProperty("_chainGrabSfx").objectReferenceValue = data.Audio.ChainGrabSfx;
             soTrigger.FindProperty("_sfxSource").objectReferenceValue = doorAudio;

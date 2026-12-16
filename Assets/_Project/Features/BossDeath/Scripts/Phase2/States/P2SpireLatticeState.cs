@@ -13,12 +13,12 @@ namespace DeadCells.BossDeath
     {
         private enum Phase { Telegraph, Active, Recover }
 
-        private const float Stage2BWaveBSpawnDelaySeconds = 0.25f;
-        private const float Stage2BWaveBStrikeOffsetSeconds = 0.65f;
+        private const float Stage2BWaveBSpawnDelaySeconds = 0.20f;
+        private const float DefaultStage2BWaveBStrikeOffsetSeconds = 0.42f;
 
-        private static readonly float[] Stage2ALanes = { -9.6f, -3.2f, 3.2f, 9.6f };
-        private static readonly float[] Stage2BWaveALanes = { -8.4f, 0.0f, 8.4f };
-        private static readonly float[] Stage2BWaveBLanes = { -5.2f, 3.2f, 11.4f };
+        private static readonly float[] Stage2ALanes = { -7.8f, -2.6f, 2.6f, 7.8f };
+        private static readonly float[] Stage2BWaveALanes = { -7.8f, 0.0f, 7.8f };
+        private static readonly float[] Stage2BWaveBLanes = { -4.4f, 3.0f, 10.4f };
 
         private readonly DeathPhase2Context _ctx;
         private readonly SkyLightningPillarEntity[] _spawnedPillars = new SkyLightningPillarEntity[8];
@@ -118,12 +118,15 @@ namespace DeadCells.BossDeath
             _timer -= dt;
             if (_phase == Phase.Telegraph)
             {
+                float waveBOffset = _ctx.Data != null
+                    ? _ctx.Data.SpireLatticeStage2BWaveBStaggerSeconds
+                    : DefaultStage2BWaveBStrikeOffsetSeconds;
                 if (_waveBSpawnPending)
                 {
                     _waveBSpawnTimer -= dt;
                     if (_waveBSpawnTimer <= 0f)
                     {
-                        SpawnPendingStage2BWaveB(Mathf.Max(0.15f, _timer + Stage2BWaveBStrikeOffsetSeconds));
+                        SpawnPendingStage2BWaveB(Mathf.Max(0.15f, _timer + waveBOffset));
                     }
                 }
 
@@ -131,13 +134,13 @@ namespace DeadCells.BossDeath
                 {
                     if (_waveBSpawnPending)
                     {
-                        SpawnPendingStage2BWaveB(Stage2BWaveBStrikeOffsetSeconds);
+                        SpawnPendingStage2BWaveB(waveBOffset);
                     }
 
                     _phase = Phase.Active;
                     _ctx.IsChargingSkill = false;
                     BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data?.SpireLattice;
-                    _timer = (_waveBSpawned ? Stage2BWaveBStrikeOffsetSeconds : 0f) + (cfg != null ? cfg.ActiveSeconds : 0.22f);
+                    _timer = (_waveBSpawned ? waveBOffset : 0f) + (cfg != null ? cfg.ActiveSeconds : 0.22f);
                     _ctx.Animator?.PlayState("p2_spire", _ctx.SpeedMultiplier);
 
                     if (_ctx.Data != null)

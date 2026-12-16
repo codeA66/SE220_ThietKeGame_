@@ -1364,7 +1364,8 @@ namespace DeadCells.BossDeath.Tests.Play
             Assert.Less(remnantOrbPos.x, BossEncounterController.DefaultAmbushFallbackMinX,
                 "VitalityRemnantOrb must be reachable on the arena floor before the ambush trigger.");
 
-            // Shot 13: Diegetic VitalityRemnantOrb glowing beside Phase 1 corpse before collection
+            // Shot 13: Diegetic VitalityRemnantOrb glowing beside prone Phase 1 corpse before collection
+            yield return null;
             CapturePlayModeFrameWithOverlays(cam, camFollow, parallaxLayers, contactShadows, 0.5f,
                 new Vector3(Mathf.Clamp(remnantOrbPos.x, 0f, 8.5f), 4.4f, -10f), 7.0f,
                 Path.Combine(outDir, "13_p2_vitality_remnant_orb.png"));
@@ -1570,15 +1571,16 @@ namespace DeadCells.BossDeath.Tests.Play
             Assert.Less(meanMs, 2.0, $"Phase 2 Stage 2B AI/FSM/Pools mean tick time {meanMs:F4} ms exceeded 2.0 ms budget.");
             Assert.Less(p95Ms, 3.5, $"Phase 2 Stage 2B p95 tick time {p95Ms:F4} ms exceeded 3.5 ms ceiling.");
 
-            // Populate up to 3 active Storm Shards in Stage 2B and place Hero in safe outer corridor (+8.0u) BEFORE Beat 1 strike
-            for (int sIdx = 0; sIdx < 3; sIdx++)
+            // Populate up to Stage 2B max active Storm Shards (4 in Round 2) and place Hero in safe outer corridor (+8.0u) BEFORE Beat 1 strike
+            int expectedStage2BShards = phase2.Context.Data.GetMaxActiveStormShards(DeathPhase2Stage.Stage2B);
+            for (int sIdx = 0; sIdx < expectedStage2BShards; sIdx++)
             {
                 phase2.Context.SpawnStormShardAfterSkill();
             }
-            Assert.AreEqual(3, phase2.Context.Pools.ActiveStormShardCount, "Stage 2B must display all 3 active Storm Shards.");
+            Assert.AreEqual(expectedStage2BShards, phase2.Context.Pools.ActiveStormShardCount, "Stage 2B must display all active Storm Shards.");
 
             player.Health.RestoreFull();
-            float ultSafeRightX = Mathf.Min(bounds.ArenaRightX - 1.8f, bounds.ArenaCenterX + 8.0f);
+            float ultSafeRightX = Mathf.Min(bounds.ArenaRightX - 1.8f, bounds.ArenaCenterX + 10.5f);
             PlacePlayerGrounded(player, new Vector3(ultSafeRightX, bounds.FloorY, 0f));
             yield return new WaitForFixedUpdate();
 

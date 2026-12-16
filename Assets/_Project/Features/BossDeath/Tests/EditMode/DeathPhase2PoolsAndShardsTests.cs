@@ -498,7 +498,8 @@ namespace DeadCells.BossDeath.Tests
             _pools.TickAll(0.28f);
             Assert.IsTrue(pillar.IsStriking);
             Assert.IsTrue(pillar.OuterCoronaBolt.enabled);
-            Assert.IsTrue(pillar.GroundContactRing.enabled);
+            Assert.IsTrue(pillar.BoltLineRenderer.enabled && pillar.ForkLeft.enabled);
+            Assert.IsFalse(pillar.GroundContactRing.enabled, "Round 2 disables mechanical dotted ground ring on strike.");
             Assert.AreEqual(0f, pillar.GroundBasePosition.y, 1e-4f);
 
             // Natural expiry must reset all layered renderers, collider, and secondary-wave style cleanly

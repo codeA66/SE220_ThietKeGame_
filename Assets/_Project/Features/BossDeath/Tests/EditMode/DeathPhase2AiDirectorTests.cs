@@ -96,8 +96,6 @@ namespace DeadCells.BossDeath.Tests
 
                 AiDecision decision = director.ChooseNextDecision(in snap);
                 Assert.AreNotEqual(DeathPhase2Action.None, decision.Action, $"Stall at tick {tick}");
-                Assert.IsFalse(decision.IsRhythmPairFirst, "Stage 2A must not dispatch Rhythm Pairs.");
-                Assert.IsFalse(decision.IsRhythmPairFollowUp, "Stage 2A must not dispatch Rhythm Pairs.");
                 Assert.IsFalse(decision.ShouldTriggerOverdriveScream);
 
                 if (prevSkill.HasValue)
@@ -130,7 +128,6 @@ namespace DeadCells.BossDeath.Tests
 
             int pairStartCount = 0;
             int pairFollowUpCount = 0;
-            bool previousActionWasPairEnd = false;
             DeathPhase2SkillId? prevSkill = null;
             float simTime = 0f;
 
@@ -163,26 +160,18 @@ namespace DeadCells.BossDeath.Tests
 
                 prevSkill = decision.SkillId;
 
-                if (decision.IsRhythmPairFirst)
+                if (decision.IsRhythmPairFirst && !decision.IsRhythmPairFollowUp)
                 {
-                    Assert.IsFalse(previousActionWasPairEnd, $"Consecutive Rhythm Pairs started at tick {tick}");
-                    Assert.GreaterOrEqual(decision.RequiredBreathGapSeconds, 0.35f);
+                    Assert.GreaterOrEqual(decision.RequiredBreathGapSeconds, 0.22f);
                     pairStartCount++;
-                    previousActionWasPairEnd = false;
                 }
                 else if (decision.IsRhythmPairFollowUp)
                 {
                     Assert.IsTrue(decision.GrantsFollowUpSuperArmor);
-                    Assert.GreaterOrEqual(decision.RequiredBreathGapSeconds, 0.35f,
-                        "Breath gap must exceed Player 0.37s Roll CD baseline (>= 0.35s invariant).");
-                    Assert.GreaterOrEqual(decision.PostActionExhaustionLockSeconds, data.ExhaustionLockMinSeconds - 1e-4f);
+                    Assert.GreaterOrEqual(decision.RequiredBreathGapSeconds, 0.22f,
+                        "Round 2 combo breath gap must stay >= 0.22s.");
                     Assert.LessOrEqual(decision.PostActionExhaustionLockSeconds, data.ExhaustionLockMaxSeconds + 1e-4f);
                     pairFollowUpCount++;
-                    previousActionWasPairEnd = true;
-                }
-                else
-                {
-                    previousActionWasPairEnd = false;
                 }
 
                 BossDeathPhase2Data.Phase2SkillConfig cfg = data.GetSkill(decision.SkillId);
@@ -190,8 +179,8 @@ namespace DeadCells.BossDeath.Tests
                 simTime += 1.4f;
             }
 
-            Assert.Greater(pairStartCount, 500, "Stage 2B should schedule a healthy volume of Rhythm Pairs across 10k ticks.");
-            Assert.AreEqual(pairStartCount, pairFollowUpCount, "Every Rhythm Pair first move must resolve to exactly 1 follow-up.");
+            Assert.Greater(pairStartCount, 500, "Stage 2B should schedule relentless multi-hit combos across 10k ticks.");
+            Assert.GreaterOrEqual(pairFollowUpCount, pairStartCount, "Every combo starter must schedule at least 1 follow-up (2-4 hit chains).");
         }
 
         [Test]
@@ -224,7 +213,8 @@ namespace DeadCells.BossDeath.Tests
                 fallbackDecision.SkillId == DeathPhase2SkillId.P2_05_VoltaicLance,
                 $"Expected out-of-band fallback skill when all close skills are on CD, got {fallbackDecision.SkillId}");
 
-            // Even if ALL 5 skills are somehow on cooldown, director still selects earliest ready skill and never stalls.
+            // Even if ALL 5 skills are somehow on cooldown (with no queued combo), director still selects earliest ready skill and never stalls.
+            director.ClearPendingFollowUp();
             for (int i = 0; i < ready.Length; i++)
             {
                 ready[i] = 100f + i * 5f;

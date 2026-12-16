@@ -122,7 +122,9 @@ namespace DeadCells.BossDeath
             if (_phase == Phase.Telegraph)
             {
                 _telegraphElapsed += dt;
-                if (!_plungeLocked && _telegraphElapsed < _telegraphTotal * LockPlungeAtFraction)
+                float lockWindow = _ctx.Data != null ? _ctx.Data.GuillotineFinalLockSeconds : 0.15f;
+                float lockThreshold = Mathf.Max(0.05f, _telegraphTotal - lockWindow);
+                if (!_plungeLocked && _telegraphElapsed < lockThreshold)
                 {
                     float trackedX = Mathf.Clamp(_ctx.HeroCenterPosition.x, _ctx.ArenaLeftX + 1.2f, _ctx.ArenaRightX - 1.2f);
                     _plungeTarget = new Vector2(trackedX, _floorImpactCenterY);
@@ -312,11 +314,12 @@ namespace DeadCells.BossDeath
                     continue;
                 }
 
+                float boltTelegraph = _ctx.Data != null ? _ctx.Data.GuillotineStage2BBoltTelegraphSeconds : 0.34f;
                 bolt.Activate(
                     groundBasePosition: new Vector2(x, _ctx.FloorY),
                     widthUnits: 1.6f,
                     heightUnits: 14.0f,
-                    telegraphSeconds: 0.50f,
+                    telegraphSeconds: boltTelegraph,
                     activeSeconds: 0.22f,
                     damage: boltDmg,
                     targetMask: _ctx.PlayerTargetMask,

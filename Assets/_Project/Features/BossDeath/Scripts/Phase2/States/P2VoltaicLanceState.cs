@@ -96,7 +96,9 @@ namespace DeadCells.BossDeath
             if (_phase == Phase.Telegraph)
             {
                 _telegraphElapsed += dt;
-                if (!_railLocked && _telegraphElapsed < _telegraphTotal * LockRailAtFraction)
+                float lockWindow = _ctx.Data != null ? _ctx.Data.VoltaicLanceFinalLockSeconds : 0.15f;
+                float lockThreshold = Mathf.Max(0.05f, _telegraphTotal - lockWindow);
+                if (!_railLocked && _telegraphElapsed < lockThreshold)
                 {
                     UpdateAimRail();
                 }

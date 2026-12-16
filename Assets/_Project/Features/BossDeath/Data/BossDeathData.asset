@@ -1371,6 +1371,7 @@ MonoBehaviour:
     _bigScythePreshotGradientVfx: {fileID: 11400000, guid: 1e837aad5f1554f4cb555f28cc6cb902, type: 2}
     _soulDrainLoopVfx: {fileID: 11400000, guid: 7f54113a5e8d49d4dae80078f74649fc, type: 2}
     _scytheBackingAuraVfx: {fileID: 11400000, guid: d5123d8c934b7964ca1fd1992b77816d, type: 2}
+    _corpseImpactDustVfx: {fileID: 11400000, guid: 517966c4efed1ce4586c980a7d3e41a7, type: 2}
   _fleshColor: {r: 0.92941177, g: 0.9843137, b: 1, a: 1}
   _glowInnerColor: {r: 1, g: 1, b: 1, a: 1}
   _glowOuterColor: {r: 0.07450981, g: 0, b: 1, a: 1}

@@ -203,25 +203,25 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual("death-phase-2", data.PhaseId);
             Assert.AreEqual("DEATH, STORM-CROWNED", data.DisplayName);
             Assert.AreEqual("Tử Thần — Lôi Thực", data.SubtitleVi);
-            Assert.AreEqual(1750, data.MaxHealth);
+            Assert.AreEqual(2300, data.MaxHealth);
             Assert.AreEqual(0f, data.InvulnerabilityAfterHit, 1e-5f);
             Assert.AreEqual(0.45f, data.Stage2BHpThresholdRatio, 1e-5f);
-            Assert.AreEqual(2, data.BetweenPhaseFlaskRefill);
-            Assert.AreEqual(0.30f, data.BetweenPhaseHealRatio, 1e-5f);
-            Assert.AreEqual(1.15f, data.Stage2ASpeedMultiplier, 1e-5f);
-            Assert.AreEqual(1.32f, data.Stage2BSpeedMultiplier, 1e-5f);
+            Assert.AreEqual(1, data.BetweenPhaseFlaskRefill);
+            Assert.AreEqual(0.20f, data.BetweenPhaseHealRatio, 1e-5f);
+            Assert.AreEqual(1.24f, data.Stage2ASpeedMultiplier, 1e-5f);
+            Assert.AreEqual(1.44f, data.Stage2BSpeedMultiplier, 1e-5f);
             Assert.AreEqual(0.90f, data.BaseStunResist, 1e-5f);
             Assert.AreEqual(1, data.DiminishingStartHit);
             Assert.AreEqual(3, data.DiminishingImmuneHit);
             Assert.AreEqual(10f, data.DiminishingWindowSeconds, 1e-5f);
             Assert.AreEqual(5, data.StormChargeRequiredForUlt);
-            Assert.AreEqual(0.40f, data.RhythmPairChanceStage2B, 1e-5f);
-            Assert.AreEqual(0.38f, data.RhythmPairBreathGapSeconds, 1e-5f);
-            Assert.AreEqual(0.60f, data.ExhaustionLockMinSeconds, 1e-5f);
-            Assert.AreEqual(0.75f, data.ExhaustionLockMaxSeconds, 1e-5f);
-            Assert.AreEqual(1.60f, data.OverheatDurationSeconds, 1e-5f);
+            Assert.AreEqual(0.75f, data.RhythmPairChanceStage2B, 1e-5f);
+            Assert.AreEqual(0.22f, data.RhythmPairBreathGapSeconds, 1e-5f);
+            Assert.AreEqual(0.20f, data.ExhaustionLockMinSeconds, 1e-5f);
+            Assert.AreEqual(0.30f, data.ExhaustionLockMaxSeconds, 1e-5f);
+            Assert.AreEqual(0.85f, data.OverheatDurationSeconds, 1e-5f);
             Assert.AreEqual(1.25f, data.OverheatDamageMultiplier, 1e-5f);
-            Assert.AreEqual(48, data.UltMaxSingleHitDamage);
+            Assert.AreEqual(54, data.UltMaxSingleHitDamage);
 
             // All 6 skills mapped cleanly
             foreach (DeathPhase2SkillId skillId in Enum.GetValues(typeof(DeathPhase2SkillId)))
@@ -234,12 +234,12 @@ namespace DeadCells.BossDeath.Tests
                     $"Skill {skillId} scaled damage must never exceed UltMaxSingleHitDamage (zero 1-shots).");
             }
 
-            Assert.AreEqual(28, data.GuillotineDive.Damage);
-            Assert.AreEqual(26, data.SpireLattice.Damage);
-            Assert.AreEqual(24, data.BlinkReap.Damage);
-            Assert.AreEqual(22, data.CrossRend.Damage);
-            Assert.AreEqual(32, data.VoltaicLance.Damage);
-            Assert.AreEqual(48, data.EclipseJudgement.Damage);
+            Assert.AreEqual(34, data.GuillotineDive.Damage);
+            Assert.AreEqual(32, data.SpireLattice.Damage);
+            Assert.AreEqual(30, data.BlinkReap.Damage);
+            Assert.AreEqual(28, data.CrossRend.Damage);
+            Assert.AreEqual(38, data.VoltaicLance.Damage);
+            Assert.AreEqual(54, data.EclipseJudgement.Damage);
             Assert.AreEqual(0, data.EclipseJudgement.SelectionWeight);
 
             // 3 canonical Stage 2B Rhythm Pairs with safe breath >= 0.38s (> 0.37s roll CD consideration)
@@ -368,13 +368,13 @@ namespace DeadCells.BossDeath.Tests
                     $"DeathAnimatorBridge.DefaultClipSpecs missing or invalid duration for manifest clip '{clipName}'.");
             }
 
-            // 5. Breath gap >= 0.38f across Director, default Data, and serialized BossDeathPhase2Data.asset
-            Assert.GreaterOrEqual(DeathPhase2AiDirector.MinSafeRhythmBreathGapSeconds, 0.38f);
-            Assert.GreaterOrEqual(testData.RhythmPairBreathGapSeconds, 0.38f);
+            // 5. Breath gap >= 0.22f across Director, default Data, and serialized BossDeathPhase2Data.asset (Round 2)
+            Assert.GreaterOrEqual(DeathPhase2AiDirector.MinSafeRhythmBreathGapSeconds, 0.22f);
+            Assert.GreaterOrEqual(testData.RhythmPairBreathGapSeconds, 0.22f);
             for (int i = 0; i < testData.RhythmPairs.Count; i++)
             {
-                Assert.GreaterOrEqual(testData.RhythmPairs[i].BreathGapSeconds, 0.38f,
-                    $"Default RhythmPair {testData.RhythmPairs[i].PairId} breath gap must be >= 0.38s.");
+                Assert.GreaterOrEqual(testData.RhythmPairs[i].BreathGapSeconds, 0.22f,
+                    $"Default RhythmPair {testData.RhythmPairs[i].PairId} breath gap must be >= 0.22s.");
             }
 
             BossDeathPhase2Data assetData = AssetDatabase.LoadAssetAtPath<BossDeathPhase2Data>(
@@ -383,8 +383,8 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(3, assetData.RhythmPairs.Count);
             for (int i = 0; i < assetData.RhythmPairs.Count; i++)
             {
-                Assert.GreaterOrEqual(assetData.RhythmPairs[i].BreathGapSeconds, 0.38f,
-                    $"Serialized BossDeathPhase2Data.asset RhythmPair {assetData.RhythmPairs[i].PairId} breath gap must be >= 0.38s.");
+                Assert.GreaterOrEqual(assetData.RhythmPairs[i].BreathGapSeconds, 0.22f,
+                    $"Serialized BossDeathPhase2Data.asset RhythmPair {assetData.RhythmPairs[i].PairId} breath gap must be >= 0.22s.");
             }
 
             // 6. Data/Pal_BossDeathP2_LUT.png flipped Unity UV pixel row order (y=0 Dormant cyan -> y=3 Stage2B plasma gold)
@@ -420,7 +420,7 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(entry);
             Assert.AreEqual(expectedFirst, entry.FirstSkill);
             Assert.AreEqual(expectedFollowUp, entry.FollowUpSkill);
-            Assert.GreaterOrEqual(entry.BreathGapSeconds, 0.38f);
+            Assert.GreaterOrEqual(entry.BreathGapSeconds, 0.22f);
         }
 
         private static string TryReadGuidReference(string metaPath)

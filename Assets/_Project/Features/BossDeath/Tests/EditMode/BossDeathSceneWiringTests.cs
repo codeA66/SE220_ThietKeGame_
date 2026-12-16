@@ -539,7 +539,10 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(so.FindProperty("_hitStop").objectReferenceValue);
             Assert.IsNotNull(so.FindProperty("_vfxSpawner").objectReferenceValue);
             Assert.IsNotNull(so.FindProperty("_chainPrefab").objectReferenceValue);
-            Assert.IsNotNull(so.FindProperty("_whiteGradientOverlay").objectReferenceValue);
+            Assert.IsNull(so.FindProperty("_whiteGradientOverlay").objectReferenceValue,
+                "Round 2 removed ExitWhiteGradient blue cyan rectangle completely from Main_Level.");
+            Assert.IsNull(exitTrigger.transform.Find("ExitWhiteGradient"),
+                "Main_Level Exit Door must not contain removed ExitWhiteGradient child.");
             Assert.IsNotNull(so.FindProperty("_chainGrabVfx").objectReferenceValue);
             Assert.IsNotNull(so.FindProperty("_chainGrabSfx").objectReferenceValue);
             Assert.IsNotNull(so.FindProperty("_sfxSource").objectReferenceValue);

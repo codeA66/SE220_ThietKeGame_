@@ -21,7 +21,7 @@ namespace DeadCells.BossDeath
         private const float OverheatSteamIntervalSeconds = 0.40f;
         private const int MaxOverheatSteamBursts = 4;
 
-        private static readonly float[] Beat1SafeLanePillars = { -10.5f, -3.5f, 3.5f, 10.5f };
+        private static readonly float[] Beat1SafeLanePillars = { -7.65f, -2.55f, 2.55f, 7.65f };
         private static readonly float[] Beat2PlatformBoltsX = { -5.5f, 5.5f };
 
         private readonly DeathPhase2Context _ctx;
@@ -144,7 +144,8 @@ namespace DeadCells.BossDeath
 
                 case BeatPhase.Beat2FloorSweep:
                 {
-                    if (!_beat2FloorHitFired && _timer <= 2.20f - 0.80f)
+                    float beat2Tell = _ctx.Data != null ? _ctx.Data.UltBeat2TelegraphSeconds : 0.56f;
+                    if (!_beat2FloorHitFired && _timer <= 2.20f - beat2Tell)
                     {
                         FireBeat2FloorBeam();
                     }
@@ -164,7 +165,8 @@ namespace DeadCells.BossDeath
 
                 case BeatPhase.Beat3Collapse:
                 {
-                    if (!_beat3Detonated && _timer <= 1.80f - 0.85f)
+                    float beat3Tell = _ctx.Data != null ? _ctx.Data.UltBeat3TelegraphSeconds : 0.62f;
+                    if (!_beat3Detonated && _timer <= 1.80f - beat3Tell)
                     {
                         DetonateBeat3Collapse();
                     }
@@ -249,6 +251,10 @@ namespace DeadCells.BossDeath
             int dmg = _ctx.Data != null ? _ctx.Data.GetScaledDamage(cfg, useSecondaryDamage: true) : 24;
             float centerX = _ctx.ArenaCenterX;
 
+            float beat1Tell = _ctx.Data != null ? _ctx.Data.UltBeat1TelegraphSeconds : 0.54f;
+            float safeLane = _ctx.Data != null ? _ctx.Data.UltBeat1SafeLaneUnits : 3.1f;
+            float spacing = Mathf.Max(3.6f, safeLane + 2.0f);
+
             for (int i = 0; i < Beat1SafeLanePillars.Length; i++)
             {
                 SkyLightningPillarEntity pillar = _ctx.Pools.RentLightningPillar();
@@ -257,12 +263,13 @@ namespace DeadCells.BossDeath
                     continue;
                 }
 
-                float x = Mathf.Clamp(centerX + Beat1SafeLanePillars[i], _ctx.ArenaLeftX + 1.0f, _ctx.ArenaRightX - 1.0f);
+                float offset = (i - 1.5f) * spacing;
+                float x = Mathf.Clamp(centerX + offset, _ctx.ArenaLeftX + 1.0f, _ctx.ArenaRightX - 1.0f);
                 pillar.Activate(
                     groundBasePosition: new Vector2(x, _ctx.FloorY),
                     widthUnits: 2.0f,
                     heightUnits: 15.0f,
-                    telegraphSeconds: 0.75f,
+                    telegraphSeconds: beat1Tell,
                     activeSeconds: 0.25f,
                     damage: dmg,
                     targetMask: _ctx.PlayerTargetMask,
@@ -315,6 +322,7 @@ namespace DeadCells.BossDeath
                 int dmg = _ctx.Data != null ? _ctx.Data.GetScaledDamage(cfg, useSecondaryDamage: true) : 24;
                 float centerX = _ctx.ArenaCenterX;
 
+                float beat2Tell = _ctx.Data != null ? _ctx.Data.UltBeat2TelegraphSeconds : 0.56f;
                 for (int i = 0; i < Beat2PlatformBoltsX.Length; i++)
                 {
                     SkyLightningPillarEntity bolt = _ctx.Pools.RentLightningPillar();
@@ -327,7 +335,7 @@ namespace DeadCells.BossDeath
                         groundBasePosition: new Vector2(centerX + Beat2PlatformBoltsX[i], _ctx.FloorY + 3.75f),
                         widthUnits: 1.8f,
                         heightUnits: 11.25f,
-                        telegraphSeconds: 0.80f,
+                        telegraphSeconds: beat2Tell,
                         activeSeconds: 0.25f,
                         damage: dmg,
                         targetMask: _ctx.PlayerTargetMask,
@@ -335,13 +343,13 @@ namespace DeadCells.BossDeath
                     _activePillars[4 + i] = bolt;
                 }
 
-                // Ground-skimming telegraph charge across FloorY..FloorY+2.5u matching exact 0.80s Beat 2 sweep windup
+                // Ground-skimming telegraph charge across FloorY..FloorY+2.5u matching exact Beat 2 sweep windup
                 _ctx.Pools.FloorSweepVfx?.BeginTelegraph(
                     _ctx.ArenaLeftX,
                     _ctx.ArenaRightX,
                     _ctx.FloorY,
                     height: 2.5f,
-                    durationSeconds: 0.80f);
+                    durationSeconds: beat2Tell);
             }
 
             if (_ctx.Data != null)
@@ -421,15 +429,16 @@ namespace DeadCells.BossDeath
             float collapseRadius = cfg != null && cfg.HitboxRadiusUnits > 0f ? cfg.HitboxRadiusUnits : 6.5f;
             Vector2 center = new Vector2(_ctx.ArenaCenterX, _ctx.FloorY + 1.5f);
 
+            float beat3Tell = _ctx.Data != null ? _ctx.Data.UltBeat3TelegraphSeconds : 0.62f;
             _centerRing = _ctx.Pools?.RentSafeRing();
             _centerRing?.Activate(
                 center: center,
                 radiusUnits: collapseRadius,
-                durationSeconds: 0.92f,
+                durationSeconds: beat3Tell + 0.12f,
                 ringColor: new Color(0.88f, 0.16f, 0.17f, 0.90f),
                 showDangerFill: true);
             _centerRing?.SetGroundY(_ctx.FloorY);
-            _ctx.PulseCombatLights(2.6f, 2.5f, 0.92f);
+            _ctx.PulseCombatLights(2.6f, 2.5f, beat3Tell);
             _ctx.BurstCloakEmbers(28);
 
             if (_ctx.Data != null)

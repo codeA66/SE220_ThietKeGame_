@@ -471,9 +471,12 @@ namespace DeadCells.BossDeath
                 }
 
                 Vector2 targetPoint = ResolveNearestArcTarget(shard, shards);
+                float arcTelegraph = Data != null
+                    ? Data.StormShardArcTelegraphSeconds
+                    : StormShardEntity.DefaultArcTelegraphSeconds;
                 shard.IgniteConductiveArc(
                     targetPoint: targetPoint,
-                    telegraphSeconds: StormShardEntity.DefaultArcTelegraphSeconds,
+                    telegraphSeconds: arcTelegraph,
                     damage: Mathf.Max(1, arcDamage),
                     playerMask: PlayerTargetMask);
             }

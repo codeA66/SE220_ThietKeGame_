@@ -579,7 +579,8 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(4, asset.StageCount);
             Assert.AreEqual(1, asset.SoulsHarvestedOnStageEscalation, "Escalation harvest awards 1 soul per stage escalation for fair Ulti cadence.");
             Assert.That(asset.NukeMaxHpRatio, Is.InRange(0.50f, 0.65f), "SoulUltimate nuke damage ratio must stay punishing yet survivable.");
-            Assert.That(asset.ChainMissTimeoutSeconds, Is.InRange(3.0f, 4.5f), "SoulUltimate chain miss timeout must keep dodging fair and responsive.");
+            Assert.That(asset.ChainMissTimeoutSeconds, Is.InRange(2.5f, 4.5f), "SoulUltimate chain miss timeout must keep dodging fair and responsive.");
+            Assert.GreaterOrEqual(asset.SoulUltimate.CooldownSeconds, 24f, "Round 2 SoulUltimate cooldown must prevent back-to-back Ulti spam.");
             Assert.Greater(asset.GetStage(3).SpeedMultiplier, 1.25f, "Stage 3 must escalate boss combat tempo.");
 
             // Playtest-tuned combat skill timings & scaled normal damage bounds [16, 36]

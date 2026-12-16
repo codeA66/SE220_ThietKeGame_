@@ -437,6 +437,11 @@ namespace DeadCells.BossDeath
             float maxJitter = _widthUnits * MaxJitterWidthRatio;
             float[] bias = useVariantB ? StepBiasB : StepBiasA;
 
+            int xSeed = Mathf.Abs(Mathf.RoundToInt(_groundBasePosition.x * 13.7f));
+            bool flipSign = ((xSeed & 1) == 1) ^ useVariantB;
+            float signMul = flipSign ? -1f : 1f;
+            float phaseShift = (xSeed % 5) * 0.19f;
+
             for (int i = 0; i < BoltSegmentCount; i++)
             {
                 float t = (float)i / (BoltSegmentCount - 1);
@@ -445,17 +450,22 @@ namespace DeadCells.BossDeath
                 if (i > 0 && i < BoltSegmentCount - 1)
                 {
                     float endTaper = Mathf.Sin(t * Mathf.PI);
-                    float rngSample = _rng != null ? _rng.Range(-0.45f, 0.45f) : 0f;
-                    float combined = Mathf.Clamp(bias[i] * 0.72f + rngSample * 0.38f, -1f, 1f);
+                    float rngSample = _rng != null ? _rng.Range(-0.45f, 0.45f) : Mathf.Sin((i + 1) * 2.13f + phaseShift) * 0.40f;
+                    int biasIdx = (i + (xSeed % 3)) % BoltSegmentCount;
+                    float combined = Mathf.Clamp(bias[biasIdx] * signMul * 0.72f + rngSample * 0.38f, -1f, 1f);
                     jitter = combined * maxJitter * Mathf.Lerp(0.35f, 1f, endTaper);
                 }
 
                 _boltPoints[i] = new Vector3(baseX + jitter, y, z);
             }
 
-            // Two short sharp downward fork spurs that never cross below FloorY / platform surface
-            BuildForkPoints(_forkLeftPoints, _boltPoints[5], -_widthUnits * 0.62f, -Mathf.Min(2.35f, _heightUnits * 0.22f), baseY + 0.18f, z, useVariantB ? -1f : 1f);
-            BuildForkPoints(_forkRightPoints, _boltPoints[9], _widthUnits * 0.56f, -Mathf.Min(2.05f, _heightUnits * 0.20f), baseY + 0.18f, z, useVariantB ? 1f : -1f);
+            // Two varied downward fork spurs per pillar (distinct height & direction per world X)
+            int leftAnchor = 3 + (xSeed % 4);
+            int rightAnchor = 7 + ((xSeed >> 1) % 4);
+            float leftLen = _widthUnits * (0.50f + (xSeed % 3) * 0.12f);
+            float rightLen = _widthUnits * (0.48f + ((xSeed + 1) % 3) * 0.11f);
+            BuildForkPoints(_forkLeftPoints, _boltPoints[leftAnchor], -leftLen * signMul, -Mathf.Min(2.35f, _heightUnits * 0.22f), baseY + 0.18f, z, signMul);
+            BuildForkPoints(_forkRightPoints, _boltPoints[rightAnchor], rightLen * signMul, -Mathf.Min(2.05f, _heightUnits * 0.20f), baseY + 0.18f, z, -signMul);
         }
 
         private static void BuildForkPoints(Vector3[] buffer, Vector3 root, float deltaX, float deltaY, float minY, float z, float jagSign)
@@ -479,29 +489,24 @@ namespace DeadCells.BossDeath
             float topY = baseY + _heightUnits;
             float z = transform.position.z;
 
-            // Resurrected StormLightningArc2D bolt: 2-point SkyTop -> FloorY in local space so
-            // TransformObjectToWorld(0) carries exact groundBasePosition.x for unique per-pillar world seeds.
+            // Crisp jagged 16-segment per-pillar lightning bolt (zero stretched mixel blocks or cloned columns)
             if (_boltLineRenderer != null)
             {
-                _boltLineRenderer.useWorldSpace = false;
+                _boltLineRenderer.useWorldSpace = true;
                 _boltLineRenderer.textureMode = LineTextureMode.Stretch;
-                _boltLineRenderer.positionCount = 2;
-                float boltWidth = _widthUnits * 1.15f;
-                _boltLineRenderer.startWidth = boltWidth;
-                _boltLineRenderer.endWidth = boltWidth;
-                _boltLineRenderer.SetPosition(0, new Vector3(0f, halfH, 0f));
-                _boltLineRenderer.SetPosition(1, new Vector3(0f, -halfH, 0f));
+                _boltLineRenderer.positionCount = BoltSegmentCount;
+                _boltLineRenderer.startWidth = 0.28f;
+                _boltLineRenderer.endWidth = 0.20f;
+                _boltLineRenderer.SetPositions(_boltPoints);
             }
 
             if (_darkBackingBolt != null)
             {
                 _darkBackingBolt.useWorldSpace = true;
-                _darkBackingBolt.positionCount = 2;
-                float backWidth = _widthUnits * 0.62f;
-                _darkBackingBolt.startWidth = backWidth;
-                _darkBackingBolt.endWidth = backWidth;
-                _darkBackingBolt.SetPosition(0, new Vector3(baseX, topY, z));
-                _darkBackingBolt.SetPosition(1, new Vector3(baseX, baseY, z));
+                _darkBackingBolt.positionCount = BoltSegmentCount;
+                _darkBackingBolt.startWidth = 0.46f;
+                _darkBackingBolt.endWidth = 0.36f;
+                _darkBackingBolt.SetPositions(_boltPoints);
             }
 
             if (_outerCoronaBolt != null)
@@ -710,12 +715,7 @@ namespace DeadCells.BossDeath
             float ringExpand = 1f - (1f - normalizedTime) * (1f - normalizedTime);
             if (_groundContactRing != null)
             {
-                _groundContactRing.enabled = coreAlpha > 0.01f;
-                float ringW = _widthUnits * Mathf.Lerp(0.75f, 1.52f, ringExpand);
-                ApplySpriteScale(_groundContactRing, ringW, ringW * 0.42f);
-                Color c = Color.Lerp(GroundRingStrikeColor, OuterCoronaStartColor, ringExpand * 0.65f);
-                c.a = GroundRingStrikeColor.a * coreAlpha;
-                _groundContactRing.color = c;
+                _groundContactRing.enabled = false;
             }
 
             if (_groundAnchorGlow != null)

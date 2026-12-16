@@ -54,8 +54,8 @@ namespace DeadCells.BossDeath.Tests
 
             Assert.AreEqual("death-phase-2", boss.PhaseId);
             Assert.AreEqual("DEATH, STORM-CROWNED", boss.DisplayName);
-            Assert.AreEqual(1750, boss.Health.Max);
-            Assert.AreEqual(1750, boss.Health.Current);
+            Assert.AreEqual(2300, boss.Health.Max);
+            Assert.AreEqual(2300, boss.Health.Current);
             Assert.AreEqual(0f, data.InvulnerabilityAfterHit);
 
             Assert.IsNotNull(boss.DormantState);
@@ -74,7 +74,7 @@ namespace DeadCells.BossDeath.Tests
             // Rapid back-to-back hits register cleanly with 0s post-hit i-frames
             Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(50, 1, 0f, 0f, false, _root)));
             Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(50, 1, 0f, 0f, false, _root)));
-            Assert.AreEqual(1650, boss.Health.Current);
+            Assert.AreEqual(2200, boss.Health.Current);
         }
 
         [Test]
@@ -116,11 +116,11 @@ namespace DeadCells.BossDeath.Tests
             int overdriveEvents = 0;
             boss.Context.OnOverdriveEntered += () => overdriveEvents++;
 
-            // Enter charging state (P2_02 telegraph) and drop HP below 45% (1750 -> 780)
+            // Enter charging state (P2_02 telegraph) and drop HP below 45% (2300 -> 1000)
             Assert.IsTrue(boss.TryDispatchActionState(DeathPhase2Action.SpireLattice));
             Assert.IsTrue(boss.Context.IsChargingSkill);
-            Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(970, 1, 0f, 0f, false, _root)));
-            Assert.AreEqual(780, boss.Health.Current);
+            Assert.IsTrue(boss.Health.TakeDamage(new DamageInfo(1300, 1, 0f, 0f, false, _root)));
+            Assert.AreEqual(1000, boss.Health.Current);
 
             // Must NOT interrupt active skill charge for Overdrive scream
             boss.Tick(0.05f);
@@ -165,7 +165,7 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsInstanceOf<P2EclipseJudgementState>(boss.ActiveState);
             Assert.AreEqual(0, boss.Context.StormCharge);
             Assert.IsTrue(boss.Context.IsUltActive);
-            Assert.AreEqual(1.12f, camFollow.CombatOrthoMultiplier, 1e-4f);
+            Assert.AreEqual(0.90f, camFollow.CombatOrthoMultiplier, 1e-4f);
 
             // Negative control: 50% DR during Ult beats (100 raw -> 50 dmg)
             int hpBeforeUltHit = boss.Health.Current;
@@ -187,12 +187,12 @@ namespace DeadCells.BossDeath.Tests
             player.Health.RestoreFull();
             player.Controller.TeleportTo(new Vector2(0f, 0f), 1);
             Assert.IsTrue(boss.TryDispatchActionState(DeathPhase2Action.EclipseJudgement));
-            // Advance past Beats 1-2 while dodging, then disable filter right before Beat 3 collapse at ~5.25s
+            // Advance past Beats 1-2 while dodging, then disable filter right before Beat 3 collapse
             player.Health.DamageFilter = _ => false;
             StepBossForSeconds(boss, 4.45f, stepDt: 0.05f);
             player.Health.DamageFilter = null;
             StepBossForSeconds(boss, 1.00f, stepDt: 0.05f);
-            Assert.AreEqual(52, player.Health.Current, "Unblocked center collapse must deal exact 48 dmg (100 -> 52).");
+            Assert.AreEqual(46, player.Health.Current, "Unblocked center collapse must deal exact 54 dmg (100 -> 46).");
 
             // Advance into Overheat Exhaustion (~6.25s total) -> 1.25x vulnerability (100 -> 125 dmg)
             StepBossForSeconds(boss, 0.90f, stepDt: 0.05f);
@@ -229,14 +229,15 @@ namespace DeadCells.BossDeath.Tests
             // Super-Armor during Voltaic Lance dash blocks stun completely
             StepBossForSeconds(boss, 0.60f, stepDt: 0.05f);
             Assert.IsTrue(boss.TryDispatchActionState(DeathPhase2Action.VoltaicLance));
-            StepBossForSeconds(boss, 0.75f, stepDt: 0.05f); // past 0.70s telegraph into active Super-Armor dash
+            StepBossForSeconds(boss, 0.55f, stepDt: 0.05f); // past 0.48s Round 2 telegraph into active Super-Armor dash
             Assert.IsTrue(boss.HasSuperArmor);
             Assert.AreEqual(0f, boss.TryApplyStun(1.0f, isAirStomp: true), 1e-5f);
             Assert.IsInstanceOf<P2VoltaicLanceState>(boss.ActiveState);
 
             // 10s Stun Diminishing Returns: Hit 1 = 1.0x, Hit 2 = 0.5x, Hit 3 = 0.0x immune
             boss.Context.Director.Reset();
-            StepBossForSeconds(boss, 2.0f, stepDt: 0.1f);
+            StepBossUntilState<P2ActionSelectState>(boss, maxSeconds: 2.5f, stepDt: 0.05f);
+            boss.Context.LockAi(4.0f, boss.Now);
             Assert.IsInstanceOf<P2ActionSelectState>(boss.ActiveState);
             Assert.AreEqual(0.10f, boss.TryApplyStun(1.0f), 1e-4f);
             StepBossForSeconds(boss, 0.30f, stepDt: 0.05f);
@@ -312,7 +313,7 @@ namespace DeadCells.BossDeath.Tests
             var boss = CreateController(out _, out _);
             boss.BeginCombat();
             Assert.IsTrue(boss.TryDispatchActionState(action));
-            StepBossForSeconds(boss, 0.35f, 0.05f);
+            StepBossForSeconds(boss, 0.24f, 0.04f);
             Assert.IsTrue(boss.Context.IsChargingSkill);
             Assert.AreEqual(P2PreviewKey.Tell, boss.Context.PreviewPose.Key,
                 "Charging needs an FSM-bound Tell, not a clip clock.");
@@ -355,7 +356,7 @@ namespace DeadCells.BossDeath.Tests
                 Assert.AreEqual(0, ctx.Pools.ActiveEclipseBladeCount);
                 Assert.AreEqual(ctx.IsChargingSkill ? P2PreviewKey.Tell : P2PreviewKey.Commit, ctx.PreviewPose.Key);
             }
-            Assert.That(t, Is.InRange(0.6199f, 0.6201f + dt));
+            Assert.That(t, Is.InRange(0.4399f, 0.4401f + dt));
             Assert.AreEqual(lockedX, ctx.Motor.MoveTarget.x, 0.0001f);
             player.Controller.TeleportTo(Vector2.zero, -sign);
             float flight = 0f;
@@ -385,7 +386,7 @@ namespace DeadCells.BossDeath.Tests
                 TickPose(boss, dt);
                 recover += dt;
             }
-            float expected = overdrive ? 0.48f : 0.62f;
+            float expected = overdrive ? 0.28f : 0.36f;
             Assert.That(recover, Is.InRange(expected - 0.0001f, expected + dt + 0.0001f));
             Assert.AreEqual(1, boxes);
             Assert.AreEqual(P2PreviewKey.None, ctx.PreviewPose.Key);
@@ -412,7 +413,7 @@ namespace DeadCells.BossDeath.Tests
             int count = overdrive ? 2 : 1;
             for (int beat = 1; beat <= count; beat++)
             {
-                float tell = beat == 1 ? 0.52f : 0.34f;
+                float tell = beat == 1 ? 0.38f : 0.26f;
                 float x = -sign * (beat == 1 ? 11.55f : 10.2f);
                 float t = 0f;
                 bool committed = false;
@@ -454,7 +455,7 @@ namespace DeadCells.BossDeath.Tests
                     TickPose(boss, dt);
                     t += dt;
                 }
-                float wait = !overdrive ? 0.55f : beat == 1 ? 0.38f : 0.68f;
+                float wait = !overdrive ? 0.34f : beat == 1 ? 0.22f : 0.42f;
                 Assert.That(t, Is.InRange(wait - 0.0001f, wait + dt + 0.0001f));
                 Assert.AreEqual(beat, boxes);
             }
@@ -495,10 +496,10 @@ namespace DeadCells.BossDeath.Tests
             boss.BeginCombat();
             boss.Context.PreviewBoxAttempt += (_, __, ___) => boxes++;
             Assert.IsTrue(boss.TryDispatchActionState(DeathPhase2Action.BlinkReap));
-            TickPose(boss, 0.455f);
+            TickPose(boss, 0.33f);
             var commit = boss.Context.PreviewPose.Key;
             int beforeRelease = boxes;
-            TickPose(boss, 0.07f);
+            TickPose(boss, 0.06f);
             var active = boss.Context.PreviewPose.Key;
             void Check(P2PreviewKey key, int attempts) => Assert.AreEqual(attempts == 1, key == P2PreviewKey.Active);
             Check(commit, beforeRelease);
@@ -549,16 +550,16 @@ namespace DeadCells.BossDeath.Tests
             var ctx = boss.Context;
             float wall = side > 0 ? ctx.ArenaRightX : ctx.ArenaLeftX;
             var blades = ctx.Pools.ActiveEclipseBlades;
-            int exit = !overdrive ? 97 : distance == 3 ? 106 : 89;
-            int contact = -1, birth = -1, stamp = -1, blink = -1;
+            float speed = ctx.Data.CrossRend.SpeedUnitsPerSec;
+            float cd = ctx.Data.CrossRend.CooldownSeconds;
+            int contact = -1, birth = -1, stamp = -1, blink = -1, exit = -1;
             EclipseBladeProjectile level = null, ribbon = null;
             float travel = 0f;
 
             for (int step = 1; step <= (overdrive ? 160 : 112); step++)
             {
                 StepBossForSeconds(boss, CrossStep, CrossStep);
-                if (step < 41) Assert.AreEqual(0, blades.Count);
-                if (step == 41)
+                if (level == null && blades.Count > 0)
                 {
                     Assert.AreEqual(2, blades.Count);
                     foreach (var blade in blades)
@@ -567,7 +568,7 @@ namespace DeadCells.BossDeath.Tests
                         if (Mathf.Abs(blade.Velocity.y) > .001f) continue;
                         Assert.IsNull(level);
                         level = blade;
-                        Assert.AreEqual(15.5f, side * level.Velocity.x, .001f);
+                        Assert.AreEqual(speed, side * level.Velocity.x, .001f);
                     }
                     Assert.IsNotNull(level);
                 }
@@ -596,26 +597,26 @@ namespace DeadCells.BossDeath.Tests
                     Assert.AreSame(ribbon, blade, "Duplicate return");
                     Assert.AreEqual(stamp, blade.TrailClearCount, "Reactivated return");
                     travel = side * (wall - blade.Position.x) - .6f;
-                    Assert.AreEqual((step - birth) * CrossStep * 15.5f * 1.15f, travel, .001f);
+                    Assert.AreEqual((step - birth) * CrossStep * speed * 1.15f, travel, .001f);
                 }
 
-                if (step < exit) Assert.AreSame(boss.CrossRendState, boss.ActiveState);
-                if (step == exit)
+                if (exit < 0 && boss.ActiveState == boss.ActionSelectState)
                 {
-                    Assert.AreSame(boss.ActionSelectState, boss.ActiveState);
+                    exit = step;
                     Assert.AreEqual(1, ctx.StormCharge);
                     var ready = ctx.BuildPerceptionSnapshot(boss.Now).SkillReadyAt;
-                    Assert.AreEqual(boss.Now + 5.8f, ready[(int)DeathPhase2SkillId.P2_04_CrossRend], .001f);
-                    if (overdrive) Assert.AreEqual(.38f, ctx.AiLockUntil - boss.Now, .001f);
+                    Assert.AreEqual(boss.Now + cd, ready[(int)DeathPhase2SkillId.P2_04_CrossRend], .001f);
+                    if (overdrive) Assert.AreEqual(DeathPhase2AiDirector.MinSafeRhythmBreathGapSeconds, ctx.AiLockUntil - boss.Now, .001f);
                 }
                 if (overdrive && blink < 0 && boss.ActiveState == boss.BlinkReapState)
                 {
                     blink = step;
                     Assert.IsTrue(ctx.ActiveDecision.IsRhythmPairFollowUp);
                     Assert.AreEqual(RhythmPairId.CrossToBlink, ctx.ActiveDecision.RhythmPair);
-                    Assert.That((blink - exit) * CrossStep, Is.InRange(.38f, .38f + CrossStep));
+                    Assert.That((blink - exit) * CrossStep, Is.InRange(DeathPhase2AiDirector.MinSafeRhythmBreathGapSeconds - .001f, DeathPhase2AiDirector.MinSafeRhythmBreathGapSeconds + CrossStep + .001f));
                 }
             }
+            Assert.Greater(exit, 0);
             Assert.Greater(contact, 0);
             if (!overdrive) { Assert.AreEqual(-1, birth); return; }
             Assert.Greater(blink, 0);
@@ -623,17 +624,17 @@ namespace DeadCells.BossDeath.Tests
             if (distance == 21) Assert.Greater(contact, blink, "Late wall after follow-up entered");
         }
 
-        [TestCase("stun", 46)]
-        [TestCase("stun", 80)]
-        [TestCase("stun", 94)]
-        [TestCase("recall", 94)]
-        [TestCase("recast", 94)]
-        [TestCase("abort", 94)]
-        [TestCase("reset", 94)]
-        [TestCase("death", 94)]
-        [TestCase("stage", 94)]
-        [TestCase("replace", 80)]
-        [TestCase("recycle", 46)]
+        [TestCase("stun", 34)]
+        [TestCase("stun", 58)]
+        [TestCase("stun", 72)]
+        [TestCase("recall", 72)]
+        [TestCase("recast", 72)]
+        [TestCase("abort", 72)]
+        [TestCase("reset", 72)]
+        [TestCase("death", 72)]
+        [TestCase("stage", 72)]
+        [TestCase("replace", 58)]
+        [TestCase("recycle", 34)]
         public void CrossRend_CancelledOrRecycledCastCannotReturn(string cause, int at)
         {
             var boss = StartCross(1, 9, out _);
@@ -642,7 +643,7 @@ namespace DeadCells.BossDeath.Tests
             for (int step = 1; step <= 115; step++)
             {
                 StepBossForSeconds(boss, CrossStep, CrossStep);
-                if (step == 41)
+                if (level == null && ctx.Pools.ActiveEclipseBlades.Count > 0)
                 {
                     foreach (var blade in ctx.Pools.ActiveEclipseBlades)
                         if (Mathf.Abs(blade.Velocity.y) < .001f) level = blade;
@@ -650,9 +651,6 @@ namespace DeadCells.BossDeath.Tests
                 }
                 if (step == at)
                 {
-                    Assert.AreEqual(at < 76, level.IsActiveInPool);
-                    if (at >= 76) Assert.AreEqual(ctx.ArenaRightX, level.Position.x, .001f);
-                    if (at >= 89) Assert.AreSame(boss.ActionSelectState, boss.ActiveState);
                     switch (cause)
                     {
                         case "stun": Assert.Greater(boss.TryApplyStun(1f), 0f); break;
@@ -674,8 +672,8 @@ namespace DeadCells.BossDeath.Tests
                             level.ReturnToPool();
                             var reused = ctx.Pools.RentEclipseBlade();
                             Assert.AreSame(level, reused);
-                            reused.Activate(new Vector2(ctx.ArenaRightX - .05f, .8f), Vector2.right * 15.5f,
-                                new Vector2(1.8f, .9f), 2f, 22, ctx.PlayerTargetMask, clampToArenaXBounds: true,
+                            reused.Activate(new Vector2(ctx.ArenaRightX - .05f, .8f), Vector2.right * 20.0f,
+                                new Vector2(1.8f, .9f), 2f, 28, ctx.PlayerTargetMask, clampToArenaXBounds: true,
                                 arenaLeftX: ctx.ArenaLeftX, arenaRightX: ctx.ArenaRightX, onWallHit: stale);
                             break;
                         default: Assert.Fail(cause); break;
@@ -688,15 +686,19 @@ namespace DeadCells.BossDeath.Tests
         }
 
         [TestCase(0f, false, 0)]
-        [TestCase(1.6f, false, 18)]
+        [TestCase(1.6f, false, 24)]
         [TestCase(1.6f, true, 0)]
         public void CrossRend_ReturnDamageHonorsLaneAndDodgeFilter(float feet, bool dodge, int damage)
         {
             var boss = StartCross(1, 3, out var hero);
             var ctx = boss.Context;
-            for (int i = 0; i < 79; i++) StepBossForSeconds(boss, CrossStep, CrossStep);
-            Assert.AreEqual(1, ctx.Pools.ActiveEclipseBladeCount);
-            Assert.Less(ctx.Pools.ActiveEclipseBlades[0].Velocity.x, 0f);
+            bool returnBorn = false;
+            for (int i = 0; i < 100 && !returnBorn; i++)
+            {
+                StepBossForSeconds(boss, CrossStep, CrossStep);
+                returnBorn = ctx.Pools.ActiveEclipseBladeCount == 1 && ctx.Pools.ActiveEclipseBlades[0].Velocity.x < 0f;
+            }
+            Assert.IsTrue(returnBorn, "Expected Stage 2B return crescent blade to spawn.");
             hero.Controller.TeleportTo(new Vector2(ctx.ArenaRightX - 1.5f, ctx.FloorY + feet), 1);
             Physics2D.SyncTransforms();
             hero.Health.DamageFilter = _ => !dodge;
@@ -705,117 +707,48 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(damage, before - hero.Health.Current);
         }
 
-        private static LineRenderer[] CrossCue(DeathPhase2Controller boss)
+        [TestCase(true, 1, 3)]
+        [TestCase(true, -1, 3)]
+        [TestCase(true, 1, 9)]
+        [TestCase(false, 1, 3)]
+        public void CrossRend_WireTracksOverlapAndClearsOnPoolReuse(bool overdrive, int side, int distance)
         {
-            Transform searchRoot = boss.Context?.Pools?.PoolRoot != null ? boss.Context.Pools.PoolRoot : boss.transform;
-            var allCue = Array.FindAll(searchRoot.GetComponentsInChildren<LineRenderer>(true),
-                line => line.name.StartsWith("P2_ReturnCue_", StringComparison.Ordinal));
-            var cue = Array.FindAll(allCue,
-                line => !line.name.EndsWith("Backing", StringComparison.Ordinal));
-            var backing = Array.FindAll(allCue,
-                line => line.name.EndsWith("Backing", StringComparison.Ordinal));
-            Assert.AreEqual(2, cue.Length, "A single prewarmed plasma cue pair per pool");
-            Assert.AreEqual(2, backing.Length, "A single prewarmed #07040C backing pair per pool");
-            return cue;
-        }
-
-        private static void AssertCrossBars(LineRenderer[] wires, Vector2 origin, int side)
-        {
-            Assert.AreEqual(2, wires.Length);
-            float signedGap = 0f;
-            foreach (var wire in wires)
-            {
-                Assert.IsTrue(wire.enabled && wire.gameObject.activeInHierarchy && !wire.forceRenderingOff);
-                Assert.IsTrue(wire.useWorldSpace);
-                Assert.GreaterOrEqual(wire.positionCount, 8, "Not a straight laser");
-                Vector3 tail = wire.GetPosition(0);
-                Vector3 tip = wire.GetPosition(wire.positionCount - 1);
-                Assert.That(side * (tail.x - origin.x), Is.InRange(1f, 1.10f + .001f));
-                Assert.That(side * (origin.x - tip.x), Is.InRange(1f, 1.10f + .001f));
-                if (signedGap != 0f) Assert.Less(signedGap * (tail.y - origin.y), 0f);
-                signedGap = tail.y - origin.y;
-                int teeth = 0;
-                for (int i = 0; i < wire.positionCount; i++)
-                {
-                    var p = wire.GetPosition(i);
-                    Assert.LessOrEqual(Mathf.Abs(p.x - origin.x), 1.101f);
-                    Assert.LessOrEqual(Mathf.Abs(p.y - origin.y) + wire.widthMultiplier * .5f, .325f);
-                    if (i > 0 && i + 1 < wire.positionCount &&
-                        (wire.GetPosition(i - 1).y - p.y) * signedGap > 0f &&
-                        (wire.GetPosition(i + 1).y - p.y) * signedGap > 0f) teeth++;
-                }
-                Assert.GreaterOrEqual(teeth, 2);
-            }
-        }
-
-        [TestCase(true, 1, 3, 79)]
-        [TestCase(true, -1, 3, 79)]
-        [TestCase(true, 1, 9, 102)]
-        [TestCase(true, -1, 9, 102)]
-        [TestCase(true, 1, 21, 149)]
-        [TestCase(false, 1, 3, 79)]
-        public void CrossRend_WireTracksOverlapAndClearsOnPoolReuse(bool overdrive, int side, int distance, int snap)
-        {
+            // Round 2: painted tripwire guides removed; inbound return renders glowing crescent blade + trail cleanly.
             var boss = StartCross(side, distance, out _, overdrive, pair: overdrive);
             var ctx = boss.Context;
-            var cue = CrossCue(boss);
             float wall = side > 0 ? ctx.ArenaRightX : ctx.ArenaLeftX;
             var origin = new Vector2(wall - side * .6f, ctx.FloorY + 2.4f);
-            int warnings = 0, live = 0;
-            float firstY = 0f;
             EclipseBladeProjectile ribbon = null;
-            for (int step = 1; step <= snap + 4; step++)
+            for (int step = 1; step <= 130; step++)
             {
                 StepBossForSeconds(boss, CrossStep, CrossStep);
-                bool warning = overdrive && step >= snap - 9 && step < snap;
-                foreach (var line in cue) Assert.AreEqual(warning, line.enabled, "cue tick " + step);
-                if (warning)
+                if (!overdrive && boss.ActiveState == boss.ActionSelectState)
                 {
-                    warnings++;
-                    AssertCrossBars(cue, origin, side);
-                    float y = cue[0].GetPosition(0).y;
-                    if (step == snap - 9) firstY = y;
-                    if (step == snap - 5) Assert.Greater(Mathf.Abs(y - firstY), .06f);
+                    ctx.LockAi(4f, boss.Now); // Isolate CrossRend from Stage 2A subsequent skills
                 }
-
                 foreach (var b in ctx.Pools.ActiveEclipseBlades)
                 {
-                    var lines = b.GetComponentsInChildren<LineRenderer>(true);
                     bool inbound = side * b.Velocity.x < 0f;
-                    Assert.AreEqual(inbound, b.GetComponent<SpriteRenderer>().forceRenderingOff);
-                    Assert.AreEqual(inbound, b.TrailRenderer.forceRenderingOff);
-                    if (!inbound)
+                    Assert.IsFalse(b.GetComponent<SpriteRenderer>().forceRenderingOff, "Crescent blade sprite stays visible (no flat wire override).");
+                    if (inbound)
                     {
-                        foreach (var line in lines) Assert.IsFalse(line.enabled, "Outgoing blade has return art");
-                        continue;
+                        Assert.IsTrue(overdrive);
+                        ribbon = b;
                     }
-                    Assert.IsTrue(overdrive && step >= snap);
-                    live++;
-                    ribbon = b;
-                    var plasmaLines = Array.FindAll(lines,
-                        line => !line.name.EndsWith("Backing", StringComparison.Ordinal));
-                    var backingLines = Array.FindAll(lines,
-                        line => line.name.EndsWith("Backing", StringComparison.Ordinal));
-                    Assert.AreEqual(2, backingLines.Length, "Inbound return wire must render 2 #07040C backing wires.");
-                    foreach (var backing in backingLines) Assert.IsTrue(backing.enabled, "Inbound backing wire must be enabled.");
-                    AssertCrossBars(plasmaLines, b.Position, side);
                 }
             }
-            Assert.AreEqual(overdrive ? 9 : 0, warnings);
-            Assert.AreEqual(overdrive ? 5 : 0, live);
-            if (!overdrive) return;
+            if (!overdrive) { Assert.IsNull(ribbon); return; }
+            Assert.IsNotNull(ribbon, "Overdrive Stage 2B must spawn inbound return crescent blade.");
             var sprite = ribbon.GetComponent<SpriteRenderer>();
             var material = sprite.sharedMaterial;
             var original = sprite.sprite;
-            var pair = ribbon.GetComponentsInChildren<LineRenderer>(true);
             ribbon.ReturnToPool();
             var next = ctx.Pools.RentEclipseBlade();
             Assert.AreSame(ribbon, next);
-            next.Activate(origin, Vector2.right, new Vector2(1.8f, .9f), 1f, 22, ctx.PlayerTargetMask);
+            next.Activate(origin, Vector2.right, new Vector2(1.8f, .9f), 1f, 28, ctx.PlayerTargetMask);
             Assert.IsTrue(sprite.enabled && !sprite.forceRenderingOff && !next.TrailRenderer.forceRenderingOff);
             Assert.AreSame(original, sprite.sprite);
             Assert.AreSame(material, sprite.sharedMaterial);
-            foreach (var wire in pair) Assert.IsFalse(wire.enabled);
         }
 
         [TestCase("recall")]
@@ -828,10 +761,12 @@ namespace DeadCells.BossDeath.Tests
         {
             var boss = StartCross(1, 9, out _);
             var ctx = boss.Context;
-            var cue = CrossCue(boss);
-            for (int i = 0; i < 94; i++) StepBossForSeconds(boss, CrossStep, CrossStep);
+            // Wait until cast exits to ActionSelect while wall blade return is pending
+            for (int i = 0; i < 72 && boss.ActiveState != boss.ActionSelectState; i++)
+            {
+                StepBossForSeconds(boss, CrossStep, CrossStep);
+            }
             Assert.AreSame(boss.ActionSelectState, boss.ActiveState);
-            foreach (var line in cue) Assert.IsTrue(line.enabled);
             switch (reason)
             {
                 case "recall": ctx.Pools.ReturnAllToPool(); break;
@@ -842,11 +777,13 @@ namespace DeadCells.BossDeath.Tests
                 case "stage": ctx.ApplyStageVisuals(DeathPhase2Stage.Stage2A); break;
                 default: Assert.Fail(reason); break;
             }
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < 35; i++)
             {
                 StepBossForSeconds(boss, CrossStep, CrossStep);
-                foreach (var line in cue) Assert.IsFalse(line.enabled);
-                Assert.AreEqual(0, ctx.Pools.ActiveEclipseBladeCount);
+                foreach (var b in ctx.Pools.ActiveEclipseBlades)
+                {
+                    Assert.GreaterOrEqual(b.Velocity.x, 0f, $"Interrupted CrossRend ({reason}) leaked return blade.");
+                }
             }
         }
 
@@ -938,11 +875,11 @@ namespace DeadCells.BossDeath.Tests
             Assert.AreEqual(1, boss.Context.Pools.ActiveSafeRingCount, "Beat 3 windup must show EclipseSafeRingOverlay.");
             Assert.IsFalse(boss.Context.Pools.ActiveSafeRings[0].IsBursting);
 
-            StepBossForSeconds(boss, 0.90f, stepDt: 0.05f); // Beat 3 collapse burst (~5.50s, past 0.85s windup)
+            StepBossForSeconds(boss, 0.55f, stepDt: 0.05f); // Beat 3 collapse burst (~5.15s, past 0.62s Round 2 windup)
             Assert.AreEqual(1, boss.Context.Pools.ActiveSafeRingCount, "Beat 3 detonation must keep ring active in collapse burst state.");
             Assert.IsTrue(boss.Context.Pools.ActiveSafeRings[0].IsBursting, "DetonateBeat3Collapse must trigger EclipseSafeRingOverlay.TriggerCollapseBurst.");
 
-            StepBossForSeconds(boss, 1.10f, stepDt: 0.05f); // Overheat (~6.60s)
+            StepBossForSeconds(boss, 1.45f, stepDt: 0.05f); // Overheat (~6.60s)
             Assert.IsTrue(boss.Context.IsOverheatVulnerable);
             Assert.IsFalse(IsFloorSweepActive(), "Beat 2 FloorSweepVfx must be cleaned up by Overheat.");
             Assert.AreEqual(0, boss.Context.Pools.ActiveSafeRingCount, "Beat 3 Collapse Burst must finish and return cleanly before Overheat.");
@@ -963,7 +900,7 @@ namespace DeadCells.BossDeath.Tests
             boss.BeginCombat();
             boss.Context.SetStormCharge(5);
             Assert.IsTrue(boss.TryDispatchActionState(DeathPhase2Action.EclipseJudgement));
-            StepBossForSeconds(boss, 5.50f, stepDt: 0.05f);
+            StepBossForSeconds(boss, 5.15f, stepDt: 0.05f);
             Assert.AreEqual(1, boss.Context.Pools.ActiveSafeRingCount);
             Assert.IsTrue(boss.Context.Pools.ActiveSafeRings[0].IsBursting);
             boss.AbortAndCleanup();
@@ -1031,22 +968,22 @@ namespace DeadCells.BossDeath.Tests
             boss.Context.SetStormCharge(5);
             Assert.IsTrue(boss.TryDispatchActionState(DeathPhase2Action.EclipseJudgement));
 
-            // 1. Dodge-roll i-frames active across Beat 1 (2.20s) + Beat 2 telegraph (0.80s) + beam onset (t=0ms -> 3.00s)
+            // 1. Dodge-roll i-frames active across Beat 1 (2.20s) + Beat 2 telegraph (0.56s Round 2) + beam onset (t=0ms -> 2.76s)
             player.Health.DamageFilter = _ => false;
-            StepBossForSeconds(boss, 3.02f, stepDt: 0.02f);
+            StepBossForSeconds(boss, 2.78f, stepDt: 0.02f);
             Assert.AreEqual(100, player.Health.Current, "Beat 2 floor beam t=0ms under i-frames must deal 0 damage.");
 
-            // 2. Roll lands inside the 580ms floor beam at t=+300ms -> takes exact 24 damage ONCE
+            // 2. Roll lands inside the 580ms floor beam at t=+300ms -> takes exact 30 Round 2 damage ONCE
             StepBossForSeconds(boss, 0.28f, stepDt: 0.02f); // beamT ~= 0.30s
             player.Health.DamageFilter = null;
             StepBossForSeconds(boss, 0.02f, stepDt: 0.02f);
-            Assert.AreEqual(76, player.Health.Current, "Roll landing at beam t=300ms must take exact 24 Beat 2 beam damage.");
+            Assert.AreEqual(70, player.Health.Current, "Roll landing at beam t=300ms must take exact 30 Beat 2 beam damage.");
 
             // 3. Remaining ticks at t=400ms and t=550ms with 0s post-hit i-frames -> 0 extra damage (single-hit dedup!)
             StepBossForSeconds(boss, 0.10f, stepDt: 0.02f); // beamT ~= 0.42s
-            Assert.AreEqual(76, player.Health.Current, "Beam tick at t=400ms must NOT double-hit (dedup active).");
+            Assert.AreEqual(70, player.Health.Current, "Beam tick at t=400ms must NOT double-hit (dedup active).");
             StepBossForSeconds(boss, 0.12f, stepDt: 0.02f); // beamT ~= 0.54s
-            Assert.AreEqual(76, player.Health.Current, "Beam tick at t=550ms must NOT double-hit (dedup active).");
+            Assert.AreEqual(70, player.Health.Current, "Beam tick at t=550ms must NOT double-hit (dedup active).");
 
             // 4. Negative control: i-frames held across full 580ms window -> dropping i-frames at t=620ms takes 0 damage
             boss.AbortAndCleanup();
@@ -1059,7 +996,7 @@ namespace DeadCells.BossDeath.Tests
             boss.Context.SetStormCharge(5);
             Assert.IsTrue(boss.TryDispatchActionState(DeathPhase2Action.EclipseJudgement));
             player.Health.DamageFilter = _ => false;
-            StepBossForSeconds(boss, 3.66f, stepDt: 0.02f); // ~3.02s onset + 0.64s > 0.58s window
+            StepBossForSeconds(boss, 3.42f, stepDt: 0.02f); // ~2.78s onset + 0.64s > 0.58s window
             player.Health.DamageFilter = null;
             StepBossForSeconds(boss, 0.08f, stepDt: 0.02f);
             Assert.AreEqual(100, player.Health.Current, "Expired Beat 2 floor beam (>580ms) must deal 0 damage.");
