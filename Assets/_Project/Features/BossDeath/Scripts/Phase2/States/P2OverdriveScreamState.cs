@@ -49,9 +49,17 @@ namespace DeadCells.BossDeath
                     _ctx.CenterPosition,
                     AudioPriority.Critical);
 
-                if (_ctx.Data.Vfx.OverdriveWaveVfx != null)
+                if (_ctx.Data.Vfx != null)
                 {
-                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.OverdriveWaveVfx, _ctx.CenterPosition);
+                    if (_ctx.Data.Vfx.OverdriveWaveVfx != null)
+                    {
+                        _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.OverdriveWaveVfx, _ctx.CenterPosition, scale: 1.80f);
+                    }
+
+                    if (_ctx.Data.Vfx.LightningSparksVfx != null)
+                    {
+                        _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.LightningSparksVfx, _ctx.CenterPosition, scale: 1.60f);
+                    }
                 }
 
                 AudioClip overdriveVo = _ctx.Data.Audio.OverdriveScreamVo;
@@ -76,6 +84,10 @@ namespace DeadCells.BossDeath
                 }
             }
 
+            _ctx.PulseCombatLights(2.6f, 2.5f, 0.85f);
+            _ctx.BurstCloakEmbers(30);
+            _ctx.TriggerCombatFlash(new Color(1f, 0.35f, 0.22f), 0.34f, 0.20f);
+            _ctx.Pools?.BurstVfx?.PlayGroundScorch(new Vector2(_ctx.CenterPosition.x, _ctx.FloorY), 4.2f, 1.80f);
             _ctx.CameraFollow?.SetCombatOrthoMultiplier(0.90f, 0.12f);
             _ctx.CameraFollow?.Shake(0.40f, 0.36f);
             _ctx.TriggerCombatHitStop(0.075f);
@@ -99,9 +111,18 @@ namespace DeadCells.BossDeath
             if (!_ring2Spawned && _elapsed >= Ring2DelaySeconds)
             {
                 _ring2Spawned = true;
-                if (_ctx.Data != null && _ctx.Data.Vfx.OverdriveWaveVfx != null)
+                _ctx.BurstCloakEmbers(16);
+                if (_ctx.Data != null && _ctx.Data.Vfx != null)
                 {
-                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.OverdriveWaveVfx, _ctx.CenterPosition, scale: 1.35f);
+                    if (_ctx.Data.Vfx.OverdriveWaveVfx != null)
+                    {
+                        _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.OverdriveWaveVfx, _ctx.CenterPosition, scale: 1.65f);
+                    }
+
+                    if (_ctx.Data.Vfx.LightningSparksVfx != null)
+                    {
+                        _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.LightningSparksVfx, _ctx.CenterPosition, scale: 1.45f);
+                    }
                 }
             }
 
