@@ -172,7 +172,7 @@ namespace DeadCells.BossDeath
 
         public void Bind(Health bossHealth, string displayName)
         {
-            Unbind();
+            UnbindHealthOnly();
 
             _boundHealth = bossHealth;
             DisplayName = displayName ?? string.Empty;
@@ -300,13 +300,18 @@ namespace DeadCells.BossDeath
 
         public void Unbind()
         {
+            UnbindHealthOnly();
+            UnbindStormCharge();
+        }
+
+        private void UnbindHealthOnly()
+        {
             if (_boundHealth != null)
             {
                 _boundHealth.Changed -= OnHealthChanged;
                 _boundHealth = null;
             }
 
-            UnbindStormCharge();
             _hitFlashRemaining = 0f;
             RestoreFillBaseColor();
         }
