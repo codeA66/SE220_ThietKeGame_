@@ -25,6 +25,7 @@ namespace DeadCells.BossDeath
 
         private static readonly Color CrescentFallbackTint = new Color(1.00f, 0.90f, 0.72f, 1.0f);
         private static readonly Color ShockwaveFallbackTint = new Color(1.00f, 0.72f, 0.42f, 1.0f);
+        private static readonly Color ReturnBladeTint = new Color(1.00f, 0.48f, 0.32f, 1.0f);
 
         [SerializeField] private BoxCollider2D _hitboxCollider;
         [SerializeField] private SpriteRenderer _spriteRenderer;
@@ -63,7 +64,6 @@ namespace DeadCells.BossDeath
         private bool _isReturning;
         private CrossReturnWire _returnWire;
         private uint? _wireLease;
-        private bool _oldSpriteOff, _oldTrailOff;
 
         public bool AutoTickInUnityLifecycle { get; set; }
         public bool IsActiveInPool => _isActiveInPool;
@@ -240,34 +240,32 @@ namespace DeadCells.BossDeath
             _returnWire = new CrossReturnWire(transform, style, false, darkBackingMaterial, lightningArcMaterial);
         }
 
-        // Explicit opt-in after Activate: no velocity, stage, hitbox or name heuristics.
+        // Explicit opt-in after Activate: tint the returning crescent blade hot crimson-gold without jagged tripwires.
         internal void ShowReturnWire()
         {
-            if (!_isActiveInPool || _returnWire == null || _spriteRenderer == null || _wireLease.HasValue) return;
+            if (!_isActiveInPool || _wireLease.HasValue) return;
             _wireLease = LeaseId;
-            _oldSpriteOff = _spriteRenderer.forceRenderingOff;
-            _spriteRenderer.forceRenderingOff = true;
+            _returnWire?.Hide();
+            if (_spriteRenderer != null)
+            {
+                _spriteRenderer.color = ReturnBladeTint;
+            }
+
             if (_trailRenderer != null)
             {
-                _oldTrailOff = _trailRenderer.forceRenderingOff;
-                _trailRenderer.forceRenderingOff = true;
+                _trailRenderer.startWidth = Mathf.Clamp(_hitboxSize.y * 0.34f, 0.16f, 0.30f);
             }
-            DrawReturnWire();
-        }
-
-        private void DrawReturnWire()
-        {
-            if (_wireLease == LeaseId)
-                _returnWire.Draw(_position, _hitboxSize, _velocity.x < 0f ? -1 : 1);
         }
 
         private void EndReturnWire()
         {
             if (!_wireLease.HasValue) return;
             _wireLease = null;
-            _returnWire.Hide();
-            if (_spriteRenderer != null) _spriteRenderer.forceRenderingOff = _oldSpriteOff;
-            if (_trailRenderer != null) _trailRenderer.forceRenderingOff = _oldTrailOff;
+            _returnWire?.Hide();
+            if (_spriteRenderer != null)
+            {
+                _spriteRenderer.color = Color.white;
+            }
         }
 
         public void Tick(float dt)
@@ -280,13 +278,9 @@ namespace DeadCells.BossDeath
             _position += _velocity * dt;
             transform.position = new Vector3(_position.x, _position.y, transform.position.z);
 
-            if (!_wireLease.HasValue)
-            {
-                _animElapsed += dt;
-                ApplyOutboundSpriteFrame(forceApply: false);
-            }
+            _animElapsed += dt;
+            ApplyOutboundSpriteFrame(forceApply: false);
 
-            DrawReturnWire();
             EvaluateOverlapHit();
 
             if (_hasArenaXBounds && (_position.x <= _arenaLeftX || _position.x >= _arenaRightX))
@@ -492,7 +486,7 @@ namespace DeadCells.BossDeath
                         _spriteRenderer.sharedMaterial = _fxAlphaMaterial;
                     }
 
-                    _spriteRenderer.color = Color.white;
+                    _spriteRenderer.color = _wireLease == LeaseId ? ReturnBladeTint : Color.white;
                 }
 
                 return;
@@ -502,27 +496,26 @@ namespace DeadCells.BossDeath
             {
                 _currentFrameIndex = 0;
                 _spriteRenderer.sprite = Phase2VfxProceduralSprites.CrescentBlade;
-                _spriteRenderer.color = isShockwave ? ShockwaveFallbackTint : CrescentFallbackTint;
+                _spriteRenderer.color = _wireLease == LeaseId
+                    ? ReturnBladeTint
+                    : (isShockwave ? ShockwaveFallbackTint : CrescentFallbackTint);
             }
         }
     }
 
-    // One mirrored pair, prewarmed under the pool (tell) or a blade (live).
-    // Coordinates are fractions of the real overlap rectangle, tail to inward tip (y = 2.4u crouchable gap).
+    // Diegetic wall-embedded vibrating blade + tight crimson crackle arcs right before whipping back.
+    // Upper/lower jagged tripwires are kept strictly OFF (zero painted hitbox rails).
     internal sealed class CrossReturnWire
     {
-        private static readonly Color DarkBackingColor = new Color32(7, 4, 12, 232); // #07040C void backing
-        private static readonly Vector2[] Stroke =
-        {
-            new(-.49f, .36f), new(-.415f, .36f), new(-.34f, .18f), new(-.296f, .36f),
-            new(-.1f, .36f), new(-.02f, .18f), new(.022f, .36f),
-            new(.204f, .36f), new(.282f, .18f), new(.326f, .36f), new(.48f, .035f)
-        };
+        private const int CracklePointCount = 4;
 
-        private readonly Vector3[] _points = new Vector3[Stroke.Length];
+        private readonly Vector3[] _cracklePts = new Vector3[CracklePointCount];
         private readonly LineRenderer _upperBacking, _lowerBacking;
         private readonly LineRenderer _upper, _lower;
+        private readonly LineRenderer _crackleA, _crackleB;
+        private readonly SpriteRenderer _embeddedBlade;
         private readonly bool _cue;
+        private int _vibeStep;
 
         internal CrossReturnWire(
             Transform parent,
@@ -535,10 +528,22 @@ namespace DeadCells.BossDeath
             string name = cue ? "P2_ReturnCue_" : "P2_ReturnSnap_";
             Material backingMat = darkBackingMaterial != null ? darkBackingMaterial : style.sharedMaterial;
             Material arcMat = lightningArcMaterial != null ? lightningArcMaterial : style.sharedMaterial;
-            _upperBacking = Bar(name + "UpperBacking", parent, style, backingMat, style.sortingOrder - 1, isBacking: true, cue);
-            _lowerBacking = Bar(name + "LowerBacking", parent, style, backingMat, style.sortingOrder - 1, isBacking: true, cue);
-            _upper = Bar(name + "Upper", parent, style, arcMat, style.sortingOrder, isBacking: false, cue);
-            _lower = Bar(name + "Lower", parent, style, arcMat, style.sortingOrder, isBacking: false, cue);
+            _upperBacking = Bar(name + "UpperBacking", parent, style, backingMat, style.sortingOrder - 1, CracklePointCount);
+            _lowerBacking = Bar(name + "LowerBacking", parent, style, backingMat, style.sortingOrder - 1, CracklePointCount);
+            _upper = Bar(name + "Upper", parent, style, arcMat, style.sortingOrder, CracklePointCount);
+            _lower = Bar(name + "Lower", parent, style, arcMat, style.sortingOrder, CracklePointCount);
+            _crackleA = Bar(name + "CrackleA", parent, style, arcMat, style.sortingOrder + 1, CracklePointCount);
+            _crackleB = Bar(name + "CrackleB", parent, style, arcMat, style.sortingOrder + 1, CracklePointCount);
+
+            var bladeGo = new GameObject(name + "EmbeddedBlade") { layer = style.gameObject.layer };
+            bladeGo.transform.SetParent(parent, false);
+            _embeddedBlade = bladeGo.AddComponent<SpriteRenderer>();
+            _embeddedBlade.sprite = Phase2VfxProceduralSprites.CrescentBlade;
+            if (style.sharedMaterial != null) _embeddedBlade.sharedMaterial = style.sharedMaterial;
+            _embeddedBlade.sortingLayerID = style.sortingLayerID;
+            _embeddedBlade.sortingOrder = style.sortingOrder;
+            _embeddedBlade.color = new Color(1.0f, 0.52f, 0.34f, 0.96f);
+            _embeddedBlade.enabled = false;
         }
 
         internal void ApplyMaterials(Material darkBackingMaterial, Material lightningArcMaterial)
@@ -562,6 +567,18 @@ namespace DeadCells.BossDeath
                     _lower.sharedMaterial = lightningArcMaterial;
                     _lower.textureMode = LineTextureMode.Stretch;
                 }
+
+                if (_crackleA != null)
+                {
+                    _crackleA.sharedMaterial = lightningArcMaterial;
+                    _crackleA.textureMode = LineTextureMode.Stretch;
+                }
+
+                if (_crackleB != null)
+                {
+                    _crackleB.sharedMaterial = lightningArcMaterial;
+                    _crackleB.textureMode = LineTextureMode.Stretch;
+                }
             }
         }
 
@@ -571,8 +588,7 @@ namespace DeadCells.BossDeath
             SpriteRenderer style,
             Material mat,
             int sortingOrder,
-            bool isBacking,
-            bool cue)
+            int pointCount)
         {
             var go = new GameObject(name) { layer = style.gameObject.layer };
             go.transform.SetParent(parent, false);
@@ -585,50 +601,66 @@ namespace DeadCells.BossDeath
             bar.receiveShadows = false;
             bar.useWorldSpace = true;
             bar.textureMode = LineTextureMode.Stretch;
-            bar.positionCount = Stroke.Length;
-            if (isBacking)
-            {
-                Color backing = DarkBackingColor;
-                backing.a = cue ? 0.55f : 0.90f;
-                bar.startColor = backing;
-                bar.endColor = backing;
-            }
-            else
-            {
-                bar.startColor = new Color32(242, 71, 71, cue ? (byte)155 : (byte)245);
-                bar.endColor = new Color32(255, 204, 122, cue ? (byte)185 : (byte)255);
-            }
-
+            bar.positionCount = pointCount;
             return bar;
         }
 
         internal void Draw(Vector2 center, Vector2 size, int direction)
         {
-            // The boss can move after Tick. Never derive world geometry from its child transform.
-            float span = direction * size.x;
-            float rise = size.y * (_cue ? .8f : 1f);
-            float coreWidth = size.y * (_cue ? .14f : .24f);
-            float backingWidth = coreWidth * 1.65f;
-            for (int sign = 1; sign >= -1; sign -= 2)
-            {
-                var backing = sign > 0 ? _upperBacking : _lowerBacking;
-                var bar = sign > 0 ? _upper : _lower;
-                for (int i = 0; i < Stroke.Length; i++)
-                    _points[i] = new Vector3(center.x + span * Stroke[i].x, center.y + sign * rise * Stroke[i].y, 0f);
-                if (backing != null)
-                {
-                    backing.widthMultiplier = backingWidth;
-                    backing.SetPositions(_points);
-                    backing.enabled = true;
-                }
+            // Keep upper/lower jagged tripwires strictly OFF.
+            if (_upperBacking != null) _upperBacking.enabled = false;
+            if (_lowerBacking != null) _lowerBacking.enabled = false;
+            if (_upper != null) _upper.enabled = false;
+            if (_lower != null) _lower.enabled = false;
 
-                if (bar != null)
-                {
-                    bar.widthMultiplier = coreWidth;
-                    bar.SetPositions(_points);
-                    bar.enabled = true;
-                }
+            if (!_cue)
+            {
+                if (_embeddedBlade != null) _embeddedBlade.enabled = false;
+                if (_crackleA != null) _crackleA.enabled = false;
+                if (_crackleB != null) _crackleB.enabled = false;
+                return;
             }
+
+            _vibeStep++;
+            float sign = (_vibeStep & 1) == 0 ? 1f : -1f;
+            float wallX = center.x - direction * 0.46f;
+            Vector2 anchor = new Vector2(wallX + sign * 0.03f, center.y + sign * 0.05f);
+
+            if (_embeddedBlade != null)
+            {
+                _embeddedBlade.sprite = Phase2VfxProceduralSprites.CrescentBlade;
+                _embeddedBlade.transform.position = new Vector3(anchor.x, anchor.y, 0f);
+                float baseRot = direction >= 0 ? 0f : 180f;
+                _embeddedBlade.transform.rotation = Quaternion.Euler(0f, 0f, baseRot + sign * 7.5f);
+                _embeddedBlade.transform.localScale = new Vector3(0.95f, 0.85f, 1f);
+                _embeddedBlade.color = new Color(1.0f, 0.48f, 0.30f, 0.96f);
+                _embeddedBlade.enabled = true;
+            }
+
+            float glare = Mathf.Lerp(0.50f, 1f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
+            DrawTightCrimsonArc(_crackleA, anchor, new Vector2(direction * 0.72f, 0.68f).normalized, 0.54f, sign, glare);
+            DrawTightCrimsonArc(_crackleB, anchor, new Vector2(direction * 0.72f, -0.68f).normalized, 0.54f, -sign, glare);
+        }
+
+        private void DrawTightCrimsonArc(LineRenderer lr, Vector2 origin, Vector2 dir, float len, float jagSign, float glare)
+        {
+            if (lr == null) return;
+            Vector2 perp = new Vector2(-dir.y, dir.x);
+            for (int i = 0; i < CracklePointCount; i++)
+            {
+                float f = (float)i / (CracklePointCount - 1);
+                float offset = (i == 0 || i == CracklePointCount - 1) ? 0f : ((i == 1 ? 0.11f : -0.09f) * jagSign);
+                Vector2 pt = origin + dir * (len * f) + perp * offset;
+                _cracklePts[i] = new Vector3(pt.x, pt.y, 0f);
+            }
+
+            lr.positionCount = CracklePointCount;
+            lr.SetPositions(_cracklePts);
+            lr.startWidth = 0.095f;
+            lr.endWidth = 0.018f;
+            lr.startColor = new Color(1.0f, 0.92f, 0.68f, 0.94f * glare);
+            lr.endColor = new Color(0.92f, 0.18f, 0.24f, 0f);
+            lr.enabled = true;
         }
 
         internal void Hide()
@@ -637,6 +669,9 @@ namespace DeadCells.BossDeath
             if (_lowerBacking != null) _lowerBacking.enabled = false;
             if (_upper != null) _upper.enabled = false;
             if (_lower != null) _lower.enabled = false;
+            if (_crackleA != null) _crackleA.enabled = false;
+            if (_crackleB != null) _crackleB.enabled = false;
+            if (_embeddedBlade != null) _embeddedBlade.enabled = false;
         }
     }
 }
