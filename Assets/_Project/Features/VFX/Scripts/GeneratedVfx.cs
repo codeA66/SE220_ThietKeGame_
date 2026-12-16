@@ -214,7 +214,7 @@ namespace DeadCells.VFX
             get
             {
                 if (!IsUsable(s_warpIn))
-                    s_warpIn = Register(VfxDefinition.Create("Vfx_WarpIn", BuildWarp(), Fps, 1f, 10, 2).AsUnlit());
+                    s_warpIn = Register(VfxDefinition.Create("Vfx_WarpIn", BuildWarp(), Fps, 1.5f, 10, 2).AsUnlit());
                 return s_warpIn;
             }
         }
@@ -227,7 +227,7 @@ namespace DeadCells.VFX
                 {
                     Sprite[] frames = BuildWarp();
                     System.Array.Reverse(frames);
-                    s_warpOut = Register(VfxDefinition.Create("Vfx_WarpOut", frames, Fps, 1f, 10, 2).AsUnlit());
+                    s_warpOut = Register(VfxDefinition.Create("Vfx_WarpOut", frames, Fps, 1.5f, 10, 2).AsUnlit());
                 }
                 return s_warpOut;
             }
@@ -236,16 +236,16 @@ namespace DeadCells.VFX
         // A tall sliver of light that splits into streaks and sparks flying off a body-sized oval.
         private static Sprite[] BuildWarp()
         {
-            const int size = 96;
-            const int frameCount = 10;
-            const int sparkCount = 18;
+            const int size = 128;
+            const int frameCount = 14;
+            const int sparkCount = 26;
             var random = new Random(53);
             float[] angle = new float[sparkCount];
             float[] speed = new float[sparkCount];
             for (int i = 0; i < sparkCount; i++)
             {
                 angle[i] = (i + (float)random.NextDouble() * 0.6f) / sparkCount * Mathf.PI * 2f;
-                speed[i] = 24f + (float)random.NextDouble() * 18f;
+                speed[i] = 30f + (float)random.NextDouble() * 26f;
             }
 
             var frames = new Sprite[frameCount];
@@ -256,8 +256,23 @@ namespace DeadCells.VFX
                 var pixels = new Pixels(size, size);
                 float c = (size - 1) * 0.5f;
 
-                if (f < 5)
-                    pixels.Lens(c, c, Mathf.PI * 0.5f, 70f - f * 6f, 7f - f * 1.4f, f < 2 ? White : BlueHot);
+                if (f < 6)
+                    pixels.Lens(c, c, Mathf.PI * 0.5f, 110f - f * 10f, 9f - f * 1.4f, f < 2 ? White : BlueHot);
+                if (f < 3)
+                    pixels.Disc(c, c, 14f - f * 4f, White);
+
+                // A flattened shockwave ring racing outward.
+                if (t < 0.6f)
+                {
+                    float k = t / 0.6f;
+                    float radius = 8f + k * 54f;
+                    for (int a = 0; a < 96; a++)
+                    {
+                        float ringAngle = a / 96f * Mathf.PI * 2f;
+                        pixels.Disc(c + Mathf.Cos(ringAngle) * radius, c + Mathf.Sin(ringAngle) * radius * 0.45f,
+                            Mathf.Lerp(2.5f, 0.6f, k), k < 0.35f ? White : BlueTip);
+                    }
+                }
 
                 for (int i = 0; i < sparkCount; i++)
                 {

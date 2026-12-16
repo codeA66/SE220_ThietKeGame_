@@ -33,6 +33,8 @@ namespace DeadCells.Enemies.States
             Ctx.SetHorizontalVelocity(0f);
             if (Ctx.Vfx != null)
                 Ctx.Vfx.Play(GeneratedVfx.WarpOut, Ctx.Bounds.center);
+            Sparks.Emit(Ctx.Bounds.center, 1, SparkBurst.Soul, Ctx.GroundMask);
+            Sparks.Emit(Ctx.Bounds.center, -1, SparkBurst.Soul, Ctx.GroundMask);
         }
 
         public override void Exit() => Ctx.Animator.SetAlpha(1f);
@@ -49,7 +51,12 @@ namespace DeadCells.Enemies.States
                 Vector2 centerOffset = (Vector2)Ctx.Bounds.center - Ctx.Position;
                 Ctx.Teleport(_destination);
                 if (Ctx.Vfx != null)
+                {
                     Ctx.Vfx.Play(GeneratedVfx.WarpIn, _destination + centerOffset);
+                    Ctx.Vfx.Play(GeneratedVfx.AscendBeam, _destination);
+                }
+                Sparks.Emit(_destination + centerOffset, 1, SparkBurst.Shield, Ctx.GroundMask, 40f);
+                Sparks.Emit(_destination + centerOffset, -1, SparkBurst.Shield, Ctx.GroundMask, 40f);
                 Ctx.Face(Ctx.DirectionToPlayer);
                 Ctx.Animator.Play(Ctx.Animator.HasState(RiseAnim) ? RiseAnim : EnemyAnimator.Idle);
                 _moved = true;

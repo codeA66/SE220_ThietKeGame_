@@ -219,8 +219,17 @@ namespace DeadCells.NhaGiamGiengChuong
             // Only the arrival: the camera snaps away, so a burst at this gate would never be on screen.
             if (_vfx == null)
                 _vfx = UnityEngine.Object.FindAnyObjectByType<VfxSpawner>();
+            Vector2 arrival = _pairedGate.ArrivalFeetPosition;
             if (_vfx != null)
-                _vfx.Play(GeneratedVfx.WarpIn, _pairedGate.ArrivalFeetPosition + Vector2.up * 0.9f);
+            {
+                _vfx.Play(GeneratedVfx.WarpIn, arrival + Vector2.up * 0.9f, false, 0f, 1.3f);
+                _vfx.Play(GeneratedVfx.AscendBeam, arrival);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                Sparks.Emit(arrival + Vector2.up * 0.9f, 1, SparkBurst.Shield, default, 50f);
+                Sparks.Emit(arrival + Vector2.up * 0.9f, -1, SparkBurst.Shield, default, 50f);
+            }
 
             if (actorTransform.TryGetComponent<Rigidbody2D>(out var rb))
             {
@@ -233,7 +242,10 @@ namespace DeadCells.NhaGiamGiengChuong
             if (_camera == null)
                 _camera = UnityEngine.Object.FindAnyObjectByType<CameraFollow2D>();
             if (_camera != null)
+            {
                 _camera.SnapToTarget();
+                _camera.Shake(0.25f, 0.3f);
+            }
             CombatAudioHub.Play(SfxId.TeleportWarp);
 
             float cooldownUntil = currentTime + TeleportCooldownSeconds;
