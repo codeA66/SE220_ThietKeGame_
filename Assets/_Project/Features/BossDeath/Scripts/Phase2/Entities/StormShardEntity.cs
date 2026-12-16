@@ -12,8 +12,8 @@ namespace DeadCells.BossDeath
     /// <summary>
     /// Destructible 1 HP floating Storm Shard (P2_PASSIVE) spawned after Phase 2 active skills.
     /// Deals zero contact damage, refunds embedded Bow arrows when shattered, drains -1 Storm Charge
-    /// via its deactivation callback, and can fire a 0.42s laser-telegraphed conductive arc when excited
-    /// by Spire Lattice or Cross-Rend.
+    /// via its deactivation callback, and pulses white-gold with orbiting sparks for 0.24s before
+    /// discharging a conductive arc when excited by Spire Lattice or Cross-Rend.
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Health))]
@@ -21,11 +21,13 @@ namespace DeadCells.BossDeath
     {
         public const float DefaultRadiusUnits = 0.55f;
         public const float DefaultLifetimeSeconds = 8.0f;
-        public const float DefaultArcTelegraphSeconds = 0.42f;
+        public const float DefaultArcTelegraphSeconds = 0.24f;
         public const float DefaultArcWidthUnits = 0.45f;
         public const float Stage2APaletteRow = 2f;
         public const float Stage2BPaletteRow = 3f;
-        private const float DefaultArcPostFlashSeconds = 0.08f;
+        private const float DefaultArcPostFlashSeconds = 0.10f;
+        private const int OrbitSparkCount = 3;
+        private const int DischargePointCount = 5;
 
         private static readonly int PaletteRowPropId = Shader.PropertyToID("_PaletteRow");
         private static readonly FieldInfo HurtboxHealthField =
@@ -41,6 +43,15 @@ namespace DeadCells.BossDeath
 
         private readonly Collider2D[] _hitScratch = new Collider2D[8];
         private readonly HashSet<Health> _arcHitDedup = new HashSet<Health>(8);
+        private readonly LineRenderer[] _orbitSparks = new LineRenderer[OrbitSparkCount];
+        private readonly Vector3[] _dischargePoints = new Vector3[DischargePointCount];
+
+        private bool _orbitSparksBuilt;
+        private bool _baseVisualsCaptured;
+        private Vector3 _baseLocalScale = Vector3.one;
+        private Color _baseSpriteColor = Color.white;
+        private Color _baseLightColor = new Color(1.0f, 0.78f, 0.34f, 1f);
+        private float _baseLightIntensity = 0.9f;
 
         private MaterialPropertyBlock _paletteMpb;
         private BossDeathPhase2Data _data;
@@ -62,6 +73,7 @@ namespace DeadCells.BossDeath
 
         private bool _isArcTelegraphing;
         private bool _isArcLingering;
+        private float _arcTelegraphTotal;
         private float _arcTimer;
         private Vector2 _arcTargetPoint;
         private int _arcDamage;
@@ -197,7 +209,8 @@ namespace DeadCells.BossDeath
             EnsureComponents();
             _isArcTelegraphing = true;
             _isArcLingering = false;
-            _arcTimer = Mathf.Max(0.01f, telegraphSeconds);
+            _arcTelegraphTotal = Mathf.Max(0.01f, telegraphSeconds);
+            _arcTimer = _arcTelegraphTotal;
             _arcTargetPoint = targetPoint;
             _arcDamage = Mathf.Max(1, damage);
             _arcPlayerMask = playerMask.value != 0 ? playerMask : (1 << 7);
@@ -209,20 +222,13 @@ namespace DeadCells.BossDeath
                 useTriggers = true
             };
 
+            // Pure diegetic telegraph: keep laser target line OFF during charge — pulse crystal & orbiting sparks instead!
             if (_arcRenderer != null)
             {
-                _arcRenderer.useWorldSpace = true;
-                _arcRenderer.textureMode = LineTextureMode.Stretch;
-                _arcRenderer.positionCount = 2;
-                _arcRenderer.startWidth = 0.10f;
-                _arcRenderer.endWidth = 0.08f;
-                _arcRenderer.startColor = new Color(1.0f, 0.78f, 0.34f, 0.72f);
-                _arcRenderer.endColor = new Color(0.92f, 0.24f, 0.28f, 0.72f);
-                _arcRenderer.SetPosition(0, transform.position);
-                _arcRenderer.SetPosition(1, new Vector3(targetPoint.x, targetPoint.y, transform.position.z));
-                _arcRenderer.enabled = true;
+                _arcRenderer.enabled = false;
             }
 
+            ApplyArcChargeVisuals(0f);
             PlayArcTelegraphSfx();
         }
 
@@ -230,6 +236,7 @@ namespace DeadCells.BossDeath
         {
             _isArcTelegraphing = false;
             _isArcLingering = false;
+            _arcTelegraphTotal = 0f;
             _arcTimer = 0f;
             _onArcHitPlayer = null;
             _arcHitDedup.Clear();
@@ -237,6 +244,9 @@ namespace DeadCells.BossDeath
             {
                 _arcRenderer.enabled = false;
             }
+
+            DisableOrbitSparks();
+            RestoreChargeVisuals();
         }
 
         public void Tick(float dt)
@@ -252,6 +262,11 @@ namespace DeadCells.BossDeath
                 if (_arcTimer <= 0f)
                 {
                     ExecuteConductiveArcStrike();
+                }
+                else
+                {
+                    float progress = Mathf.Clamp01(1f - (_arcTimer / Mathf.Max(0.01f, _arcTelegraphTotal)));
+                    ApplyArcChargeVisuals(progress);
                 }
             }
             else if (_isArcLingering)
@@ -287,20 +302,46 @@ namespace DeadCells.BossDeath
             _arcTimer = DefaultArcPostFlashSeconds;
             _arcHitDedup.Clear();
 
+            DisableOrbitSparks();
+            RestoreChargeVisuals();
+
+            if (_shardLight != null)
+            {
+                _shardLight.color = new Color(1.0f, 0.96f, 0.80f, 1f);
+                _shardLight.intensity = 2.60f;
+                _shardLight.enabled = true;
+            }
+
+            Vector2 origin = Position;
+            Vector2 delta = _arcTargetPoint - origin;
+            float length = delta.magnitude;
+
             if (_arcRenderer != null)
             {
-                _arcRenderer.startWidth = 0.24f;
+                Vector2 dir = length > 1e-4f ? delta / length : Vector2.right;
+                Vector2 perp = new Vector2(-dir.y, dir.x);
+                float z = transform.position.z;
+                for (int i = 0; i < DischargePointCount; i++)
+                {
+                    float f = (float)i / (DischargePointCount - 1);
+                    float jag = (i == 0 || i == DischargePointCount - 1) ? 0f : ((i % 2 == 0 ? 0.16f : -0.15f) * Mathf.Sin(f * Mathf.PI));
+                    Vector2 p = origin + delta * f + perp * jag;
+                    _dischargePoints[i] = new Vector3(p.x, p.y, z);
+                }
+
+                _arcRenderer.useWorldSpace = true;
+                _arcRenderer.textureMode = LineTextureMode.Stretch;
+                _arcRenderer.positionCount = DischargePointCount;
+                _arcRenderer.SetPositions(_dischargePoints);
+                _arcRenderer.startWidth = 0.26f;
                 _arcRenderer.endWidth = 0.18f;
-                _arcRenderer.startColor = new Color(1.0f, 0.97f, 0.86f, 0.98f);
-                _arcRenderer.endColor = new Color(1.0f, 0.78f, 0.34f, 0.95f);
+                _arcRenderer.startColor = new Color(1.0f, 0.98f, 0.88f, 0.98f);
+                _arcRenderer.endColor = new Color(1.0f, 0.78f, 0.34f, 0.96f);
                 _arcRenderer.enabled = true;
             }
 
             PlayArcStrikeSfx();
 
-            Vector2 origin = Position;
-            Vector2 delta = _arcTargetPoint - origin;
-            float length = delta.magnitude;
             if (length > 1e-4f)
             {
                 Vector2 center = (origin + _arcTargetPoint) * 0.5f;
@@ -572,6 +613,137 @@ namespace DeadCells.BossDeath
             {
                 int enemyLayer = LayerMask.NameToLayer("Enemy");
                 gameObject.layer = enemyLayer >= 0 ? enemyLayer : 8;
+            }
+
+            if (!_baseVisualsCaptured)
+            {
+                _baseVisualsCaptured = true;
+                _baseLocalScale = transform.localScale;
+                if (_spriteRenderer != null)
+                {
+                    _baseSpriteColor = _spriteRenderer.color;
+                }
+
+                if (_shardLight != null)
+                {
+                    _baseLightColor = _shardLight.color;
+                    _baseLightIntensity = _shardLight.intensity > 0.01f ? _shardLight.intensity : 0.9f;
+                }
+            }
+
+            EnsureOrbitSparks();
+        }
+
+        private void EnsureOrbitSparks()
+        {
+            if (_orbitSparksBuilt)
+            {
+                return;
+            }
+
+            _orbitSparksBuilt = true;
+            Material sparkMat = _arcRenderer != null ? _arcRenderer.sharedMaterial : null;
+            int sortingLayerId = _arcRenderer != null
+                ? _arcRenderer.sortingLayerID
+                : (_spriteRenderer != null ? _spriteRenderer.sortingLayerID : SortingLayer.NameToID("VFX"));
+            int baseOrder = (_spriteRenderer != null ? _spriteRenderer.sortingOrder : 12) + 2;
+
+            for (int i = 0; i < OrbitSparkCount; i++)
+            {
+                var go = new GameObject($"ShardOrbitSpark_{i}") { layer = gameObject.layer };
+                go.transform.SetParent(transform, false);
+                var lr = go.AddComponent<LineRenderer>();
+                if (sparkMat != null) lr.sharedMaterial = sparkMat;
+                lr.sortingLayerID = sortingLayerId;
+                lr.sortingOrder = baseOrder;
+                lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                lr.receiveShadows = false;
+                lr.useWorldSpace = true;
+                lr.textureMode = LineTextureMode.Stretch;
+                lr.numCapVertices = 2;
+                lr.positionCount = 2;
+                lr.enabled = false;
+                _orbitSparks[i] = lr;
+            }
+        }
+
+        private void ApplyArcChargeVisuals(float progress01)
+        {
+            float p = Mathf.Clamp01(progress01);
+            float pulse = 0.85f + 0.15f * Mathf.Sin(p * Mathf.PI * 4f);
+            float glare = Mathf.Lerp(0.55f, 1.0f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
+
+            if (_baseVisualsCaptured)
+            {
+                float scaleBoost = Mathf.Lerp(1.04f, 1.34f, p) * (0.96f + 0.06f * pulse);
+                transform.localScale = _baseLocalScale * scaleBoost;
+            }
+
+            if (_spriteRenderer != null)
+            {
+                _spriteRenderer.color = Color.Lerp(_baseSpriteColor, new Color(1.0f, 0.97f, 0.82f, 1.0f), Mathf.Lerp(0.55f, 1.0f, p));
+            }
+
+            if (_shardLight != null)
+            {
+                _shardLight.color = new Color(1.0f, 0.95f, 0.74f, 1.0f);
+                _shardLight.intensity = Mathf.Lerp(1.45f, 2.75f, p) * pulse * glare;
+                _shardLight.enabled = true;
+            }
+
+            Vector3 origin = transform.position;
+            float orbitRadius = Mathf.Lerp(0.56f, 0.22f, p);
+            float spin = p * 8.5f;
+            float step = (Mathf.PI * 2f) / OrbitSparkCount;
+            float streakLen = Mathf.Lerp(0.18f, 0.30f, p);
+
+            for (int i = 0; i < OrbitSparkCount; i++)
+            {
+                LineRenderer lr = _orbitSparks[i];
+                if (lr == null) continue;
+                float ang = spin + i * step;
+                float cos = Mathf.Cos(ang);
+                float sin = Mathf.Sin(ang);
+                Vector3 head = new Vector3(origin.x + cos * orbitRadius, origin.y + sin * orbitRadius, origin.z);
+                Vector3 tail = new Vector3(head.x + sin * streakLen, head.y - cos * streakLen, origin.z);
+                lr.SetPosition(0, tail);
+                lr.SetPosition(1, head);
+                lr.startWidth = 0.02f;
+                lr.endWidth = Mathf.Lerp(0.055f, 0.095f, p);
+                lr.startColor = new Color(0.95f, 0.42f, 0.24f, 0.10f * glare);
+                lr.endColor = new Color(1.0f, 0.98f, 0.84f, 0.96f * glare);
+                lr.enabled = true;
+            }
+        }
+
+        private void DisableOrbitSparks()
+        {
+            for (int i = 0; i < OrbitSparkCount; i++)
+            {
+                if (_orbitSparks[i] != null)
+                {
+                    _orbitSparks[i].enabled = false;
+                }
+            }
+        }
+
+        private void RestoreChargeVisuals()
+        {
+            if (!_baseVisualsCaptured)
+            {
+                return;
+            }
+
+            transform.localScale = _baseLocalScale;
+            if (_spriteRenderer != null)
+            {
+                _spriteRenderer.color = _baseSpriteColor;
+            }
+
+            if (_shardLight != null)
+            {
+                _shardLight.color = _baseLightColor;
+                _shardLight.intensity = _baseLightIntensity;
             }
         }
     }
