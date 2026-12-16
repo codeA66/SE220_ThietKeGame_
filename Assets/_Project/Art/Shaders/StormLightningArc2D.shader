@@ -14,6 +14,7 @@ Shader "DeadCells/StormLightningArc2D"
         _CoronaWidth ("Corona Width", Range(0.05, 0.48)) = 0.24
         _JitterHz ("Jitter Hz (WCAG <= 3.0)", Range(0.5, 3.0)) = 2.5
         _Intensity ("Intensity", Range(0, 1)) = 1.0
+        _PixelSteps ("Pixel Quantize Steps", Float) = 24.0
     }
 
     SubShader
@@ -56,6 +57,7 @@ Shader "DeadCells/StormLightningArc2D"
                 float4 positionCS : SV_POSITION;
                 half4  color      : COLOR;
                 float2 uv         : TEXCOORD0;
+                float  worldSeed  : TEXCOORD1;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -71,6 +73,7 @@ Shader "DeadCells/StormLightningArc2D"
                 half  _CoronaWidth;
                 float _JitterHz;
                 half  _Intensity;
+                float _PixelSteps;
             CBUFFER_END
 
             Varyings Vert(Attributes input)
@@ -81,8 +84,10 @@ Shader "DeadCells/StormLightningArc2D"
                 SetUpSpriteInstanceProperties();
                 input.positionOS = UnityFlipSprite(input.positionOS, unity_SpriteProps.xy);
 
+                float worldSeed = floor(TransformObjectToWorld(float3(0.0, 0.0, 0.0)).x * 3.7);
                 output.positionCS = TransformObjectToHClip(input.positionOS);
                 output.uv = input.uv;
+                output.worldSeed = worldSeed;
                 output.color = input.color * unity_SpriteColor;
                 return output;
             }
@@ -91,16 +96,24 @@ Shader "DeadCells/StormLightningArc2D"
             {
                 float clampedHz = clamp(_JitterHz, 0.5, 3.0);
                 float stepSeed = floor(_Time.y * clampedHz);
+                float phaseSeed = stepSeed * 17.7 + input.worldSeed * 13.37;
+
+                // Crisp Dead Cells pixel-art quantization along bolt length and width.
+                float steps = max(_PixelSteps, 1.0);
+                float2 qUv = float2(
+                    (floor(saturate(input.uv.x) * steps) + 0.5) / steps,
+                    (floor(saturate(input.uv.y) * steps) + 0.5) / steps);
+
                 // Unity LineRenderer maps uv.x along bolt length [0,1] and uv.y across width [0,1].
-                float lengthT = saturate(input.uv.x);
+                float lengthT = saturate(qUv.x);
                 float seg = lengthT * max(_Segments, 2.0);
                 float idx0 = floor(seg);
-                float h0 = frac(sin(idx0 * 91.3 + stepSeed * 17.7) * 43758.5453) * 2.0 - 1.0;
-                float h1 = frac(sin((idx0 + 1.0) * 91.3 + stepSeed * 17.7) * 43758.5453) * 2.0 - 1.0;
+                float h0 = frac(sin(idx0 * 91.3 + phaseSeed) * 43758.5453) * 2.0 - 1.0;
+                float h1 = frac(sin((idx0 + 1.0) * 91.3 + phaseSeed) * 43758.5453) * 2.0 - 1.0;
                 float endpointTaper = sin(lengthT * 3.14159265);
                 float centerY = 0.5 + lerp(h0, h1, frac(seg)) * (float)_Amplitude * endpointTaper;
 
-                half dist = abs((half)input.uv.y - (half)centerY);
+                half dist = abs((half)qUv.y - (half)centerY);
                 half safeCore = max(_CoreWidth, 0.01h);
                 half safeCorona = max(_CoronaWidth, 0.05h);
                 half coreMask = 1.0h - smoothstep(max(safeCore * 0.45h, 0.005h), safeCore, dist);
