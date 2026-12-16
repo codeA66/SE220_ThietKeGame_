@@ -1236,7 +1236,6 @@ namespace DeadCells.BossDeath
             private const int DebrisStreakCount = 6;
             private const int ShockRingSegments = 24;
 
-            private readonly Material _ownedFallbackMat;
             private readonly Material _lineMat;
             private readonly Material _spriteMat;
             private readonly Sprite[] _groundShockFrames;
@@ -1260,25 +1259,7 @@ namespace DeadCells.BossDeath
             {
                 Root = new GameObject("__Phase2AwakeningRuntimeFx");
                 _groundShockFrames = groundShockFrames ?? Array.Empty<Sprite>();
-
-                if (sharedAddMat != null)
-                {
-                    _lineMat = sharedAddMat;
-                }
-                else if (fxAlphaMat != null)
-                {
-                    _lineMat = fxAlphaMat;
-                }
-                else
-                {
-                    Shader urpFallback = Shader.Find("Universal Render Pipeline/2D/Sprite-Lit-Default");
-                    if (urpFallback != null)
-                    {
-                        _ownedFallbackMat = new Material(urpFallback);
-                        _lineMat = _ownedFallbackMat;
-                    }
-                }
-
+                _lineMat = sharedAddMat != null ? sharedAddMat : fxAlphaMat;
                 _spriteMat = fxAlphaMat != null ? fxAlphaMat : _lineMat;
 
                 _slamEdgeFlash = CreateLine("SlamFlashSeam", 34, 0.22f, 0.08f, loop: false);
@@ -1539,11 +1520,6 @@ namespace DeadCells.BossDeath
                     DestroySafe(Root);
                     Root = null;
                 }
-
-                if (_ownedFallbackMat != null)
-                {
-                    DestroySafe(_ownedFallbackMat);
-                }
             }
 
             private void WriteEllipseRing(LineRenderer lr, Vector2 center, float rx, float ry)
@@ -1577,7 +1553,11 @@ namespace DeadCells.BossDeath
                 lr.endWidth = endWidth;
                 lr.sortingLayerName = sortingLayerName;
                 lr.sortingOrder = sortingOrder;
-                lr.sharedMaterial = _lineMat;
+                if (_lineMat != null)
+                {
+                    lr.sharedMaterial = _lineMat;
+                }
+
                 lr.enabled = false;
                 return lr;
             }
