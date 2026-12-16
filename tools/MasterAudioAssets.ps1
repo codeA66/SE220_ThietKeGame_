@@ -198,10 +198,10 @@ try {
         @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\death_arena_amb.ogg');  Role = 'ambience';    TargetLufs = -22.0; MaxTp = -3.0; ResampleIfNeeded = $false; AttenuateHotMusic = $false }
     )
     $p2Oggs = @(
-        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\Phase2\mus_boss2_eclipse_intro_01.ogg');   Role = 'music_intro';     TargetLufs = -18.5; MaxTp = -1.5; ResampleIfNeeded = $true; AttenuateHotMusic = $false },
-        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\Phase2\mus_boss2_eclipse_loop_01.ogg');    Role = 'music_loop';      TargetLufs = -16.5; MaxTp = -1.8; ResampleIfNeeded = $true; AttenuateHotMusic = $false },
-        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\Phase2\mus_boss2_overdrive_stem_01.ogg');  Role = 'music_overdrive'; TargetLufs = -20.5; MaxTp = -3.0; ResampleIfNeeded = $true; AttenuateHotMusic = $false },
-        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\Phase2\amb_boss2_eclipse_storm_01.ogg');   Role = 'ambience';        TargetLufs = -22.5; MaxTp = -3.0; ResampleIfNeeded = $true; AttenuateHotMusic = $false }
+        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\Phase2\mus_boss2_eclipse_intro_01.ogg');   Role = 'music_intro';     TargetLufs = -17.2; MaxTp = -2.5; ResampleIfNeeded = $true; AttenuateHotMusic = $false },
+        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\Phase2\mus_boss2_eclipse_loop_01.ogg');    Role = 'music_loop';      TargetLufs = -16.5; MaxTp = -2.5; ResampleIfNeeded = $true; AttenuateHotMusic = $false },
+        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\Phase2\mus_boss2_overdrive_stem_01.ogg');  Role = 'music_overdrive'; TargetLufs = -17.5; MaxTp = -4.0; ResampleIfNeeded = $true; AttenuateHotMusic = $false },
+        @{ Path = (Join-Path $repoRoot 'Assets\_Project\Features\BossDeath\Audio\Phase2\amb_boss2_eclipse_storm_01.ogg');   Role = 'ambience';        TargetLufs = -23.5; MaxTp = -4.0; ResampleIfNeeded = $true; AttenuateHotMusic = $false }
     )
     foreach ($p2 in $p2Oggs) {
         if (Test-Path $p2.Path) { $oggFiles += $p2 }
