@@ -35,6 +35,10 @@ namespace DeadCells.BossDeath
         private const float VisualMaxBankAngleDeg = 9.5f;
         private const float VisualBankVelocityFactor = 0.85f;
         private const float VisualTeleportSnapDistanceSq = 4.0f;
+        private const float CoreLightHeartbeatHz2A = 1.5f;
+        private const float CoreLightHeartbeatHz2B = 2.4f;
+        private const float CoreLightOverheatHz = 1.8f;
+        private static readonly Color CoreLightOverheatColor = new Color32(255, 242, 204, 255); // #FFF2CC
 
         [Header("Configuration & Scene References")]
         [SerializeField] private BossDeathPhase2Data _data;
@@ -97,6 +101,7 @@ namespace DeadCells.BossDeath
         private float _prevVisualSpeed;
         private float _visualHoverPhase;
         private float _visualBreathPhase;
+        private float _coreLightHeartbeatPhase;
         private float _visualScaleX = 1f;
         private float _visualScaleY = 1f;
         private float _currentVisualBobOffsetY;
@@ -159,6 +164,8 @@ namespace DeadCells.BossDeath
         {
             CrossRendState?.CancelReturnRibbon();
             BlinkReapState?.ClearPresentation();
+            Context?.Pools?.ReturnAllToPool();
+            ResetPhase2CameraFraming();
             ResetVisualMotionImmediate();
         }
 
@@ -312,7 +319,7 @@ namespace DeadCells.BossDeath
             Context.SetUltiDarknessAlpha(0f);
             Context.SetDissolve(0f);
             Context.Pools.ReturnAllToPool();
-            Context.Pools.Prewarm(transform);
+            Context.Pools.Prewarm(null);
             Context.Motor.SnapTo(transform.position);
             ResetVisualMotionImmediate();
             Context.SuppressPhase1LingeringFx(clearActiveVfxPool: true);
@@ -354,13 +361,18 @@ namespace DeadCells.BossDeath
 
             if (!Context.Pools.IsPrewarmed)
             {
-                Context.Pools.Prewarm(transform);
+                Context.Pools.Prewarm(null);
             }
 
             Context.Motor.SnapTo(transform.position);
             ResetVisualMotionImmediate();
             Context.SuppressPhase1LingeringFx(clearActiveVfxPool: false);
             Context.ApplyStageVisuals(Context.CurrentStage);
+            if (Context.CameraFollow != null)
+            {
+                Context.CameraFollow.SetCombatLookAheadOverride(0.85f, 0.55f);
+                Context.CameraFollow.SetDualFramingSecondaryTarget(transform, 0.22f, 1.25f, 16.0f);
+            }
             _fsm.ForceChangeState(ActionSelectState);
         }
 
@@ -408,10 +420,7 @@ namespace DeadCells.BossDeath
                 Context.Animator?.ClearHitFlash();
                 ResetVisualMotionImmediate();
                 Context.RestoreSuppressedPhase1Fx();
-                if (Context.CameraFollow != null)
-                {
-                    Context.CameraFollow.SetCombatOrthoMultiplier(1f, 0f);
-                }
+                ResetPhase2CameraFraming();
 
                 if (Context.ContactShadow != null)
                 {
@@ -670,6 +679,7 @@ namespace DeadCells.BossDeath
         {
             _visualHoverPhase = 0f;
             _visualBreathPhase = 0f;
+            _coreLightHeartbeatPhase = 0f;
             _smoothedVisualVelocity = Vector2.zero;
             _prevVisualSpeed = 0f;
             _wasChargingSkill = false;
@@ -694,7 +704,7 @@ namespace DeadCells.BossDeath
 
         private void UpdateVisualMotion(float dt)
         {
-            if (_visualTransform == null || !_hasVisualBaseTransform || Context == null)
+            if (Context == null)
             {
                 return;
             }
@@ -720,6 +730,13 @@ namespace DeadCells.BossDeath
             }
 
             bool is2B = Context.CurrentStage == DeathPhase2Stage.Stage2B;
+            UpdateBossCoreLightHeartbeat(dt, is2B);
+
+            if (_visualTransform == null || !_hasVisualBaseTransform)
+            {
+                return;
+            }
+
             Vector2 rawVel = Context.Motor != null ? Context.Motor.Velocity : Vector2.zero;
             float curSpeed = rawVel.magnitude;
 
@@ -789,6 +806,53 @@ namespace DeadCells.BossDeath
                 _visualBaseLocalPos.z);
             _visualTransform.localRotation = _visualBaseLocalRot * Quaternion.Euler(0f, 0f, _currentVisualBankAngleDeg);
             _visualTransform.localScale = new Vector3(finalScaleX, finalScaleY, _visualBaseLocalScale.z);
+        }
+
+        private void UpdateBossCoreLightHeartbeat(float dt, bool is2B)
+        {
+            Light2D coreLight = Context != null ? Context.BossCoreLight : _bossCoreLight;
+            if (coreLight == null || !coreLight.enabled)
+            {
+                return;
+            }
+
+            if (Context.IsOverheatVulnerable)
+            {
+                _coreLightHeartbeatPhase = Mathf.Repeat(_coreLightHeartbeatPhase + dt * CoreLightOverheatHz * (Mathf.PI * 2f), Mathf.PI * 2f);
+                coreLight.color = CoreLightOverheatColor;
+                coreLight.intensity = 0.45f + 0.25f * Mathf.Sin(_coreLightHeartbeatPhase);
+                return;
+            }
+
+            if (Context.Data != null)
+            {
+                coreLight.color = is2B ? Context.Data.Vfx.CoreColorStage2B : Context.Data.Vfx.CoreColorStage2A;
+            }
+
+            if (Context.IsUltActive)
+            {
+                coreLight.intensity = 2.40f;
+                return;
+            }
+
+            float hz = is2B ? CoreLightHeartbeatHz2B : CoreLightHeartbeatHz2A;
+            _coreLightHeartbeatPhase = Mathf.Repeat(_coreLightHeartbeatPhase + dt * hz * (Mathf.PI * 2f), Mathf.PI * 2f);
+            float baseIntensity = is2B ? 1.60f : 1.25f;
+            float amp = is2B ? 0.30f : 0.22f;
+            coreLight.intensity = baseIntensity + amp * Mathf.Sin(_coreLightHeartbeatPhase);
+        }
+
+        private void ResetPhase2CameraFraming()
+        {
+            CameraFollow2D camFollow = Context != null ? Context.CameraFollow : _cameraFollow;
+            if (camFollow == null)
+            {
+                return;
+            }
+
+            camFollow.SetCombatLookAheadOverride(null, null);
+            camFollow.SetDualFramingSecondaryTarget(null);
+            camFollow.SetCombatOrthoMultiplier(1f, 0f);
         }
 
         private void EnsureInitialized()
@@ -997,19 +1061,6 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            // Apply feathered radial glow texture via MPB so untextured additive ember particles never render as solid yellow squares.
-            if (cloakEmbers.TryGetComponent(out ParticleSystemRenderer psr))
-            {
-                Sprite glowSprite = Phase2VfxProceduralSprites.SoftGlow;
-                if (glowSprite != null && glowSprite.texture != null)
-                {
-                    var mpb = new MaterialPropertyBlock();
-                    psr.GetPropertyBlock(mpb);
-                    mpb.SetTexture("_MainTex", glowSprite.texture);
-                    psr.SetPropertyBlock(mpb);
-                }
-            }
-
             var main = cloakEmbers.main;
             main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.14f);
             main.startColor = new ParticleSystem.MinMaxGradient(
@@ -1137,7 +1188,21 @@ namespace DeadCells.BossDeath
                 : UnityEngine.Random.Range(HitImpactPitchMin, HitImpactPitchMax);
             LastHitImpactSfxPitch = pitch;
 
-            AudioClip clip = ProceduralSfxLibrary.GetClip(isCritical ? SfxId.ShieldClang : SfxId.ArrowHit);
+            SfxId sfxId = isCritical ? SfxId.ShieldClang : SfxId.ArrowHit;
+            float volume = isCritical ? 0.85f : 0.72f;
+            if (CombatAudioHub.HasInstance)
+            {
+                float pan = Context != null ? Context.ComputeStereoPan(Context.CenterPosition.x) : 0f;
+                AudioPriority priority = isCritical ? AudioPriority.Critical : AudioPriority.High;
+                if (CombatAudioHub.TryPlay(sfxId, volumeScale: volume, panStereo: pan, priorityOverride: priority))
+                {
+                    HitImpactSfxPlayCount++;
+                }
+
+                return;
+            }
+
+            AudioClip clip = ProceduralSfxLibrary.GetClip(sfxId);
             if (clip == null)
             {
                 return;
@@ -1147,7 +1212,7 @@ namespace DeadCells.BossDeath
             if (impactSource != null && impactSource.isActiveAndEnabled)
             {
                 impactSource.pitch = pitch;
-                impactSource.PlayOneShot(clip, isCritical ? 0.85f : 0.72f);
+                impactSource.PlayOneShot(clip, volume);
                 HitImpactSfxPlayCount++;
             }
             else if (!Application.isPlaying)
@@ -1232,10 +1297,7 @@ namespace DeadCells.BossDeath
                 Context.Motor?.StopImmediate();
                 Context.Animator?.ClearHitFlash();
                 ResetVisualMotionImmediate();
-                if (Context.CameraFollow != null)
-                {
-                    Context.CameraFollow.SetCombatOrthoMultiplier(1f, 0f);
-                }
+                ResetPhase2CameraFraming();
             }
 
             BossDamagePopup.ClearAllActive();
