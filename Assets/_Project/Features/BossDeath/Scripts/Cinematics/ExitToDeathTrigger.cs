@@ -34,7 +34,7 @@ namespace DeadCells.BossDeath
         [SerializeField] private AudioSource _sfxSource;
 
         [Header("Transition Settings")]
-        [SerializeField] private int _deathArenaBuildIndex = 2;
+        [SerializeField] private int _deathArenaBuildIndex = 3;
         [SerializeField, Min(1f)] private float _diveSpeed = ExitToAdeleSequence.DefaultDiveSpeed;
 
         private Func<RunSession, bool> _boundHandler;
@@ -99,7 +99,7 @@ namespace DeadCells.BossDeath
             VfxDefinition chainGrabVfx = null,
             AudioClip chainGrabSfx = null,
             AudioSource sfxSource = null,
-            int deathArenaBuildIndex = 2,
+            int deathArenaBuildIndex = 3,
             float diveSpeed = ExitToAdeleSequence.DefaultDiveSpeed)
         {
             UnbindDeathCancellationEvents();
