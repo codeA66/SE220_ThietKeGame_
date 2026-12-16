@@ -5,6 +5,7 @@ using DeadCells.Core;
 using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
+using DeadCells.VFX;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -18,6 +19,28 @@ namespace DeadCells.NhaGiamGiengChuong
     public sealed class TeleportGate : MonoBehaviour, IMinimapMarkerSource
     {
         public const float TeleportCooldownSeconds = 0.25f;
+
+        private static readonly SparkBurst ArrivalSparksWithFlash = new SparkBurst(
+            30,
+            SparkBurst.Shield.SpeedMin, SparkBurst.Shield.SpeedMax,
+            SparkBurst.Shield.ConeMin, SparkBurst.Shield.ConeMax,
+            SparkBurst.Shield.LifeMin, SparkBurst.Shield.LifeMax,
+            SparkBurst.Shield.SizeMin, SparkBurst.Shield.SizeMax,
+            SparkBurst.Shield.Bounce,
+            SparkBurst.Shield.FlashRadius,
+            SparkBurst.Shield.GravityScale,
+            SparkBurst.Shield.Monotone);
+
+        private static readonly SparkBurst ArrivalSparksNoFlash = new SparkBurst(
+            30,
+            SparkBurst.Shield.SpeedMin, SparkBurst.Shield.SpeedMax,
+            SparkBurst.Shield.ConeMin, SparkBurst.Shield.ConeMax,
+            SparkBurst.Shield.LifeMin, SparkBurst.Shield.LifeMax,
+            SparkBurst.Shield.SizeMin, SparkBurst.Shield.SizeMax,
+            SparkBurst.Shield.Bounce,
+            0f,
+            SparkBurst.Shield.GravityScale,
+            SparkBurst.Shield.Monotone);
 
         [SerializeField] private string _gateId;
         [SerializeField] private LevelRunController _run;
@@ -40,6 +63,7 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private Sprite _activeSprite;
 
         private InputAction _interactAction;
+        private VfxSpawner _vfx;
         private bool _isDiscovered;
         private bool _promptVisible;
         private bool _lockedHintVisible;
@@ -214,6 +238,22 @@ namespace DeadCells.NhaGiamGiengChuong
             Vector2 currentFeet = EncounterZone.GetColliderFeet(col);
             Vector2 delta = _pairedGate.ArrivalFeetPosition - currentFeet;
             actorTransform.position += (Vector3)delta;
+            // Only the arrival: the camera snaps away, so a burst at this gate would never be on screen.
+            if (Application.isPlaying)
+            {
+                if (_vfx == null)
+                    _vfx = UnityEngine.Object.FindAnyObjectByType<VfxSpawner>();
+                Vector2 arrival = _pairedGate.ArrivalFeetPosition;
+                Vector2 burstOrigin = arrival + Vector2.up * 0.9f;
+                if (_vfx != null)
+                {
+                    _vfx.Play(GeneratedVfx.WarpIn, burstOrigin, false, 0f, 1.3f);
+                    _vfx.Play(GeneratedVfx.AscendBeam, arrival);
+                }
+                LayerMask groundMask = ResolveGroundMask(player);
+                Sparks.Emit(burstOrigin, 1, ArrivalSparksWithFlash, groundMask, 50f);
+                Sparks.Emit(burstOrigin, -1, ArrivalSparksNoFlash, groundMask, 50f);
+            }
 
             if (actorTransform.TryGetComponent<Rigidbody2D>(out var rb))
             {
@@ -226,7 +266,11 @@ namespace DeadCells.NhaGiamGiengChuong
             if (_camera == null)
                 _camera = UnityEngine.Object.FindAnyObjectByType<CameraFollow2D>();
             if (_camera != null)
+            {
                 _camera.SnapToTarget();
+                if (Application.isPlaying)
+                    _camera.Shake(0.25f, 0.3f);
+            }
             CombatAudioHub.Play(SfxId.TeleportWarp);
 
             float cooldownUntil = currentTime + TeleportCooldownSeconds;
@@ -292,6 +336,13 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private PlayerController ResolvePlayer() =>
             _player != null ? _player : (_run != null ? _run.Player : null);
+
+        private static LayerMask ResolveGroundMask(PlayerController player)
+        {
+            if (player != null && player.Context != null && player.Context.GroundMask.value != 0)
+                return player.Context.GroundMask;
+            return LayerMask.GetMask("Ground", "OneWayPlatform");
+        }
 
         private bool IsInputBlocked()
         {

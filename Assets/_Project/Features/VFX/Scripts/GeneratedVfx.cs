@@ -204,6 +204,91 @@ namespace DeadCells.VFX
             }
         }
 
+        private static VfxDefinition s_warpIn;
+        private static VfxDefinition s_warpOut;
+
+        // Teleport arrival bursts outward; departure is the same frames reversed, so it reads as an implosion.
+        // No ResetCache entry needed: IsUsable rejects the destroyed definition of an earlier session.
+        public static VfxDefinition WarpIn
+        {
+            get
+            {
+                if (!IsUsable(s_warpIn))
+                    s_warpIn = Register(VfxDefinition.Create("Vfx_WarpIn", BuildWarp(), Fps, 1.5f, 10, 2).AsUnlit());
+                return s_warpIn;
+            }
+        }
+
+        public static VfxDefinition WarpOut
+        {
+            get
+            {
+                if (!IsUsable(s_warpOut))
+                {
+                    var frames = (Sprite[])WarpIn.Frames.Clone();
+                    System.Array.Reverse(frames);
+                    s_warpOut = Register(VfxDefinition.Create("Vfx_WarpOut", frames, Fps, 1.5f, 10, 2).AsUnlit());
+                }
+                return s_warpOut;
+            }
+        }
+
+        // A tall sliver of light that splits into streaks and sparks flying off a body-sized oval.
+        private static Sprite[] BuildWarp()
+        {
+            const int size = 128;
+            const int frameCount = 14;
+            const int sparkCount = 26;
+            var random = new Random(53);
+            float[] angle = new float[sparkCount];
+            float[] speed = new float[sparkCount];
+            for (int i = 0; i < sparkCount; i++)
+            {
+                angle[i] = (i + (float)random.NextDouble() * 0.6f) / sparkCount * Mathf.PI * 2f;
+                speed[i] = 30f + (float)random.NextDouble() * 26f;
+            }
+
+            var frames = new Sprite[frameCount];
+            for (int f = 0; f < frameCount; f++)
+            {
+                float t = f / (float)(frameCount - 1);
+                float travel = 1f - (1f - t) * (1f - t);
+                var pixels = new Pixels(size, size);
+                float c = (size - 1) * 0.5f;
+
+                if (f < 6)
+                    pixels.Lens(c, c, Mathf.PI * 0.5f, 110f - f * 10f, 9f - f * 1.4f, f < 2 ? White : BlueHot);
+                if (f < 3)
+                    pixels.Disc(c, c, 14f - f * 4f, White);
+
+                // A flattened shockwave ring racing outward.
+                if (t < 0.6f)
+                {
+                    float k = t / 0.6f;
+                    float radius = 8f + k * 54f;
+                    for (int a = 0; a < 96; a++)
+                    {
+                        float ringAngle = a / 96f * Mathf.PI * 2f;
+                        pixels.Disc(c + Mathf.Cos(ringAngle) * radius, c + Mathf.Sin(ringAngle) * radius * 0.45f,
+                            Mathf.Lerp(2.5f, 0.6f, k), k < 0.35f ? White : BlueTip);
+                    }
+                }
+
+                for (int i = 0; i < sparkCount; i++)
+                {
+                    float head = 4f + travel * speed[i];
+                    float tail = Mathf.Max(0f, head - Mathf.Lerp(12f, 3f, t));
+                    float x = Mathf.Cos(angle[i]) * 0.7f;
+                    float y = Mathf.Sin(angle[i]);
+                    pixels.Line(c + x * tail, c + y * tail, c + x * head, c + y * head, i % 2 == 0 ? BlueHot : BlueTip, t < 0.3f ? 0.8f : 0f);
+                }
+
+                pixels.Dissolve(Mathf.Clamp01((t - 0.55f) / 0.45f));
+                frames[f] = pixels.ToSprite(new Vector2(0.5f, 0.5f));
+            }
+            return frames;
+        }
+
         // Bow release flash, drawn firing right. The heavy one is for the combo finishing shot.
         public static VfxDefinition MuzzleFlash
         {
