@@ -62,6 +62,9 @@ namespace DeadCells.Player
         private bool _wasOnSlope;
         private Collider2D _lastEffectorCollider;
         private PlatformEffector2D _lastEffector;
+        private float _externalPushVelX;
+        private float _externalPushRemaining;
+        private float _externalPushDuration;
 
         public PlayerContext(
             Rigidbody2D body,
@@ -161,6 +164,10 @@ namespace DeadCells.Player
 
         public Vector2 Velocity => _body.linearVelocity;
         public Vector2 Position => _body.position;
+        public float ExternalPushVelocityX =>
+            _externalPushRemaining > 0f && _externalPushDuration > 0f
+                ? _externalPushVelX * Mathf.Clamp01(_externalPushRemaining / _externalPushDuration)
+                : 0f;
 
         public bool JumpBuffered => Time.time - _lastJumpPressedTime <= Config.JumpBufferTime;
         public bool WithinCoyoteTime => Time.time - _lastGroundedTime <= Config.CoyoteTime;
@@ -296,6 +303,38 @@ namespace DeadCells.Player
 
         public void SetGravityScale(float scale) => _body.gravityScale = scale;
 
+        public void ApplyExternalHorizontalPush(float initialVelocityX, float durationSeconds)
+        {
+            if (float.IsNaN(initialVelocityX) || float.IsNaN(durationSeconds) ||
+                Mathf.Abs(initialVelocityX) < 0.0001f || durationSeconds <= 0f)
+                return;
+
+            _externalPushVelX = initialVelocityX;
+            _externalPushDuration = durationSeconds;
+            _externalPushRemaining = durationSeconds;
+        }
+
+        public void TickExternalPush(float fixedDeltaTime)
+        {
+            if (_externalPushRemaining <= 0f)
+                return;
+
+            float dt = Mathf.Max(0f, fixedDeltaTime);
+            _externalPushRemaining = Mathf.Max(0f, _externalPushRemaining - dt);
+            if (_externalPushRemaining <= 0f)
+            {
+                _externalPushVelX = 0f;
+                _externalPushDuration = 0f;
+            }
+        }
+
+        public void ClearExternalPush()
+        {
+            _externalPushVelX = 0f;
+            _externalPushRemaining = 0f;
+            _externalPushDuration = 0f;
+        }
+
         /// <summary>
         /// Ground locomotion. Flat floors move horizontally as before; a slope moves along its tangent
         /// at the same speed (so the player climbs and descends stairs smoothly) and stands perfectly
@@ -303,9 +342,10 @@ namespace DeadCells.Player
         /// </summary>
         public void ApplyGroundedMove(float speedX)
         {
+            float combinedX = speedX + ExternalPushVelocityX;
             if (IsOnSlope)
             {
-                if (Mathf.Abs(speedX) < MinSlopeMoveSpeed)
+                if (Mathf.Abs(combinedX) < MinSlopeMoveSpeed)
                 {
                     _body.gravityScale = 0f;
                     _body.linearVelocity = Vector2.zero;
@@ -314,12 +354,12 @@ namespace DeadCells.Player
 
                 _body.gravityScale = Config.GravityScale;
                 var tangent = new Vector2(GroundNormal.y, -GroundNormal.x).normalized;
-                _body.linearVelocity = tangent * speedX;
+                _body.linearVelocity = tangent * combinedX;
                 return;
             }
 
             _body.gravityScale = Config.GravityScale;
-            SetHorizontalVelocity(speedX);
+            SetHorizontalVelocity(combinedX);
         }
 
         public void ClampFallSpeed()
@@ -355,6 +395,7 @@ namespace DeadCells.Player
 
             IsInvulnerable = false;
             _perfectDodgeUntil = float.NegativeInfinity;
+            ClearExternalPush();
             ClearJumpBuffer();
 
             if (_collider != null)
@@ -418,6 +459,7 @@ namespace DeadCells.Player
         /// </summary>
         public void BeginRoll()
         {
+            ClearExternalPush();
             if (!IsGrounded)
                 AirRollsRemaining--;
             IsInvulnerable = true;
