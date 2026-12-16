@@ -29,6 +29,10 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private int _showCount;
         private LevelOutcome? _displayedOutcome;
+        private bool _pendingReveal;
+        private LevelOutcome _pendingOutcome;
+        private string _pendingActionLabel;
+        private float _revealElapsedUnscaled;
 
         public LevelRunController Run => _run;
         public GameObject PanelRoot => _panelRoot;
@@ -56,6 +60,7 @@ namespace DeadCells.NhaGiamGiengChuong
             _replayButton = replayButton;
             _showCount = 0;
             _displayedOutcome = null;
+            ClearPendingReveal();
             ApplyResponsiveStyle();
             if (_panelRoot != null)
                 _panelRoot.SetActive(false);
@@ -83,10 +88,8 @@ namespace DeadCells.NhaGiamGiengChuong
             SetCenteredRect(fill != null ? fill.Find("SubtitleText") as RectTransform : null, new Vector2(780f, 156f), new Vector2(0f, -28f));
             SetCenteredRect(fill != null ? fill.Find("ReplayButton") as RectTransform : null, new Vector2(320f, 68f), new Vector2(0f, -168f));
 
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (_titleText != null)
             {
-                if (font != null) _titleText.font = font;
                 _titleText.resizeTextForBestFit = true;
                 _titleText.resizeTextMinSize = 36;
                 _titleText.resizeTextMaxSize = 64;
@@ -94,7 +97,6 @@ namespace DeadCells.NhaGiamGiengChuong
             }
             if (_subtitleText != null)
             {
-                if (font != null) _subtitleText.font = font;
                 _subtitleText.alignment = TextAnchor.MiddleCenter;
                 _subtitleText.resizeTextForBestFit = true;
                 _subtitleText.resizeTextMinSize = 16;
@@ -128,19 +130,33 @@ namespace DeadCells.NhaGiamGiengChuong
         private void OnEnable()
         {
             Subscribe();
-            if (_run != null && _run.HasOutcome && _showCount == 0)
+            if (_run != null && _run.HasOutcome && _showCount == 0 && !_pendingReveal)
                 OnRunFinished(_run.Outcome);
         }
 
         private void OnDisable()
         {
             Unsubscribe();
+            ClearPendingReveal();
+        }
+
+        private void Update()
+        {
+            if (!_pendingReveal)
+                return;
+
+            _revealElapsedUnscaled += Mathf.Max(0f, Time.unscaledDeltaTime);
+            if (_revealElapsedUnscaled < _lossRevealDelay)
+                return;
+
+            LevelOutcome outcome = _pendingOutcome;
+            string actionLabel = _pendingActionLabel;
+            ClearPendingReveal();
+            Reveal(outcome, actionLabel);
         }
 
         private void OnRunFinished(LevelOutcome outcome)
         {
-            _showCount++;
-            _displayedOutcome = outcome;
             bool canContinue = _run != null && _run.CanContinue;
             string actionLabel = canContinue ? ContinueLabel : "Chơi lại";
 
@@ -174,20 +190,33 @@ namespace DeadCells.NhaGiamGiengChuong
                 _subtitleText.text = details;
             }
 
-            if (outcome == LevelOutcome.Loss && Application.isPlaying)
-                StartCoroutine(RevealAfterDeath(outcome, actionLabel));
+            ClearPendingReveal();
+            if (outcome == LevelOutcome.Loss && Application.isPlaying && _lossRevealDelay > 0f)
+            {
+                _pendingReveal = true;
+                _pendingOutcome = outcome;
+                _pendingActionLabel = actionLabel;
+                _revealElapsedUnscaled = 0f;
+            }
             else
+            {
                 Reveal(outcome, actionLabel);
+            }
         }
 
-        private System.Collections.IEnumerator RevealAfterDeath(LevelOutcome outcome, string actionLabel)
+        private void ClearPendingReveal()
         {
-            yield return new WaitForSecondsRealtime(_lossRevealDelay);
-            Reveal(outcome, actionLabel);
+            _pendingReveal = false;
+            _pendingOutcome = default;
+            _pendingActionLabel = null;
+            _revealElapsedUnscaled = 0f;
         }
 
         private void Reveal(LevelOutcome outcome, string actionLabel)
         {
+            _showCount++;
+            _displayedOutcome = outcome;
+
             if (_panelRoot != null)
                 _panelRoot.SetActive(true);
 
