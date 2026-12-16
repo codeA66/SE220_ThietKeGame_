@@ -2,9 +2,11 @@ using System;
 using System.Threading;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
+using DeadCells.Core;
 using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
+using DeadCells.VFX;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
@@ -13,23 +15,31 @@ namespace DeadCells.BossDeath
 {
     /// <summary>
     /// Sequence E (6.00s unscaled): "The False Triumph" exit-door ambush & Storm-Crowned metamorphosis.
-    /// Clamps Hero cleanly inside RightArenaWall, auto-collects Vitality Remnant, slams walls/BossDoor,
-    /// levitates & dissolves Phase 1 corpse, triggers zenith lightning metamorphosis into Phase 2,
-    /// displays "DEATH, STORM-CROWNED" / "Tử Thần — Lôi Thực", refills BossHealthBarHud 0->100%,
-    /// and supports pause-safe 0.6s Hold-to-Skip single-frame atomic snap.
+    /// Beat timing: E1=0.65s, E2=0.85s, E3=0.85s, E3b Ma=0.40s [2.35-2.75s], E4=0.90s [2.75-3.65s],
+    /// E5=1.40s [3.65-5.05s], E6=0.95s [5.05-6.00s].
+    /// At E4 (t=2.75s), schedules Phase 2 V5 intro (+0.05s lead + 3.200s intro = 6.000s 0ms combat drop).
+    /// Drives Boss & Hero acting under AnimatorUpdateMode.UnscaledTime (pause-safe), lifts BossHealthBarHud
+    /// by 0.072f to clear letterbox for the 5-pip Storm Charge Arc, and uses strictly pixel VFX / URP2D materials.
     /// </summary>
     public sealed class Phase2AwakeningSequence
     {
         public const float HoldToSkipDurationSeconds = 0.6f;
         public const float PostCutsceneGraceSeconds = 0.5f;
+        public const float AwakenAnchorHeightY = 3.45f;
+        public const float CombatAnchorHeightY = 2.95f;
+        public const float HudLetterboxLiftAnchorY = 0.072f;
         public const string TitlePrimaryEn = "DEATH, STORM-CROWNED";
         public const string TitleSubtitleVi = "Tử Thần — Lôi Thực";
 
         private const float SyncStepFallbackSeconds = 0.05f;
         private const float DefaultBaseOrthoSize = 7.0f;
-        private const float HudLetterboxLiftAnchorY = 0.048f;
         private const float TitleEntranceStartScale = 1.06f;
-        private static readonly Color AwakeningFlashColor = new Color(1.0f, 0.86f, 0.35f, 1f);
+        private const float AwakeningGlobalIntensity = 0.62f;
+        private const float Stage2AGlobalIntensity = 0.66f;
+        private const float AwakeningFlashAlpha = 0.30f;
+        private const float AwakeningFlashDuration = 0.18f;
+
+        private static readonly Color AwakeningFlashColor = new Color32(255, 242, 209, 255);    // #FFF2D1 soft parchment flash
         private static readonly Color InterludeSkyTint = new Color32(118, 146, 186, 255);
         private static readonly Color InterludeSkyWash = new Color32(22, 34, 56, 118);
         private static readonly Color InterludeFog = new Color32(96, 124, 156, 205);
@@ -37,31 +47,30 @@ namespace DeadCells.BossDeath
         private static readonly Color InterludeBrazier = new Color32(178, 128, 86, 255);
         private static readonly Color InterludeParallaxMidTint = new Color32(138, 158, 194, 255);
         private static readonly Color InterludeGroundMistTint = new Color32(124, 148, 180, 215);
-        // parallax_fogBG.png base texture is vivid emerald RGB(124,245,155) at sortingOrder -22
-        // IN FRONT OF SkyAtmosphereWash (-39); crush G in AwakeningFog/Stage2AFog and keep
-        // SkyWash alpha high so E4/E5 render true plum-void/blood-eclipse (#221024/#542C48)
-        // with zero murky olive-green mixing.
+
         private static readonly Color AwakeningSkyTint = new Color32(220, 74, 136, 255);
-        private static readonly Color AwakeningSkyWash = new Color32(34, 16, 36, 215);
+        private static readonly Color AwakeningSkyWash = new Color32(34, 16, 36, 232);          // Plum-void wash, crushed_shadow <= 62%
         private static readonly Color AwakeningFog = new Color32(172, 46, 118, 175);
         private static readonly Color AwakeningGlobal = new Color32(230, 168, 184, 255);
         private static readonly Color AwakeningBrazier = new Color32(246, 159, 0, 255);
-        private static readonly Color AwakeningMoonRayTint = new Color32(242, 182, 156, 255);
+        private static readonly Color AwakeningMoonKeyTint = new Color32(246, 159, 0, 255);     // #F69F00 MoonKey
         private static readonly Color AwakeningParallaxMidTint = new Color32(184, 96, 138, 255);
         private static readonly Color AwakeningGroundMistTint = new Color32(214, 138, 154, 245);
+
         private static readonly Color Stage2ASkyTint = new Color32(236, 72, 108, 255);
-        private static readonly Color Stage2ASkyWash = new Color32(38, 18, 34, 210);
+        private static readonly Color Stage2ASkyWash = new Color32(38, 20, 32, 216);            // #261420 blood-eclipse wine
         private static readonly Color Stage2AFog = new Color32(176, 42, 88, 180);
         private static readonly Color Stage2AGlobal = new Color32(204, 134, 150, 255);
         private static readonly Color Stage2ABrazier = new Color32(246, 159, 0, 255);
         private static readonly Color Stage2AMoonRayTint = new Color32(234, 138, 144, 255);
         private static readonly Color Stage2AParallaxMidTint = new Color32(176, 94, 124, 255);
         private static readonly Color Stage2AGroundMistTint = new Color32(174, 92, 118, 215);
-        private static readonly Color EclipseBarFillColor = new Color32(209, 47, 63, 255);   // #D12F3F
-        private static readonly Color EclipseBarTrailColor = new Color32(217, 167, 74, 255); // #D9A74A
-        private static readonly Color EclipseGoldColor = new Color32(217, 167, 74, 255);     // #D9A74A
-        private static readonly Color EclipseWhiteGoldColor = new Color32(255, 246, 214, 255); // #FFF6D6
-        private static readonly Color EclipseCrimsonColor = new Color32(209, 47, 63, 255);   // #D12F3F
+
+        private static readonly Color EclipseBarFillColor = new Color32(209, 47, 63, 255);      // #D12F3F
+        private static readonly Color EclipseBarTrailColor = new Color32(217, 167, 74, 255);    // #D9A74A
+        private static readonly Color EclipseGoldColor = new Color32(217, 167, 74, 255);        // #D9A74A
+        private static readonly Color EclipseWhiteGoldColor = new Color32(255, 246, 214, 255);  // #FFF6D6
+        private static readonly Color EclipseCrimsonColor = new Color32(209, 47, 63, 255);      // #D12F3F
         private static readonly Color SlamDustColor = new Color(0.76f, 0.72f, 0.66f, 0.68f);
 
         public sealed class Settings
@@ -87,6 +96,7 @@ namespace DeadCells.BossDeath
             public HitStop HitStop;
             public DeathArenaSkyRig SkyRig;
             public DeathDefeatLightningFx DefeatLightningFx;
+            public VfxSpawner VfxSpawner;
             public AudioSource SfxSource;
             public AudioSource VoSource;
             public Light2D BossRimLight;
@@ -96,6 +106,8 @@ namespace DeadCells.BossDeath
             public Action<AudioClip, string, string> PlayVo;
             public Action CollectVitalityRemnantIfNeeded;
             public Action ClearStrayProjectiles;
+            public Func<bool> CanRestorePlayerHudAndControl;
+            public Action<bool> StopCutsceneAudioAndVo;
             public Func<float, CancellationToken, Awaitable> WaitUnscaled;
             public Func<float> UnscaledDeltaTimeProvider;
         }
@@ -121,6 +133,11 @@ namespace DeadCells.BossDeath
         private int _origSubMinSize;
         private int _origSubMaxSize;
         private bool _hasSavedTitleTextSettings;
+        private Animator _unscaledPhase1Animator;
+        private Animator _unscaledPhase2Animator;
+        private float _savedPhase1AnimSpeed = 1f;
+        private float _savedPhase2AnimSpeed = 1f;
+        private bool _animatorsPausedForMenu;
 
         public bool WasSkipped { get; private set; }
         public bool CompletedSuccessfully { get; private set; }
@@ -140,6 +157,7 @@ namespace DeadCells.BossDeath
             CleanupRuntimeFx();
             RestoreHudSafeAreaImmediate();
             RestoreTitleTextSettings(settings?.BossTitleCanvasGroup);
+            RestoreBossAnimators();
 
             if (settings == null)
             {
@@ -153,7 +171,8 @@ namespace DeadCells.BossDeath
             Vector2 corpseOrigin = settings.Phase1Transform != null
                 ? (Vector2)settings.Phase1Transform.position
                 : new Vector2(4.50f, floorY + 0.55f);
-            Vector2 awakenAnchor = new Vector2(3.50f, floorY + 2.75f);
+            Vector2 awakenAnchor = new Vector2(3.50f, floorY + AwakenAnchorHeightY);
+            Vector2 combatAnchor = new Vector2(3.50f, floorY + CombatAnchorHeightY);
 
             try
             {
@@ -168,8 +187,9 @@ namespace DeadCells.BossDeath
                 settings.ClearStrayProjectiles?.Invoke();
                 settings.NextPhase?.PrepareForIntro();
 
-                // Resolve Beat E2 wake lights AFTER PrepareForIntro() (Boss_Death_Phase2 starts inactive in DeathArena,
-                // so pre-snapshotted Context lights are null and Phase 2's GameObject remains inactive until Beat E4).
+                EnableUnscaledBossAnimators(settings);
+
+                // Resolve Beat E2 wake lights AFTER PrepareForIntro() (Boss_Death_Phase2 starts inactive in DeathArena).
                 Light2D e2RimLight = settings.BossRimLight;
                 if (e2RimLight == null)
                 {
@@ -187,12 +207,15 @@ namespace DeadCells.BossDeath
                     settings.Phase2Controller.Context.SetBossVisualVisible(false);
                 }
 
-                // E1 (0.00-0.65s): Suppress lingering Phase 1 cyan starburst/burst FX, clear Phase 1 lightning, collect remnant, clamp Hero <= 11.60u, slam walls/BossDoor + grounded slam dust/embers
+                // E1 (0.00-0.65s): Cut ambience, single DoorSlamSfx + caption, AmbushMockVo, Hero Flinch + scripted backstep facing +1
                 settings.Phase2Controller?.Context?.SuppressPhase1LingeringFx(clearActiveVfxPool: true);
                 settings.DefeatLightningFx?.ClearImmediate();
                 settings.CollectVitalityRemnantIfNeeded?.Invoke();
-                ClampHeroInsideAmbushZone(settings);
+                float clampedX = ClampHeroInsideAmbushZone(settings);
+                settings.Player?.SetCutscenePose(PlayerCutscenePose.Flinch);
+                settings.Player?.BeginScriptedBackstep(clampedX - 0.35f, lockedFacing: 1, speedMultiplier: 0.65f);
                 CloseWallsAndDoor(settings, animateWalls: true);
+                settings.SwapArenaAmbience?.Invoke(null, 0f, 0.06f);
                 settings.SkyRig?.SetAtmosphere(
                     0.55f,
                     InterludeSkyTint,
@@ -212,7 +235,7 @@ namespace DeadCells.BossDeath
 
                 if (settings.Phase2Data != null)
                 {
-                    PlaySfx(settings, settings.Phase2Data.Audio.DoorSlamSfx, 0.90f);
+                    PlaySfx(settings, settings.Phase2Data.Audio.DoorSlamSfx, 0.90f, "sfx_boss2_door_slam", "[Cổng sắt sập mạnh]");
                     settings.PlayVo?.Invoke(
                         settings.Phase2Data.Audio.AmbushMockVo,
                         "vo_boss2_ambush_mock",
@@ -227,10 +250,14 @@ namespace DeadCells.BossDeath
 
                 _runtimeFx?.HideWallSlamBurst();
 
-                // E2 (0.65-1.55s): Whip-drag camera left to fallen Phase 1 corpse + Hero turns left + rim/core wake + ash pull
+                // E2 (0.65-1.50s): Whip-drag left, Hero faces -1 + BraceCrouch, Phase 1 corpse twitch (+8 -> -3 deg) + "stun", risers finish by 2.25s
                 if (!WasSkipped)
                 {
                     ClampHeroInsideAmbushZone(settings, faceLeft: true);
+                    settings.Player?.SetCutscenePose(PlayerCutscenePose.BraceCrouch);
+                    settings.Phase1Controller?.Context?.Animator?.PlayState("stun", 1f);
+                    Transform p1VisualTr = ResolvePhase1VisualTransform(settings);
+
                     settings.CameraFollow?.BeginFocusOverride(new Vector2(4.50f, floorY + 1.85f), 0.42f, baseOrtho * 0.88f);
                     if (e2CoreLight != null)
                     {
@@ -248,22 +275,26 @@ namespace DeadCells.BossDeath
 
                     if (settings.Phase2Data != null)
                     {
-                        PlaySfx(settings, settings.Phase2Data.Audio.CorpseLevitateSfx, 0.80f);
-                        PlaySfx(settings, settings.Phase2Data.Audio.HeartbeatRiserSfx, 0.85f);
-                        if (settings.Phase2Data.Audio.EclipseStormAmbience != null)
-                        {
-                            settings.SwapArenaAmbience?.Invoke(settings.Phase2Data.Audio.EclipseStormAmbience, 0.45f, 1.2f);
-                        }
+                        PlaySfx(settings, settings.Phase2Data.Audio.CorpseLevitateSfx, 0.80f, "sfx_boss2_corpse_levitate", "[Xác Tử Thần trỗi dậy]");
+                        PlaySfx(settings, settings.Phase2Data.Audio.HeartbeatRiserSfx, 0.85f, "sfx_boss2_heartbeat_riser", "[Nhịp tim dồn dập]");
                     }
 
                     bool firedE2Tremor = false;
                     await WaitSkippableAsync(
                         settings,
-                        0.90f,
+                        0.85f,
                         ct,
                         progress =>
                         {
                             float eased = progress * progress * (3f - 2f * progress);
+                            if (p1VisualTr != null)
+                            {
+                                float tiltDeg = progress < 0.45f
+                                    ? Mathf.Lerp(0f, 8f, progress / 0.45f)
+                                    : Mathf.Lerp(8f, -3f, (progress - 0.45f) / 0.55f);
+                                p1VisualTr.localRotation = Quaternion.Euler(0f, 0f, tiltDeg);
+                            }
+
                             if (e2CoreLight != null)
                             {
                                 e2CoreLight.intensity = Mathf.Lerp(0.25f, 0.65f, eased);
@@ -277,32 +308,41 @@ namespace DeadCells.BossDeath
                             if (!firedE2Tremor && progress >= 0.65f)
                             {
                                 firedE2Tremor = true;
-                                settings.CameraFollow?.Shake(0.08f, 0.30f);
+                                settings.CameraFollow?.Shake(0.08f, 0.28f);
                             }
 
                             _runtimeFx?.UpdateCorpseWakePull(corpseOrigin, floorY, progress);
                         });
                 }
 
-                // E3 (1.55-2.75s): Eased vertical levitation + subtle tremor + crimson-gold energy tethers & floor debris pull + Phase 1 dissolve (0 -> 1)
+                // E3 (1.50-2.35s): Levitate (3.50, FloorY + 3.45f) + Phase 1 "scream" + dissolve + Awakening sky lighting (Global I=0.62, MoonKey #F69F00)
                 if (!WasSkipped)
                 {
                     SwapPhase1ToDissolveMaterial(settings);
-                    settings.CameraFollow?.BeginFocusOverride(new Vector2(4.00f, floorY + 3.30f), 0.55f, baseOrtho * 0.92f);
+                    settings.Phase1Controller?.Context?.Animator?.PlayState("scream", 1f);
+                    Transform p1VisualTr = ResolvePhase1VisualTransform(settings);
+                    SpawnPixelVfx(settings, settings.Phase2Data?.Vfx?.DissolveAshVfx, corpseOrigin + new Vector2(0f, 0.9f), 1.15f);
+
+                    settings.CameraFollow?.BeginFocusOverride(new Vector2(3.80f, floorY + 3.40f), 0.48f, baseOrtho * 0.92f);
                     await WaitSkippableAsync(
                         settings,
-                        1.20f,
+                        0.85f,
                         ct,
                         progress =>
                         {
                             float eased = CubicEaseInOut(progress);
                             float tremorDamp = Mathf.Sin(progress * Mathf.PI) * (1f - 0.55f * progress);
-                            float tremorX = Mathf.Sin(progress * 14.0f) * 0.075f * tremorDamp;
-                            float tremorY = Mathf.Cos(progress * 11.0f) * 0.045f * tremorDamp;
+                            float tremorX = Mathf.Sin(progress * 14.0f) * 0.07f * tremorDamp;
+                            float tremorY = Mathf.Cos(progress * 11.0f) * 0.04f * tremorDamp;
                             Vector2 pos = Vector2.Lerp(corpseOrigin, awakenAnchor, eased) + new Vector2(tremorX, tremorY);
                             if (settings.Phase1Transform != null)
                             {
                                 settings.Phase1Transform.position = new Vector3(pos.x, pos.y, settings.Phase1Transform.position.z);
+                            }
+
+                            if (p1VisualTr != null)
+                            {
+                                p1VisualTr.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(-3f, 0f, eased));
                             }
 
                             settings.Phase1Controller?.Context?.Animator?.SetDissolve(eased, 0.35f);
@@ -313,10 +353,10 @@ namespace DeadCells.BossDeath
                                 Color.Lerp(InterludeSkyWash, AwakeningSkyWash, eased),
                                 Color.Lerp(InterludeFog, AwakeningFog, eased),
                                 Color.Lerp(InterludeGlobal, AwakeningGlobal, eased),
-                                Mathf.Lerp(0.62f, 0.74f, eased),
+                                AwakeningGlobalIntensity,
                                 Color.Lerp(InterludeBrazier, AwakeningBrazier, eased),
-                                Mathf.Lerp(0.30f, 0.42f, eased),
-                                Color.Lerp(InterludeGlobal, AwakeningMoonRayTint, eased),
+                                Mathf.Lerp(0.30f, 1.00f, eased),
+                                Color.Lerp(InterludeGlobal, AwakeningMoonKeyTint, eased),
                                 Color.Lerp(InterludeParallaxMidTint, AwakeningParallaxMidTint, eased),
                                 Color.Lerp(InterludeGroundMistTint, AwakeningGroundMistTint, eased),
                                 suppressPhase1BurstFx: true);
@@ -325,7 +365,17 @@ namespace DeadCells.BossDeath
 
                 _runtimeFx?.HideLevitationTethers();
 
-                // E4 (2.75-3.65s): Crimson-Gold Eclipse zenith bolt metamorphosis strike + ground shockwave + swap P1 -> P2 + 150 BPM DSP music
+                // E3b (2.35-2.75s, 0.40s Ma vacuum): Total sonic stillness, 0 shake, breath push-in 0.86x
+                if (!WasSkipped)
+                {
+                    settings.SfxSource?.Stop();
+                    settings.SwapArenaAmbience?.Invoke(null, 0.02f, 0.04f);
+                    settings.CameraFollow?.BeginFocusOverride(awakenAnchor, 0.36f, baseOrtho * 0.86f);
+                    await WaitSkippableAsync(settings, 0.40f, ct, onStep: null);
+                }
+
+                // E4 (2.75-3.65s): Restore P1 rotation & hide corpse; reveal P2 with Stage 2A lights; "p2_awaken" -> "p2_overdrive_scream";
+                // soft flash #FFF2D1 a=0.30 / 0.18s; StartMusicOnce(skipIntro: false) (2.75 + 0.05 + 3.200 = 6.000s!) THEN SwapArenaAmbience(EclipseStormAmbience)
                 if (!WasSkipped)
                 {
                     settings.SkyRig?.SetAtmosphere(
@@ -334,15 +384,18 @@ namespace DeadCells.BossDeath
                         AwakeningSkyWash,
                         AwakeningFog,
                         AwakeningGlobal,
-                        0.74f,
+                        AwakeningGlobalIntensity,
                         AwakeningBrazier,
-                        0.42f,
-                        AwakeningMoonRayTint,
+                        1.00f,
+                        AwakeningMoonKeyTint,
                         AwakeningParallaxMidTint,
                         AwakeningGroundMistTint,
                         suppressPhase1BurstFx: true);
                     HidePhase1Corpse(settings, floorY);
-                    ShowPhase2AtAnchor(settings, awakenAnchor, dissolve: 1f, applyStageVisuals: false);
+                    ShowPhase2AtAnchor(settings, awakenAnchor, dissolve: 1f, applyStageVisuals: false, enableStage2ALights: true);
+                    settings.Phase2Controller?.Context?.Animator?.PlayState("p2_awaken", 1f);
+                    settings.Player?.SetCutscenePose(PlayerCutscenePose.Flinch);
+
                     settings.CameraFollow?.BeginFocusOverride(awakenAnchor, 0.16f, baseOrtho * 0.84f);
                     settings.HitStop?.Slow(0.28f, 0.25f);
                     settings.CameraFollow?.Punch(Vector2.down, 0.38f, 0.26f);
@@ -353,35 +406,49 @@ namespace DeadCells.BossDeath
                         awakenAnchor + new Vector2(0f, 6.0f),
                         DeathDefeatLightningFx.DefaultStrikeDurationSeconds,
                         DeathLightningPalette.Phase2CrimsonGoldEclipse);
-                    settings.ScreenFlashOverlay?.TryPulse(AwakeningFlashColor, 0.24f, 0.52f);
+                    settings.ScreenFlashOverlay?.TryPulse(AwakeningFlashColor, AwakeningFlashDuration, AwakeningFlashAlpha);
+                    SpawnPixelVfx(settings, settings.Phase2Data?.Vfx?.OverdriveWaveVfx, awakenAnchor, 1.35f);
+                    SpawnPixelVfx(settings, settings.Phase2Data?.Vfx?.LightningSparksVfx, new Vector2(awakenAnchor.x, floorY + 0.25f), 1.25f);
 
+                    StartMusicOnce(settings, skipIntro: false);
                     if (settings.Phase2Data != null)
                     {
-                        PlaySfx(settings, settings.Phase2Data.Audio.EclipseDropSfx, 0.95f);
+                        if (settings.Phase2Data.Audio.EclipseStormAmbience != null)
+                        {
+                            settings.SwapArenaAmbience?.Invoke(settings.Phase2Data.Audio.EclipseStormAmbience, 0.35f, 0.85f);
+                        }
+
+                        PlaySfx(settings, settings.Phase2Data.Audio.EclipseDropSfx, 0.95f, "sfx_boss2_eclipse_drop", "[Nhật Thực giáng lâm]", AudioPriority.Critical);
                         settings.PlayVo?.Invoke(
                             settings.Phase2Data.Audio.AwakeningRoarVo,
                             "vo_boss2_awakening_roar",
                             "[Sấm nổ] CHIÊM NGƯỠNG NHẬT THỰC!");
                     }
 
-                    StartMusicOnce(settings, skipIntro: false);
+                    bool switchedToOverdriveScream = false;
                     await WaitSkippableAsync(
                         settings,
                         0.90f,
                         ct,
                         progress =>
                         {
-                            // Swift smooth top-down materialization (verticalBias 0.90) so no blocky noise band lingers over Death's waist
                             float matT = Mathf.Clamp01(progress / 0.44f);
                             float matEase = 1f - (1f - matT) * (1f - matT);
                             settings.Phase2Controller?.Context?.SetDissolve(1f - matEase, 0.90f);
+
+                            if (!switchedToOverdriveScream && progress >= 0.52f)
+                            {
+                                switchedToOverdriveScream = true;
+                                settings.Phase2Controller?.Context?.Animator?.PlayState("p2_overdrive_scream", 1f);
+                            }
+
                             _runtimeFx?.UpdateStrikeShockwave(awakenAnchor, floorY, progress);
                         });
                 }
 
                 _runtimeFx?.HideStrikeShockwave();
 
-                // E5 (3.65-5.05s): Title Card ("DEATH, STORM-CROWNED" / "Tử Thần — Lôi Thực") + HUD Eclipse Refill 0->100% cleanly above letterbox/skip pill
+                // E5 (3.65-5.05s): Title Card + HUD lift 0.072f (clears 10.5% letterbox for StormChargeArc) + Notch_45 + Storm Charge (0/5) + HP refill audio + descend 3.45 -> 2.95
                 if (!WasSkipped)
                 {
                     ApplyPhase2TitleTexts(settings.BossTitleCanvasGroup, settings.Phase2Data);
@@ -390,19 +457,28 @@ namespace DeadCells.BossDeath
 
                     if (settings.BossHealthBarHud != null && settings.NextPhase != null)
                     {
+                        int stormMax = settings.Phase2Data != null ? settings.Phase2Data.StormChargeRequiredForUlt : 5;
                         CacheAndLiftHudSafeArea(settings.BossHealthBarHud, 1f);
                         settings.BossHealthBarHud.SetPhaseTheme(EclipseBarFillColor, EclipseBarTrailColor);
                         settings.BossHealthBarHud.Bind(settings.NextPhase.Health, settings.NextPhase.DisplayName);
                         settings.BossHealthBarHud.SetRefillFraction(0f);
+                        settings.BossHealthBarHud.SetStormCharge(0, stormMax, immediate: true);
+                        settings.BossHealthBarHud.SetStormChargeVisible(true);
                         settings.BossHealthBarHud.SetVisible(true, immediate: false);
                     }
 
+                    bool firedRefillAudio = false;
                     await WaitSkippableAsync(
                         settings,
                         1.40f,
                         ct,
                         progress =>
                         {
+                            // Smooth descent from AwakenAnchor (3.45) to CombatAnchor (2.95)
+                            float descendEase = CubicEaseInOut(progress);
+                            Vector2 bossPos = Vector2.Lerp(awakenAnchor, combatAnchor, descendEase);
+                            PositionPhase2Transform(settings, bossPos);
+
                             // Crisp 0.20s ease-in, 1.00s hold, 0.20s ease-out on Title Card
                             float titleAlpha;
                             float titleScale = 1f;
@@ -425,41 +501,66 @@ namespace DeadCells.BossDeath
 
                             SetTitleCardVisual(settings.BossTitleCanvasGroup, titleAlpha, titleScale);
 
-                            // Smooth 0.85s cubic ease-out Boss HP refill (0% -> 100%)
+                            // Smooth 0.85s cubic ease-out Boss HP refill (0% -> 100%) + Silent-Action #10 refill shimmer audio
+                            if (!firedRefillAudio && progress >= 0.10f)
+                            {
+                                firedRefillAudio = true;
+                                CombatAudioHub.TryPlay(SfxId.ChestHeal, 0.65f);
+                                if (settings.Phase2Data != null && settings.Phase2Data.Audio.BlinkChargeSfx != null)
+                                {
+                                    PlaySfx(settings, settings.Phase2Data.Audio.BlinkChargeSfx, 0.55f, "sfx_boss2_hp_refill", "[Năng lượng Nhật Thực tràn đầy]");
+                                }
+                            }
+
                             float refill = Mathf.Clamp01((progress - 0.10f) / 0.61f);
                             float easedRefill = 1f - Mathf.Pow(1f - refill, 3f);
                             settings.BossHealthBarHud?.SetRefillFraction(easedRefill);
 
-                            // Settle sky colors cleanly from Awakening plum-void into Stage 2A blood-eclipse wine across E5
-                            // while preserving the 1.80x Sequence E vortex speed contract (Stage 2A combat sets 1.45x on BeginCombat).
+                            // Settle Awakening sky into Stage 2A blood-eclipse wine across E5 (preserve 1.80x vortex contract)
                             settings.SkyRig?.SetAtmosphere(
                                 1.80f,
                                 Color.Lerp(AwakeningSkyTint, Stage2ASkyTint, easedRefill),
                                 Color.Lerp(AwakeningSkyWash, Stage2ASkyWash, easedRefill),
                                 Color.Lerp(AwakeningFog, Stage2AFog, easedRefill),
                                 Color.Lerp(AwakeningGlobal, Stage2AGlobal, easedRefill),
-                                Mathf.Lerp(0.74f, 0.70f, easedRefill),
+                                Mathf.Lerp(AwakeningGlobalIntensity, Stage2AGlobalIntensity, easedRefill),
                                 Color.Lerp(AwakeningBrazier, Stage2ABrazier, easedRefill),
-                                Mathf.Lerp(0.42f, 0.36f, easedRefill),
-                                Color.Lerp(AwakeningMoonRayTint, Stage2AMoonRayTint, easedRefill),
+                                Mathf.Lerp(1.00f, 0.36f, easedRefill),
+                                Color.Lerp(AwakeningMoonKeyTint, Stage2AMoonRayTint, easedRefill),
                                 Color.Lerp(AwakeningParallaxMidTint, Stage2AParallaxMidTint, easedRefill),
                                 Color.Lerp(AwakeningGroundMistTint, Stage2AGroundMistTint, easedRefill),
                                 suppressPhase1BurstFx: true);
                         });
                 }
 
-                // E6-E7 (5.05-6.00s): Retract letterbox, settle Boss HP bar down to gameplay rest, glide camera back to Hero/combat
+                // E6 (5.05-6.00s): Boss "p2_lance_load" -> "p2_idle", Hero steps forward & clears pose, letterbox retracts -> t=6.000s combat handoff!
                 if (!WasSkipped)
                 {
                     SetTitleCardVisual(settings.BossTitleCanvasGroup, 0f, 1f);
+                    settings.Phase2Controller?.Context?.Animator?.PlayState("p2_lance_load", 1f);
+                    settings.Player?.ClearCutscenePose();
+                    if (settings.Player != null)
+                    {
+                        float minWalkX = settings.Bounds != null ? settings.Bounds.ArenaLeftX + 2.0f : -10.0f;
+                        float stepTargetX = Mathf.Max(minWalkX, settings.Player.transform.position.x - 0.55f);
+                        settings.Player.BeginScriptedWalk(stepTargetX, speedMultiplier: 0.42f);
+                    }
+
                     settings.Letterbox?.Hide(BossCinematicLetterboxOverlay.DefaultHideDurationSeconds);
                     settings.CameraFollow?.EndFocusOverride(0.45f);
+                    bool switchedToIdle = false;
                     await WaitSkippableAsync(
                         settings,
                         0.95f,
                         ct,
                         progress =>
                         {
+                            if (!switchedToIdle && progress >= 0.45f)
+                            {
+                                switchedToIdle = true;
+                                settings.Phase2Controller?.Context?.Animator?.PlayState("p2_idle", 1f);
+                            }
+
                             float settle = 1f - Mathf.Clamp01(progress / 0.40f);
                             float easedSettle = settle * settle;
                             ApplyHudSafeAreaLift(easedSettle);
@@ -473,7 +574,8 @@ namespace DeadCells.BossDeath
                 else
                 {
                     HidePhase1Corpse(settings, floorY);
-                    ShowPhase2AtAnchor(settings, awakenAnchor, dissolve: 0f);
+                    ShowPhase2AtAnchor(settings, combatAnchor, dissolve: 0f);
+                    settings.Player?.ClearCutscenePose();
                 }
 
                 CompletedSuccessfully = true;
@@ -484,12 +586,15 @@ namespace DeadCells.BossDeath
             }
             finally
             {
+                RestorePhase1VisualRotation(settings);
                 RestorePhase1Material(settings);
+                RestoreBossAnimators();
                 CleanupRuntimeFx();
                 RestoreHudSafeAreaImmediate();
                 SetTitleCardVisual(settings.BossTitleCanvasGroup, 0f, 1f);
                 RestoreTitleTextSettings(settings.BossTitleCanvasGroup);
                 BossEncounterController.ResetNonMenuHitStop(settings.HitStop);
+                settings.Player?.ClearCutscenePose();
 
                 bool snapImmediately = WasSkipped || canceled || ct.IsCancellationRequested || settings.WaitUnscaled != null;
                 if (snapImmediately)
@@ -500,19 +605,22 @@ namespace DeadCells.BossDeath
                 }
 
                 bool playerAlive = settings.Player == null || settings.Player.Health == null || settings.Player.Health.IsAlive;
-                if (playerAlive)
+                bool canRestore = playerAlive &&
+                    (settings.CanRestorePlayerHudAndControl == null || settings.CanRestorePlayerHudAndControl());
+
+                if (canRestore)
                 {
                     DarkFantasyHud.SetVisible(true);
                 }
 
                 MinimapHud.SetSequenceBlocked(false);
-                if (playerAlive)
+                if (canRestore)
                 {
                     settings.Player?.RestorePlayerControlAndPhysics();
                 }
 
                 if (!canceled && !ct.IsCancellationRequested &&
-                    settings.Player != null && playerAlive)
+                    settings.Player != null && canRestore)
                 {
                     settings.Player.GrantBriefInvulnerability(PostCutsceneGraceSeconds);
                 }
@@ -529,17 +637,22 @@ namespace DeadCells.BossDeath
             }
 
             AppliedSnap = true;
+            RestorePhase1VisualRotation(settings);
+            RestoreBossAnimators();
             CleanupRuntimeFx();
             RestoreHudSafeAreaImmediate();
             RestoreTitleTextSettings(settings.BossTitleCanvasGroup);
             float floorY = settings.Bounds != null ? settings.Bounds.FloorY : 0f;
-            Vector2 awakenAnchor = new Vector2(3.50f, floorY + 2.75f);
+            Vector2 combatAnchor = new Vector2(3.50f, floorY + CombatAnchorHeightY);
 
+            settings.StopCutsceneAudioAndVo?.Invoke(false);
+            settings.ClearStrayProjectiles?.Invoke();
+            settings.Player?.ClearCutscenePose();
             settings.Phase2Controller?.Context?.SuppressPhase1LingeringFx(clearActiveVfxPool: true);
             settings.CollectVitalityRemnantIfNeeded?.Invoke();
             ClampHeroInsideAmbushZone(settings, faceLeft: true);
             HidePhase1Corpse(settings, floorY);
-            ShowPhase2AtAnchor(settings, awakenAnchor, dissolve: 0f);
+            ShowPhase2AtAnchor(settings, combatAnchor, dissolve: 0f);
             CloseWallsAndDoor(settings, animateWalls: false);
             settings.SkyRig?.SetAtmosphere(
                 1.80f,
@@ -547,7 +660,7 @@ namespace DeadCells.BossDeath
                 Stage2ASkyWash,
                 Stage2AFog,
                 Stage2AGlobal,
-                0.66f,
+                Stage2AGlobalIntensity,
                 Stage2ABrazier,
                 0.34f,
                 Stage2AMoonRayTint,
@@ -561,9 +674,12 @@ namespace DeadCells.BossDeath
 
             if (settings.BossHealthBarHud != null && settings.NextPhase != null)
             {
+                int stormMax = settings.Phase2Data != null ? settings.Phase2Data.StormChargeRequiredForUlt : 5;
                 settings.BossHealthBarHud.SetPhaseTheme(EclipseBarFillColor, EclipseBarTrailColor);
                 settings.BossHealthBarHud.Bind(settings.NextPhase.Health, settings.NextPhase.DisplayName);
                 settings.BossHealthBarHud.SetRefillFraction(1f);
+                settings.BossHealthBarHud.SetStormCharge(0, stormMax, immediate: true);
+                settings.BossHealthBarHud.SetStormChargeVisible(true);
                 settings.BossHealthBarHud.SetVisible(true, immediate: true);
             }
 
@@ -571,6 +687,10 @@ namespace DeadCells.BossDeath
             settings.CameraFollow?.EndFocusOverride(0f);
             settings.CameraFollow?.SnapToTarget();
             StartMusicOnce(settings, skipIntro: true);
+            if (settings.Phase2Data != null && settings.Phase2Data.Audio.EclipseStormAmbience != null)
+            {
+                settings.SwapArenaAmbience?.Invoke(settings.Phase2Data.Audio.EclipseStormAmbience, 0.25f, 0.20f);
+            }
         }
 
         private async Awaitable WaitSkippableAsync(
@@ -604,6 +724,8 @@ namespace DeadCells.BossDeath
                 }
 
                 float dt = await StepFrameUnscaledAsync(settings, durationSeconds - elapsed, ct);
+                bool menuPaused = BossUnscaledWait.IsMenuPaused(settings.HitStop);
+                SyncBossAnimatorPauseState(menuPaused);
                 float nextElapsed = BossUnscaledWait.AccumulateUnscaledDelta(elapsed, dt, settings.HitStop);
                 float effectiveDt = Mathf.Max(0f, nextElapsed - elapsed);
                 elapsed = nextElapsed;
@@ -676,21 +798,24 @@ namespace DeadCells.BossDeath
             settings.StartPhase2Music?.Invoke(skipIntro);
         }
 
-        private static void ClampHeroInsideAmbushZone(Settings settings, bool faceLeft = false)
+        private static float ClampHeroInsideAmbushZone(Settings settings, bool faceLeft = false)
         {
-            if (settings.Player == null)
-            {
-                return;
-            }
-
             float maxSafeX = settings.Bounds != null
                 ? Mathf.Min(BossEncounterController.AmbushHeroClampMaxX, settings.Bounds.ArenaRightX - 1.15f)
                 : BossEncounterController.AmbushHeroClampMaxX;
+            if (settings.Player == null)
+            {
+                return maxSafeX;
+            }
+
             Vector3 pos = settings.Player.transform.position;
+            float clampedX = Mathf.Min(pos.x, maxSafeX);
             if (pos.x > maxSafeX || faceLeft)
             {
-                settings.Player.TeleportTo(new Vector2(Mathf.Min(pos.x, maxSafeX), pos.y), faceLeft ? -1 : 0);
+                settings.Player.TeleportTo(new Vector2(clampedX, pos.y), faceLeft ? -1 : 0);
             }
+
+            return clampedX;
         }
 
         private static void CloseWallsAndDoor(Settings settings, bool animateWalls)
@@ -698,6 +823,98 @@ namespace DeadCells.BossDeath
             settings.LeftArenaWall?.Close(animate: animateWalls, playSfx: false);
             settings.RightArenaWall?.Close(animate: animateWalls, playSfx: false);
             settings.LockBossDoor?.Invoke();
+        }
+
+        private void EnableUnscaledBossAnimators(Settings settings)
+        {
+            _unscaledPhase1Animator = settings?.Phase1Controller?.Context?.Animator?.Animator;
+            _unscaledPhase2Animator = settings?.Phase2Controller?.Context?.Animator?.Animator;
+            _animatorsPausedForMenu = false;
+
+            if (_unscaledPhase1Animator != null)
+            {
+                _savedPhase1AnimSpeed = _unscaledPhase1Animator.speed > 0f ? _unscaledPhase1Animator.speed : 1f;
+                _unscaledPhase1Animator.updateMode = AnimatorUpdateMode.UnscaledTime;
+            }
+
+            if (_unscaledPhase2Animator != null)
+            {
+                _savedPhase2AnimSpeed = _unscaledPhase2Animator.speed > 0f ? _unscaledPhase2Animator.speed : 1f;
+                _unscaledPhase2Animator.updateMode = AnimatorUpdateMode.UnscaledTime;
+            }
+        }
+
+        private void SyncBossAnimatorPauseState(bool menuPaused)
+        {
+            if (menuPaused && !_animatorsPausedForMenu)
+            {
+                _animatorsPausedForMenu = true;
+                if (_unscaledPhase1Animator != null)
+                {
+                    if (_unscaledPhase1Animator.speed > 0f) _savedPhase1AnimSpeed = _unscaledPhase1Animator.speed;
+                    _unscaledPhase1Animator.speed = 0f;
+                }
+
+                if (_unscaledPhase2Animator != null)
+                {
+                    if (_unscaledPhase2Animator.speed > 0f) _savedPhase2AnimSpeed = _unscaledPhase2Animator.speed;
+                    _unscaledPhase2Animator.speed = 0f;
+                }
+            }
+            else if (!menuPaused && _animatorsPausedForMenu)
+            {
+                _animatorsPausedForMenu = false;
+                if (_unscaledPhase1Animator != null)
+                {
+                    _unscaledPhase1Animator.speed = _savedPhase1AnimSpeed > 0f ? _savedPhase1AnimSpeed : 1f;
+                }
+
+                if (_unscaledPhase2Animator != null)
+                {
+                    _unscaledPhase2Animator.speed = _savedPhase2AnimSpeed > 0f ? _savedPhase2AnimSpeed : 1f;
+                }
+            }
+        }
+
+        private void RestoreBossAnimators()
+        {
+            if (_unscaledPhase1Animator != null)
+            {
+                _unscaledPhase1Animator.updateMode = AnimatorUpdateMode.Normal;
+                _unscaledPhase1Animator.speed = 1f;
+            }
+
+            if (_unscaledPhase2Animator != null)
+            {
+                _unscaledPhase2Animator.updateMode = AnimatorUpdateMode.Normal;
+                _unscaledPhase2Animator.speed = 1f;
+            }
+
+            _unscaledPhase1Animator = null;
+            _unscaledPhase2Animator = null;
+            _animatorsPausedForMenu = false;
+            _savedPhase1AnimSpeed = 1f;
+            _savedPhase2AnimSpeed = 1f;
+        }
+
+        private static Transform ResolvePhase1VisualTransform(Settings settings)
+        {
+            SpriteRenderer sr = settings?.Phase1Controller?.Context?.Animator?.SpriteRenderer;
+            return sr != null ? sr.transform : settings?.Phase1Transform;
+        }
+
+        private static void RestorePhase1VisualRotation(Settings settings)
+        {
+            Transform visTr = ResolvePhase1VisualTransform(settings);
+            if (visTr != null)
+            {
+                visTr.localRotation = Quaternion.identity;
+            }
+
+            if (settings?.Phase1Transform != null)
+            {
+                settings.Phase1Transform.localRotation = Quaternion.identity;
+            }
         }
 
         private void SwapPhase1ToDissolveMaterial(Settings settings)
@@ -741,6 +958,7 @@ namespace DeadCells.BossDeath
 
         private void HidePhase1Corpse(Settings settings, float floorY)
         {
+            RestorePhase1VisualRotation(settings);
             RestorePhase1Material(settings);
             if (settings.Phase1Controller?.Context != null)
             {
@@ -754,7 +972,22 @@ namespace DeadCells.BossDeath
             }
         }
 
-        private static void ShowPhase2AtAnchor(Settings settings, Vector2 anchor, float dissolve, bool applyStageVisuals = true)
+        private static void PositionPhase2Transform(Settings settings, Vector2 pos)
+        {
+            if (settings.Phase2Transform != null)
+            {
+                settings.Phase2Transform.position = new Vector3(pos.x, pos.y, settings.Phase2Transform.position.z);
+            }
+
+            settings.Phase2Controller?.Context?.Motor?.SnapTo(pos);
+        }
+
+        private static void ShowPhase2AtAnchor(
+            Settings settings,
+            Vector2 anchor,
+            float dissolve,
+            bool applyStageVisuals = true,
+            bool enableStage2ALights = false)
         {
             if (settings.Phase2Transform != null)
             {
@@ -764,21 +997,60 @@ namespace DeadCells.BossDeath
 
             if (settings.Phase2Controller?.Context != null)
             {
-                settings.Phase2Controller.Context.Motor?.SnapTo(anchor);
-                settings.Phase2Controller.Context.Motor?.SetFacing(1);
-                settings.Phase2Controller.Context.Animator?.SetFacing(1);
-                settings.Phase2Controller.Context.Animator?.PlayState("p2_idle", 1f);
-                settings.Phase2Controller.Context.SetDissolve(dissolve, 0.35f);
-                settings.Phase2Controller.Context.SetBossVisualVisible(true);
+                DeathPhase2Context ctx = settings.Phase2Controller.Context;
+                ctx.Motor?.SnapTo(anchor);
+                ctx.Motor?.SetFacing(1);
+                ctx.Animator?.SetFacing(1);
+                ctx.Animator?.PlayState("p2_idle", 1f);
+                ctx.SetDissolve(dissolve, 0.35f);
+                ctx.SetBossVisualVisible(true);
                 if (applyStageVisuals)
                 {
-                    settings.Phase2Controller.Context.ApplyStageVisuals(DeathPhase2Stage.Stage2A);
+                    ctx.ApplyStageVisuals(DeathPhase2Stage.Stage2A);
                 }
-                if (settings.Phase2Controller.Context.HurtboxCollider != null)
+                else if (enableStage2ALights)
                 {
-                    settings.Phase2Controller.Context.HurtboxCollider.enabled = true;
+                    BossDeathPhase2Data data = settings.Phase2Data != null ? settings.Phase2Data : ctx.Data;
+                    if (ctx.BossRimLight != null)
+                    {
+                        ctx.BossRimLight.enabled = true;
+                        ctx.BossRimLight.color = data != null ? data.Vfx.RimColorStage2A : EclipseCrimsonColor;
+                        ctx.BossRimLight.intensity = 1.35f;
+                        ctx.BossRimLight.pointLightOuterRadius = 4.6f;
+                    }
+
+                    if (ctx.BossCoreLight != null)
+                    {
+                        ctx.BossCoreLight.enabled = true;
+                        ctx.BossCoreLight.color = data != null ? data.Vfx.CoreColorStage2A : AwakeningMoonKeyTint;
+                        ctx.BossCoreLight.intensity = 1.25f;
+                    }
+                }
+
+                if (ctx.HurtboxCollider != null)
+                {
+                    ctx.HurtboxCollider.enabled = true;
                 }
             }
+        }
+
+        private static void SpawnPixelVfx(Settings settings, VfxDefinition def, Vector2 pos, float scale)
+        {
+            if (def == null)
+            {
+                return;
+            }
+
+            VfxSpawner spawner = settings.VfxSpawner != null
+                ? settings.VfxSpawner
+                : settings.Phase2Controller?.Context?.Vfx;
+            if (spawner == null)
+            {
+                return;
+            }
+
+            PooledVfx handle = spawner.PlayHandle(def, pos, flipX: false, scale: scale);
+            handle?.SetUnscaledTime(true);
         }
 
         private void ApplyPhase2TitleTexts(CanvasGroup titleGroup, BossDeathPhase2Data phase2Data)
@@ -933,10 +1205,18 @@ namespace DeadCells.BossDeath
 
         private AwakeningRuntimeFx CreateRuntimeFx(Settings settings)
         {
-            Material sharedAddMat = settings.DefeatLightningFx != null && settings.DefeatLightningFx.PrimaryBolt != null
-                ? settings.DefeatLightningFx.PrimaryBolt.sharedMaterial
-                : null;
-            return new AwakeningRuntimeFx(sharedAddMat);
+            Material sharedAddMat = settings.Phase2Data?.Vfx?.AdditiveMaterial;
+            if (sharedAddMat == null &&
+                settings.DefeatLightningFx != null &&
+                settings.DefeatLightningFx.PrimaryBolt != null)
+            {
+                sharedAddMat = settings.DefeatLightningFx.PrimaryBolt.sharedMaterial;
+            }
+
+            Material fxAlphaMat = settings.Phase2Data?.Vfx?.FxAlphaMaterial;
+            Sprite shockRingSprite = settings.Phase2Data?.Vfx?.TelegraphSafeRingSprite;
+            Sprite[] groundShockFrames = settings.Phase2Data != null ? settings.Phase2Data.Vfx.GroundShockwaveFrames : Array.Empty<Sprite>();
+            return new AwakeningRuntimeFx(sharedAddMat, fxAlphaMat, shockRingSprite, groundShockFrames);
         }
 
         private void CleanupRuntimeFx()
@@ -954,39 +1234,35 @@ namespace DeadCells.BossDeath
             private const int TetherCount = 3;
             private const int TetherPoints = 7;
             private const int DebrisStreakCount = 6;
+            private const int ShockRingSegments = 24;
 
-            private readonly Material _ownedFallbackMat;
             private readonly Material _lineMat;
+            private readonly Material _spriteMat;
+            private readonly Sprite[] _groundShockFrames;
             private readonly LineRenderer[] _slamStreaks = new LineRenderer[SlamStreakCount];
-            private readonly SpriteRenderer _slamColumnGlow;
+            private readonly LineRenderer _slamEdgeFlash;
             private readonly LineRenderer[] _tethers = new LineRenderer[TetherCount];
             private readonly Vector3[] _tetherBuf = new Vector3[TetherPoints];
             private readonly LineRenderer[] _debrisStreaks = new LineRenderer[DebrisStreakCount];
-            private readonly SpriteRenderer _groundShockRingSr;
-            private readonly SpriteRenderer _groundShockGlowSr;
-            private readonly SpriteRenderer _zenithCoronaRingSr;
-            private readonly SpriteRenderer _zenithAuraGlowSr;
+            private readonly LineRenderer _groundShockRingLine;
+            private readonly LineRenderer _zenithCoronaRingLine;
+            private readonly Vector3[] _ringBuf = new Vector3[ShockRingSegments];
+            private readonly SpriteRenderer _groundShockSprite;
 
             public GameObject Root { get; private set; }
 
-            public AwakeningRuntimeFx(Material sharedAddMat)
+            public AwakeningRuntimeFx(
+                Material sharedAddMat,
+                Material fxAlphaMat,
+                Sprite shockRingSprite,
+                Sprite[] groundShockFrames)
             {
                 Root = new GameObject("__Phase2AwakeningRuntimeFx");
-                if (sharedAddMat != null)
-                {
-                    _lineMat = sharedAddMat;
-                }
-                else
-                {
-                    Shader fallback = Shader.Find("Sprites/Default");
-                    if (fallback != null)
-                    {
-                        _ownedFallbackMat = new Material(fallback);
-                        _lineMat = _ownedFallbackMat;
-                    }
-                }
+                _groundShockFrames = groundShockFrames ?? Array.Empty<Sprite>();
+                _lineMat = sharedAddMat != null ? sharedAddMat : fxAlphaMat;
+                _spriteMat = fxAlphaMat != null ? fxAlphaMat : _lineMat;
 
-                _slamColumnGlow = CreateSoftSprite("SlamFlashColumn", Phase2VfxProceduralSprites.SoftColumn, "VFX", 34);
+                _slamEdgeFlash = CreateLine("SlamFlashSeam", 34, 0.22f, 0.08f, loop: false);
                 for (int i = 0; i < SlamStreakCount; i++)
                 {
                     _slamStreaks[i] = CreateLine($"SlamDebris_{i}", 35, 0.14f, 0.03f, loop: false);
@@ -1002,11 +1278,21 @@ namespace DeadCells.BossDeath
                     _debrisStreaks[i] = CreateLine($"DebrisPull_{i}", 33, 0.09f, 0.02f, loop: false);
                 }
 
-                // Feathered radial shockwaves (zero hard edges, corona aura sits behind Actors sortingOrder 16 so Death's silhouette stays razor-crisp!)
-                _groundShockRingSr = CreateSoftSprite("GroundShockwaveRing", Phase2VfxProceduralSprites.SoftRing, "VFX", 32);
-                _groundShockGlowSr = CreateSoftSprite("GroundShockwaveGlow", Phase2VfxProceduralSprites.SoftGlow, "VFX", 31);
-                _zenithCoronaRingSr = CreateSoftSprite("ZenithCoronaRing", Phase2VfxProceduralSprites.SoftRing, "Actors", 16);
-                _zenithAuraGlowSr = CreateSoftSprite("ZenithAuraGlow", Phase2VfxProceduralSprites.SoftGlow, "Actors", 15);
+                _groundShockRingLine = CreateLine("GroundShockwaveRing", 32, 0.14f, 0.14f, loop: true);
+                _zenithCoronaRingLine = CreateLine("ZenithCoronaRing", 16, 0.12f, 0.12f, loop: true, sortingLayerName: "Actors");
+
+                Sprite initialShockSprite = _groundShockFrames.Length > 0 ? _groundShockFrames[0] : shockRingSprite;
+                if (initialShockSprite != null)
+                {
+                    var shockGo = new GameObject("GroundShockwavePixel");
+                    shockGo.transform.SetParent(Root.transform, false);
+                    _groundShockSprite = shockGo.AddComponent<SpriteRenderer>();
+                    _groundShockSprite.sprite = initialShockSprite;
+                    _groundShockSprite.sharedMaterial = _spriteMat;
+                    _groundShockSprite.sortingLayerName = "VFX";
+                    _groundShockSprite.sortingOrder = 33;
+                    _groundShockSprite.enabled = false;
+                }
             }
 
             public void UpdateWallSlamBurst(Vector2 wallBasePos, float progress)
@@ -1020,13 +1306,15 @@ namespace DeadCells.BossDeath
                 float easeOut = 1f - Mathf.Pow(1f - p, 3f);
                 float alpha = (1f - p) * (1f - p);
 
-                if (_slamColumnGlow != null)
+                if (_slamEdgeFlash != null)
                 {
-                    _slamColumnGlow.enabled = alpha > 0.02f;
-                    float h = Mathf.Lerp(2.2f, 7.4f, easeOut);
-                    _slamColumnGlow.transform.position = new Vector3(wallBasePos.x - 0.15f, wallBasePos.y + h * 0.5f, 0f);
-                    _slamColumnGlow.transform.localScale = new Vector3(Mathf.Lerp(0.85f, 1.55f, easeOut), h, 1f);
-                    _slamColumnGlow.color = new Color(EclipseGoldColor.r, EclipseGoldColor.g, EclipseGoldColor.b, 0.55f * alpha);
+                    _slamEdgeFlash.enabled = alpha > 0.02f;
+                    float h = Mathf.Lerp(1.8f, 6.8f, easeOut);
+                    _slamEdgeFlash.positionCount = 2;
+                    _slamEdgeFlash.SetPosition(0, new Vector3(wallBasePos.x - 0.12f, wallBasePos.y, 0f));
+                    _slamEdgeFlash.SetPosition(1, new Vector3(wallBasePos.x - 0.12f, wallBasePos.y + h, 0f));
+                    _slamEdgeFlash.startColor = new Color(EclipseGoldColor.r, EclipseGoldColor.g, EclipseGoldColor.b, 0.72f * alpha);
+                    _slamEdgeFlash.endColor = new Color(EclipseWhiteGoldColor.r, EclipseWhiteGoldColor.g, EclipseWhiteGoldColor.b, 0.08f * alpha);
                 }
 
                 for (int i = 0; i < SlamStreakCount; i++)
@@ -1057,7 +1345,7 @@ namespace DeadCells.BossDeath
 
             public void HideWallSlamBurst()
             {
-                if (_slamColumnGlow != null) _slamColumnGlow.enabled = false;
+                if (_slamEdgeFlash != null) _slamEdgeFlash.enabled = false;
                 for (int i = 0; i < _slamStreaks.Length; i++)
                 {
                     if (_slamStreaks[i] != null) _slamStreaks[i].enabled = false;
@@ -1167,56 +1455,62 @@ namespace DeadCells.BossDeath
                 float ease = 1f - Mathf.Pow(1f - p, 2.5f);
                 float alpha = (1f - p) * (1f - p);
 
-                // Feathered grounded elliptical shockwave & ember bounce on FloorY beneath metamorphosis
-                if (_groundShockRingSr != null)
+                if (_groundShockRingLine != null)
                 {
-                    _groundShockRingSr.enabled = alpha > 0.02f;
-                    float diamX = Mathf.Lerp(1.8f, 9.2f, ease);
-                    float diamY = Mathf.Lerp(0.42f, 1.35f, ease);
-                    _groundShockRingSr.transform.position = new Vector3(anchorPos.x, floorY + 0.12f, 0f);
-                    _groundShockRingSr.transform.localScale = new Vector3(diamX, diamY, 1f);
-                    Color c = Color.Lerp(EclipseWhiteGoldColor, EclipseCrimsonColor, p * 0.72f);
-                    c.a = 0.72f * alpha;
-                    _groundShockRingSr.color = c;
+                    _groundShockRingLine.enabled = alpha > 0.02f;
+                    if (_groundShockRingLine.enabled)
+                    {
+                        float rx = Mathf.Lerp(0.9f, 4.6f, ease);
+                        float ry = Mathf.Lerp(0.22f, 0.68f, ease);
+                        WriteEllipseRing(_groundShockRingLine, new Vector2(anchorPos.x, floorY + 0.12f), rx, ry);
+                        Color c = Color.Lerp(EclipseWhiteGoldColor, EclipseCrimsonColor, p * 0.72f);
+                        c.a = 0.78f * alpha;
+                        _groundShockRingLine.startColor = c;
+                        _groundShockRingLine.endColor = c;
+                    }
                 }
 
-                if (_groundShockGlowSr != null)
+                if (_zenithCoronaRingLine != null)
                 {
-                    _groundShockGlowSr.enabled = alpha > 0.02f;
-                    float glowW = Mathf.Lerp(2.4f, 6.2f, ease);
-                    _groundShockGlowSr.transform.position = new Vector3(anchorPos.x, floorY + 0.18f, 0f);
-                    _groundShockGlowSr.transform.localScale = new Vector3(glowW, 1.45f, 1f);
-                    _groundShockGlowSr.color = new Color(EclipseGoldColor.r, EclipseGoldColor.g, EclipseGoldColor.b, 0.42f * alpha);
+                    _zenithCoronaRingLine.enabled = alpha > 0.02f;
+                    if (_zenithCoronaRingLine.enabled)
+                    {
+                        float radius = Mathf.Lerp(0.8f, 3.4f, ease);
+                        WriteEllipseRing(_zenithCoronaRingLine, anchorPos, radius, radius);
+                        Color c = Color.Lerp(EclipseGoldColor, EclipseCrimsonColor, p);
+                        c.a = 0.62f * alpha;
+                        _zenithCoronaRingLine.startColor = c;
+                        _zenithCoronaRingLine.endColor = c;
+                    }
                 }
 
-                // Soft feathered circular corona & aura strictly behind Actors so Death's silhouette stays unobstructed
-                if (_zenithCoronaRingSr != null)
+                if (_groundShockSprite != null)
                 {
-                    _zenithCoronaRingSr.enabled = alpha > 0.02f;
-                    float diam = Mathf.Lerp(1.6f, 6.8f, ease);
-                    _zenithCoronaRingSr.transform.position = new Vector3(anchorPos.x, anchorPos.y, 0f);
-                    _zenithCoronaRingSr.transform.localScale = new Vector3(diam, diam, 1f);
-                    Color c = Color.Lerp(EclipseGoldColor, EclipseCrimsonColor, p);
-                    c.a = 0.58f * alpha;
-                    _zenithCoronaRingSr.color = c;
-                }
+                    _groundShockSprite.enabled = alpha > 0.02f;
+                    if (_groundShockSprite.enabled)
+                    {
+                        if (_groundShockFrames.Length > 0)
+                        {
+                            int idx = Mathf.Clamp(Mathf.FloorToInt(p * _groundShockFrames.Length), 0, _groundShockFrames.Length - 1);
+                            if (_groundShockFrames[idx] != null)
+                            {
+                                _groundShockSprite.sprite = _groundShockFrames[idx];
+                            }
+                        }
 
-                if (_zenithAuraGlowSr != null)
-                {
-                    _zenithAuraGlowSr.enabled = alpha > 0.02f;
-                    float diam = Mathf.Lerp(2.2f, 5.0f, ease);
-                    _zenithAuraGlowSr.transform.position = new Vector3(anchorPos.x, anchorPos.y, 0f);
-                    _zenithAuraGlowSr.transform.localScale = new Vector3(diam, diam, 1f);
-                    _zenithAuraGlowSr.color = new Color(EclipseCrimsonColor.r, EclipseCrimsonColor.g, EclipseCrimsonColor.b, 0.34f * alpha);
+                        _groundShockSprite.transform.position = new Vector3(anchorPos.x, floorY + 0.16f, 0f);
+                        float scaleX = Mathf.Lerp(1.1f, 2.4f, ease);
+                        _groundShockSprite.transform.localScale = new Vector3(scaleX, 1.15f, 1f);
+                        _groundShockSprite.color = new Color(EclipseGoldColor.r, EclipseGoldColor.g, EclipseGoldColor.b, 0.85f * alpha);
+                    }
                 }
             }
 
             public void HideStrikeShockwave()
             {
-                if (_groundShockRingSr != null) _groundShockRingSr.enabled = false;
-                if (_groundShockGlowSr != null) _groundShockGlowSr.enabled = false;
-                if (_zenithCoronaRingSr != null) _zenithCoronaRingSr.enabled = false;
-                if (_zenithAuraGlowSr != null) _zenithAuraGlowSr.enabled = false;
+                if (_groundShockRingLine != null) _groundShockRingLine.enabled = false;
+                if (_zenithCoronaRingLine != null) _zenithCoronaRingLine.enabled = false;
+                if (_groundShockSprite != null) _groundShockSprite.enabled = false;
             }
 
             public void Dispose()
@@ -1226,40 +1520,44 @@ namespace DeadCells.BossDeath
                     DestroySafe(Root);
                     Root = null;
                 }
-
-                if (_ownedFallbackMat != null)
-                {
-                    DestroySafe(_ownedFallbackMat);
-                }
             }
 
-            private SpriteRenderer CreateSoftSprite(string name, Sprite sprite, string sortingLayerName, int sortingOrder)
+            private void WriteEllipseRing(LineRenderer lr, Vector2 center, float rx, float ry)
             {
-                var go = new GameObject(name);
-                go.transform.SetParent(Root.transform, false);
-                SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
-                sr.sprite = sprite;
-                sr.sharedMaterial = _lineMat;
-                sr.sortingLayerName = sortingLayerName;
-                sr.sortingOrder = sortingOrder;
-                sr.enabled = false;
-                return sr;
+                for (int i = 0; i < ShockRingSegments; i++)
+                {
+                    float angle = (i / (float)ShockRingSegments) * Mathf.PI * 2f;
+                    _ringBuf[i] = new Vector3(center.x + Mathf.Cos(angle) * rx, center.y + Mathf.Sin(angle) * ry, 0f);
+                }
+
+                lr.positionCount = ShockRingSegments;
+                lr.SetPositions(_ringBuf);
             }
 
-            private LineRenderer CreateLine(string name, int sortingOrder, float startWidth, float endWidth, bool loop)
+            private LineRenderer CreateLine(
+                string name,
+                int sortingOrder,
+                float startWidth,
+                float endWidth,
+                bool loop,
+                string sortingLayerName = "VFX")
             {
                 var go = new GameObject(name);
                 go.transform.SetParent(Root.transform, false);
                 LineRenderer lr = go.AddComponent<LineRenderer>();
                 lr.useWorldSpace = true;
                 lr.loop = loop;
-                lr.numCapVertices = 2;
-                lr.numCornerVertices = 2;
+                lr.numCapVertices = 0;
+                lr.numCornerVertices = 0;
                 lr.startWidth = startWidth;
                 lr.endWidth = endWidth;
-                lr.sortingLayerName = "VFX";
+                lr.sortingLayerName = sortingLayerName;
                 lr.sortingOrder = sortingOrder;
-                lr.sharedMaterial = _lineMat;
+                if (_lineMat != null)
+                {
+                    lr.sharedMaterial = _lineMat;
+                }
+
                 lr.enabled = false;
                 return lr;
             }
@@ -1278,11 +1576,22 @@ namespace DeadCells.BossDeath
             }
         }
 
-        private static void PlaySfx(Settings settings, AudioClip clip, float volume)
+        private static void PlaySfx(
+            Settings settings,
+            AudioClip clip,
+            float volume,
+            string captionKey = null,
+            string captionText = null,
+            AudioPriority priority = AudioPriority.High)
         {
             if (clip != null && settings.SfxSource != null && settings.SfxSource.isActiveAndEnabled)
             {
                 settings.SfxSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+            }
+
+            if (!string.IsNullOrEmpty(captionKey) && !string.IsNullOrEmpty(captionText))
+            {
+                AudioSettingsService.EmitCaption(captionKey, captionText, AudioBus.SfxGameplay, priority);
             }
         }
 

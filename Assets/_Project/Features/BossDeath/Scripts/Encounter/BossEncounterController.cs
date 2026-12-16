@@ -10,6 +10,7 @@ using DeadCells.Player;
 using DeadCells.RunFlow;
 using DeadCells.VFX;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace DeadCells.BossDeath
 {
@@ -76,6 +77,12 @@ namespace DeadCells.BossDeath
         [SerializeField] private DeathArenaSkyRig _skyRig;
         [SerializeField] private BossDeathPhase2Data _phase2Data;
 
+        [Header("Phase 2 Diegetic Vitality Remnant Orb")]
+        [SerializeField] private Transform _vitalityRemnantRoot;
+        [SerializeField] private SpriteRenderer _vitalityRemnantRenderer;
+        [SerializeField] private Light2D _vitalityRemnantLight;
+        [SerializeField] private CircleCollider2D _vitalityRemnantCollider;
+
         public const float DefaultAmbushFallbackMinX = 10.50f;
         public const float AmbushHeroClampMaxX = 11.60f;
         private const int DefaultBetweenPhaseFlaskRefill = 2;
@@ -85,7 +92,26 @@ namespace DeadCells.BossDeath
         private const float DefeatMusicFadeOutSeconds = 0.80f;
         private const float StopMusicFadeOutSeconds = 0.60f;
         private const double MusicDspScheduleLeadSeconds = 0.08;
+        private const double DefaultPhase2IntroDspLeadSeconds = 0.05;
         private const double StreamingSkipIntroDspScheduleLeadSeconds = 0.25;
+        private const double DefaultPhase2OverdriveBarSeconds = 1.60;
+        private const double OverdriveHalfBarFallbackThresholdSeconds = 1.20;
+        private const float DistantStormMin2ASeconds = 6.5f;
+        private const float DistantStormMax2ASeconds = 14.0f;
+        private const float DistantStormMin2BSeconds = 4.0f;
+        private const float DistantStormMax2BSeconds = 9.0f;
+        private const float CorpseRimFlickerTriggerX = 6.0f;
+        private const float CorpseRimFlickerDurationSeconds = 0.15f;
+        private const float CorpseRimBaseIntensity = 0.35f;
+        private const float CorpseRimPeakIntensity = 0.65f;
+        private const float VitalityOrbMagnetRadius = 2.8f;
+        private const float VitalityOrbCollectRadius = 1.15f;
+        private const float VitalityOrbBobHz = 1.1f;
+        private const float VitalityOrbBobAmplitude = 0.14f;
+        private const float VitalityOrbFrameRate = 8f;
+        private static readonly Color CorpseRimPurpleColor = new Color32(157, 120, 255, 255); // #9D78FF
+        private static readonly Color CorpseRimGoldColor = new Color32(217, 167, 74, 255);    // #D9A74A
+        private static readonly Color VitalityOrbLightColor = new Color32(108, 232, 198, 255); // #6CE8C6
 
         private readonly List<IBossPhase> _phases = new List<IBossPhase>(2);
 
@@ -113,8 +139,18 @@ namespace DeadCells.BossDeath
         private float _phase2OverdriveFadeElapsed;
         private float _voDuckNormalized;
         private float _voHoldRemaining;
+        private bool _wasMenuPaused;
+        private bool _voPausedByMenu;
+        private bool _sfxPausedByMenu;
+        private float _distantStormTimer;
+        private bool _distantStormUseAltClip;
+        private bool _corpseRimFlickerTriggered;
+        private float _corpseRimFlickerRemaining;
+        private Light2D _corpseFlickerLight;
+        private Color _corpseFlickerRestoreColor = CorpseRimPurpleColor;
+        private float _corpseFlickerRestoreIntensity = CorpseRimBaseIntensity;
+        private VitalityRemnantOrbRig _vitalityOrbRig;
 
-        private const float Phase2BeatSeconds = 0.40f;
         private const float Phase2OverdriveSwellSeconds = 1.60f;
         private const float Phase2OverdriveMaxGainRatio = 0.85f;
         private const float VoDuckAttackSeconds = 0.04f;
@@ -155,6 +191,11 @@ namespace DeadCells.BossDeath
         public bool IsFakeVictoryDoorUnlocked { get; private set; }
         public bool IsVitalityRemnantAvailable { get; private set; }
         public bool VitalityRemnantCollected { get; private set; }
+        public bool IsVitalityRemnantOrbVisible => _vitalityOrbRig != null && _vitalityOrbRig.IsVisible;
+        public Vector2 VitalityRemnantOrbPosition => _vitalityOrbRig != null ? _vitalityOrbRig.Position : Vector2.zero;
+        public bool CorpseRimFlickerTriggered => _corpseRimFlickerTriggered;
+        public double Phase2LoopStartDsp => _phase2LoopStartDsp;
+        public double Phase2OverdriveFadeStartDsp => _phase2OverdriveFadeStartDsp;
         public bool IsSequenceRunning { get; private set; }
         public bool LastIntroWasSkipped { get; private set; }
         public bool LastVictoryJinglePlayedByController { get; private set; }
@@ -177,22 +218,45 @@ namespace DeadCells.BossDeath
 
         public static void ResetNonMenuHitStop(HitStop hitStop)
         {
-            if (hitStop != null)
+            if (BossUnscaledWait.IsMenuPaused(hitStop))
             {
-                if (!hitStop.IsMenuPaused)
-                {
-                    if (hitStop.enabled)
-                    {
-                        hitStop.enabled = false;
-                        hitStop.enabled = true;
-                    }
-
-                    Time.timeScale = 1f;
-                }
+                return;
             }
-            else
+
+            if (hitStop != null && hitStop.enabled)
             {
-                Time.timeScale = 1f;
+                hitStop.enabled = false;
+                hitStop.enabled = true;
+            }
+
+            Time.timeScale = 1f;
+        }
+
+        public bool CanRestoreLivePlayerHudAndControl()
+        {
+            bool playerAlive = _player == null || _player.Health == null || _player.Health.IsAlive;
+            bool runDefeated = _runSession != null && _runSession.IsDefeated;
+            bool defeatPanelShown = (_boundDefeatScreen != null && _boundDefeatScreen.IsPanelShown) ||
+                                    (_defeatScreen != null && _defeatScreen.IsPanelShown);
+            return playerAlive && !runDefeated && !defeatPanelShown;
+        }
+
+        private void RestoreHudAndPlayerControlIfAlive(bool onlyIfForcedLock = false, bool unblockMinimap = true)
+        {
+            if (unblockMinimap)
+            {
+                MinimapHud.SetSequenceBlocked(false);
+            }
+
+            if (!CanRestoreLivePlayerHudAndControl())
+            {
+                return;
+            }
+
+            DarkFantasyHud.SetVisible(true);
+            if (_player != null && (!onlyIfForcedLock || _player.IsInForcedLock))
+            {
+                _player.RestorePlayerControlAndPhysics();
             }
         }
 
@@ -239,7 +303,35 @@ namespace DeadCells.BossDeath
         private void Update()
         {
             UpdateMusicLoopTransition();
-            TickAudioFades(Time.unscaledDeltaTime);
+
+            bool menuPaused = BossUnscaledWait.IsMenuPaused(_hitStop);
+            if (menuPaused)
+            {
+                if (!_wasMenuPaused)
+                {
+                    _wasMenuPaused = true;
+                    PauseCutsceneSourcesForMenu();
+                }
+
+                return;
+            }
+
+            if (_wasMenuPaused)
+            {
+                _wasMenuPaused = false;
+                ResumeCutsceneSourcesFromMenu();
+            }
+
+            float unscaledDt = Time.unscaledDeltaTime;
+            TickAudioFades(unscaledDt);
+            TickCorpseRimFlicker(unscaledDt);
+            TickVitalityRemnantOrb(unscaledDt);
+            TickDistantStormThunder(unscaledDt);
+
+            if (Time.timeScale <= 0f)
+            {
+                return;
+            }
 
             if (!_encounterStarted && !IsSequenceRunning && !_isAborted && IsPlayerInsideRoomDeathTrigger())
             {
@@ -263,6 +355,8 @@ namespace DeadCells.BossDeath
         {
             UnbindTerminationEvents();
             AbortAndCleanup();
+            _vitalityOrbRig?.Dispose();
+            _vitalityOrbRig = null;
         }
 
         public void Configure(
@@ -413,7 +507,8 @@ namespace DeadCells.BossDeath
 
         public void TriggerRoomIntro()
         {
-            if (_encounterStarted || _isAborted || _phases.Count == 0)
+            if (_encounterStarted || _isAborted || _phases.Count == 0 ||
+                BossUnscaledWait.IsMenuPaused(_hitStop) || Time.timeScale <= 0f)
             {
                 return;
             }
@@ -421,6 +516,7 @@ namespace DeadCells.BossDeath
             _encounterStarted = true;
             _currentPhaseIndex = 0;
             LastIntroWasSkipped = false;
+            _player?.EnterTransitionLock();
             LockExitAndBossDoor();
             FadeArenaAmbience(0.20f, 0.45f);
 
@@ -469,6 +565,8 @@ namespace DeadCells.BossDeath
             IsExitUnlocked = true;
             IsFakeVictoryDoorUnlocked = false;
             IsVitalityRemnantAvailable = false;
+            HideVitalityRemnantOrb();
+            ResetCorpseRimFlickerState(restoreLight: true);
             DisarmPhase2AmbushTrigger();
 
             _leftArenaWall?.Open();
@@ -518,6 +616,9 @@ namespace DeadCells.BossDeath
 
             IsVitalityRemnantAvailable = true;
             VitalityRemnantCollected = false;
+            ResetCorpseRimFlickerState(restoreLight: false);
+            PreloadPhase2MusicClips();
+            SpawnVitalityRemnantOrb();
 
             if (_phase2Data != null && _phase2Data.Audio.FalseVictoryTremorSfx != null)
             {
@@ -550,6 +651,8 @@ namespace DeadCells.BossDeath
 
             VitalityRemnantCollected = true;
             IsVitalityRemnantAvailable = false;
+            Vector2 orbPos = VitalityRemnantOrbPosition;
+            HideVitalityRemnantOrb();
 
             int flaskRefill = _phase2Data != null
                 ? _phase2Data.BetweenPhaseFlaskRefill
@@ -569,6 +672,35 @@ namespace DeadCells.BossDeath
             }
 
             _player.Context?.Bow?.ResetShots();
+
+            float pan = CombatAudioHub.ComputeWorldPan(orbPos != Vector2.zero ? (Vector3)orbPos : _player.transform.position);
+            CombatAudioHub.TryPlay(SfxId.ChestHeal, 0.90f, pan);
+            if (_phase2Data != null && _phase2Data.Audio.ShardShatterSfx != null)
+            {
+                CombatAudioHub.PlayClip(
+                    _phase2Data.Audio.ShardShatterSfx,
+                    volume: 0.65f,
+                    pitchJitter: 0.04f,
+                    panStereo: pan,
+                    priority: AudioPriority.High,
+                    bus: AudioBus.SfxGameplay,
+                    pitchBase: 1.15f);
+            }
+
+            AudioSettingsService.EmitCaption(
+                "sfx_boss2_vitality_remnant",
+                "[Thu hồi Tinh Khí — +2 Bình Máu]",
+                AudioBus.SfxGameplay,
+                AudioPriority.High,
+                pan);
+
+            if (_vfxSpawner != null && _phase2Data != null && _phase2Data.Vfx.LightningSparksVfx != null)
+            {
+                Vector2 vfxPos = orbPos != Vector2.zero ? orbPos : (Vector2)_player.transform.position + new Vector2(0f, 0.9f);
+                PooledVfx burst = _vfxSpawner.PlayHandle(_phase2Data.Vfx.LightningSparksVfx, vfxPos, flipX: false, scale: 0.95f);
+                burst?.SetTintOverride(VitalityOrbLightColor);
+            }
+
             VitalityRemnantGranted?.Invoke();
             return true;
         }
@@ -624,6 +756,9 @@ namespace DeadCells.BossDeath
             IsVitalityRemnantAvailable = false;
             VitalityRemnantCollected = false;
             IsExitUnlocked = false;
+            _distantStormTimer = 0f;
+            HideVitalityRemnantOrb();
+            ResetCorpseRimFlickerState(restoreLight: true);
 
             CancelAndDisposeSequenceCts();
             UnsubscribeActivePhase();
@@ -642,12 +777,9 @@ namespace DeadCells.BossDeath
             }
 
             StopBossMusic(restoreAmbientImmediately: true);
-            StopVoiceOverAudio();
-            _voHoldRemaining = 0f;
-            _voDuckNormalized = 0f;
+            StopCutsceneAudioAndReleaseVoDuck(stopBossMusicImmediately: false);
             _phase2OverdriveWaitBeat = false;
             _phase2OverdriveFading = false;
-            AudioSettingsService.SetVoDuckNormalized(0f);
             if (_skyRig != null)
             {
                 _skyRig.ResetEclipseImmediate();
@@ -656,6 +788,7 @@ namespace DeadCells.BossDeath
             if (_bossHealthBarHud != null)
             {
                 _bossHealthBarHud.SetVisible(false, immediate: true);
+                _bossHealthBarHud.UnbindStormCharge();
                 _bossHealthBarHud.ResetPhaseTheme();
                 _bossHealthBarHud.Unbind();
             }
@@ -692,18 +825,7 @@ namespace DeadCells.BossDeath
                 _cameraFollow.SnapToTarget();
             }
 
-            bool playerAlive = _player == null || _player.Health == null || _player.Health.IsAlive;
-            bool defeatPanelShown = _boundDefeatScreen != null && _boundDefeatScreen.IsPanelShown;
-            if (playerAlive && !defeatPanelShown)
-            {
-                DarkFantasyHud.SetVisible(true);
-            }
-
-            MinimapHud.SetSequenceBlocked(false);
-            if (_player != null && playerAlive)
-            {
-                _player.RestorePlayerControlAndPhysics();
-            }
+            RestoreHudAndPlayerControlIfAlive();
         }
 
         private async Awaitable RunArrivalSequenceAsync(CancellationToken ct)
@@ -783,7 +905,8 @@ namespace DeadCells.BossDeath
                     BossIntroSfx = _data != null ? _data.Audio.BossIntroSfx : null,
                     ShadowSwooshSfx = _data != null ? _data.Audio.SickleSpawnSfx : null,
                     WallCloseSfx = _data != null ? _data.Audio.ArenaWallCloseSfx : null,
-                    ClearStrayProjectiles = ClearStrayProjectilesCallback,
+                    ClearStrayProjectiles = ClearAllStrayProjectiles,
+                    CanRestorePlayerHudAndControl = CanRestoreLivePlayerHudAndControl,
                     WaitUnscaled = WaitUnscaled,
                     UnscaledDeltaTimeProvider = UnscaledDeltaTimeProvider
                 };
@@ -894,11 +1017,14 @@ namespace DeadCells.BossDeath
                     if (_cinematicLetterbox != null) _cinematicLetterbox.SetSkipProgress(0f, visible: false);
                 }
 
-                DarkFantasyHud.SetVisible(true);
-                MinimapHud.SetSequenceBlocked(false);
-                if (_player != null) _player.RestorePlayerControlAndPhysics();
+                if (!CanRestoreLivePlayerHudAndControl() || _isAborted)
+                {
+                    MinimapHud.SetSequenceBlocked(false);
+                    return;
+                }
 
-                if (_player != null && (_player.Health == null || _player.Health.IsAlive))
+                RestoreHudAndPlayerControlIfAlive();
+                if (_player != null)
                 {
                     _player.GrantBriefInvulnerability(EnterRoomDeathBossSequence.PostCutsceneGraceSeconds);
                 }
@@ -930,16 +1056,16 @@ namespace DeadCells.BossDeath
                         _cameraFollow.SnapToTarget();
                     }
 
-                    DarkFantasyHud.SetVisible(true);
-                    MinimapHud.SetSequenceBlocked(false);
-                    if (_player != null) _player.RestorePlayerControlAndPhysics();
+                    RestoreHudAndPlayerControlIfAlive();
                 }
             }
         }
 
         private void TriggerFakeVictoryAmbush()
         {
-            if (_isAborted || _defeatStarted || _phaseTransitionInProgress || State != BossEncounterState.FakeVictoryLure)
+            if (_isAborted || _defeatStarted || _phaseTransitionInProgress ||
+                State != BossEncounterState.FakeVictoryLure ||
+                BossUnscaledWait.IsMenuPaused(_hitStop) || Time.timeScale <= 0f)
             {
                 return;
             }
@@ -949,6 +1075,8 @@ namespace DeadCells.BossDeath
             {
                 return;
             }
+
+            _player?.EnterTransitionLock();
 
             if (_player != null)
             {
@@ -967,13 +1095,15 @@ namespace DeadCells.BossDeath
             }
 
             TryCollectVitalityRemnant();
+            HideVitalityRemnantOrb();
+            ResetCorpseRimFlickerState(restoreLight: true);
             DisarmPhase2AmbushTrigger();
             IsFakeVictoryDoorUnlocked = false;
             IsExitUnlocked = false;
             SetExitTriggerEnabled(false);
 
-            _leftArenaWall?.Close(animate: true, playSfx: true);
-            _rightArenaWall?.Close(animate: true, playSfx: true);
+            _leftArenaWall?.Close(animate: true, playSfx: false);
+            _rightArenaWall?.Close(animate: true, playSfx: false);
             LockBossDoor();
 
             State = BossEncounterState.Phase2Awakening;
@@ -1066,6 +1196,12 @@ namespace DeadCells.BossDeath
                     {
                         phase2Final.TrueDefeatState.PlayVo = PlayVoWithDuckAndCaption;
                         phase2Final.TrueDefeatState.UnlockTrueVictoryExit = UnlockTrueVictoryExit;
+                        phase2Final.TrueDefeatState.StopCutsceneAudioAndVo = StopCutsceneAudioAndReleaseVoDuck;
+                        phase2Final.TrueDefeatState.ClearStrayProjectiles = ClearAllStrayProjectiles;
+                        phase2Final.TrueDefeatState.SetStormAmbienceLevel = FadeArenaAmbience;
+                        phase2Final.TrueDefeatState.FadeOutStormAmbience = FadeOutStormAmbienceForTrueDefeat;
+                        phase2Final.TrueDefeatState.RestoreCalmDawnAmbience = RestoreCalmDawnAmbience;
+                        phase2Final.TrueDefeatState.CanRestorePlayerHudAndControl = CanRestoreLivePlayerHudAndControl;
                     }
 
                     await finalPhase.RunDefeatSequenceAsync(ct);
@@ -1073,8 +1209,18 @@ namespace DeadCells.BossDeath
 
                 ct.ThrowIfCancellationRequested();
 
-                StopBossMusic(restoreAmbientImmediately: false);
-                RestorePostFightAmbience(immediate: false);
+                bool alreadyRestoredDawn = finalPhase is DeathPhase2Controller p2Done &&
+                                           p2Done.TrueDefeatState != null &&
+                                           p2Done.TrueDefeatState.RestoredDawnAmbience;
+                if (alreadyRestoredDawn)
+                {
+                    FadeOutBossMusic(StopMusicFadeOutSeconds, restoreAmbientAfterFade: false);
+                }
+                else
+                {
+                    StopBossMusic(restoreAmbientImmediately: false);
+                    RestorePostFightAmbience(immediate: false);
+                }
                 bool phasePlayedWinJingle = IsPhaseWinJinglePlayed(finalPhase);
                 if (!phasePlayedWinJingle)
                 {
@@ -1131,13 +1277,11 @@ namespace DeadCells.BossDeath
                     if (_cinematicLetterbox != null) _cinematicLetterbox.SetSkipProgress(0f, visible: false);
                 }
 
-                DarkFantasyHud.SetVisible(true);
-                MinimapHud.SetSequenceBlocked(false);
-                if (_player != null) _player.RestorePlayerControlAndPhysics();
+                RestoreHudAndPlayerControlIfAlive();
 
                 if (!canceled && !ct.IsCancellationRequested &&
                     _player != null &&
-                    (_player.Health == null || _player.Health.IsAlive))
+                    CanRestoreLivePlayerHudAndControl())
                 {
                     _player.GrantBriefInvulnerability(EnterRoomDeathBossSequence.PostCutsceneGraceSeconds);
                 }
@@ -1156,12 +1300,7 @@ namespace DeadCells.BossDeath
                 _cameraFollow.SnapToTarget();
             }
 
-            DarkFantasyHud.SetVisible(true);
-
-            if (_player != null && _player.IsInForcedLock)
-            {
-                _player.RestorePlayerControlAndPhysics();
-            }
+            RestoreHudAndPlayerControlIfAlive(onlyIfForcedLock: true, unblockMinimap: false);
         }
 
         private void HideBossForPreIntroIfNeeded()
@@ -1201,6 +1340,8 @@ namespace DeadCells.BossDeath
             IsFakeVictoryDoorUnlocked = false;
             IsVitalityRemnantAvailable = false;
             VitalityRemnantCollected = false;
+            HideVitalityRemnantOrb();
+            ResetCorpseRimFlickerState(restoreLight: true);
             DisarmPhase2AmbushTrigger();
             LockBossDoor();
             SetExitTriggerEnabled(false);
@@ -1432,11 +1573,112 @@ namespace DeadCells.BossDeath
             FadeOutBossMusic(StopMusicFadeOutSeconds, restoreAmbientAfterFade: true);
         }
 
-        private void StopVoiceOverAudio()
+        public void StopCutsceneAudioAndReleaseVoDuck(bool stopBossMusicImmediately = false)
         {
-            if (_voSource != null && _voSource.isPlaying)
+            _voPausedByMenu = false;
+            _sfxPausedByMenu = false;
+
+            if (_voSource != null)
             {
                 _voSource.Stop();
+            }
+
+            if (_sfxSource != null)
+            {
+                _sfxSource.Stop();
+            }
+
+            _voHoldRemaining = 0f;
+            _voDuckNormalized = 0f;
+            AudioSettingsService.SetVoDuckNormalized(0f);
+            AudioSettingsService.ClearHdrDuckImmediate();
+
+            if (stopBossMusicImmediately)
+            {
+                StopBossMusicSourcesImmediate();
+            }
+        }
+
+        public void ClearAllStrayProjectiles()
+        {
+            _player?.Context?.Bow?.ResetShots();
+            for (int i = 0; i < _phases.Count; i++)
+            {
+                IBossPhase phase = _phases[i];
+                if (phase == null || (phase is UnityEngine.Object phaseObj && phaseObj == null))
+                {
+                    continue;
+                }
+
+                if (phase is DeathBossController p1 && p1.Context != null)
+                {
+                    p1.Context.DestroyAllSubEntities();
+                    p1.Context.Souls?.ClearAll();
+                }
+                else if (phase is DeathPhase2Controller p2)
+                {
+                    p2.CrossRendState?.CancelReturnRibbon();
+                    p2.Context?.Pools?.ReturnAllToPool();
+                }
+            }
+
+            BossDamagePopup.ClearAllActive();
+            ClearStrayProjectilesCallback?.Invoke();
+        }
+
+        public void PreloadPhase2MusicClips()
+        {
+            if (_phase2Data == null)
+            {
+                return;
+            }
+
+            PreloadClipIfUnloaded(_phase2Data.Audio.EclipseIntroMusic);
+            PreloadClipIfUnloaded(_phase2Data.Audio.EclipseLoopMusic);
+            PreloadClipIfUnloaded(_phase2Data.Audio.OverdriveStemMusic);
+        }
+
+        private static void PreloadClipIfUnloaded(AudioClip clip)
+        {
+            if (clip != null && clip.loadState == AudioDataLoadState.Unloaded)
+            {
+                clip.LoadAudioData();
+            }
+        }
+
+        private static bool IsClipStreamingOrLoading(AudioClip clip)
+        {
+            return clip != null &&
+                   (clip.loadType == AudioClipLoadType.Streaming ||
+                    clip.loadState == AudioDataLoadState.Loading ||
+                    clip.loadState == AudioDataLoadState.Unloaded);
+        }
+
+        private void StopBossMusicSourcesImmediate()
+        {
+            _bossMusicPlaying = false;
+            _waitingForLoopTransition = false;
+            _isFadingMusic = false;
+            _restoreAmbientAfterMusicFade = false;
+            _phase2OverdriveWaitBeat = false;
+            _phase2OverdriveFading = false;
+
+            if (_musicIntroSource != null)
+            {
+                if (_musicIntroSource.isPlaying) _musicIntroSource.Stop();
+                _musicIntroSource.volume = _musicIntroBaseVolume;
+            }
+
+            if (_musicLoopSource != null)
+            {
+                if (_musicLoopSource.isPlaying) _musicLoopSource.Stop();
+                _musicLoopSource.volume = _musicLoopBaseVolume;
+            }
+
+            if (_musicOverdriveSource != null)
+            {
+                if (_musicOverdriveSource.isPlaying) _musicOverdriveSource.Stop();
+                _musicOverdriveSource.volume = _musicOverdriveBaseVolume;
             }
         }
 
@@ -1459,8 +1701,13 @@ namespace DeadCells.BossDeath
                 return;
             }
 
+            PreloadPhase2MusicClips();
             CombatAudioHub.FadeAmbient(0f, 0.25f);
-            FadeArenaAmbience(0.25f, 0.45f);
+            AudioClip stormAmbience = _phase2Data != null ? _phase2Data.Audio.EclipseStormAmbience : null;
+            if (_arenaAmbienceSource != null && (stormAmbience == null || _arenaAmbienceSource.clip != stormAmbience))
+            {
+                FadeArenaAmbience(0.25f, 0.45f);
+            }
 
             if (!Application.isPlaying)
             {
@@ -1472,20 +1719,19 @@ namespace DeadCells.BossDeath
             if (_musicLoopSource != null) _musicLoopSource.volume = _musicLoopBaseVolume;
             if (_musicOverdriveSource != null) _musicOverdriveSource.volume = 0f;
 
-            if (loopClip != null && loopClip.loadState == AudioDataLoadState.Unloaded)
-            {
-                loopClip.LoadAudioData();
-            }
-
-            if (overdriveClip != null && overdriveClip.loadState == AudioDataLoadState.Unloaded)
-            {
-                overdriveClip.LoadAudioData();
-            }
+            double preloadedLead = _phase2Data != null
+                ? Mathf.Max(0f, _phase2Data.Audio.Phase2IntroDspScheduleLeadSeconds)
+                : DefaultPhase2IntroDspLeadSeconds;
 
             double nowDsp = AudioSettings.dspTime;
             if (!skipIntro && introClip != null && _musicIntroSource != null && introClip.samples > 0 && introClip.frequency > 0)
             {
-                double tIntroStart = nowDsp + MusicDspScheduleLeadSeconds;
+                bool anyStreamingOrLoading =
+                    IsClipStreamingOrLoading(introClip) ||
+                    IsClipStreamingOrLoading(loopClip) ||
+                    IsClipStreamingOrLoading(overdriveClip);
+                double scheduleLead = anyStreamingOrLoading ? StreamingSkipIntroDspScheduleLeadSeconds : preloadedLead;
+                double tIntroStart = nowDsp + scheduleLead;
                 double introDuration = (double)introClip.samples / introClip.frequency;
                 _phase2LoopStartDsp = tIntroStart + introDuration;
 
@@ -1504,10 +1750,10 @@ namespace DeadCells.BossDeath
                     _musicIntroSource.clip = null;
                 }
 
-                bool anyStreaming =
-                    (loopClip != null && loopClip.loadType == AudioClipLoadType.Streaming) ||
-                    (overdriveClip != null && overdriveClip.loadType == AudioClipLoadType.Streaming);
-                double scheduleLead = anyStreaming ? StreamingSkipIntroDspScheduleLeadSeconds : MusicDspScheduleLeadSeconds;
+                bool anyStreamingOrLoading =
+                    IsClipStreamingOrLoading(loopClip) ||
+                    IsClipStreamingOrLoading(overdriveClip);
+                double scheduleLead = anyStreamingOrLoading ? StreamingSkipIntroDspScheduleLeadSeconds : preloadedLead;
                 _phase2LoopStartDsp = nowDsp + scheduleLead;
                 SchedulePhase2LoopAndStem(loopClip, overdriveClip, _phase2LoopStartDsp);
             }
@@ -1520,6 +1766,10 @@ namespace DeadCells.BossDeath
                 return;
             }
 
+            double barSeconds = _phase2Data != null && _phase2Data.Audio.OverdriveQuantizeBarSeconds > 0.1f
+                ? _phase2Data.Audio.OverdriveQuantizeBarSeconds
+                : DefaultPhase2OverdriveBarSeconds;
+            double halfBarSeconds = barSeconds * 0.5;
             double nowDsp = AudioSettings.dspTime;
             if (nowDsp < _phase2LoopStartDsp)
             {
@@ -1528,9 +1778,15 @@ namespace DeadCells.BossDeath
             else
             {
                 double elapsedLoop = nowDsp - _phase2LoopStartDsp;
-                double mod = elapsedLoop % Phase2BeatSeconds;
-                double nextBeatOffset = mod > 1e-4 ? Phase2BeatSeconds - mod : 0.0;
-                _phase2OverdriveFadeStartDsp = nowDsp + nextBeatOffset;
+                double mod = elapsedLoop % barSeconds;
+                double nextBarOffset = mod > 1e-4 ? barSeconds - mod : 0.0;
+                if (nextBarOffset > OverdriveHalfBarFallbackThresholdSeconds)
+                {
+                    double halfMod = elapsedLoop % halfBarSeconds;
+                    nextBarOffset = halfMod > 1e-4 ? halfBarSeconds - halfMod : 0.0;
+                }
+
+                _phase2OverdriveFadeStartDsp = nowDsp + nextBarOffset;
             }
 
             _phase2OverdriveWaitBeat = true;
@@ -1742,32 +1998,42 @@ namespace DeadCells.BossDeath
             FadeArenaAmbience(targetNormalized, durationSeconds);
         }
 
-        private void RestorePostFightAmbience(bool immediate)
+        public void RestoreCalmDawnAmbience(float durationSeconds)
         {
+            float clamped = Mathf.Max(0f, durationSeconds);
             if (_arenaAmbienceSource != null)
             {
-                // Keep CombatAudioHub procedural drone muted while restoring authored death_arena_amb.ogg.
                 CombatAudioHub.SetAmbientMultiplier(0f);
                 if (_baseArenaAmbienceClip != null && _arenaAmbienceSource.clip != _baseArenaAmbienceClip)
                 {
-                    SwapArenaAmbience(_baseArenaAmbienceClip, 1f, immediate ? 0f : 0.85f);
+                    SwapArenaAmbience(_baseArenaAmbienceClip, 1f, clamped);
                 }
                 else
                 {
-                    FadeArenaAmbience(1f, immediate ? 0f : 0.85f);
+                    FadeArenaAmbience(1f, clamped);
                 }
 
                 return;
             }
 
-            if (immediate)
+            if (clamped <= 0f)
             {
                 CombatAudioHub.SetAmbientMultiplier(1f);
             }
             else
             {
-                CombatAudioHub.FadeAmbient(1f, 0.5f);
+                CombatAudioHub.FadeAmbient(1f, clamped);
             }
+        }
+
+        private void FadeOutStormAmbienceForTrueDefeat(float durationSeconds)
+        {
+            FadeArenaAmbience(0f, Mathf.Max(0f, durationSeconds));
+        }
+
+        private void RestorePostFightAmbience(bool immediate)
+        {
+            RestoreCalmDawnAmbience(immediate ? 0f : 0.85f);
         }
 
         private void ResolveAndCacheAudioSources()
@@ -1900,6 +2166,8 @@ namespace DeadCells.BossDeath
                 _subscribedPhase2.Context.OnOverdriveEntered += HandlePhase2OverdriveEntered;
                 _subscribedPhase2.Context.PlayVo = PlayVoWithDuckAndCaption;
                 _subscribedPhase2.Context.BossTitleCanvasGroup = _bossTitleCanvasGroup;
+                _bossHealthBarHud?.BindStormCharge(_subscribedPhase2.Context);
+                _distantStormTimer = UnityEngine.Random.Range(DistantStormMin2ASeconds * 0.7f, DistantStormMax2ASeconds * 0.7f);
             }
         }
 
@@ -1912,7 +2180,9 @@ namespace DeadCells.BossDeath
                 _subscribedPhase2.Context.BossTitleCanvasGroup = null;
             }
 
+            _bossHealthBarHud?.UnbindStormCharge();
             _subscribedPhase2 = null;
+            _distantStormTimer = 0f;
 
             if (_subscribedPhase != null)
             {
@@ -1963,6 +2233,7 @@ namespace DeadCells.BossDeath
                 HitStop = _hitStop,
                 SkyRig = _skyRig,
                 DefeatLightningFx = _defeatLightningFx,
+                VfxSpawner = _vfxSpawner,
                 SfxSource = _sfxSource,
                 VoSource = _voSource,
                 BossRimLight = phase2Controller.Context?.BossRimLight,
@@ -1971,7 +2242,9 @@ namespace DeadCells.BossDeath
                 SwapArenaAmbience = SwapArenaAmbience,
                 PlayVo = PlayVoWithDuckAndCaption,
                 CollectVitalityRemnantIfNeeded = () => TryCollectVitalityRemnant(),
-                ClearStrayProjectiles = ClearStrayProjectilesCallback,
+                ClearStrayProjectiles = ClearAllStrayProjectiles,
+                CanRestorePlayerHudAndControl = CanRestoreLivePlayerHudAndControl,
+                StopCutsceneAudioAndVo = StopCutsceneAudioAndReleaseVoDuck,
                 WaitUnscaled = WaitUnscaled,
                 UnscaledDeltaTimeProvider = UnscaledDeltaTimeProvider
             };
@@ -2152,6 +2425,468 @@ namespace DeadCells.BossDeath
             finally
             {
                 cts.Dispose();
+            }
+        }
+
+        private void PauseCutsceneSourcesForMenu()
+        {
+            if (_voSource != null && _voSource.isPlaying)
+            {
+                _voSource.Pause();
+                _voPausedByMenu = true;
+            }
+
+            if (_sfxSource != null && _sfxSource.isPlaying)
+            {
+                _sfxSource.Pause();
+                _sfxPausedByMenu = true;
+            }
+        }
+
+        private void ResumeCutsceneSourcesFromMenu()
+        {
+            if (_voPausedByMenu)
+            {
+                _voPausedByMenu = false;
+                if (_voSource != null)
+                {
+                    _voSource.UnPause();
+                }
+            }
+
+            if (_sfxPausedByMenu)
+            {
+                _sfxPausedByMenu = false;
+                if (_sfxSource != null)
+                {
+                    _sfxSource.UnPause();
+                }
+            }
+        }
+
+        private void TickDistantStormThunder(float unscaledDt)
+        {
+            if (unscaledDt <= 0f || _isAborted || IsSequenceRunning || State != BossEncounterState.Fighting)
+            {
+                return;
+            }
+
+            if (_subscribedPhase2 == null || !_subscribedPhase2.IsCombatActive || _subscribedPhase2.Context == null)
+            {
+                return;
+            }
+
+            DeathPhase2Context ctx = _subscribedPhase2.Context;
+            if (ctx.IsUltActive || ctx.IsCinematicActive)
+            {
+                return;
+            }
+
+            BossDeathPhase2Data p2Data = _phase2Data != null ? _phase2Data : ctx.Data;
+            if (p2Data == null)
+            {
+                return;
+            }
+
+            bool is2B = ctx.CurrentStage == DeathPhase2Stage.Stage2B;
+            if (_distantStormTimer <= 0f)
+            {
+                _distantStormTimer = is2B
+                    ? UnityEngine.Random.Range(DistantStormMin2BSeconds, DistantStormMax2BSeconds)
+                    : UnityEngine.Random.Range(DistantStormMin2ASeconds, DistantStormMax2ASeconds);
+                return;
+            }
+
+            _distantStormTimer -= unscaledDt;
+            if (_distantStormTimer > 0f)
+            {
+                return;
+            }
+
+            AudioClip clipA = p2Data.Audio.LightningStrikeSfxA;
+            AudioClip clipB = p2Data.Audio.LightningStrikeSfxB;
+            AudioClip thunderClip = (_distantStormUseAltClip && clipB != null) ? clipB : (clipA != null ? clipA : clipB);
+            _distantStormUseAltClip = !_distantStormUseAltClip;
+
+            if (thunderClip != null)
+            {
+                float vol = UnityEngine.Random.Range(0.14f, 0.24f);
+                float pan = UnityEngine.Random.Range(-0.55f, 0.55f);
+                float pitch = UnityEngine.Random.Range(0.58f, 0.72f);
+                CombatAudioHub.PlayClip(
+                    thunderClip,
+                    volume: vol,
+                    pitchJitter: 0.04f,
+                    panStereo: pan,
+                    priority: AudioPriority.Low,
+                    bus: AudioBus.Ambience,
+                    pitchBase: pitch);
+            }
+
+            _distantStormTimer = is2B
+                ? UnityEngine.Random.Range(DistantStormMin2BSeconds, DistantStormMax2BSeconds)
+                : UnityEngine.Random.Range(DistantStormMin2ASeconds, DistantStormMax2ASeconds);
+        }
+
+        private void TickCorpseRimFlicker(float unscaledDt)
+        {
+            if (State == BossEncounterState.FakeVictoryLure &&
+                !_corpseRimFlickerTriggered &&
+                !IsSequenceRunning &&
+                !_isAborted &&
+                _player != null &&
+                (_player.Health == null || _player.Health.IsAlive) &&
+                _player.transform.position.x > CorpseRimFlickerTriggerX)
+            {
+                TriggerCorpseRimFlicker();
+            }
+
+            if (_corpseRimFlickerRemaining <= 0f)
+            {
+                return;
+            }
+
+            _corpseRimFlickerRemaining = Mathf.Max(0f, _corpseRimFlickerRemaining - Mathf.Max(0f, unscaledDt));
+            if (_corpseFlickerLight == null)
+            {
+                return;
+            }
+
+            if (_corpseRimFlickerRemaining <= 0f)
+            {
+                _corpseFlickerLight.color = _corpseFlickerRestoreColor;
+                _corpseFlickerLight.intensity = _corpseFlickerRestoreIntensity;
+                return;
+            }
+
+            float u = 1f - (_corpseRimFlickerRemaining / CorpseRimFlickerDurationSeconds);
+            float pulse = Mathf.Sin(Mathf.Clamp01(u) * Mathf.PI);
+            _corpseFlickerLight.color = Color.Lerp(CorpseRimPurpleColor, CorpseRimGoldColor, pulse);
+            _corpseFlickerLight.intensity = Mathf.Lerp(CorpseRimBaseIntensity, CorpseRimPeakIntensity, pulse);
+        }
+
+        private void TriggerCorpseRimFlicker()
+        {
+            _corpseRimFlickerTriggered = true;
+            _corpseRimFlickerRemaining = CorpseRimFlickerDurationSeconds;
+
+            DeathBossController p1 = _pendingCompletedPhase as DeathBossController;
+            if (p1 == null && _phases.Count > 0)
+            {
+                p1 = _phases[0] as DeathBossController;
+            }
+
+            _corpseFlickerLight = p1?.Context?.BossRimLight;
+            if (_corpseFlickerLight != null)
+            {
+                _corpseFlickerRestoreColor = CorpseRimPurpleColor;
+                _corpseFlickerRestoreIntensity = CorpseRimBaseIntensity;
+                _corpseFlickerLight.enabled = true;
+                _corpseFlickerLight.color = CorpseRimPurpleColor;
+                _corpseFlickerLight.intensity = CorpseRimBaseIntensity;
+            }
+
+            Vector3 soundOrigin = p1 != null ? p1.transform.position : (_player != null ? _player.transform.position : Vector3.zero);
+            float pan = CombatAudioHub.ComputeWorldPan(soundOrigin);
+            AudioClip staticClip = _phase2Data != null ? _phase2Data.Audio.LightningWarnSfx : null;
+            if (staticClip != null)
+            {
+                CombatAudioHub.PlayClip(
+                    staticClip,
+                    volume: 0.22f,
+                    pitchJitter: 0.03f,
+                    panStereo: pan,
+                    priority: AudioPriority.Low,
+                    bus: AudioBus.SfxGameplay,
+                    pitchBase: 1.55f);
+            }
+            else
+            {
+                CombatAudioHub.TryPlay(SfxId.UiHover, 0.24f, pan, AudioPriority.Low);
+            }
+        }
+
+        private void ResetCorpseRimFlickerState(bool restoreLight)
+        {
+            if (restoreLight && _corpseFlickerLight != null && _corpseRimFlickerRemaining > 0f)
+            {
+                _corpseFlickerLight.color = _corpseFlickerRestoreColor;
+                _corpseFlickerLight.intensity = _corpseFlickerRestoreIntensity;
+            }
+
+            _corpseRimFlickerTriggered = false;
+            _corpseRimFlickerRemaining = 0f;
+            _corpseFlickerLight = null;
+        }
+
+        public void ConfigureVitalityRemnantOrb(
+            Transform root,
+            SpriteRenderer renderer,
+            Light2D light,
+            CircleCollider2D collider)
+        {
+            _vitalityOrbRig?.Dispose();
+            _vitalityOrbRig = null;
+            _vitalityRemnantRoot = root;
+            _vitalityRemnantRenderer = renderer;
+            _vitalityRemnantLight = light;
+            _vitalityRemnantCollider = collider;
+        }
+
+        private void SpawnVitalityRemnantOrb()
+        {
+            float corpseX = 4.50f;
+            if (_pendingCompletedPhase is Component pendingComp && pendingComp != null)
+            {
+                corpseX = pendingComp.transform.position.x;
+            }
+            else if (_phases.Count > 0 && _phases[0] is Component p0Comp && p0Comp != null)
+            {
+                corpseX = p0Comp.transform.position.x;
+            }
+
+            float arenaLeft = _bounds != null ? _bounds.ArenaLeftX : -12.75f;
+            float floorY = _bounds != null ? _bounds.FloorY : 0f;
+            float spawnX = Mathf.Clamp(corpseX + 1.35f, arenaLeft + 2.0f, 8.75f);
+            float spawnY = floorY + 0.95f;
+
+            _vitalityOrbRig ??= new VitalityRemnantOrbRig(
+                _vitalityRemnantRoot,
+                _vitalityRemnantRenderer,
+                _vitalityRemnantLight,
+                _vitalityRemnantCollider);
+            _vitalityOrbRig.Spawn(new Vector2(spawnX, spawnY), _phase2Data, transform);
+        }
+
+        private void HideVitalityRemnantOrb()
+        {
+            _vitalityOrbRig?.Hide();
+        }
+
+        private void TickVitalityRemnantOrb(float unscaledDt)
+        {
+            if (_vitalityOrbRig == null || !_vitalityOrbRig.IsVisible)
+            {
+                return;
+            }
+
+            if (_isAborted || IsSequenceRunning || State != BossEncounterState.FakeVictoryLure ||
+                !IsVitalityRemnantAvailable || VitalityRemnantCollected)
+            {
+                _vitalityOrbRig.Hide();
+                return;
+            }
+
+            if (_vitalityOrbRig.Tick(unscaledDt, _player, _phase2Data))
+            {
+                TryCollectVitalityRemnant();
+            }
+        }
+
+        private sealed class VitalityRemnantOrbRig
+        {
+            private Transform _root;
+            private SpriteRenderer _renderer;
+            private Light2D _light;
+            private CircleCollider2D _collider;
+            private bool _ownsRuntimeRoot;
+            private Vector2 _basePosition;
+            private Vector2 _currentPosition;
+            private float _elapsed;
+
+            public bool IsVisible { get; private set; }
+            public Vector2 Position => _currentPosition;
+
+            public VitalityRemnantOrbRig(
+                Transform root,
+                SpriteRenderer renderer,
+                Light2D light,
+                CircleCollider2D collider)
+            {
+                _root = root;
+                _renderer = renderer;
+                _light = light;
+                _collider = collider;
+            }
+
+            public void Spawn(Vector2 worldPos, BossDeathPhase2Data phase2Data, Transform fallbackParent)
+            {
+                EnsureVisuals(phase2Data, fallbackParent);
+                _basePosition = worldPos;
+                _currentPosition = worldPos;
+                _elapsed = 0f;
+                IsVisible = true;
+
+                if (_root != null)
+                {
+                    _root.gameObject.SetActive(true);
+                    _root.position = new Vector3(worldPos.x, worldPos.y, 0f);
+                }
+
+                Sprite[] frames = phase2Data != null ? phase2Data.Vfx.VitalityRemnantFrames : Array.Empty<Sprite>();
+                if (_renderer != null)
+                {
+                    if (frames.Length > 0 && frames[0] != null)
+                    {
+                        _renderer.sprite = frames[0];
+                    }
+
+                    _renderer.enabled = true;
+                }
+
+                if (_light != null)
+                {
+                    _light.color = VitalityOrbLightColor;
+                    _light.intensity = 0.95f;
+                    _light.pointLightOuterRadius = 2.4f;
+                    _light.enabled = true;
+                }
+
+                if (_collider != null)
+                {
+                    _collider.isTrigger = true;
+                    _collider.radius = VitalityOrbCollectRadius;
+                    _collider.enabled = true;
+                }
+            }
+
+            public void Hide()
+            {
+                IsVisible = false;
+                if (_renderer != null) _renderer.enabled = false;
+                if (_light != null) _light.enabled = false;
+                if (_collider != null) _collider.enabled = false;
+                if (_root != null) _root.gameObject.SetActive(false);
+            }
+
+            public bool Tick(float dt, PlayerController player, BossDeathPhase2Data phase2Data)
+            {
+                if (!IsVisible || dt <= 0f)
+                {
+                    return false;
+                }
+
+                _elapsed += dt;
+
+                Sprite[] frames = phase2Data != null ? phase2Data.Vfx.VitalityRemnantFrames : Array.Empty<Sprite>();
+                if (_renderer != null && frames.Length > 0)
+                {
+                    int frameIndex = Mathf.FloorToInt(_elapsed * VitalityOrbFrameRate) % frames.Length;
+                    Sprite sprite = frames[frameIndex];
+                    if (sprite != null)
+                    {
+                        _renderer.sprite = sprite;
+                    }
+                }
+
+                if (player != null && (player.Health == null || player.Health.IsAlive))
+                {
+                    Vector2 heroCenter = (Vector2)player.transform.position + new Vector2(0f, 0.85f);
+                    float dist = Vector2.Distance(_currentPosition, heroCenter);
+                    if (dist <= VitalityOrbCollectRadius)
+                    {
+                        return true;
+                    }
+
+                    if (dist <= VitalityOrbMagnetRadius)
+                    {
+                        float pullSpeed = Mathf.Lerp(9.5f, 4.5f, dist / VitalityOrbMagnetRadius);
+                        _basePosition = Vector2.MoveTowards(_basePosition, heroCenter, pullSpeed * dt);
+                        if (Vector2.Distance(_basePosition, heroCenter) <= VitalityOrbCollectRadius)
+                        {
+                            _currentPosition = _basePosition;
+                            SyncRootPosition();
+                            return true;
+                        }
+                    }
+                }
+
+                float bobOffset = Mathf.Sin(_elapsed * (Mathf.PI * 2f * VitalityOrbBobHz)) * VitalityOrbBobAmplitude;
+                _currentPosition = new Vector2(_basePosition.x, _basePosition.y + bobOffset);
+                SyncRootPosition();
+
+                if (_light != null)
+                {
+                    _light.intensity = 0.90f + 0.18f * Mathf.Sin(_elapsed * 4.5f);
+                }
+
+                return false;
+            }
+
+            public void Dispose()
+            {
+                Hide();
+                if (_ownsRuntimeRoot && _root != null)
+                {
+                    if (Application.isPlaying)
+                    {
+                        UnityEngine.Object.Destroy(_root.gameObject);
+                    }
+                    else
+                    {
+                        UnityEngine.Object.DestroyImmediate(_root.gameObject);
+                    }
+
+                    _root = null;
+                    _renderer = null;
+                    _light = null;
+                    _collider = null;
+                    _ownsRuntimeRoot = false;
+                }
+            }
+
+            private void EnsureVisuals(BossDeathPhase2Data phase2Data, Transform fallbackParent)
+            {
+                if (_root == null)
+                {
+                    var go = new GameObject("__VitalityRemnantOrb");
+                    if (fallbackParent != null)
+                    {
+                        go.transform.SetParent(fallbackParent, true);
+                    }
+
+                    _root = go.transform;
+                    _ownsRuntimeRoot = true;
+                }
+
+                if (_renderer == null && !_root.TryGetComponent(out _renderer))
+                {
+                    _renderer = _root.gameObject.AddComponent<SpriteRenderer>();
+                    _renderer.sortingLayerName = "VFX";
+                    _renderer.sortingOrder = 22;
+                    Material mat = phase2Data != null
+                        ? (phase2Data.Vfx.FxAlphaMaterial != null ? phase2Data.Vfx.FxAlphaMaterial : phase2Data.Vfx.AdditiveMaterial)
+                        : null;
+                    if (mat != null)
+                    {
+                        _renderer.sharedMaterial = mat;
+                    }
+                }
+
+                if (_light == null && !_root.TryGetComponent(out _light))
+                {
+                    _light = _root.gameObject.AddComponent<Light2D>();
+                    _light.lightType = Light2D.LightType.Point;
+                    _light.color = VitalityOrbLightColor;
+                    _light.intensity = 0.95f;
+                    _light.pointLightInnerRadius = 0.45f;
+                    _light.pointLightOuterRadius = 2.4f;
+                }
+
+                if (_collider == null && !_root.TryGetComponent(out _collider))
+                {
+                    _collider = _root.gameObject.AddComponent<CircleCollider2D>();
+                    _collider.isTrigger = true;
+                    _collider.radius = VitalityOrbCollectRadius;
+                }
+            }
+
+            private void SyncRootPosition()
+            {
+                if (_root != null)
+                {
+                    _root.position = new Vector3(_currentPosition.x, _currentPosition.y, 0f);
+                }
             }
         }
     }

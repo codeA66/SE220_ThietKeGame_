@@ -2,17 +2,22 @@ using System;
 using System.Threading;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
+using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
+using DeadCells.VFX;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace DeadCells.BossDeath
 {
     /// <summary>
     /// Sequence F (7.00s unscaled): True Final Disintegration & Moonbreak Dawn finale.
-    /// Clears all Phase 2 pools, floats Boss to altar center, dissolves Boss upward to ZERO corpse,
-    /// drops & shatters the Storm-Crown, parts the storm sky to dawn (#1D2E42 @ 0.05x),
-    /// unlocks true DAExit, and supports pause-safe 0.6s Hold-to-Skip single-frame atomic snap.
+    /// Beat timing: F1=0.65s, F2=1.45s, F3=1.15s, F4=1.25s (crown floor impact at progress 0.32 -> t=3.65s;
+    /// 4.15-4.50s = 0.35s Ma stillness), F5=1.40s (dawn ambience + TrueVictorySfx + DAExit unlock), F6=1.10s.
+    /// Drives Boss acting under AnimatorUpdateMode.UnscaledTime (pause-safe), renders pixel Storm-Crown prop via
+    /// SpriteRenderer + CrownDissolveMaterial using serialized URP2D materials and crisp point-sampled pixel assets,
+    /// fades storm out cleanly by t=3.15s, restores calm dawn ambience at F5, and guards dead-player HUD/control.
     /// </summary>
     public sealed class Phase2TrueDefeatSequence
     {
@@ -21,43 +26,51 @@ namespace DeadCells.BossDeath
 
         private const float SyncStepFallbackSeconds = 0.05f;
         private const float DefaultBaseOrthoSize = 7.0f;
-        private const float CrownRestHeightOffsetY = 0.30f;
-        private static readonly Color DawnFlashColor = new Color(1.0f, 0.80f, 0.48f, 1f);
+        private const float CrownRestHeightOffsetY = 0.04f;
+        private const float F3FlashDurationSeconds = 0.24f;
+        private const float F3FlashAlpha = 0.42f;
+        private const float CrownImpactProgress = 0.32f;   // 3.25 + 0.32 * 1.25 = 3.65s exact!
+        private const float CrownCrackProgress = 0.56f;    // 3.95s
+        private const float CrownVanishProgress = 0.72f;   // 4.15s -> 4.15..4.50s = 0.35s Ma stillness
+
+        private static readonly int DissolveAmountPropertyId = Shader.PropertyToID("_DissolveAmount");
+        private static readonly int VerticalBiasPropertyId = Shader.PropertyToID("_VerticalBias");
+
+        private static readonly Color DawnFlashColor = new Color32(255, 224, 172, 255);
         private static readonly Color EclipseStartSkyTint = new Color32(255, 84, 88, 255);
-        private static readonly Color EclipseStartSkyWash = new Color32(96, 30, 46, 112);
+        private static readonly Color EclipseStartSkyWash = new Color32(54, 16, 28, 224);       // #36101C
         private static readonly Color EclipseStartFog = new Color32(214, 86, 80, 224);
         private static readonly Color EclipseStartGlobal = new Color32(230, 146, 142, 255);
         private static readonly Color EclipseStartBrazier = new Color32(255, 136, 42, 255);
         private static readonly Color EclipseStartMoonRay = new Color32(255, 154, 114, 255);
         private static readonly Color EclipseStartParallaxMid = new Color32(208, 94, 100, 255);
         private static readonly Color EclipseStartGroundMist = new Color32(224, 108, 98, 235);
-        private static readonly Color ShatterWarmSkyTint = new Color32(246, 148, 108, 255);
-        private static readonly Color ShatterWarmSkyWash = new Color32(72, 38, 46, 92);
-        private static readonly Color ShatterWarmFog = new Color32(218, 134, 104, 228);
-        private static readonly Color ShatterWarmGlobal = new Color32(236, 182, 144, 255);
+
+        // Pure ShatterWarm #4A1C26 crimson-amber ember wash (zero pea-green!)
+        private static readonly Color ShatterWarmSkyTint = new Color32(228, 96, 108, 255);
+        private static readonly Color ShatterWarmSkyWash = new Color32(74, 28, 38, 224);        // #4A1C26
+        private static readonly Color ShatterWarmFog = new Color32(188, 76, 92, 195);
+        private static readonly Color ShatterWarmGlobal = new Color32(236, 178, 154, 255);
         private static readonly Color ShatterWarmBrazier = new Color32(255, 178, 86, 255);
-        private static readonly Color ShatterWarmMoonRay = new Color32(255, 204, 142, 255);
-        private static readonly Color ShatterWarmParallaxMid = new Color32(206, 142, 126, 255);
-        private static readonly Color ShatterWarmGroundMist = new Color32(232, 168, 132, 240);
-        // parallax_fogBG.png base texture is vivid emerald RGB(124,245,155) and sits at sortingOrder -22
-        // IN FRONT OF SkyAtmosphereWash (-39); suppress G in DawnFog/DawnSkyTint so moonbreak dawn renders
-        // true cool dawn-indigo (#1D2E42 / #3A5383) with zero radioactive mint-green bleed.
-        private static readonly Color DawnSkyTint = new Color32(148, 124, 236, 255);
-        private static readonly Color DawnSkyWash = new Color32(29, 46, 66, 238);    // #1D2E42 moonbreak dawn wash over emerald SkyFill
-        private static readonly Color DawnFog = new Color32(118, 86, 214, 132);      // x RGB(124,245,155) => ~#3A5383 cool dawn mist
-        private static readonly Color DawnGlobal = new Color32(182, 206, 236, 255);  // #B6CEEC
-        private static readonly Color DawnBrazier = new Color32(232, 184, 114, 255); // #E8B872
-        private static readonly Color DawnMoonRay = new Color32(204, 232, 250, 255); // #CCE8FA
-        private static readonly Color DawnGoldRay = new Color32(255, 226, 164, 255); // #FFE2A4
-        private static readonly Color DawnParallaxMidTint = new Color32(174, 196, 236, 255);
-        private static readonly Color DawnGroundMistTint = new Color32(168, 198, 236, 195);
-        private static readonly Color CrownWhiteGold = new Color32(255, 246, 214, 255); // #FFF6D6
-        private static readonly Color CrownTipGold = new Color32(255, 209, 102, 255);   // #FFD166
-        private static readonly Color CrownGold = new Color32(217, 167, 74, 255);       // #D9A74A
-        private static readonly Color CrownDeepGold = new Color32(178, 118, 30, 255);   // #B2761E
-        private static readonly Color CrownCrimson = new Color32(209, 47, 63, 255);     // #D12F3F
-        private static readonly Color CrownIronCore = new Color32(58, 18, 28, 255);     // #3A121C forged crimson-iron
-        private static readonly Color CrownObsidianRim = new Color32(24, 10, 18, 255);  // #180A12 silhouette outline
+        private static readonly Color ShatterWarmMoonRay = new Color32(255, 198, 138, 255);
+        private static readonly Color ShatterWarmParallaxMid = new Color32(196, 118, 124, 255);
+        private static readonly Color ShatterWarmGroundMist = new Color32(214, 128, 126, 215);
+
+        // Moonbreak Dawn #1D2E42 with bright DAExit focal clarity (focal >= 0.34, crushed_shadow <= 55%)
+        private static readonly Color DawnSkyTint = new Color32(154, 144, 236, 255);
+        private static readonly Color DawnSkyWash = new Color32(29, 46, 66, 224);               // #1D2E42
+        private static readonly Color DawnFog = new Color32(124, 110, 214, 136);
+        private static readonly Color DawnGlobal = new Color32(198, 220, 246, 255);             // #C6DCF6
+        private static readonly Color DawnBrazier = new Color32(236, 190, 122, 255);
+        private static readonly Color DawnMoonRay = new Color32(214, 238, 255, 255);
+        private static readonly Color DawnGoldRay = new Color32(255, 232, 176, 255);            // #FFE8B0
+        private static readonly Color DawnParallaxMidTint = new Color32(186, 206, 240, 255);
+        private static readonly Color DawnGroundMistTint = new Color32(176, 206, 240, 190);
+
+        private static readonly Color CrownWhiteGold = new Color32(255, 246, 214, 255);
+        private static readonly Color CrownTipGold = new Color32(255, 209, 102, 255);
+        private static readonly Color CrownGold = new Color32(217, 167, 74, 255);
+        private static readonly Color CrownCrimson = new Color32(209, 47, 63, 255);
         private static readonly Color StoneDustColor = new Color(0.78f, 0.74f, 0.68f, 0.72f);
 
         public sealed class Settings
@@ -78,16 +91,26 @@ namespace DeadCells.BossDeath
             public HitStop HitStop;
             public DeathArenaSkyRig SkyRig;
             public BossArenaContactShadow ContactShadow;
+            public VfxSpawner VfxSpawner;
             public AudioSource SfxSource;
             public AudioSource VoSource;
             public Action<AudioClip, string, string> PlayVo;
             public Action UnlockTrueVictoryExit;
+            public Action<bool> StopCutsceneAudioAndVo;
+            public Action ClearStrayProjectiles;
+            public Action<float, float> SetStormAmbienceLevel;
+            public Action<float> FadeOutStormAmbience;
+            public Action<float> RestoreCalmDawnAmbience;
+            public Func<bool> CanRestorePlayerHudAndControl;
             public Func<float, CancellationToken, Awaitable> WaitUnscaled;
             public Func<float> UnscaledDeltaTimeProvider;
         }
 
         private float _skipHoldElapsed;
         private TrueDefeatRuntimeFx _runtimeFx;
+        private Animator _unscaledBossAnimator;
+        private float _savedBossAnimSpeed = 1f;
+        private bool _animatorPausedForMenu;
 
         public bool WasSkipped { get; private set; }
         public bool CompletedSuccessfully { get; private set; }
@@ -96,6 +119,8 @@ namespace DeadCells.BossDeath
         public bool SpawnedStormCrownProp { get; private set; }
         public bool StormCrownImpactedFloor { get; private set; }
         public bool StormCrownCracked { get; private set; }
+        public bool CrownDropSfxPlayed { get; private set; }
+        public bool RestoredDawnAmbience { get; private set; }
         public bool HasActiveRuntimeFx => _runtimeFx != null && _runtimeFx.Root != null;
 
         public async Awaitable<bool> RunAsync(Settings settings, CancellationToken ct)
@@ -108,7 +133,10 @@ namespace DeadCells.BossDeath
             SpawnedStormCrownProp = false;
             StormCrownImpactedFloor = false;
             StormCrownCracked = false;
+            CrownDropSfxPlayed = false;
+            RestoredDawnAmbience = false;
             CleanupRuntimeFx();
+            RestoreBossAnimator();
 
             if (settings == null)
             {
@@ -134,16 +162,27 @@ namespace DeadCells.BossDeath
                 settings.Phase2Controller?.Context?.SuppressPhase1LingeringFx(clearActiveVfxPool: true);
                 settings.Phase2Controller?.Context?.Pools?.ReturnAllToPool();
                 settings.Phase2Controller?.Context?.SetUltiDarknessAlpha(0f);
+                settings.ClearStrayProjectiles?.Invoke();
                 settings.Player?.EnterTransitionLock();
+                settings.Player?.ClearCutscenePose();
                 DarkFantasyHud.SetVisible(false);
                 MinimapHud.SetSequenceBlocked(true);
+
+                EnableUnscaledBossAnimator(settings);
 
                 if (settings.BossHealthBarHud != null)
                 {
                     settings.BossHealthBarHud.SetVisible(false, immediate: false);
                 }
 
-                // F1 (0.00-0.65s): Staggered photosafe (<=2.5 Hz) core fracture crackle pulses + letterbox in + 0.20x slow-mo
+                // F1 (0.00-0.65s): Boss "p2_stun", storm lowers 0.40 -> 0.14, crystal fracture SFX + caption, core fracture pulses
+                settings.Phase2Controller?.Context?.Animator?.PlayState("p2_stun", 1f);
+                settings.SetStormAmbienceLevel?.Invoke(0.14f, 0.55f);
+                if (settings.Phase2Data != null && settings.Phase2Data.Audio.ShardShatterSfx != null)
+                {
+                    PlaySfx(settings, settings.Phase2Data.Audio.ShardShatterSfx, 0.72f, "sfx_boss2_core_fracture", "[Lõi Nhật Thực nứt vỡ]");
+                }
+
                 settings.Letterbox?.Show(BossCinematicLetterboxOverlay.DefaultShowDurationSeconds, showSkipPrompt: true);
                 settings.CameraFollow?.BeginFocusOverride(startPos, 0.25f, baseOrtho * 0.86f);
                 settings.HitStop?.Slow(0.35f, 0.20f);
@@ -158,7 +197,7 @@ namespace DeadCells.BossDeath
                         float pulseB = Mathf.Exp(-Mathf.Pow((progress - 0.68f) / 0.20f, 2f));
                         float pulse = Mathf.Clamp01(Mathf.Max(pulseA, pulseB));
                         _runtimeFx?.UpdateFractureRays(startPos, pulse, radiusScale: Mathf.Lerp(1.0f, 1.85f, progress), seedShift: progress > 0.45f ? 1f : 0f);
-                        var coreLight = settings.Phase2Controller?.Context?.BossCoreLight;
+                        Light2D coreLight = settings.Phase2Controller?.Context?.BossCoreLight;
                         if (coreLight != null)
                         {
                             coreLight.enabled = true;
@@ -166,9 +205,10 @@ namespace DeadCells.BossDeath
                         }
                     });
 
-                // F2 (0.65-2.10s): Smooth eased deceleration drift to altar apex + expanding overload fracture beams + open arena walls + final VO
+                // F2 (0.65-2.10s, 1.45s): Boss "p2_ult_conduct", drift to (0, 4.60), FinalDeathVo (1.35s, ends 100ms before F3)
                 if (!WasSkipped)
                 {
+                    settings.Phase2Controller?.Context?.Animator?.PlayState("p2_ult_conduct", 1f);
                     settings.LeftArenaWall?.Open();
                     settings.RightArenaWall?.Open();
                     settings.CameraFollow?.BeginFocusOverride(altarApex, 1.40f, baseOrtho * 1.08f);
@@ -192,10 +232,9 @@ namespace DeadCells.BossDeath
                             settings.Phase2Controller?.Context?.Motor?.SnapTo(pos);
                             settings.Phase2Controller?.SyncTransformToMotor();
 
-                            // Photosafe slow overload swell (~1.4 Hz)
                             float swell = 0.45f + 0.55f * Mathf.Clamp01(progress) * (0.75f + 0.25f * Mathf.Sin(progress * 12.5f));
                             _runtimeFx?.UpdateFractureRays(pos, swell, radiusScale: Mathf.Lerp(1.6f, 3.1f, eased), seedShift: progress > 0.5f ? 2f : 1f);
-                            var coreLight = settings.Phase2Controller?.Context?.BossCoreLight;
+                            Light2D coreLight = settings.Phase2Controller?.Context?.BossCoreLight;
                             if (coreLight != null)
                             {
                                 coreLight.enabled = true;
@@ -206,17 +245,22 @@ namespace DeadCells.BossDeath
 
                 _runtimeFx?.HideFractureRays();
 
-                // F3 (2.10-3.25s): Upward crimson-gold disintegration dissolve (0 -> 1) + ember column + radial shatter burst, ZERO corpse on FloorY!
+                // F3 (2.10-3.25s, 1.15s): Boss "p2_true_defeat" (1.15s exact), bottom-up dissolve (0 corpse), EclipseShatterSfx + caption,
+                // soft flash a=0.42 / 0.24s, FadeOutStormAmbience(1.05s) (0 by 3.15s), pure ShatterWarm #4A1C26
                 if (!WasSkipped)
                 {
+                    settings.Phase2Controller?.Context?.Animator?.PlayState("p2_true_defeat", 1f);
+                    settings.FadeOutStormAmbience?.Invoke(1.05f);
                     settings.HitStop?.Slow(0.95f, 0.35f);
                     settings.CameraFollow?.Punch(Vector2.up, 0.36f, 0.28f);
                     settings.CameraFollow?.Shake(0.46f, 0.45f);
-                    settings.ScreenFlashOverlay?.TryPulse(DawnFlashColor, 0.30f, 0.68f);
+                    settings.ScreenFlashOverlay?.TryPulse(DawnFlashColor, F3FlashDurationSeconds, F3FlashAlpha);
 
                     if (settings.Phase2Data != null)
                     {
-                        PlaySfx(settings, settings.Phase2Data.Audio.EclipseShatterSfx, 0.95f);
+                        PlaySfx(settings, settings.Phase2Data.Audio.EclipseShatterSfx, 0.95f, "sfx_boss2_eclipse_shatter", "[Nhật Thực vỡ tan]", AudioPriority.Critical);
+                        SpawnPixelVfx(settings, settings.Phase2Data.Vfx.TrueShatterVfx, altarApex, 1.35f);
+                        SpawnPixelVfx(settings, settings.Phase2Data.Vfx.DissolveAshVfx, altarApex, 1.20f);
                     }
 
                     await WaitSkippableAsync(
@@ -230,9 +274,9 @@ namespace DeadCells.BossDeath
                             ApplyShatterWarmAtmosphere(settings.SkyRig, Mathf.Sin(progress * Mathf.PI * 0.65f));
 
                             float decay = (1f - progress) * (1f - progress);
-                            var coreLight = settings.Phase2Controller?.Context?.BossCoreLight;
+                            Light2D coreLight = settings.Phase2Controller?.Context?.BossCoreLight;
                             if (coreLight != null) coreLight.intensity = 2.6f * decay;
-                            var rimLight = settings.Phase2Controller?.Context?.BossRimLight;
+                            Light2D rimLight = settings.Phase2Controller?.Context?.BossRimLight;
                             if (rimLight != null) rimLight.intensity = 1.65f * decay;
                         });
 
@@ -240,17 +284,16 @@ namespace DeadCells.BossDeath
                     HideBossCompletely(settings);
                 }
 
-                // F4 (3.25-4.50s): Visible Storm-Crown prop tumbles upright from altarApex -> FloorY+0.30f, bounces with stone dust/sparks, cracks & dissolves to ash!
+                // F4 (3.25-4.50s, 1.25s): Pixel Storm-Crown SpriteRenderer (48x48 @ 32 PPU = 1.50u) tumbles to FloorY;
+                // CrownDropSfx fires STRICTLY on floor impact at progress >= 0.32f (t=3.65s, 0ms sync);
+                // dissolves completely by progress 0.72f (t=4.15s) leaving 4.15-4.50s = 0.35s Ma stillness!
                 if (!WasSkipped)
                 {
                     settings.CameraFollow?.BeginFocusOverride(new Vector2(centerX, floorY + 1.45f), 0.45f, baseOrtho * 0.85f);
-                    if (settings.Phase2Data != null)
-                    {
-                        PlaySfx(settings, settings.Phase2Data.Audio.CrownDropSfx, 0.85f);
-                    }
 
                     SpawnedStormCrownProp = true;
-                    _runtimeFx?.BeginStormCrownDrop(altarApex, new Vector2(centerX, floorY + CrownRestHeightOffsetY));
+                    Vector2 crownRestPos = new Vector2(centerX, floorY + CrownRestHeightOffsetY);
+                    _runtimeFx?.BeginStormCrownDrop(altarApex, crownRestPos);
 
                     await WaitSkippableAsync(
                         settings,
@@ -258,27 +301,35 @@ namespace DeadCells.BossDeath
                         ct,
                         progress =>
                         {
-                            if (!StormCrownImpactedFloor && progress >= 0.32f)
+                            if (!StormCrownImpactedFloor && progress >= CrownImpactProgress)
                             {
                                 StormCrownImpactedFloor = true;
+                                CrownDropSfxPlayed = true;
                                 settings.CameraFollow?.Punch(Vector2.down, 0.14f, 0.18f);
+                                if (settings.Phase2Data != null)
+                                {
+                                    PlaySfx(settings, settings.Phase2Data.Audio.CrownDropSfx, 0.85f, "sfx_boss2_crown_drop", "[Vương miện rơi vỡ]");
+                                    SpawnPixelVfx(settings, settings.Phase2Data.Vfx.LightningSparksVfx, crownRestPos + new Vector2(0f, 0.15f), 0.90f);
+                                }
                             }
 
-                            if (!StormCrownCracked && progress >= 0.56f)
+                            if (!StormCrownCracked && progress >= CrownCrackProgress)
                             {
                                 StormCrownCracked = true;
                             }
 
                             ApplyShatterToDawnAtmosphere(settings.SkyRig, progress * 0.35f);
-                            _runtimeFx?.UpdateStormCrownDrop(altarApex, new Vector2(centerX, floorY + CrownRestHeightOffsetY), floorY, progress);
+                            _runtimeFx?.UpdateStormCrownDrop(altarApex, crownRestPos, floorY, progress);
                         });
 
                     _runtimeFx?.HideStormCrownProp();
                 }
 
-                // F5 (4.50-5.90s): Smooth moonbreak dawn sky transition (2.30x -> 0.05x) + feathered additive dawn god-rays framing glowing DAExit + unlock true exit + fanfare
+                // F5 (4.50-5.90s, 1.40s): RestoreCalmDawnAmbience(1.40f) + TrueVictorySfx + caption + unlock DAExit + Hero faces +1 + crisp Dawn & ExitRay
                 if (!WasSkipped)
                 {
+                    RestoreDawnAmbienceOnce(settings, 1.40f);
+                    settings.Player?.Context?.Face(1);
                     settings.CameraFollow?.BeginFocusOverride(new Vector2(12.20f, floorY + 3.60f), 0.90f, baseOrtho * 1.06f);
                     settings.UnlockTrueVictoryExit?.Invoke();
                     PlayTrueVictoryJingleOnce(settings);
@@ -298,7 +349,7 @@ namespace DeadCells.BossDeath
                     ApplyDawnAtmosphere(settings.SkyRig, 1f);
                 }
 
-                // F6 (5.90-7.00s): Letterbox retract + smooth camera return to Hero + gentle moonray fade
+                // F6 (5.90-7.00s, 1.10s): Letterbox retract + smooth camera return to Hero + gentle moonray fade
                 if (!WasSkipped)
                 {
                     settings.Letterbox?.Hide(0.45f);
@@ -331,9 +382,11 @@ namespace DeadCells.BossDeath
             }
             finally
             {
+                RestoreBossAnimator();
                 CleanupRuntimeFx();
                 HideBossCompletely(settings);
                 BossEncounterController.ResetNonMenuHitStop(settings.HitStop);
+                settings.Player?.ClearCutscenePose();
 
                 bool snapImmediately = WasSkipped || canceled || ct.IsCancellationRequested || settings.WaitUnscaled != null;
                 if (snapImmediately)
@@ -345,19 +398,22 @@ namespace DeadCells.BossDeath
                 }
 
                 bool playerAlive = settings.Player == null || settings.Player.Health == null || settings.Player.Health.IsAlive;
-                if (playerAlive)
+                bool canRestore = playerAlive &&
+                    (settings.CanRestorePlayerHudAndControl == null || settings.CanRestorePlayerHudAndControl());
+
+                if (canRestore)
                 {
                     DarkFantasyHud.SetVisible(true);
                 }
 
                 MinimapHud.SetSequenceBlocked(false);
-                if (playerAlive)
+                if (canRestore)
                 {
                     settings.Player?.RestorePlayerControlAndPhysics();
                 }
 
                 if (!canceled && !ct.IsCancellationRequested &&
-                    settings.Player != null && playerAlive)
+                    settings.Player != null && canRestore)
                 {
                     settings.Player.GrantBriefInvulnerability(PostCutsceneGraceSeconds);
                 }
@@ -374,14 +430,21 @@ namespace DeadCells.BossDeath
             }
 
             AppliedSnap = true;
+            RestoreBossAnimator();
             CleanupRuntimeFx();
+            settings.StopCutsceneAudioAndVo?.Invoke(true);
+            settings.ClearStrayProjectiles?.Invoke();
             settings.Phase2Controller?.Context?.Pools?.ReturnAllToPool();
             settings.Phase2Controller?.Context?.SetUltiDarknessAlpha(0f);
             HideBossCompletely(settings);
 
+            settings.Player?.ClearCutscenePose();
+            settings.Player?.Context?.Face(1);
+
             settings.LeftArenaWall?.Open();
             settings.RightArenaWall?.Open();
             ApplyDawnAtmosphere(settings.SkyRig, 1f);
+            RestoreDawnAmbienceOnce(settings, 0.35f);
             settings.UnlockTrueVictoryExit?.Invoke();
             PlayTrueVictoryJingleOnce(settings);
 
@@ -405,6 +468,17 @@ namespace DeadCells.BossDeath
             settings.CameraFollow?.SnapToTarget();
         }
 
+        private void RestoreDawnAmbienceOnce(Settings settings, float durationSeconds)
+        {
+            if (RestoredDawnAmbience)
+            {
+                return;
+            }
+
+            RestoredDawnAmbience = true;
+            settings.RestoreCalmDawnAmbience?.Invoke(Mathf.Max(0f, durationSeconds));
+        }
+
         private void PlayTrueVictoryJingleOnce(Settings settings)
         {
             if (PlayedWinJingle)
@@ -415,7 +489,13 @@ namespace DeadCells.BossDeath
             PlayedWinJingle = true;
             if (settings.Phase2Data != null && settings.Phase2Data.Audio.TrueVictorySfx != null)
             {
-                PlaySfx(settings, settings.Phase2Data.Audio.TrueVictorySfx, 0.90f);
+                PlaySfx(
+                    settings,
+                    settings.Phase2Data.Audio.TrueVictorySfx,
+                    0.90f,
+                    "sfx_boss2_true_victory",
+                    "[Bình minh khai quang — Chiến thắng]",
+                    AudioPriority.Critical);
             }
         }
 
@@ -429,6 +509,69 @@ namespace DeadCells.BossDeath
             }
 
             settings.ContactShadow?.SetHiddenOverride(true);
+        }
+
+        private void EnableUnscaledBossAnimator(Settings settings)
+        {
+            _unscaledBossAnimator = settings?.Phase2Controller?.Context?.Animator?.Animator;
+            _animatorPausedForMenu = false;
+            if (_unscaledBossAnimator != null)
+            {
+                _savedBossAnimSpeed = _unscaledBossAnimator.speed > 0f ? _unscaledBossAnimator.speed : 1f;
+                _unscaledBossAnimator.updateMode = AnimatorUpdateMode.UnscaledTime;
+            }
+        }
+
+        private void SyncBossAnimatorPauseState(bool menuPaused)
+        {
+            if (_unscaledBossAnimator == null)
+            {
+                return;
+            }
+
+            if (menuPaused && !_animatorPausedForMenu)
+            {
+                _animatorPausedForMenu = true;
+                if (_unscaledBossAnimator.speed > 0f) _savedBossAnimSpeed = _unscaledBossAnimator.speed;
+                _unscaledBossAnimator.speed = 0f;
+            }
+            else if (!menuPaused && _animatorPausedForMenu)
+            {
+                _animatorPausedForMenu = false;
+                _unscaledBossAnimator.speed = _savedBossAnimSpeed > 0f ? _savedBossAnimSpeed : 1f;
+            }
+        }
+
+        private void RestoreBossAnimator()
+        {
+            if (_unscaledBossAnimator != null)
+            {
+                _unscaledBossAnimator.updateMode = AnimatorUpdateMode.Normal;
+                _unscaledBossAnimator.speed = 1f;
+            }
+
+            _unscaledBossAnimator = null;
+            _animatorPausedForMenu = false;
+            _savedBossAnimSpeed = 1f;
+        }
+
+        private static void SpawnPixelVfx(Settings settings, VfxDefinition def, Vector2 pos, float scale)
+        {
+            if (def == null)
+            {
+                return;
+            }
+
+            VfxSpawner spawner = settings.VfxSpawner != null
+                ? settings.VfxSpawner
+                : settings.Phase2Controller?.Context?.Vfx;
+            if (spawner == null)
+            {
+                return;
+            }
+
+            PooledVfx handle = spawner.PlayHandle(def, pos, flipX: false, scale: scale);
+            handle?.SetUnscaledTime(true);
         }
 
         private async Awaitable WaitSkippableAsync(
@@ -462,6 +605,8 @@ namespace DeadCells.BossDeath
                 }
 
                 float dt = await StepFrameUnscaledAsync(settings, durationSeconds - elapsed, ct);
+                bool menuPaused = BossUnscaledWait.IsMenuPaused(settings.HitStop);
+                SyncBossAnimatorPauseState(menuPaused);
                 float nextElapsed = BossUnscaledWait.AccumulateUnscaledDelta(elapsed, dt, settings.HitStop);
                 float effectiveDt = Mathf.Max(0f, nextElapsed - elapsed);
                 elapsed = nextElapsed;
@@ -523,11 +668,22 @@ namespace DeadCells.BossDeath
                 : Time.unscaledDeltaTime;
         }
 
-        private static void PlaySfx(Settings settings, AudioClip clip, float volume)
+        private static void PlaySfx(
+            Settings settings,
+            AudioClip clip,
+            float volume,
+            string captionKey = null,
+            string captionText = null,
+            AudioPriority priority = AudioPriority.High)
         {
             if (clip != null && settings.SfxSource != null && settings.SfxSource.isActiveAndEnabled)
             {
                 settings.SfxSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+            }
+
+            if (!string.IsNullOrEmpty(captionKey) && !string.IsNullOrEmpty(captionText))
+            {
+                AudioSettingsService.EmitCaption(captionKey, captionText, AudioBus.SfxGameplay, priority);
             }
         }
 
@@ -555,9 +711,9 @@ namespace DeadCells.BossDeath
                 Color.Lerp(EclipseStartSkyWash, ShatterWarmSkyWash, t),
                 Color.Lerp(EclipseStartFog, ShatterWarmFog, t),
                 Color.Lerp(EclipseStartGlobal, ShatterWarmGlobal, t),
-                Mathf.Lerp(0.72f, 0.80f, t),
+                Mathf.Lerp(0.72f, 0.78f, t),
                 Color.Lerp(EclipseStartBrazier, ShatterWarmBrazier, t),
-                Mathf.Lerp(0.38f, 0.52f, t),
+                Mathf.Lerp(0.38f, 0.56f, t),
                 Color.Lerp(EclipseStartMoonRay, ShatterWarmMoonRay, t),
                 Color.Lerp(EclipseStartParallaxMid, ShatterWarmParallaxMid, t),
                 Color.Lerp(EclipseStartGroundMist, ShatterWarmGroundMist, t),
@@ -578,9 +734,9 @@ namespace DeadCells.BossDeath
                 Color.Lerp(ShatterWarmSkyWash, DawnSkyWash, t),
                 Color.Lerp(ShatterWarmFog, DawnFog, t),
                 Color.Lerp(ShatterWarmGlobal, DawnGlobal, t),
-                Mathf.Lerp(0.74f, 0.66f, t),
+                Mathf.Lerp(0.74f, 0.72f, t),
                 Color.Lerp(ShatterWarmBrazier, DawnBrazier, t),
-                Mathf.Lerp(0.48f, 0.70f, t),
+                Mathf.Lerp(0.54f, 0.85f, t),
                 Color.Lerp(ShatterWarmMoonRay, DawnMoonRay, t),
                 Color.Lerp(ShatterWarmParallaxMid, DawnParallaxMidTint, t),
                 Color.Lerp(ShatterWarmGroundMist, DawnGroundMistTint, t),
@@ -601,9 +757,9 @@ namespace DeadCells.BossDeath
                 Color.Lerp(ShatterWarmSkyWash, DawnSkyWash, t),
                 Color.Lerp(ShatterWarmFog, DawnFog, t),
                 Color.Lerp(ShatterWarmGlobal, DawnGlobal, t),
-                Mathf.Lerp(0.70f, 0.66f, t),
+                Mathf.Lerp(0.70f, 0.74f, t),
                 Color.Lerp(ShatterWarmBrazier, DawnBrazier, t),
-                Mathf.Lerp(0.52f, 0.72f, t),
+                Mathf.Lerp(0.56f, 0.90f, t),
                 Color.Lerp(ShatterWarmMoonRay, DawnMoonRay, t),
                 Color.Lerp(ShatterWarmParallaxMid, DawnParallaxMidTint, t),
                 Color.Lerp(ShatterWarmGroundMist, DawnGroundMistTint, t),
@@ -612,11 +768,18 @@ namespace DeadCells.BossDeath
 
         private TrueDefeatRuntimeFx CreateRuntimeFx(Settings settings)
         {
-            Material sharedAddMat = settings.Phase2Controller?.Context?.DefeatLightningFx != null &&
-                                    settings.Phase2Controller.Context.DefeatLightningFx.PrimaryBolt != null
-                ? settings.Phase2Controller.Context.DefeatLightningFx.PrimaryBolt.sharedMaterial
-                : null;
-            return new TrueDefeatRuntimeFx(sharedAddMat);
+            Material sharedAddMat = settings.Phase2Data?.Vfx?.AdditiveMaterial;
+            if (sharedAddMat == null &&
+                settings.Phase2Controller?.Context?.DefeatLightningFx != null &&
+                settings.Phase2Controller.Context.DefeatLightningFx.PrimaryBolt != null)
+            {
+                sharedAddMat = settings.Phase2Controller.Context.DefeatLightningFx.PrimaryBolt.sharedMaterial;
+            }
+
+            Material fxAlphaMat = settings.Phase2Data?.Vfx?.FxAlphaMaterial;
+            Material crownDissolveMat = settings.Phase2Data?.Vfx?.CrownDissolveMaterial;
+            Sprite[] crownFrames = settings.Phase2Data != null ? settings.Phase2Data.Vfx.CrownPropFrames : Array.Empty<Sprite>();
+            return new TrueDefeatRuntimeFx(sharedAddMat, fxAlphaMat, crownDissolveMat, crownFrames);
         }
 
         private void CleanupRuntimeFx()
@@ -635,130 +798,95 @@ namespace DeadCells.BossDeath
             private const int EmberStreakCount = 12;
             private const int ImpactSparkCount = 8;
             private const int DawnRayShaftCount = 3;
+            private const int ShatterRingSegments = 24;
 
-            private readonly Material _ownedSpriteMat;
             private readonly Material _lineMat;
-            private readonly Mesh _leftCrownMesh;
-            private readonly Mesh _rightCrownMesh;
-            private readonly Mesh _gemMesh;
+            private readonly Material _crownMat;
+            private readonly Sprite[] _crownFrames;
+            private readonly MaterialPropertyBlock _crownMpb = new MaterialPropertyBlock();
 
             private readonly LineRenderer[] _fractureRays = new LineRenderer[FractureRayCount];
             private readonly Vector3[] _fractureBuf = new Vector3[FractureRayPoints];
 
-            // Feathered F3 ascending disintegration column + radial shatter shockwave (zero hard polygon edges!)
-            private readonly SpriteRenderer _disintOuterColumnSr;
-            private readonly SpriteRenderer _disintInnerColumnSr;
-            private readonly SpriteRenderer _disintFloorGlowSr;
-            private readonly SpriteRenderer _shatterRingSr;
-            private readonly SpriteRenderer _shatterCoreGlowSr;
+            private readonly LineRenderer _disintColumnLine;
+            private readonly LineRenderer _shatterRingLine;
+            private readonly Vector3[] _ringBuf = new Vector3[ShatterRingSegments];
             private readonly LineRenderer[] _emberStreaks = new LineRenderer[EmberStreakCount];
 
-            // Storm-Crown prop (two split halves + dark obsidian silhouette backing + rich gold-crimson rim + ruby diamond gem + feathered floor ember glow)
+            // Pixel Storm-Crown prop rendered strictly via SpriteRenderer + CrownPropFrames (48x48 @ 32 PPU = 1.50u BottomCenter) + CrownDissolveMaterial
             private readonly Transform _crownRoot;
-            private readonly Transform _crownLeftHalf;
-            private readonly Transform _crownRightHalf;
-            private readonly MeshRenderer _crownLeftRenderer;
-            private readonly MeshRenderer _crownRightRenderer;
-            private readonly MeshRenderer _crownGemRenderer;
-            private readonly LineRenderer _crownLeftBacking;
-            private readonly LineRenderer _crownRightBacking;
-            private readonly LineRenderer _crownLeftRim;
-            private readonly LineRenderer _crownRightRim;
+            private readonly SpriteRenderer _crownSpriteRenderer;
             private readonly LineRenderer _crownCrackSeam;
-            private readonly SpriteRenderer _crownFloorGlowSr;
             private readonly LineRenderer[] _impactSparks = new LineRenderer[ImpactSparkCount];
-            private readonly Color[] _leftCrownColors;
-            private readonly Color[] _rightCrownColors;
-            private readonly Color[] _gemColors = new Color[4];
-            private readonly Color[] _leftCrownBaseColors;
-            private readonly Color[] _rightCrownBaseColors;
 
-            // Feathered multi-layer additive dawn god-rays + glowing DAExit beacon halo (zero hard polygon trapezoid!)
-            private readonly SpriteRenderer[] _dawnRayShafts = new SpriteRenderer[DawnRayShaftCount];
-            private readonly SpriteRenderer _dawnExitBeaconSr;
+            // Crisp Dawn ExitRay shafts + warm DAExit point Light2D beacon
+            private readonly LineRenderer[] _dawnRayShafts = new LineRenderer[DawnRayShaftCount];
+            private readonly Light2D _dawnExitLight;
 
             public GameObject Root { get; private set; }
 
-            public TrueDefeatRuntimeFx(Material sharedAddMat)
+            public TrueDefeatRuntimeFx(
+                Material sharedAddMat,
+                Material fxAlphaMat,
+                Material crownDissolveMat,
+                Sprite[] crownFrames)
             {
                 Root = new GameObject("__Phase2TrueDefeatRuntimeFx");
-
-                Shader spriteShader = Shader.Find("Sprites/Default");
-                if (spriteShader != null)
-                {
-                    _ownedSpriteMat = new Material(spriteShader);
-                }
-
-                _lineMat = sharedAddMat != null ? sharedAddMat : _ownedSpriteMat;
+                _crownFrames = crownFrames ?? Array.Empty<Sprite>();
+                _lineMat = sharedAddMat != null ? sharedAddMat : fxAlphaMat;
+                _crownMat = crownDissolveMat != null ? crownDissolveMat : (fxAlphaMat != null ? fxAlphaMat : _lineMat);
 
                 for (int i = 0; i < FractureRayCount; i++)
                 {
-                    _fractureRays[i] = CreateLine(Root.transform, $"CoreFractureRay_{i}", 37, 0.14f, 0.02f, loop: false, worldSpace: true);
+                    _fractureRays[i] = CreateLine(Root.transform, $"CoreFractureRay_{i}", 37, 0.14f, 0.02f, loop: false);
                 }
 
-                _disintOuterColumnSr = CreateSoftSprite(Root.transform, "DisintegrationColumnOuter", Phase2VfxProceduralSprites.SoftColumn, 33);
-                _disintInnerColumnSr = CreateSoftSprite(Root.transform, "DisintegrationColumnInner", Phase2VfxProceduralSprites.SoftColumn, 34);
-                _disintFloorGlowSr = CreateSoftSprite(Root.transform, "DisintegrationFloorBounce", Phase2VfxProceduralSprites.SoftGlow, 32);
-                _shatterRingSr = CreateSoftSprite(Root.transform, "ShatterShockRing", Phase2VfxProceduralSprites.SoftRing, 38);
-                _shatterCoreGlowSr = CreateSoftSprite(Root.transform, "ShatterCoreGlow", Phase2VfxProceduralSprites.SoftGlow, 37);
+                _disintColumnLine = CreateLine(Root.transform, "DisintegrationColumn", 34, 1.85f, 0.95f, loop: false);
+                _shatterRingLine = CreateLine(Root.transform, "ShatterShockRing", 38, 0.16f, 0.16f, loop: true);
 
                 for (int i = 0; i < EmberStreakCount; i++)
                 {
-                    _emberStreaks[i] = CreateLine(Root.transform, $"AshEmberStreak_{i}", 36, 0.065f, 0.014f, loop: false, worldSpace: true);
+                    _emberStreaks[i] = CreateLine(Root.transform, $"AshEmberStreak_{i}", 36, 0.065f, 0.014f, loop: false);
                 }
 
-                // Storm-Crown runtime prop hierarchy
-                var crownRootGo = new GameObject("StormCrownProp");
-                crownRootGo.transform.SetParent(Root.transform, false);
-                _crownRoot = crownRootGo.transform;
+                var crownGo = new GameObject("StormCrownPixelProp");
+                crownGo.transform.SetParent(Root.transform, false);
+                _crownRoot = crownGo.transform;
+                _crownSpriteRenderer = crownGo.AddComponent<SpriteRenderer>();
+                _crownSpriteRenderer.sortingLayerName = "VFX";
+                _crownSpriteRenderer.sortingOrder = 39;
+                if (_crownMat != null)
+                {
+                    _crownSpriteRenderer.sharedMaterial = _crownMat;
+                }
 
-                var leftGo = new GameObject("CrownLeftHalf");
-                leftGo.transform.SetParent(_crownRoot, false);
-                _crownLeftHalf = leftGo.transform;
-                _leftCrownMesh = BuildCrownHalfMesh(isRight: false, out _leftCrownBaseColors);
-                _leftCrownColors = new Color[_leftCrownBaseColors.Length];
-                _crownLeftRenderer = AttachMeshRenderer(leftGo, _leftCrownMesh, _ownedSpriteMat != null ? _ownedSpriteMat : _lineMat, 38);
+                if (_crownFrames.Length > 0 && _crownFrames[0] != null)
+                {
+                    _crownSpriteRenderer.sprite = _crownFrames[0];
+                }
 
-                var rightGo = new GameObject("CrownRightHalf");
-                rightGo.transform.SetParent(_crownRoot, false);
-                _crownRightHalf = rightGo.transform;
-                _rightCrownMesh = BuildCrownHalfMesh(isRight: true, out _rightCrownBaseColors);
-                _rightCrownColors = new Color[_rightCrownBaseColors.Length];
-                _crownRightRenderer = AttachMeshRenderer(rightGo, _rightCrownMesh, _ownedSpriteMat != null ? _ownedSpriteMat : _lineMat, 38);
+                _crownSpriteRenderer.enabled = false;
 
-                _gemMesh = BuildDiamondMesh(0.16f, 0.23f);
-                _crownGemRenderer = CreateMeshChild(_crownLeftHalf, "CrownCoreGem", _gemMesh, _ownedSpriteMat != null ? _ownedSpriteMat : _lineMat, 40);
-                _crownGemRenderer.transform.localPosition = new Vector3(0f, 0.08f, 0f);
-
-                // Dark obsidian silhouette backing behind metallic gold-crimson rim for bold pixel-art contrast
-                _crownLeftBacking = CreateLine(_crownLeftHalf, "CrownLeftBacking", 37, 0.13f, 0.13f, loop: true, worldSpace: false, useSpriteMat: true);
-                ConfigureCrownHalfRim(_crownLeftBacking, isRight: false, useSpriteMat: true);
-
-                _crownRightBacking = CreateLine(_crownRightHalf, "CrownRightBacking", 37, 0.13f, 0.13f, loop: true, worldSpace: false, useSpriteMat: true);
-                ConfigureCrownHalfRim(_crownRightBacking, isRight: true, useSpriteMat: true);
-
-                _crownLeftRim = CreateLine(_crownLeftHalf, "CrownLeftRim", 39, 0.068f, 0.068f, loop: true, worldSpace: false, useSpriteMat: true);
-                ConfigureCrownHalfRim(_crownLeftRim, isRight: false, useSpriteMat: true);
-
-                _crownRightRim = CreateLine(_crownRightHalf, "CrownRightRim", 39, 0.068f, 0.068f, loop: true, worldSpace: false, useSpriteMat: true);
-                ConfigureCrownHalfRim(_crownRightRim, isRight: true, useSpriteMat: true);
-
-                _crownCrackSeam = CreateLine(Root.transform, "CrownCrackSeam", 41, 0.11f, 0.035f, loop: false, worldSpace: true);
-                _crownFloorGlowSr = CreateSoftSprite(Root.transform, "CrownFloorEmberGlow", Phase2VfxProceduralSprites.SoftGlow, 35);
-
+                _crownCrackSeam = CreateLine(Root.transform, "CrownCrackSeam", 41, 0.10f, 0.03f, loop: false);
                 for (int i = 0; i < ImpactSparkCount; i++)
                 {
-                    _impactSparks[i] = CreateLine(Root.transform, $"CrownImpactSpark_{i}", 37, 0.10f, 0.02f, loop: false, worldSpace: true);
+                    _impactSparks[i] = CreateLine(Root.transform, $"CrownImpactSpark_{i}", 37, 0.10f, 0.02f, loop: false);
                 }
-
-                SetCrownActive(false);
 
                 for (int i = 0; i < DawnRayShaftCount; i++)
                 {
-                    _dawnRayShafts[i] = CreateSoftSprite(Root.transform, $"DawnMoonrayShaft_{i}", Phase2VfxProceduralSprites.SoftColumn, 12 + i);
+                    _dawnRayShafts[i] = CreateLine(Root.transform, $"DawnExitRayShaft_{i}", 12 + i, 2.2f, 3.6f, loop: false);
                 }
 
-                _dawnExitBeaconSr = CreateSoftSprite(Root.transform, "DawnExitBeaconGlow", Phase2VfxProceduralSprites.SoftGlow, 15);
+                var exitLightGo = new GameObject("DawnExitBeaconLight");
+                exitLightGo.transform.SetParent(Root.transform, false);
+                _dawnExitLight = exitLightGo.AddComponent<Light2D>();
+                _dawnExitLight.lightType = Light2D.LightType.Point;
+                _dawnExitLight.color = DawnGoldRay;
+                _dawnExitLight.intensity = 0f;
+                _dawnExitLight.pointLightInnerRadius = 2.2f;
+                _dawnExitLight.pointLightOuterRadius = 8.5f;
+                _dawnExitLight.enabled = false;
             }
 
             public void UpdateFractureRays(Vector2 origin, float intensity01, float radiusScale, float seedShift)
@@ -806,52 +934,43 @@ namespace DeadCells.BossDeath
                 float ease = 1f - Mathf.Pow(1f - p, 2.2f);
                 float alpha = Mathf.Sin(p * Mathf.PI * 0.96f);
 
-                float colHeight = Mathf.Lerp(5.5f, 12.5f, ease);
-                float colCenterY = Mathf.Max(floorY + colHeight * 0.44f, apexPos.y + 1.8f);
-
-                if (_disintOuterColumnSr != null)
+                if (_disintColumnLine != null)
                 {
-                    _disintOuterColumnSr.enabled = alpha > 0.02f;
-                    _disintOuterColumnSr.transform.position = new Vector3(apexPos.x, colCenterY, 0f);
-                    _disintOuterColumnSr.transform.localScale = new Vector3(Mathf.Lerp(4.2f, 2.2f, p), colHeight, 1f);
-                    _disintOuterColumnSr.color = new Color(CrownCrimson.r, CrownCrimson.g, CrownCrimson.b, 0.34f * alpha);
-                }
-
-                if (_disintInnerColumnSr != null)
-                {
-                    _disintInnerColumnSr.enabled = alpha > 0.02f;
-                    _disintInnerColumnSr.transform.position = new Vector3(apexPos.x, colCenterY + 0.4f, 0f);
-                    _disintInnerColumnSr.transform.localScale = new Vector3(Mathf.Lerp(1.9f, 0.85f, p), colHeight * 0.92f, 1f);
-                    _disintInnerColumnSr.color = new Color(CrownTipGold.r, CrownTipGold.g, CrownTipGold.b, 0.44f * alpha);
-                }
-
-                if (_disintFloorGlowSr != null)
-                {
-                    _disintFloorGlowSr.enabled = alpha > 0.02f;
-                    _disintFloorGlowSr.transform.position = new Vector3(apexPos.x, floorY + 0.25f, 0f);
-                    _disintFloorGlowSr.transform.localScale = new Vector3(Mathf.Lerp(6.5f, 11.5f, ease), 2.2f, 1f);
-                    _disintFloorGlowSr.color = new Color(CrownGold.r, CrownGold.g, CrownGold.b, 0.38f * alpha);
+                    _disintColumnLine.enabled = alpha > 0.02f;
+                    if (_disintColumnLine.enabled)
+                    {
+                        float colTop = apexPos.y + Mathf.Lerp(3.5f, 9.5f, ease);
+                        _disintColumnLine.positionCount = 2;
+                        _disintColumnLine.SetPosition(0, new Vector3(apexPos.x, floorY + 0.15f, 0f));
+                        _disintColumnLine.SetPosition(1, new Vector3(apexPos.x, colTop, 0f));
+                        _disintColumnLine.startWidth = Mathf.Lerp(2.4f, 1.1f, p);
+                        _disintColumnLine.endWidth = Mathf.Lerp(1.2f, 0.45f, p);
+                        _disintColumnLine.startColor = new Color(CrownCrimson.r, CrownCrimson.g, CrownCrimson.b, 0.44f * alpha);
+                        _disintColumnLine.endColor = new Color(CrownTipGold.r, CrownTipGold.g, CrownTipGold.b, 0.06f * alpha);
+                    }
                 }
 
                 float ringA = (1f - p) * (1f - p);
-                if (_shatterRingSr != null)
+                if (_shatterRingLine != null)
                 {
-                    _shatterRingSr.enabled = ringA > 0.02f;
-                    float diam = Mathf.Lerp(1.6f, 10.2f, ease);
-                    _shatterRingSr.transform.position = new Vector3(apexPos.x, apexPos.y, 0f);
-                    _shatterRingSr.transform.localScale = new Vector3(diam, diam * 0.86f, 1f);
-                    Color c = Color.Lerp(CrownTipGold, CrownCrimson, p * 0.78f);
-                    c.a = 0.72f * ringA;
-                    _shatterRingSr.color = c;
-                }
+                    _shatterRingLine.enabled = ringA > 0.02f;
+                    if (_shatterRingLine.enabled)
+                    {
+                        float rx = Mathf.Lerp(0.8f, 5.1f, ease);
+                        float ry = rx * 0.86f;
+                        for (int i = 0; i < ShatterRingSegments; i++)
+                        {
+                            float angle = (i / (float)ShatterRingSegments) * Mathf.PI * 2f;
+                            _ringBuf[i] = new Vector3(apexPos.x + Mathf.Cos(angle) * rx, apexPos.y + Mathf.Sin(angle) * ry, 0f);
+                        }
 
-                if (_shatterCoreGlowSr != null)
-                {
-                    _shatterCoreGlowSr.enabled = ringA > 0.02f;
-                    float diam = Mathf.Lerp(2.4f, 6.2f, ease);
-                    _shatterCoreGlowSr.transform.position = new Vector3(apexPos.x, apexPos.y, 0f);
-                    _shatterCoreGlowSr.transform.localScale = new Vector3(diam, diam, 1f);
-                    _shatterCoreGlowSr.color = new Color(CrownWhiteGold.r, CrownWhiteGold.g, CrownWhiteGold.b, 0.56f * ringA);
+                        _shatterRingLine.positionCount = ShatterRingSegments;
+                        _shatterRingLine.SetPositions(_ringBuf);
+                        Color c = Color.Lerp(CrownTipGold, CrownCrimson, p * 0.78f);
+                        c.a = 0.78f * ringA;
+                        _shatterRingLine.startColor = c;
+                        _shatterRingLine.endColor = c;
+                    }
                 }
 
                 for (int i = 0; i < EmberStreakCount; i++)
@@ -875,11 +994,8 @@ namespace DeadCells.BossDeath
 
             public void HideDisintegrationColumn()
             {
-                if (_disintOuterColumnSr != null) _disintOuterColumnSr.enabled = false;
-                if (_disintInnerColumnSr != null) _disintInnerColumnSr.enabled = false;
-                if (_disintFloorGlowSr != null) _disintFloorGlowSr.enabled = false;
-                if (_shatterRingSr != null) _shatterRingSr.enabled = false;
-                if (_shatterCoreGlowSr != null) _shatterCoreGlowSr.enabled = false;
+                if (_disintColumnLine != null) _disintColumnLine.enabled = false;
+                if (_shatterRingLine != null) _shatterRingLine.enabled = false;
                 for (int i = 0; i < _emberStreaks.Length; i++)
                 {
                     if (_emberStreaks[i] != null) _emberStreaks[i].enabled = false;
@@ -888,101 +1004,83 @@ namespace DeadCells.BossDeath
 
             public void BeginStormCrownDrop(Vector2 startPos, Vector2 restPos)
             {
-                if (Root == null) return;
-                SetCrownActive(true);
+                if (Root == null || _crownRoot == null || _crownSpriteRenderer == null) return;
                 _crownRoot.position = new Vector3(startPos.x, startPos.y, 0f);
                 _crownRoot.rotation = Quaternion.identity;
                 _crownRoot.localScale = Vector3.one;
-                _crownLeftHalf.localPosition = Vector3.zero;
-                _crownRightHalf.localPosition = Vector3.zero;
-                _crownLeftHalf.localRotation = Quaternion.identity;
-                _crownRightHalf.localRotation = Quaternion.identity;
-                ApplyCrownAlpha(1f, emberFlash: 0f);
+                SetCrownFrame(0);
+                ApplyCrownDissolve(0f, 1f);
+                _crownSpriteRenderer.enabled = true;
             }
 
             public void UpdateStormCrownDrop(Vector2 startPos, Vector2 restPos, float floorY, float progress)
             {
-                if (Root == null || _crownRoot == null) return;
+                if (Root == null || _crownRoot == null || _crownSpriteRenderer == null) return;
                 float p = Mathf.Clamp01(progress);
 
-                // Phase 1 (0.00..0.32): Full 360-degree gravity tumble from altarApex -> FloorY + 0.30f (lands UPRIGHT!)
-                // Phase 2 (0.32..0.56): Single crisp stone bounce + impact dust/sparks, settling upright-canted (-16 deg)
-                // Phase 3 (0.56..0.78): Crack into two halves with golden fracture seam
-                // Phase 4 (0.78..1.00): Dissolve to rising golden ash motes
-                Vector2 crownPos = restPos;
-                float rotDeg = -16f;
-                float splitDist = 0f;
-                float splitTiltDeg = 0f;
-                float crownAlpha = 1f;
-                float crownScale = 1f;
-                float emberFlash = 0f;
-
-                if (p < 0.32f)
+                // 0.00..0.32 (t=3.25..3.65s): Gravity tumble to FloorY, frame 0 (intact)
+                // 0.32..0.56 (t=3.65..3.95s): Floor impact bounce + sparks, frame 1
+                // 0.56..0.72 (t=3.95..4.15s): Crack (frame 2 -> 3) & dissolve _DissolveAmount 0 -> 1
+                // 0.72..1.00 (t=4.15..4.50s): 0.35s Ma stillness — crown vanished, zero FX!
+                if (p >= CrownVanishProgress)
                 {
-                    float u = p / 0.32f;
+                    HideStormCrownProp();
+                    return;
+                }
+
+                Vector2 crownPos = restPos;
+                float rotDeg = -14f;
+                float dissolve = 0f;
+                float alpha = 1f;
+                int frameIndex = 0;
+
+                if (p < CrownImpactProgress)
+                {
+                    float u = p / CrownImpactProgress;
                     crownPos = new Vector2(
                         Mathf.Lerp(startPos.x, restPos.x, u),
                         Mathf.Lerp(startPos.y, restPos.y, u * u));
                     rotDeg = Mathf.Lerp(0f, -342f, u);
+                    frameIndex = 0;
                     HideImpactSparks();
                     if (_crownCrackSeam != null) _crownCrackSeam.enabled = false;
-                    if (_crownFloorGlowSr != null) _crownFloorGlowSr.enabled = false;
                 }
-                else if (p < 0.56f)
+                else if (p < CrownCrackProgress)
                 {
-                    float u = (p - 0.32f) / 0.24f;
-                    float bounceY = 4f * u * (1f - u) * 0.62f;
-                    crownPos = new Vector2(restPos.x + Mathf.Sin(u * Mathf.PI * 0.5f) * 0.12f, restPos.y + bounceY);
-                    rotDeg = Mathf.Lerp(-342f, -376f, u); // settles at -16 deg upright canted!
-                    emberFlash = (1f - u) * 0.28f;
+                    float u = (p - CrownImpactProgress) / (CrownCrackProgress - CrownImpactProgress);
+                    float bounceY = 4f * u * (1f - u) * 0.52f;
+                    crownPos = new Vector2(restPos.x + Mathf.Sin(u * Mathf.PI * 0.5f) * 0.10f, restPos.y + bounceY);
+                    rotDeg = Mathf.Lerp(-342f, -374f, u);
+                    frameIndex = 1;
                     UpdateCrownImpactSparks(new Vector2(restPos.x, floorY + 0.06f), u);
-                    UpdateCrownFloorGlow(new Vector2(restPos.x, floorY + 0.10f), Mathf.Lerp(1.6f, 3.2f, u), (1f - u) * 0.56f);
                     if (_crownCrackSeam != null) _crownCrackSeam.enabled = false;
-                }
-                else if (p < 0.78f)
-                {
-                    float u = (p - 0.56f) / 0.22f;
-                    float easeCrack = 1f - Mathf.Pow(1f - u, 2f);
-                    crownPos = new Vector2(restPos.x + 0.12f, restPos.y);
-                    rotDeg = -16f;
-                    splitDist = Mathf.Lerp(0f, 0.28f, easeCrack);
-                    splitTiltDeg = Mathf.Lerp(0f, 14f, easeCrack);
-                    emberFlash = Mathf.Sin(u * Mathf.PI) * 0.45f;
-                    HideImpactSparks();
-                    UpdateCrownCrackSeam(crownPos, u);
-                    UpdateCrownFloorGlow(new Vector2(crownPos.x, floorY + 0.10f), Mathf.Lerp(2.0f, 3.4f, u), Mathf.Sin(u * Mathf.PI) * 0.52f);
                 }
                 else
                 {
-                    float u = (p - 0.78f) / 0.22f;
-                    crownPos = new Vector2(restPos.x + 0.12f, restPos.y);
-                    rotDeg = -16f;
-                    splitDist = Mathf.Lerp(0.28f, 0.42f, u);
-                    splitTiltDeg = Mathf.Lerp(14f, 22f, u);
-                    crownAlpha = (1f - u) * (1f - u);
-                    crownScale = Mathf.Lerp(1f, 0.76f, u);
+                    float u = (p - CrownCrackProgress) / (CrownVanishProgress - CrownCrackProgress);
+                    crownPos = new Vector2(restPos.x + 0.10f, restPos.y);
+                    rotDeg = -14f;
+                    frameIndex = u < 0.45f ? 2 : 3;
+                    dissolve = Mathf.Clamp01(u);
+                    alpha = 1f - u * u;
                     HideImpactSparks();
-                    if (_crownCrackSeam != null) _crownCrackSeam.enabled = false;
-                    UpdateCrownFloorGlow(new Vector2(crownPos.x, floorY + 0.10f), 2.8f, crownAlpha * 0.36f);
+                    UpdateCrownCrackSeam(crownPos, 1f - u);
                     UpdateCrownAshMotes(crownPos, floorY, u);
                 }
 
                 _crownRoot.position = new Vector3(crownPos.x, crownPos.y, 0f);
                 _crownRoot.rotation = Quaternion.Euler(0f, 0f, rotDeg);
-                _crownRoot.localScale = new Vector3(crownScale, crownScale, 1f);
-                _crownLeftHalf.localPosition = new Vector3(-splitDist, 0f, 0f);
-                _crownRightHalf.localPosition = new Vector3(splitDist, 0f, 0f);
-                _crownLeftHalf.localRotation = Quaternion.Euler(0f, 0f, splitTiltDeg);
-                _crownRightHalf.localRotation = Quaternion.Euler(0f, 0f, -splitTiltDeg);
-                ApplyCrownAlpha(crownAlpha, emberFlash);
+                _crownRoot.localScale = Vector3.one;
+                SetCrownFrame(frameIndex);
+                ApplyCrownDissolve(dissolve, alpha);
+                _crownSpriteRenderer.enabled = alpha > 0.02f;
             }
 
             public void HideStormCrownProp()
             {
-                SetCrownActive(false);
+                if (_crownSpriteRenderer != null) _crownSpriteRenderer.enabled = false;
                 HideImpactSparks();
                 if (_crownCrackSeam != null) _crownCrackSeam.enabled = false;
-                if (_crownFloorGlowSr != null) _crownFloorGlowSr.enabled = false;
                 for (int i = 0; i < _emberStreaks.Length; i++)
                 {
                     if (_emberStreaks[i] != null) _emberStreaks[i].enabled = false;
@@ -996,39 +1094,38 @@ namespace DeadCells.BossDeath
                 float baseAlpha = t * Mathf.Clamp01(alphaScale);
                 bool show = baseAlpha > 0.01f;
 
-                // 3 staggered feathered additive god-ray shafts (SoftColumn) descending at -18 deg toward unlocked DAExit
-                float[] xOffsets = { -4.2f, -1.6f, 0.8f };
-                float[] widths = { 2.8f, 3.8f, 2.4f };
-                float[] alphas = { 0.20f, 0.26f, 0.18f };
-                float[] angles = { -16f, -18f, -20f };
+                float[] xOffsets = { -4.4f, -1.8f, 0.5f };
+                float[] topWidths = { 1.8f, 2.5f, 1.6f };
+                float[] botWidths = { 3.2f, 4.4f, 2.8f };
+                float[] alphas = { 0.24f, 0.34f, 0.24f };
 
                 for (int i = 0; i < DawnRayShaftCount; i++)
                 {
-                    SpriteRenderer sr = _dawnRayShafts[i];
-                    if (sr == null) continue;
-                    sr.enabled = show;
+                    LineRenderer lr = _dawnRayShafts[i];
+                    if (lr == null) continue;
+                    lr.enabled = show;
                     if (!show) continue;
 
-                    float w = widths[i] * Mathf.Lerp(0.55f, 1.15f, t);
-                    float h = 16.5f;
-                    sr.transform.position = new Vector3(exitBasePos.x + xOffsets[i], floorY + 6.8f, 0f);
-                    sr.transform.rotation = Quaternion.Euler(0f, 0f, angles[i]);
-                    sr.transform.localScale = new Vector3(w, h, 1f);
-                    Color rayColor = i == 2 ? DawnGoldRay : Color.Lerp(DawnMoonRay, DawnGoldRay, i * 0.25f);
-                    rayColor.a = alphas[i] * baseAlpha;
-                    sr.color = rayColor;
+                    float scaleW = Mathf.Lerp(0.55f, 1.15f, t);
+                    float baseX = exitBasePos.x + xOffsets[i];
+                    lr.positionCount = 2;
+                    lr.SetPosition(0, new Vector3(baseX - 4.4f, floorY + 14.5f, 0f));
+                    lr.SetPosition(1, new Vector3(baseX, floorY + 0.1f, 0f));
+                    lr.startWidth = topWidths[i] * scaleW;
+                    lr.endWidth = botWidths[i] * scaleW;
+                    Color rayColor = i == 2 ? DawnGoldRay : Color.Lerp(DawnMoonRay, DawnGoldRay, 0.35f + i * 0.25f);
+                    lr.startColor = new Color(rayColor.r, rayColor.g, rayColor.b, 0.04f * baseAlpha);
+                    lr.endColor = new Color(rayColor.r, rayColor.g, rayColor.b, alphas[i] * baseAlpha);
                 }
 
-                // Soft warm golden beacon halo framing the unlocked DAExit archway
-                if (_dawnExitBeaconSr != null)
+                if (_dawnExitLight != null)
                 {
-                    _dawnExitBeaconSr.enabled = show;
+                    _dawnExitLight.enabled = show;
                     if (show)
                     {
-                        float haloSize = Mathf.Lerp(3.2f, 5.8f, t);
-                        _dawnExitBeaconSr.transform.position = new Vector3(exitBasePos.x - 0.5f, floorY + 2.1f, 0f);
-                        _dawnExitBeaconSr.transform.localScale = new Vector3(haloSize, haloSize * 0.92f, 1f);
-                        _dawnExitBeaconSr.color = new Color(DawnGoldRay.r, DawnGoldRay.g, DawnGoldRay.b, 0.34f * baseAlpha);
+                        _dawnExitLight.transform.position = new Vector3(exitBasePos.x - 1.2f, floorY + 2.4f, 0f);
+                        _dawnExitLight.color = Color.Lerp(DawnMoonRay, DawnGoldRay, 0.65f);
+                        _dawnExitLight.intensity = 1.85f * baseAlpha;
                     }
                 }
             }
@@ -1040,85 +1137,35 @@ namespace DeadCells.BossDeath
                     DestroySafe(Root);
                     Root = null;
                 }
-
-                DestroySafe(_leftCrownMesh);
-                DestroySafe(_rightCrownMesh);
-                DestroySafe(_gemMesh);
-                DestroySafe(_ownedSpriteMat);
             }
 
-            private void SetCrownActive(bool active)
+            private void SetCrownFrame(int frameIndex)
             {
-                if (_crownLeftRenderer != null) _crownLeftRenderer.enabled = active;
-                if (_crownRightRenderer != null) _crownRightRenderer.enabled = active;
-                if (_crownGemRenderer != null) _crownGemRenderer.enabled = active;
-                if (_crownLeftBacking != null) _crownLeftBacking.enabled = active;
-                if (_crownRightBacking != null) _crownRightBacking.enabled = active;
-                if (_crownLeftRim != null) _crownLeftRim.enabled = active;
-                if (_crownRightRim != null) _crownRightRim.enabled = active;
+                if (_crownSpriteRenderer == null || _crownFrames.Length == 0)
+                {
+                    return;
+                }
+
+                int clamped = Mathf.Clamp(frameIndex, 0, _crownFrames.Length - 1);
+                Sprite sprite = _crownFrames[clamped];
+                if (sprite != null)
+                {
+                    _crownSpriteRenderer.sprite = sprite;
+                }
             }
 
-            private void ApplyCrownAlpha(float alpha01, float emberFlash)
+            private void ApplyCrownDissolve(float dissolveAmount, float alpha)
             {
-                float a = Mathf.Clamp01(alpha01);
-                bool show = a > 0.02f;
-                SetCrownActive(show);
-                if (!show) return;
-
-                for (int i = 0; i < _leftCrownBaseColors.Length; i++)
+                if (_crownSpriteRenderer == null)
                 {
-                    Color c = Color.Lerp(_leftCrownBaseColors[i], CrownTipGold, emberFlash * 0.45f);
-                    c.a = a;
-                    _leftCrownColors[i] = c;
-                }
-                _leftCrownMesh.colors = _leftCrownColors;
-
-                for (int i = 0; i < _rightCrownBaseColors.Length; i++)
-                {
-                    Color c = Color.Lerp(_rightCrownBaseColors[i], CrownTipGold, emberFlash * 0.45f);
-                    c.a = a;
-                    _rightCrownColors[i] = c;
-                }
-                _rightCrownMesh.colors = _rightCrownColors;
-
-                // Blazing ruby-crimson Storm-Core jewel at crown center
-                Color gemEdge = new Color(CrownCrimson.r, CrownCrimson.g, CrownCrimson.b, a);
-                Color gemCore = Color.Lerp(new Color(1.0f, 0.36f, 0.24f, a), CrownTipGold, emberFlash * 0.55f);
-                gemCore.a = a;
-                _gemColors[0] = gemEdge;
-                _gemColors[1] = gemCore;
-                _gemColors[2] = gemCore;
-                _gemColors[3] = gemEdge;
-                _gemMesh.colors = _gemColors;
-
-                Color backCol = new Color(CrownObsidianRim.r, CrownObsidianRim.g, CrownObsidianRim.b, 0.92f * a);
-                if (_crownLeftBacking != null)
-                {
-                    _crownLeftBacking.startColor = backCol;
-                    _crownLeftBacking.endColor = backCol;
+                    return;
                 }
 
-                if (_crownRightBacking != null)
-                {
-                    _crownRightBacking.startColor = backCol;
-                    _crownRightBacking.endColor = backCol;
-                }
-
-                Color rimStart = Color.Lerp(CrownTipGold, CrownWhiteGold, emberFlash * 0.5f);
-                Color rimEnd = Color.Lerp(CrownCrimson, CrownGold, 0.35f + emberFlash * 0.35f);
-                rimStart.a = 0.98f * a;
-                rimEnd.a = 0.92f * a;
-                if (_crownLeftRim != null)
-                {
-                    _crownLeftRim.startColor = rimStart;
-                    _crownLeftRim.endColor = rimEnd;
-                }
-
-                if (_crownRightRim != null)
-                {
-                    _crownRightRim.startColor = rimStart;
-                    _crownRightRim.endColor = rimEnd;
-                }
+                _crownSpriteRenderer.color = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha));
+                _crownSpriteRenderer.GetPropertyBlock(_crownMpb);
+                _crownMpb.SetFloat(DissolveAmountPropertyId, Mathf.Clamp01(dissolveAmount));
+                _crownMpb.SetFloat(VerticalBiasPropertyId, 0.55f);
+                _crownSpriteRenderer.SetPropertyBlock(_crownMpb);
             }
 
             private void UpdateCrownImpactSparks(Vector2 floorPos, float u01)
@@ -1159,28 +1206,18 @@ namespace DeadCells.BossDeath
                 }
             }
 
-            private void UpdateCrownCrackSeam(Vector2 crownPos, float u01)
+            private void UpdateCrownCrackSeam(Vector2 crownPos, float intensity)
             {
                 if (_crownCrackSeam == null) return;
-                float a = Mathf.Sin(Mathf.Clamp01(u01) * Mathf.PI);
+                float a = Mathf.Clamp01(intensity);
                 _crownCrackSeam.enabled = a > 0.02f;
                 _crownCrackSeam.positionCount = 4;
-                _crownCrackSeam.SetPosition(0, new Vector3(crownPos.x, crownPos.y - 0.30f, 0f));
-                _crownCrackSeam.SetPosition(1, new Vector3(crownPos.x + 0.07f, crownPos.y + 0.06f, 0f));
-                _crownCrackSeam.SetPosition(2, new Vector3(crownPos.x - 0.06f, crownPos.y + 0.42f, 0f));
-                _crownCrackSeam.SetPosition(3, new Vector3(crownPos.x + 0.02f, crownPos.y + 0.85f, 0f));
+                _crownCrackSeam.SetPosition(0, new Vector3(crownPos.x, crownPos.y + 0.05f, 0f));
+                _crownCrackSeam.SetPosition(1, new Vector3(crownPos.x + 0.06f, crownPos.y + 0.40f, 0f));
+                _crownCrackSeam.SetPosition(2, new Vector3(crownPos.x - 0.05f, crownPos.y + 0.80f, 0f));
+                _crownCrackSeam.SetPosition(3, new Vector3(crownPos.x + 0.02f, crownPos.y + 1.25f, 0f));
                 _crownCrackSeam.startColor = new Color(CrownTipGold.r, CrownTipGold.g, CrownTipGold.b, a);
                 _crownCrackSeam.endColor = new Color(CrownCrimson.r, CrownCrimson.g, CrownCrimson.b, 0.35f * a);
-            }
-
-            private void UpdateCrownFloorGlow(Vector2 floorPos, float width, float alpha)
-            {
-                if (_crownFloorGlowSr == null) return;
-                float a = Mathf.Clamp01(alpha);
-                _crownFloorGlowSr.enabled = a > 0.02f;
-                _crownFloorGlowSr.transform.position = new Vector3(floorPos.x, floorPos.y, 0f);
-                _crownFloorGlowSr.transform.localScale = new Vector3(width, width * 0.28f, 1f);
-                _crownFloorGlowSr.color = new Color(CrownGold.r, CrownGold.g, CrownGold.b, a);
             }
 
             private void UpdateCrownAshMotes(Vector2 crownPos, float floorY, float u01)
@@ -1205,158 +1242,32 @@ namespace DeadCells.BossDeath
                 }
             }
 
-            private SpriteRenderer CreateSoftSprite(Transform parent, string name, Sprite sprite, int sortingOrder)
-            {
-                var go = new GameObject(name);
-                go.transform.SetParent(parent, false);
-                SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
-                sr.sprite = sprite;
-                sr.sharedMaterial = _lineMat;
-                sr.sortingLayerName = "VFX";
-                sr.sortingOrder = sortingOrder;
-                sr.enabled = false;
-                return sr;
-            }
-
             private LineRenderer CreateLine(
                 Transform parent,
                 string name,
                 int sortingOrder,
                 float startWidth,
                 float endWidth,
-                bool loop,
-                bool worldSpace,
-                bool useSpriteMat = false)
+                bool loop)
             {
                 var go = new GameObject(name);
                 go.transform.SetParent(parent, false);
                 LineRenderer lr = go.AddComponent<LineRenderer>();
-                lr.useWorldSpace = worldSpace;
+                lr.useWorldSpace = true;
                 lr.loop = loop;
-                lr.numCapVertices = 2;
-                lr.numCornerVertices = 2;
+                lr.numCapVertices = 0;
+                lr.numCornerVertices = 0;
                 lr.startWidth = startWidth;
                 lr.endWidth = endWidth;
                 lr.sortingLayerName = "VFX";
                 lr.sortingOrder = sortingOrder;
-                lr.sharedMaterial = useSpriteMat && _ownedSpriteMat != null ? _ownedSpriteMat : _lineMat;
+                if (_lineMat != null)
+                {
+                    lr.sharedMaterial = _lineMat;
+                }
+
                 lr.enabled = false;
                 return lr;
-            }
-
-            private void ConfigureCrownHalfRim(LineRenderer lr, bool isRight, bool useSpriteMat = false)
-            {
-                if (lr == null) return;
-                lr.sharedMaterial = useSpriteMat && _ownedSpriteMat != null ? _ownedSpriteMat : _lineMat;
-                float s = isRight ? 1f : -1f;
-                Vector3[] pts =
-                {
-                    new Vector3(0f, -0.26f, 0f),
-                    new Vector3(s * 0.66f, -0.26f, 0f),
-                    new Vector3(s * 0.78f, 0.36f, 0f),
-                    new Vector3(s * 0.48f, 0.04f, 0f),
-                    new Vector3(s * 0.36f, 0.56f, 0f),
-                    new Vector3(s * 0.14f, 0.12f, 0f),
-                    new Vector3(0f, 0.72f, 0f)
-                };
-                lr.positionCount = pts.Length;
-                lr.SetPositions(pts);
-            }
-
-            private static Mesh BuildCrownHalfMesh(bool isRight, out Color[] baseColors)
-            {
-                float s = isRight ? 1f : -1f;
-                var verts = new[]
-                {
-                    new Vector3(0f, -0.26f, 0f),       // 0 bottom center
-                    new Vector3(s * 0.66f, -0.26f, 0f),// 1 bottom outer
-                    new Vector3(s * 0.60f, 0.06f, 0f), // 2 mid outer
-                    new Vector3(s * 0.78f, 0.36f, 0f), // 3 outer prong tip
-                    new Vector3(s * 0.48f, 0.04f, 0f), // 4 valley 1
-                    new Vector3(s * 0.36f, 0.56f, 0f), // 5 mid prong tip
-                    new Vector3(s * 0.14f, 0.12f, 0f), // 6 valley 2
-                    new Vector3(0f, 0.72f, 0f),        // 7 center crown spire tip
-                    new Vector3(0f, 0.06f, 0f)         // 8 inner band center
-                };
-
-                // Rich forged crimson-iron base -> deep burnished metallic gold -> molten gold prong tips
-                baseColors = new[]
-                {
-                    CrownIronCore,
-                    CrownIronCore,
-                    CrownDeepGold,
-                    CrownTipGold,
-                    CrownDeepGold,
-                    CrownTipGold,
-                    CrownGold,
-                    CrownTipGold,
-                    CrownGold
-                };
-
-                int[] tris = isRight
-                    ? new[]
-                    {
-                        0, 8, 2,
-                        0, 2, 1,
-                        2, 4, 3,
-                        8, 4, 2,
-                        8, 6, 4,
-                        4, 6, 5,
-                        8, 7, 6
-                    }
-                    : new[]
-                    {
-                        0, 2, 8,
-                        0, 1, 2,
-                        2, 3, 4,
-                        8, 2, 4,
-                        8, 4, 6,
-                        4, 5, 6,
-                        8, 6, 7
-                    };
-
-                var mesh = new Mesh { name = isRight ? "StormCrownRightMesh" : "StormCrownLeftMesh" };
-                mesh.vertices = verts;
-                mesh.triangles = tris;
-                mesh.colors = baseColors;
-                mesh.RecalculateBounds();
-                return mesh;
-            }
-
-            private static Mesh BuildDiamondMesh(float halfW, float halfH)
-            {
-                var mesh = new Mesh { name = "StormCrownGemMesh" };
-                mesh.vertices = new[]
-                {
-                    new Vector3(0f, -halfH, 0f),
-                    new Vector3(halfW, 0f, 0f),
-                    new Vector3(0f, halfH, 0f),
-                    new Vector3(-halfW, 0f, 0f)
-                };
-                mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
-                mesh.colors = new[] { CrownCrimson, CrownTipGold, CrownTipGold, CrownCrimson };
-                mesh.RecalculateBounds();
-                return mesh;
-            }
-
-            private static MeshRenderer CreateMeshChild(Transform parent, string name, Mesh mesh, Material mat, int sortingOrder)
-            {
-                var go = new GameObject(name);
-                go.transform.SetParent(parent, false);
-                return AttachMeshRenderer(go, mesh, mat, sortingOrder);
-            }
-
-            private static MeshRenderer AttachMeshRenderer(GameObject go, Mesh mesh, Material mat, int sortingOrder)
-            {
-                MeshFilter mf = go.AddComponent<MeshFilter>();
-                mf.sharedMesh = mesh;
-                MeshRenderer mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = mat;
-                mr.sortingLayerName = "VFX";
-                mr.sortingOrder = sortingOrder;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                mr.receiveShadows = false;
-                return mr;
             }
 
             private static void DestroySafe(UnityEngine.Object obj)
