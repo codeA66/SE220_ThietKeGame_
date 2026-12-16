@@ -112,7 +112,7 @@ namespace DeadCells.Player.StateMachine.States
             if (Ctx.IsWallJumpHorizontalLocked)
                 return;
             Ctx.FaceInput();
-            Ctx.SetHorizontalVelocity(Ctx.Input.MoveX * Ctx.Config.AirSpeed);
+            Ctx.SetHorizontalVelocity(Ctx.Input.MoveX * Ctx.Config.AirSpeed + Ctx.ExternalPushVelocityX);
         }
     }
 }

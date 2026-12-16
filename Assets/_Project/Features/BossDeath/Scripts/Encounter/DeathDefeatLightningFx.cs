@@ -1,4 +1,5 @@
 using DeadCells.Combat;
+using DeadCells.Core;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
@@ -116,6 +117,11 @@ namespace DeadCells.BossDeath
 
         private void Update()
         {
+            if (MenuPauseState.IsPaused)
+            {
+                return;
+            }
+
             if (_active)
             {
                 TickUnscaled(Time.unscaledDeltaTime);

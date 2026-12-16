@@ -1,3 +1,4 @@
+using DeadCells.Core;
 using UnityEngine;
 
 namespace DeadCells.Combat
@@ -16,7 +17,7 @@ namespace DeadCells.Combat
         private bool _isActive;
         private int _menuPauseCount;
 
-        public bool IsMenuPaused => _menuPauseCount > 0;
+        public bool IsMenuPaused => _menuPauseCount > 0 || MenuPauseState.IsPaused;
 
         public void Trigger(float duration)
         {
@@ -78,7 +79,7 @@ namespace DeadCells.Combat
         private void OnDisable()
         {
             if (_isActive || _menuPauseCount > 0)
-                Time.timeScale = 1f;
+                Time.timeScale = MenuPauseState.IsPaused ? 0f : 1f;
             _resumeAt = -1f;
             _slowUntil = -1f;
             _slowScale = 1f;
@@ -89,7 +90,7 @@ namespace DeadCells.Combat
         private void ApplyTimeScale()
         {
             float now = Time.unscaledTime;
-            if (_menuPauseCount > 0 || now < _resumeAt)
+            if (IsMenuPaused || now < _resumeAt)
                 Time.timeScale = 0f;
             else if (now < _slowUntil)
                 Time.timeScale = _slowScale;

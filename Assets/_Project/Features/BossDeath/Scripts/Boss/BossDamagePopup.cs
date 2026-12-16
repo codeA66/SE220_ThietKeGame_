@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DeadCells.Core;
 using DeadCells.HUD;
 using UnityEngine;
 
@@ -131,6 +132,11 @@ namespace DeadCells.BossDeath
 
         private void Update()
         {
+            if (MenuPauseState.IsPaused)
+            {
+                return;
+            }
+
             StepPopup(Time.unscaledDeltaTime);
         }
 

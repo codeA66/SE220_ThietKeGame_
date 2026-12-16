@@ -41,13 +41,16 @@ namespace DeadCells.NhaGiamGiengChuong
         private bool _subscribed;
         private bool _isReloadingScene;
         private bool _holdingReloadTimeFreeze;
+        private bool _holdsGlobalPauseLease;
+        private bool _holdsHitStopPause;
 
         public bool IsPaused => _isPaused;
         public bool CanPause =>
             !_isReloadingScene &&
             ((_run != null && _run.IsPlaying) || (_run == null && _runSession != null && !_runSession.IsEnded)) &&
             (_player == null ||
-             ((_player.RunStats == null || !_player.RunStats.IsChoosing) &&
+             ((_player.Health == null || _player.Health.IsAlive) &&
+              (_player.RunStats == null || !_player.RunStats.IsChoosing) &&
               !_player.IsInScriptedSequence &&
               !_player.IsInForcedLock));
 
@@ -102,6 +105,9 @@ namespace DeadCells.NhaGiamGiengChuong
             PlayerInputReader playerInput,
             HitStop hitStop)
         {
+            if (_isPaused)
+                AudioSettingsService.SetPauseDucked(false);
+            ReleaseMenuTimeFreeze();
             Unsubscribe();
             DestroyRuntimeCanvasIfOwned();
             _run = null;
@@ -132,6 +138,9 @@ namespace DeadCells.NhaGiamGiengChuong
             Button restartButton,
             Button quitButton)
         {
+            if (_isPaused)
+                AudioSettingsService.SetPauseDucked(false);
+            ReleaseMenuTimeFreeze();
             Unsubscribe();
             DestroyRuntimeCanvasIfOwned();
             _run = run;
@@ -174,7 +183,7 @@ namespace DeadCells.NhaGiamGiengChuong
         private void OnDestroy()
         {
             Unsubscribe();
-            if (_isPaused || _holdingReloadTimeFreeze)
+            if (_isPaused || _holdingReloadTimeFreeze || _holdsGlobalPauseLease)
             {
                 bool wasPaused = _isPaused;
                 _isPaused = false;
@@ -182,12 +191,17 @@ namespace DeadCells.NhaGiamGiengChuong
                 if (wasPaused)
                     AudioSettingsService.SetPauseDucked(false);
                 ReleaseMenuTimeFreeze();
+                bool isAlive = _player == null || _player.Health == null || _player.Health.IsAlive;
+                bool playerAllowsInput = _player == null ||
+                    (isAlive && !_player.IsInScriptedSequence && !_player.IsInForcedLock);
                 bool runAllowsInput = !_isReloadingScene && (_run != null
                     ? (_run.IsPlaying && !_run.GameplayLocked)
                     : (_runSession == null || !_runSession.IsEnded));
                 if (wasPaused &&
                     _playerInput != null &&
+                    !MenuPauseState.IsPaused &&
                     (_hitStop == null || !_hitStop.IsMenuPaused) &&
+                    playerAllowsInput &&
                     runAllowsInput)
                     _playerInput.enabled = true;
             }
@@ -252,11 +266,16 @@ namespace DeadCells.NhaGiamGiengChuong
                 _panelRoot.SetActive(false);
             ReleaseMenuTimeFreeze();
 
+            bool isAlive = _player == null || _player.Health == null || _player.Health.IsAlive;
+            bool playerAllowsInput = _player == null ||
+                (isAlive && !_player.IsInScriptedSequence && !_player.IsInForcedLock);
             bool runAllowsInput = !_isReloadingScene && (_run != null
                 ? (_run.IsPlaying && !_run.GameplayLocked)
                 : (_runSession == null || !_runSession.IsEnded));
             if (_playerInput != null &&
+                !MenuPauseState.IsPaused &&
                 (_hitStop == null || !_hitStop.IsMenuPaused) &&
+                playerAllowsInput &&
                 runAllowsInput)
                 _playerInput.enabled = true;
 
@@ -345,18 +364,50 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private void AcquireMenuTimeFreeze()
         {
-            if (_hitStop != null && _hitStop.isActiveAndEnabled)
-                _hitStop.SetMenuPaused(true);
-            else
-                Time.timeScale = 0f;
+            if (!_holdsGlobalPauseLease)
+            {
+                MenuPauseState.Acquire();
+                _holdsGlobalPauseLease = true;
+            }
+
+            if (!_holdsHitStopPause)
+            {
+                if (_hitStop != null && _hitStop.isActiveAndEnabled)
+                {
+                    _hitStop.SetMenuPaused(true);
+                    _holdsHitStopPause = true;
+                }
+                else
+                {
+                    Time.timeScale = 0f;
+                }
+            }
         }
 
         private void ReleaseMenuTimeFreeze()
         {
-            if (_hitStop != null && _hitStop.isActiveAndEnabled)
-                _hitStop.SetMenuPaused(false);
-            else
-                Time.timeScale = 1f;
+            bool heldGlobalLease = _holdsGlobalPauseLease;
+            if (_holdsGlobalPauseLease)
+            {
+                _holdsGlobalPauseLease = false;
+                MenuPauseState.Release();
+            }
+
+            if (_holdsHitStopPause)
+            {
+                _holdsHitStopPause = false;
+                if (_hitStop != null && _hitStop.isActiveAndEnabled)
+                    _hitStop.SetMenuPaused(false);
+                else if (!MenuPauseState.IsPaused)
+                    Time.timeScale = 1f;
+            }
+            else if (heldGlobalLease)
+            {
+                if (_hitStop != null && _hitStop.isActiveAndEnabled)
+                    _hitStop.SetMenuPaused(false);
+                else if (!MenuPauseState.IsPaused)
+                    Time.timeScale = 1f;
+            }
         }
 
         private void DestroyRuntimeCanvasIfOwned()

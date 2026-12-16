@@ -135,7 +135,7 @@ namespace DeadCells.BossDeath
             [SerializeField] private RhythmPairId _pairId;
             [SerializeField] private DeathPhase2SkillId _firstSkill;
             [SerializeField] private DeathPhase2SkillId _followUpSkill;
-            [SerializeField, Min(0.35f)] private float _breathGapSeconds = 0.38f;
+            [SerializeField, Min(0.38f)] private float _breathGapSeconds = 0.38f;
             [SerializeField, Min(1)] private int _selectionWeight = 1;
 
             public RhythmPairEntry() { }
@@ -150,7 +150,7 @@ namespace DeadCells.BossDeath
                 _pairId = pairId;
                 _firstSkill = firstSkill;
                 _followUpSkill = followUpSkill;
-                _breathGapSeconds = Mathf.Max(0.35f, breathGapSeconds);
+                _breathGapSeconds = Mathf.Max(0.38f, breathGapSeconds);
                 _selectionWeight = Mathf.Max(1, selectionWeight);
             }
 
@@ -194,6 +194,8 @@ namespace DeadCells.BossDeath
             [SerializeField] private AudioClip _supernovaChargeSfx;
             [SerializeField] private AudioClip _supernovaReleaseSfx;
             [SerializeField] private AudioClip _interruptStaggerSfx;
+            [SerializeField, Min(0.1f)] private float _overdriveQuantizeBarSeconds = 1.60f;
+            [SerializeField, Min(0f)] private float _phase2IntroDspScheduleLeadSeconds = 0.05f;
 
             public AudioClip EclipseIntroMusic => _eclipseIntroMusic;
             public AudioClip EclipseLoopMusic => _eclipseLoopMusic;
@@ -225,8 +227,17 @@ namespace DeadCells.BossDeath
             public AudioClip SupernovaChargeSfx => _supernovaChargeSfx;
             public AudioClip SupernovaReleaseSfx => _supernovaReleaseSfx;
             public AudioClip InterruptStaggerSfx => _interruptStaggerSfx;
+            public float OverdriveQuantizeBarSeconds => _overdriveQuantizeBarSeconds;
+            public float Phase2IntroDspScheduleLeadSeconds => _phase2IntroDspScheduleLeadSeconds;
 
 #if UNITY_EDITOR
+            public void SetEditorTimingKnobs(
+                float overdriveQuantizeBarSeconds,
+                float phase2IntroDspScheduleLeadSeconds)
+            {
+                _overdriveQuantizeBarSeconds = Mathf.Max(0.1f, overdriveQuantizeBarSeconds);
+                _phase2IntroDspScheduleLeadSeconds = Mathf.Max(0f, phase2IntroDspScheduleLeadSeconds);
+            }
             public void SetEditorMusicAndVo(
                 AudioClip eclipseIntroMusic,
                 AudioClip eclipseLoopMusic,
@@ -304,11 +315,30 @@ namespace DeadCells.BossDeath
             [SerializeField] private Material _lightningArcMaterial;
             [SerializeField] private Material _additiveMaterial;
             [SerializeField] private Material _shardsLutMaterial;
+            [SerializeField] private Material _fxAlphaMaterial;
+            [SerializeField] private Material _darkBackingMaterial;
+            [SerializeField] private Material _dashedRailMaterial;
+            [SerializeField] private Material _crownDissolveMaterial;
             [SerializeField] private VfxDefinition _lightningSparksVfx;
             [SerializeField] private VfxDefinition _dissolveAshVfx;
             [SerializeField] private VfxDefinition _trueShatterVfx;
             [SerializeField] private VfxDefinition _slashesVfx;
             [SerializeField] private VfxDefinition _telegraphsVfx;
+            [SerializeField] private VfxDefinition _diveSlamVfx;
+            [SerializeField] private VfxDefinition _crossSlashVfx;
+            [SerializeField] private VfxDefinition _overdriveWaveVfx;
+            [SerializeField] private Sprite[] _crownPropFrames = Array.Empty<Sprite>();
+            [SerializeField] private Sprite[] _vitalityRemnantFrames = Array.Empty<Sprite>();
+            [SerializeField] private Sprite[] _plasmaCrescentFrames = Array.Empty<Sprite>();
+            [SerializeField] private Sprite[] _groundShockwaveFrames = Array.Empty<Sprite>();
+            [SerializeField] private Sprite _telegraphChevronSprite;
+            [SerializeField] private Sprite _telegraphStarburstSprite;
+            [SerializeField] private Sprite _telegraphHatchedDiscSprite;
+            [SerializeField] private Sprite _telegraphSafeRingSprite;
+            [SerializeField] private Sprite _stormPipFrameSprite;
+            [SerializeField] private Sprite _stormPipFillSprite;
+            [SerializeField] private Sprite _stormPipGlowSprite;
+            [SerializeField] private Sprite _neutralFogBandSprite;
             [SerializeField] private Color _rimColorStage2A = new Color32(209, 47, 63, 255);     // #D12F3F
             [SerializeField] private Color _rimColorStage2B = new Color32(242, 71, 71, 255);     // #F24747
             [SerializeField] private Color _coreColorStage2A = new Color32(246, 159, 0, 255);    // #F69F00
@@ -319,11 +349,30 @@ namespace DeadCells.BossDeath
             public Material LightningArcMaterial => _lightningArcMaterial;
             public Material AdditiveMaterial => _additiveMaterial;
             public Material ShardsLutMaterial => _shardsLutMaterial;
+            public Material FxAlphaMaterial => _fxAlphaMaterial;
+            public Material DarkBackingMaterial => _darkBackingMaterial;
+            public Material DashedRailMaterial => _dashedRailMaterial;
+            public Material CrownDissolveMaterial => _crownDissolveMaterial;
             public VfxDefinition LightningSparksVfx => _lightningSparksVfx;
             public VfxDefinition DissolveAshVfx => _dissolveAshVfx;
             public VfxDefinition TrueShatterVfx => _trueShatterVfx;
             public VfxDefinition SlashesVfx => _slashesVfx;
             public VfxDefinition TelegraphsVfx => _telegraphsVfx;
+            public VfxDefinition DiveSlamVfx => _diveSlamVfx;
+            public VfxDefinition CrossSlashVfx => _crossSlashVfx;
+            public VfxDefinition OverdriveWaveVfx => _overdriveWaveVfx;
+            public Sprite[] CrownPropFrames => _crownPropFrames ?? Array.Empty<Sprite>();
+            public Sprite[] VitalityRemnantFrames => _vitalityRemnantFrames ?? Array.Empty<Sprite>();
+            public Sprite[] PlasmaCrescentFrames => _plasmaCrescentFrames ?? Array.Empty<Sprite>();
+            public Sprite[] GroundShockwaveFrames => _groundShockwaveFrames ?? Array.Empty<Sprite>();
+            public Sprite TelegraphChevronSprite => _telegraphChevronSprite;
+            public Sprite TelegraphStarburstSprite => _telegraphStarburstSprite;
+            public Sprite TelegraphHatchedDiscSprite => _telegraphHatchedDiscSprite;
+            public Sprite TelegraphSafeRingSprite => _telegraphSafeRingSprite;
+            public Sprite StormPipFrameSprite => _stormPipFrameSprite;
+            public Sprite StormPipFillSprite => _stormPipFillSprite;
+            public Sprite StormPipGlowSprite => _stormPipGlowSprite;
+            public Sprite NeutralFogBandSprite => _neutralFogBandSprite;
             public Color RimColorStage2A => _rimColorStage2A;
             public Color RimColorStage2B => _rimColorStage2B;
             public Color CoreColorStage2A => _coreColorStage2A;
@@ -351,6 +400,52 @@ namespace DeadCells.BossDeath
                 _trueShatterVfx = trueShatterVfx;
                 _slashesVfx = slashesVfx;
                 _telegraphsVfx = telegraphsVfx;
+            }
+
+            public void SetEditorExtendedVfxAndMaterials(
+                VfxDefinition diveSlamVfx,
+                VfxDefinition crossSlashVfx,
+                VfxDefinition overdriveWaveVfx,
+                Material fxAlphaMaterial,
+                Material darkBackingMaterial,
+                Material dashedRailMaterial,
+                Material crownDissolveMaterial)
+            {
+                _diveSlamVfx = diveSlamVfx;
+                _crossSlashVfx = crossSlashVfx;
+                _overdriveWaveVfx = overdriveWaveVfx;
+                _fxAlphaMaterial = fxAlphaMaterial;
+                _darkBackingMaterial = darkBackingMaterial;
+                _dashedRailMaterial = dashedRailMaterial;
+                _crownDissolveMaterial = crownDissolveMaterial;
+            }
+
+            public void SetEditorSprites(
+                Sprite[] crownPropFrames,
+                Sprite[] vitalityRemnantFrames,
+                Sprite[] plasmaCrescentFrames,
+                Sprite[] groundShockwaveFrames,
+                Sprite telegraphChevronSprite,
+                Sprite telegraphStarburstSprite,
+                Sprite telegraphHatchedDiscSprite,
+                Sprite telegraphSafeRingSprite,
+                Sprite stormPipFrameSprite,
+                Sprite stormPipFillSprite,
+                Sprite stormPipGlowSprite,
+                Sprite neutralFogBandSprite)
+            {
+                _crownPropFrames = crownPropFrames ?? Array.Empty<Sprite>();
+                _vitalityRemnantFrames = vitalityRemnantFrames ?? Array.Empty<Sprite>();
+                _plasmaCrescentFrames = plasmaCrescentFrames ?? Array.Empty<Sprite>();
+                _groundShockwaveFrames = groundShockwaveFrames ?? Array.Empty<Sprite>();
+                _telegraphChevronSprite = telegraphChevronSprite;
+                _telegraphStarburstSprite = telegraphStarburstSprite;
+                _telegraphHatchedDiscSprite = telegraphHatchedDiscSprite;
+                _telegraphSafeRingSprite = telegraphSafeRingSprite;
+                _stormPipFrameSprite = stormPipFrameSprite;
+                _stormPipFillSprite = stormPipFillSprite;
+                _stormPipGlowSprite = stormPipGlowSprite;
+                _neutralFogBandSprite = neutralFogBandSprite;
             }
 #endif
         }
@@ -400,7 +495,7 @@ namespace DeadCells.BossDeath
         [SerializeField, Min(0.5f)] private float _stormShardArcRangeUnits = 7.5f;
         [SerializeField, Min(1)] private int _stormShardArcDamage = 12;
         [SerializeField, Range(0f, 1f)] private float _rhythmPairChanceStage2B = 0.40f;
-        [SerializeField, Min(0.35f)] private float _rhythmPairBreathGapSeconds = 0.38f;
+        [SerializeField, Min(0.38f)] private float _rhythmPairBreathGapSeconds = 0.38f;
         [SerializeField, Min(0.1f)] private float _exhaustionLockMinSeconds = 0.60f;
         [SerializeField, Min(0.1f)] private float _exhaustionLockMaxSeconds = 0.75f;
         [SerializeField, Min(0.1f)] private float _overheatDurationSeconds = 1.60f;
@@ -636,7 +731,7 @@ namespace DeadCells.BossDeath
                     RhythmPairId.CrossToBlink,
                     DeathPhase2SkillId.P2_04_CrossRend,
                     DeathPhase2SkillId.P2_03_BlinkReap,
-                    breathGapSeconds: 0.35f,
+                    breathGapSeconds: 0.38f,
                     selectionWeight: 1),
                 new RhythmPairEntry(
                     RhythmPairId.BlinkToGuillotine,

@@ -1,3 +1,4 @@
+using DeadCells.Core;
 using UnityEngine;
 
 namespace DeadCells.BossDeath
@@ -69,6 +70,11 @@ namespace DeadCells.BossDeath
 
         private void LateUpdate()
         {
+            if (MenuPauseState.IsPaused)
+            {
+                return;
+            }
+
             SyncNow(Time.unscaledTime);
         }
 

@@ -3,6 +3,38 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Audio;
 
+namespace DeadCells.Core
+{
+    /// <summary>
+    /// Unified reference-counted menu pause authority shared across Core, CameraSystem, Combat,
+    /// Player, HUD, NhaGiamGiengChuong, and BossDeath without introducing cross-feature assembly cycles.
+    /// </summary>
+    public static class MenuPauseState
+    {
+        private static int s_leaseCount;
+
+        public static int LeaseCount => s_leaseCount;
+        public static bool IsPaused => s_leaseCount > 0;
+
+        public static void Acquire()
+        {
+            s_leaseCount++;
+        }
+
+        public static void Release()
+        {
+            if (s_leaseCount > 0)
+                s_leaseCount--;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetForDomainReload()
+        {
+            s_leaseCount = 0;
+        }
+    }
+}
+
 namespace DeadCells.Core.Audio
 {
     public enum AudioBus
@@ -92,6 +124,9 @@ namespace DeadCells.Core.Audio
         public const float PauseUiDuckMultiplier = 1f;
         public const float VoMusicDuckDecibels = -4f;
         public const float VoAmbienceDuckDecibels = -3f;
+        public const float DefaultHdrMusicDuckDecibels = -2.0f;
+        public const float DefaultHdrMusicDuckHoldSeconds = 0.18f;
+        public const float DefaultHdrMusicDuckReleaseSeconds = 0.14f;
 
         private static readonly Dictionary<AudioBus, AudioMixerGroup> s_groupCache = new();
         private static AudioMixer s_mixer;
@@ -107,6 +142,10 @@ namespace DeadCells.Core.Audio
         private static bool s_isMuted;
         private static bool s_isPauseDucked;
         private static float s_voDuckNormalized;
+        private static float s_hdrMusicDuckDb;
+        private static float s_hdrHoldRemaining;
+        private static float s_hdrReleaseRemaining;
+        private static float s_hdrReleaseStartDb;
         private static bool s_captionsEnabled;
         private static bool s_monoDownmix;
         private static bool s_userGestureUnlocked;
@@ -159,6 +198,7 @@ namespace DeadCells.Core.Audio
 
         public static bool IsPauseDucked => s_isPauseDucked;
         public static float VoDuckNormalized => s_voDuckNormalized;
+        public static float HdrMusicDuckDecibels => s_hdrMusicDuckDb;
 
         public static bool CaptionsEnabled
         {
@@ -221,6 +261,10 @@ namespace DeadCells.Core.Audio
             s_isMuted = false;
             s_isPauseDucked = false;
             s_voDuckNormalized = 0f;
+            s_hdrMusicDuckDb = 0f;
+            s_hdrHoldRemaining = 0f;
+            s_hdrReleaseRemaining = 0f;
+            s_hdrReleaseStartDb = 0f;
             s_captionsEnabled = false;
             s_monoDownmix = false;
             s_userGestureUnlocked = false;
@@ -282,6 +326,10 @@ namespace DeadCells.Core.Audio
             s_isMuted = false;
             s_isPauseDucked = false;
             s_voDuckNormalized = 0f;
+            s_hdrMusicDuckDb = 0f;
+            s_hdrHoldRemaining = 0f;
+            s_hdrReleaseRemaining = 0f;
+            s_hdrReleaseStartDb = 0f;
             s_captionsEnabled = false;
             s_monoDownmix = false;
 
@@ -433,8 +481,105 @@ namespace DeadCells.Core.Audio
         }
 
         /// <summary>
+        /// WebGL-safe DICE HDR micro-ducking on the Music bus via Mixer SetFloat + fallback linear gain.
+        /// Composes multiplicatively with Pause and VO ducking; deeper overlapping ducks win and extend hold.
+        /// </summary>
+        public static void TriggerHdrMusicDuck(
+            float duckDb = DefaultHdrMusicDuckDecibels,
+            float holdSeconds = DefaultHdrMusicDuckHoldSeconds)
+        {
+            EnsureInitialized();
+            if (float.IsNaN(duckDb) || float.IsNaN(holdSeconds) || holdSeconds <= 0f)
+                return;
+
+            float clampedDb = Mathf.Clamp(duckDb, -12f, 0f);
+            if (clampedDb >= -0.001f)
+                return;
+
+            float nextDb = Mathf.Min(s_hdrMusicDuckDb, clampedDb);
+            bool changed = !Mathf.Approximately(s_hdrMusicDuckDb, nextDb);
+            s_hdrMusicDuckDb = nextDb;
+            s_hdrHoldRemaining = Mathf.Max(s_hdrHoldRemaining, holdSeconds);
+            s_hdrReleaseRemaining = 0f;
+            s_hdrReleaseStartDb = 0f;
+
+            if (changed)
+            {
+                ApplyAllToMixer();
+                OnSettingsChanged?.Invoke();
+            }
+        }
+
+        public static void ClearHdrDuckImmediate()
+        {
+            if (s_hdrMusicDuckDb == 0f && s_hdrHoldRemaining <= 0f && s_hdrReleaseRemaining <= 0f)
+                return;
+
+            s_hdrMusicDuckDb = 0f;
+            s_hdrHoldRemaining = 0f;
+            s_hdrReleaseRemaining = 0f;
+            s_hdrReleaseStartDb = 0f;
+            ApplyAllToMixer();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void TickHdrDuck(float unscaledDt)
+        {
+            if (s_isPauseDucked || MenuPauseState.IsPaused)
+                return;
+            if (float.IsNaN(unscaledDt) || unscaledDt <= 0f)
+                return;
+            if (s_hdrHoldRemaining <= 0f && s_hdrReleaseRemaining <= 0f && s_hdrMusicDuckDb == 0f)
+                return;
+
+            float remainingDt = unscaledDt;
+            if (s_hdrHoldRemaining > 0f)
+            {
+                if (remainingDt < s_hdrHoldRemaining)
+                {
+                    s_hdrHoldRemaining -= remainingDt;
+                    return;
+                }
+
+                remainingDt -= s_hdrHoldRemaining;
+                s_hdrHoldRemaining = 0f;
+                s_hdrReleaseStartDb = s_hdrMusicDuckDb;
+                s_hdrReleaseRemaining = DefaultHdrMusicDuckReleaseSeconds;
+            }
+
+            if (s_hdrReleaseRemaining > 0f)
+            {
+                s_hdrReleaseRemaining = Mathf.Max(0f, s_hdrReleaseRemaining - remainingDt);
+                float t = DefaultHdrMusicDuckReleaseSeconds > 0f
+                    ? Mathf.Clamp01(s_hdrReleaseRemaining / DefaultHdrMusicDuckReleaseSeconds)
+                    : 0f;
+                float nextDb = s_hdrReleaseStartDb * t;
+                if (s_hdrReleaseRemaining <= 0f || Mathf.Abs(nextDb) < 0.005f)
+                {
+                    nextDb = 0f;
+                    s_hdrReleaseStartDb = 0f;
+                    s_hdrReleaseRemaining = 0f;
+                }
+
+                if (!Mathf.Approximately(s_hdrMusicDuckDb, nextDb))
+                {
+                    s_hdrMusicDuckDb = nextDb;
+                    ApplyAllToMixer();
+                    OnSettingsChanged?.Invoke();
+                }
+            }
+        }
+
+        public static float GetHdrDuckMultiplier(AudioBus bus)
+        {
+            if (bus != AudioBus.Music || s_hdrMusicDuckDb >= -0.001f)
+                return 1f;
+            return DecibelsToLinear(s_hdrMusicDuckDb);
+        }
+
+        /// <summary>
         /// Returns effective combined linear gain [0, 1] including mute, Master volume,
-        /// per-bus volume, active pause-menu ducking, and VO sidechain ducking.
+        /// per-bus volume, active pause-menu ducking, VO sidechain ducking, and HDR micro-ducking.
         /// </summary>
         public static float GetEffectiveLinearGain(AudioBus bus)
         {
@@ -443,7 +588,7 @@ namespace DeadCells.Core.Audio
                 return 0f;
 
             float busVol = bus == AudioBus.Master ? 1f : GetBusVolume(bus);
-            float duck = GetPauseDuckMultiplier(bus) * GetVoDuckMultiplier(bus);
+            float duck = GetPauseDuckMultiplier(bus) * GetVoDuckMultiplier(bus) * GetHdrDuckMultiplier(bus);
             return Mathf.Clamp01(s_masterVolume * busVol * duck);
         }
 
@@ -520,7 +665,11 @@ namespace DeadCells.Core.Audio
 
             float masterLinear = s_isMuted ? 0f : s_masterVolume;
             mixer.SetFloat(ParamMasterVol, LinearToDecibels(masterLinear));
-            mixer.SetFloat(ParamMusicVol, LinearToDecibels(s_musicVolume * GetPauseDuckMultiplier(AudioBus.Music) * GetVoDuckMultiplier(AudioBus.Music)));
+            mixer.SetFloat(ParamMusicVol, LinearToDecibels(
+                s_musicVolume *
+                GetPauseDuckMultiplier(AudioBus.Music) *
+                GetVoDuckMultiplier(AudioBus.Music) *
+                GetHdrDuckMultiplier(AudioBus.Music)));
             mixer.SetFloat(ParamSfxVol, LinearToDecibels(s_sfxVolume * GetPauseDuckMultiplier(AudioBus.SfxGameplay)));
             mixer.SetFloat(ParamUiVol, LinearToDecibels(s_uiVolume * GetPauseDuckMultiplier(AudioBus.SfxUi)));
             mixer.SetFloat(ParamVoVol, LinearToDecibels(s_voVolume * GetPauseDuckMultiplier(AudioBus.Vo)));
