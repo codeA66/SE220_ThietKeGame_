@@ -60689,7 +60689,7 @@ MonoBehaviour:
   _retry: {fileID: 1975046104}
   _heading: {fileID: 1358353484}
   _description: {fileID: 6760356}
-  _revealDelay: 0.4
+  _revealDelay: 2.5
 --- !u!114 &1288933960
 MonoBehaviour:
   m_ObjectHideFlags: 0
