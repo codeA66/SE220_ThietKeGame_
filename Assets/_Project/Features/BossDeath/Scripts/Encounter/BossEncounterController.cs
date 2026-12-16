@@ -1196,6 +1196,12 @@ namespace DeadCells.BossDeath
                     {
                         phase2Final.TrueDefeatState.PlayVo = PlayVoWithDuckAndCaption;
                         phase2Final.TrueDefeatState.UnlockTrueVictoryExit = UnlockTrueVictoryExit;
+                        phase2Final.TrueDefeatState.StopCutsceneAudioAndVo = StopCutsceneAudioAndReleaseVoDuck;
+                        phase2Final.TrueDefeatState.ClearStrayProjectiles = ClearAllStrayProjectiles;
+                        phase2Final.TrueDefeatState.SetStormAmbienceLevel = FadeArenaAmbience;
+                        phase2Final.TrueDefeatState.FadeOutStormAmbience = FadeOutStormAmbienceForTrueDefeat;
+                        phase2Final.TrueDefeatState.RestoreCalmDawnAmbience = RestoreCalmDawnAmbience;
+                        phase2Final.TrueDefeatState.CanRestorePlayerHudAndControl = CanRestoreLivePlayerHudAndControl;
                     }
 
                     await finalPhase.RunDefeatSequenceAsync(ct);
@@ -1203,8 +1209,18 @@ namespace DeadCells.BossDeath
 
                 ct.ThrowIfCancellationRequested();
 
-                StopBossMusic(restoreAmbientImmediately: false);
-                RestorePostFightAmbience(immediate: false);
+                bool alreadyRestoredDawn = finalPhase is DeathPhase2Controller p2Done &&
+                                           p2Done.TrueDefeatState != null &&
+                                           p2Done.TrueDefeatState.RestoredDawnAmbience;
+                if (alreadyRestoredDawn)
+                {
+                    FadeOutBossMusic(StopMusicFadeOutSeconds, restoreAmbientAfterFade: false);
+                }
+                else
+                {
+                    StopBossMusic(restoreAmbientImmediately: false);
+                    RestorePostFightAmbience(immediate: false);
+                }
                 bool phasePlayedWinJingle = IsPhaseWinJinglePlayed(finalPhase);
                 if (!phasePlayedWinJingle)
                 {
@@ -2010,6 +2026,11 @@ namespace DeadCells.BossDeath
             }
         }
 
+        private void FadeOutStormAmbienceForTrueDefeat(float durationSeconds)
+        {
+            FadeArenaAmbience(0f, Mathf.Max(0f, durationSeconds));
+        }
+
         private void RestorePostFightAmbience(bool immediate)
         {
             RestoreCalmDawnAmbience(immediate ? 0f : 0.85f);
@@ -2212,6 +2233,7 @@ namespace DeadCells.BossDeath
                 HitStop = _hitStop,
                 SkyRig = _skyRig,
                 DefeatLightningFx = _defeatLightningFx,
+                VfxSpawner = _vfxSpawner,
                 SfxSource = _sfxSource,
                 VoSource = _voSource,
                 BossRimLight = phase2Controller.Context?.BossRimLight,
@@ -2221,6 +2243,8 @@ namespace DeadCells.BossDeath
                 PlayVo = PlayVoWithDuckAndCaption,
                 CollectVitalityRemnantIfNeeded = () => TryCollectVitalityRemnant(),
                 ClearStrayProjectiles = ClearAllStrayProjectiles,
+                CanRestorePlayerHudAndControl = CanRestoreLivePlayerHudAndControl,
+                StopCutsceneAudioAndVo = StopCutsceneAudioAndReleaseVoDuck,
                 WaitUnscaled = WaitUnscaled,
                 UnscaledDeltaTimeProvider = UnscaledDeltaTimeProvider
             };
@@ -2593,6 +2617,20 @@ namespace DeadCells.BossDeath
             _corpseRimFlickerTriggered = false;
             _corpseRimFlickerRemaining = 0f;
             _corpseFlickerLight = null;
+        }
+
+        public void ConfigureVitalityRemnantOrb(
+            Transform root,
+            SpriteRenderer renderer,
+            Light2D light,
+            CircleCollider2D collider)
+        {
+            _vitalityOrbRig?.Dispose();
+            _vitalityOrbRig = null;
+            _vitalityRemnantRoot = root;
+            _vitalityRemnantRenderer = renderer;
+            _vitalityRemnantLight = light;
+            _vitalityRemnantCollider = collider;
         }
 
         private void SpawnVitalityRemnantOrb()

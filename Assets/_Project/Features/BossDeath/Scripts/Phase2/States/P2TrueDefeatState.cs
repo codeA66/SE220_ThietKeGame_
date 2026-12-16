@@ -19,11 +19,18 @@ namespace DeadCells.BossDeath
         public Func<float> UnscaledDeltaTimeProvider { get; set; }
         public Action<AudioClip, string, string> PlayVo { get; set; }
         public Action UnlockTrueVictoryExit { get; set; }
+        public Action<bool> StopCutsceneAudioAndVo { get; set; }
+        public Action ClearStrayProjectiles { get; set; }
+        public Action<float, float> SetStormAmbienceLevel { get; set; }
+        public Action<float> FadeOutStormAmbience { get; set; }
+        public Action<float> RestoreCalmDawnAmbience { get; set; }
+        public Func<bool> CanRestorePlayerHudAndControl { get; set; }
 
         public DeathPhase2Action ActionId => DeathPhase2Action.None;
         public bool GrantsSuperArmor => true;
         public bool PlayedWinJingle { get; private set; }
         public bool WasSkipped { get; private set; }
+        public bool RestoredDawnAmbience { get; private set; }
 
         public P2TrueDefeatState(DeathPhase2Context ctx)
         {
@@ -54,6 +61,7 @@ namespace DeadCells.BossDeath
             ct.ThrowIfCancellationRequested();
             PlayedWinJingle = false;
             WasSkipped = false;
+            RestoredDawnAmbience = false;
 
             var sequence = new Phase2TrueDefeatSequence();
             var settings = new Phase2TrueDefeatSequence.Settings
@@ -74,22 +82,30 @@ namespace DeadCells.BossDeath
                 HitStop = _ctx.HitStop,
                 SkyRig = _ctx.SkyRig,
                 ContactShadow = _ctx.ContactShadow,
+                VfxSpawner = _ctx.Vfx,
                 SfxSource = _ctx.SfxSource,
                 VoSource = _ctx.VoSource,
                 PlayVo = PlayVo ?? PlayDefaultVo,
                 UnlockTrueVictoryExit = UnlockTrueVictoryExit,
+                StopCutsceneAudioAndVo = StopCutsceneAudioAndVo,
+                ClearStrayProjectiles = ClearStrayProjectiles,
+                SetStormAmbienceLevel = SetStormAmbienceLevel,
+                FadeOutStormAmbience = FadeOutStormAmbience,
+                RestoreCalmDawnAmbience = RestoreCalmDawnAmbience,
+                CanRestorePlayerHudAndControl = CanRestorePlayerHudAndControl,
                 WaitUnscaled = WaitUnscaled,
                 UnscaledDeltaTimeProvider = UnscaledDeltaTimeProvider
             };
 
             await sequence.RunAsync(settings, ct);
-            RecordSequenceOutcome(sequence.PlayedWinJingle, sequence.WasSkipped);
+            RecordSequenceOutcome(sequence.PlayedWinJingle, sequence.WasSkipped, sequence.RestoredDawnAmbience);
         }
 
-        internal void RecordSequenceOutcome(bool playedWinJingle, bool wasSkipped)
+        internal void RecordSequenceOutcome(bool playedWinJingle, bool wasSkipped, bool restoredDawnAmbience = false)
         {
             PlayedWinJingle = playedWinJingle;
             WasSkipped = wasSkipped;
+            RestoredDawnAmbience = restoredDawnAmbience;
         }
 
         private void PlayDefaultVo(AudioClip clip, string captionKey, string captionText)
