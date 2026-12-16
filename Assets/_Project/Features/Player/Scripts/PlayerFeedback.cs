@@ -195,7 +195,7 @@ namespace DeadCells.Player
             }
         }
 
-        private void TriggerFlash(float duration)
+        public void TriggerFlash(float duration)
         {
             SetFlash(1f);
             _flashUntil = Time.unscaledTime + duration;
