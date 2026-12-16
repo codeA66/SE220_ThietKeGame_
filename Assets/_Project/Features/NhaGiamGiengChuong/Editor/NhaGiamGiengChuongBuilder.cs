@@ -3962,27 +3962,38 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             return defs;
         }
 
+        private const string MainMenuScenePath = "Assets/_Project/Scenes/MainMenu.unity";
+
         private static void EnsureSceneInBuildSettings(string scenePath)
         {
             var scenes = EditorBuildSettings.scenes.ToList();
+            int mainMenuIndex = scenes.FindIndex(s => string.Equals(s.path, MainMenuScenePath, StringComparison.OrdinalIgnoreCase));
+            int targetIndex = mainMenuIndex >= 0 ? 1 : 0;
+            if (mainMenuIndex > 0)
+            {
+                var mainMenuEntry = scenes[mainMenuIndex];
+                mainMenuEntry.enabled = true;
+                scenes.RemoveAt(mainMenuIndex);
+                scenes.Insert(0, mainMenuEntry);
+            }
+            else if (mainMenuIndex == 0)
+            {
+                scenes[0].enabled = true;
+            }
+
             int existingIndex = scenes.FindIndex(s => string.Equals(s.path, scenePath, StringComparison.OrdinalIgnoreCase));
             var entry = existingIndex >= 0
                 ? scenes[existingIndex]
                 : new EditorBuildSettingsScene(scenePath, true);
             entry.enabled = true;
-            if (existingIndex > 0)
-            {
+            if (existingIndex >= 0)
                 scenes.RemoveAt(existingIndex);
-                scenes.Insert(0, entry);
-            }
-            else if (existingIndex < 0)
-            {
-                scenes.Insert(0, entry);
-            }
+
+            if (targetIndex <= scenes.Count)
+                scenes.Insert(targetIndex, entry);
             else
-            {
-                scenes[0] = entry;
-            }
+                scenes.Add(entry);
+
             EditorBuildSettings.scenes = scenes.ToArray();
         }
 
