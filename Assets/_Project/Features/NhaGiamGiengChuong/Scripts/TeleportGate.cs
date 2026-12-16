@@ -20,6 +20,28 @@ namespace DeadCells.NhaGiamGiengChuong
     {
         public const float TeleportCooldownSeconds = 0.25f;
 
+        private static readonly SparkBurst ArrivalSparksWithFlash = new SparkBurst(
+            30,
+            SparkBurst.Shield.SpeedMin, SparkBurst.Shield.SpeedMax,
+            SparkBurst.Shield.ConeMin, SparkBurst.Shield.ConeMax,
+            SparkBurst.Shield.LifeMin, SparkBurst.Shield.LifeMax,
+            SparkBurst.Shield.SizeMin, SparkBurst.Shield.SizeMax,
+            SparkBurst.Shield.Bounce,
+            SparkBurst.Shield.FlashRadius,
+            SparkBurst.Shield.GravityScale,
+            SparkBurst.Shield.Monotone);
+
+        private static readonly SparkBurst ArrivalSparksNoFlash = new SparkBurst(
+            30,
+            SparkBurst.Shield.SpeedMin, SparkBurst.Shield.SpeedMax,
+            SparkBurst.Shield.ConeMin, SparkBurst.Shield.ConeMax,
+            SparkBurst.Shield.LifeMin, SparkBurst.Shield.LifeMax,
+            SparkBurst.Shield.SizeMin, SparkBurst.Shield.SizeMax,
+            SparkBurst.Shield.Bounce,
+            0f,
+            SparkBurst.Shield.GravityScale,
+            SparkBurst.Shield.Monotone);
+
         [SerializeField] private string _gateId;
         [SerializeField] private LevelRunController _run;
         [SerializeField] private PlayerController _player;
@@ -217,18 +239,20 @@ namespace DeadCells.NhaGiamGiengChuong
             Vector2 delta = _pairedGate.ArrivalFeetPosition - currentFeet;
             actorTransform.position += (Vector3)delta;
             // Only the arrival: the camera snaps away, so a burst at this gate would never be on screen.
-            if (_vfx == null)
-                _vfx = UnityEngine.Object.FindAnyObjectByType<VfxSpawner>();
-            Vector2 arrival = _pairedGate.ArrivalFeetPosition;
-            if (_vfx != null)
+            if (Application.isPlaying)
             {
-                _vfx.Play(GeneratedVfx.WarpIn, arrival + Vector2.up * 0.9f, false, 0f, 1.3f);
-                _vfx.Play(GeneratedVfx.AscendBeam, arrival);
-            }
-            for (int i = 0; i < 3; i++)
-            {
-                Sparks.Emit(arrival + Vector2.up * 0.9f, 1, SparkBurst.Shield, default, 50f);
-                Sparks.Emit(arrival + Vector2.up * 0.9f, -1, SparkBurst.Shield, default, 50f);
+                if (_vfx == null)
+                    _vfx = UnityEngine.Object.FindAnyObjectByType<VfxSpawner>();
+                Vector2 arrival = _pairedGate.ArrivalFeetPosition;
+                Vector2 burstOrigin = arrival + Vector2.up * 0.9f;
+                if (_vfx != null)
+                {
+                    _vfx.Play(GeneratedVfx.WarpIn, burstOrigin, false, 0f, 1.3f);
+                    _vfx.Play(GeneratedVfx.AscendBeam, arrival);
+                }
+                LayerMask groundMask = ResolveGroundMask(player);
+                Sparks.Emit(burstOrigin, 1, ArrivalSparksWithFlash, groundMask, 50f);
+                Sparks.Emit(burstOrigin, -1, ArrivalSparksNoFlash, groundMask, 50f);
             }
 
             if (actorTransform.TryGetComponent<Rigidbody2D>(out var rb))
@@ -244,7 +268,8 @@ namespace DeadCells.NhaGiamGiengChuong
             if (_camera != null)
             {
                 _camera.SnapToTarget();
-                _camera.Shake(0.25f, 0.3f);
+                if (Application.isPlaying)
+                    _camera.Shake(0.25f, 0.3f);
             }
             CombatAudioHub.Play(SfxId.TeleportWarp);
 
@@ -311,6 +336,13 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private PlayerController ResolvePlayer() =>
             _player != null ? _player : (_run != null ? _run.Player : null);
+
+        private static LayerMask ResolveGroundMask(PlayerController player)
+        {
+            if (player != null && player.Context != null && player.Context.GroundMask.value != 0)
+                return player.Context.GroundMask;
+            return LayerMask.GetMask("Ground", "OneWayPlatform");
+        }
 
         private bool IsInputBlocked()
         {
