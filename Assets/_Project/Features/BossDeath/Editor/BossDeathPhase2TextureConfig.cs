@@ -381,8 +381,11 @@ namespace DeadCells.BossDeath.Editor
                 importer.maxTextureSize != MaxTextureSize ||
                 importer.textureCompression != TextureImporterCompression.Uncompressed ||
                 importer.npotScale != TextureImporterNPOTScale.None ||
-                standalone.overridden ||
-                standalone.textureCompression != TextureImporterCompression.Uncompressed ||
+                !standalone.overridden ||
+                standalone.maxTextureSize != MaxTextureSize ||
+                standalone.textureCompression != TextureImporterCompression.CompressedHQ ||
+                standalone.format != TextureImporterFormat.Automatic ||
+                standalone.compressionQuality != 100 ||
                 !webgl.overridden ||
                 webgl.maxTextureSize != MaxTextureSize ||
                 webgl.textureCompression != TextureImporterCompression.CompressedHQ;
@@ -401,9 +404,11 @@ namespace DeadCells.BossDeath.Editor
             importer.textureCompression = TextureImporterCompression.Uncompressed;
             importer.npotScale = TextureImporterNPOTScale.None;
 
-            standalone.overridden = false;
+            standalone.overridden = true;
             standalone.maxTextureSize = MaxTextureSize;
-            standalone.textureCompression = TextureImporterCompression.Uncompressed;
+            standalone.textureCompression = TextureImporterCompression.CompressedHQ;
+            standalone.format = TextureImporterFormat.Automatic;
+            standalone.compressionQuality = 100;
             importer.SetPlatformTextureSettings(standalone);
 
             webgl.overridden = true;
@@ -469,9 +474,20 @@ namespace DeadCells.BossDeath.Editor
             importer.isReadable = false;
 
             TextureImporterPlatformSettings standalone = importer.GetPlatformTextureSettings("Standalone");
-            standalone.overridden = false;
-            standalone.textureCompression = TextureImporterCompression.Uncompressed;
+            standalone.overridden = true;
+            standalone.maxTextureSize = MaxTextureSize;
+            standalone.textureCompression = TextureImporterCompression.CompressedHQ;
+            standalone.format = TextureImporterFormat.BC7;
+            standalone.compressionQuality = 100;
             importer.SetPlatformTextureSettings(standalone);
+
+            TextureImporterPlatformSettings webgl = importer.GetPlatformTextureSettings("WebGL");
+            webgl.overridden = true;
+            webgl.maxTextureSize = MaxTextureSize;
+            webgl.textureCompression = TextureImporterCompression.CompressedHQ;
+            webgl.format = TextureImporterFormat.Automatic;
+            webgl.compressionQuality = 100;
+            importer.SetPlatformTextureSettings(webgl);
 
             importer.SaveAndReimport();
         }
@@ -493,6 +509,11 @@ namespace DeadCells.BossDeath.Editor
             var settings = new TextureImporterSettings();
             importer.ReadTextureSettings(settings);
             TextureImporterPlatformSettings standalone = importer.GetPlatformTextureSettings("Standalone");
+            TextureImporterPlatformSettings webgl = importer.GetPlatformTextureSettings("WebGL");
+            TextureImporterCompression targetStandaloneComp =
+                sRgbTexture ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Uncompressed;
+            TextureImporterFormat targetStandaloneFmt =
+                sRgbTexture ? TextureImporterFormat.BC7 : TextureImporterFormat.RGBA32;
 
             bool normalMatches = HasExactSecondaryNormal(importer, normalTex);
             bool dirty =
@@ -507,8 +528,10 @@ namespace DeadCells.BossDeath.Editor
                 importer.npotScale != TextureImporterNPOTScale.None ||
                 !importer.alphaIsTransparency ||
                 importer.isReadable ||
-                standalone.overridden ||
-                standalone.textureCompression != TextureImporterCompression.Uncompressed ||
+                !standalone.overridden ||
+                standalone.textureCompression != targetStandaloneComp ||
+                standalone.format != targetStandaloneFmt ||
+                (sRgbTexture && !webgl.overridden) ||
                 settings.spriteAlignment != (int)alignment ||
                 Vector2.SqrMagnitude(settings.spritePivot - pivot) > 1e-10f ||
                 settings.spriteGenerateFallbackPhysicsShape ||
@@ -531,9 +554,22 @@ namespace DeadCells.BossDeath.Editor
             importer.alphaIsTransparency = true;
             importer.isReadable = false;
 
-            standalone.overridden = false;
-            standalone.textureCompression = TextureImporterCompression.Uncompressed;
+            standalone.overridden = true;
+            standalone.maxTextureSize = MaxTextureSize;
+            standalone.textureCompression = targetStandaloneComp;
+            standalone.format = targetStandaloneFmt;
+            standalone.compressionQuality = 100;
             importer.SetPlatformTextureSettings(standalone);
+
+            if (sRgbTexture)
+            {
+                webgl.overridden = true;
+                webgl.maxTextureSize = MaxTextureSize;
+                webgl.textureCompression = TextureImporterCompression.CompressedHQ;
+                webgl.format = TextureImporterFormat.Automatic;
+                webgl.compressionQuality = 100;
+                importer.SetPlatformTextureSettings(webgl);
+            }
 
             importer.ReadTextureSettings(settings);
             settings.spriteMode = (int)SpriteImportMode.Single;
@@ -573,9 +609,28 @@ namespace DeadCells.BossDeath.Editor
             importer.isReadable = false;
 
             TextureImporterPlatformSettings standalone = importer.GetPlatformTextureSettings("Standalone");
-            standalone.overridden = false;
-            standalone.textureCompression = TextureImporterCompression.Uncompressed;
+            standalone.overridden = true;
+            standalone.maxTextureSize = MaxTextureSize;
+            standalone.textureCompression = spec.SRgbTexture
+                ? TextureImporterCompression.CompressedHQ
+                : TextureImporterCompression.Uncompressed;
+            standalone.format = spec.SRgbTexture
+                ? TextureImporterFormat.BC7
+                : TextureImporterFormat.RGBA32;
+            standalone.compressionQuality = 100;
             importer.SetPlatformTextureSettings(standalone);
+
+            TextureImporterPlatformSettings webgl = importer.GetPlatformTextureSettings("WebGL");
+            webgl.overridden = true;
+            webgl.maxTextureSize = MaxTextureSize;
+            webgl.textureCompression = spec.SRgbTexture
+                ? TextureImporterCompression.CompressedHQ
+                : TextureImporterCompression.Uncompressed;
+            webgl.format = spec.SRgbTexture
+                ? TextureImporterFormat.Automatic
+                : TextureImporterFormat.RGBA32;
+            webgl.compressionQuality = 100;
+            importer.SetPlatformTextureSettings(webgl);
 
             ApplySecondaryNormal(importer, normalTex);
             importer.SaveAndReimport();

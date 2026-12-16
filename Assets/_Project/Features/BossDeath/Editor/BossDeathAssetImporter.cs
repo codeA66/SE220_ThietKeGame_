@@ -1172,6 +1172,22 @@ namespace DeadCells.BossDeath.Editor
             defaultPlatform.textureCompression = TextureImporterCompression.Uncompressed;
             atlas.SetPlatformSettings(defaultPlatform);
 
+            TextureImporterPlatformSettings standalonePlatform = atlas.GetPlatformSettings("Standalone");
+            standalonePlatform.overridden = true;
+            standalonePlatform.maxTextureSize = 2048;
+            standalonePlatform.textureCompression = TextureImporterCompression.CompressedHQ;
+            standalonePlatform.format = TextureImporterFormat.BC7;
+            standalonePlatform.compressionQuality = 100;
+            atlas.SetPlatformSettings(standalonePlatform);
+
+            TextureImporterPlatformSettings webglPlatform = atlas.GetPlatformSettings("WebGL");
+            webglPlatform.overridden = true;
+            webglPlatform.maxTextureSize = 2048;
+            webglPlatform.textureCompression = TextureImporterCompression.CompressedHQ;
+            webglPlatform.format = TextureImporterFormat.Automatic;
+            webglPlatform.compressionQuality = 100;
+            atlas.SetPlatformSettings(webglPlatform);
+
             atlas.Add(packTargets.ToArray());
             SpriteAtlasAsset.Save(atlas, Phase2AtlasPath);
             AssetDatabase.ImportAsset(Phase2AtlasPath, ImportAssetOptions.ForceSynchronousImport);
@@ -1184,6 +1200,8 @@ namespace DeadCells.BossDeath.Editor
                 TextureImporterPlatformSettings impPlatform = atlasImporter.GetPlatformSettings("DefaultTexturePlatform");
                 impPlatform.textureCompression = TextureImporterCompression.Uncompressed;
                 atlasImporter.SetPlatformSettings(impPlatform);
+                atlasImporter.SetPlatformSettings(standalonePlatform);
+                atlasImporter.SetPlatformSettings(webglPlatform);
                 atlasImporter.SaveAndReimport();
             }
         }
