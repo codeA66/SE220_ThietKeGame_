@@ -12,8 +12,10 @@ namespace DeadCells.BossDeath
     {
         public const int RingSegmentCount = 64;
         public const int RingVertexCount = RingSegmentCount + 1;
-        private const int ConvergingArcCount = 4;
+        private const int ConvergingArcCount = 6;
         private const int ConvergingArcPoints = 9;
+        private const int SwirlArcCount = 4;
+        private const int SwirlArcPoints = 10;
         private const float MaxPulseHz = 2.0f;
 
         private static readonly Color BurstCoreColor = new Color(1.00f, 0.976f, 0.890f, 0.96f);   // #FFF9E3
@@ -24,9 +26,10 @@ namespace DeadCells.BossDeath
         [SerializeField] private SpriteRenderer _dangerFillRenderer;
 
         private readonly Vector3[] _ringPoints = new Vector3[RingVertexCount];
-        private readonly Vector3[] _innerRingPoints = new Vector3[RingVertexCount];
         private readonly Vector3[] _arcScratch = new Vector3[ConvergingArcPoints];
+        private readonly Vector3[] _swirlScratch = new Vector3[SwirlArcPoints];
         private readonly LineRenderer[] _convergingArcs = new LineRenderer[ConvergingArcCount];
+        private readonly LineRenderer[] _swirlArcs = new LineRenderer[SwirlArcCount];
 
         private LineRenderer _innerPressureRing;
         private SpriteRenderer _safeBoundaryRenderer;
@@ -38,7 +41,6 @@ namespace DeadCells.BossDeath
         private Sprite _starburstSprite;
         private Material _lightningArcMaterial;
         private Material _fxAlphaMaterial;
-        private Material _dashedRailMaterial;
         private Material _additiveMaterial;
         private bool _visualRigBuilt;
 
@@ -49,7 +51,6 @@ namespace DeadCells.BossDeath
         private float _radiusUnits = 2.6f;
         private float _durationSeconds = 0.40f;
         private float _elapsed;
-        private bool _showDangerFill;
         private bool _isBursting;
         private float _burstDuration = 0.50f;
         private float _burstElapsed;
@@ -107,7 +108,6 @@ namespace DeadCells.BossDeath
             _starburstSprite = starburstSprite;
             _lightningArcMaterial = lightningArcMaterial;
             _fxAlphaMaterial = fxAlphaMaterial;
-            _dashedRailMaterial = dashedRailMaterial;
             _additiveMaterial = additiveMaterial;
             ApplyConfiguredVfxAssets();
         }
@@ -127,7 +127,6 @@ namespace DeadCells.BossDeath
             _center = center;
             _groundY = Mathf.Max(0f, center.y - 1.5f);
             _baseRingColor = ringColor;
-            _showDangerFill = showDangerFill;
             _radiusUnits = Mathf.Max(0.15f, radiusUnits);
             _durationSeconds = Mathf.Max(0.02f, durationSeconds);
             _elapsed = 0f;
@@ -137,34 +136,30 @@ namespace DeadCells.BossDeath
 
             RebuildRingPoints(_ringPoints, worldCenter, _radiusUnits);
 
+            // Pure diegetic windup: keep outer perimeter hoop, hatched danger disc, safe perimeter decal,
+            // and contracting countdown ring OFF — swirling storm lightning communicates the radius organically.
             if (_lineRenderer != null)
             {
                 _lineRenderer.useWorldSpace = true;
                 _lineRenderer.loop = true;
                 _lineRenderer.positionCount = RingVertexCount;
                 _lineRenderer.SetPositions(_ringPoints);
-                _lineRenderer.widthMultiplier = 1f;
-                _lineRenderer.startColor = ringColor;
-                _lineRenderer.endColor = ringColor;
-                _lineRenderer.enabled = true;
+                _lineRenderer.enabled = false;
             }
 
             if (_dangerFillRenderer != null)
             {
-                Sprite discSprite = _hatchedDiscSprite != null ? _hatchedDiscSprite : Phase2VfxProceduralSprites.SoftRing;
-                _dangerFillRenderer.sprite = discSprite;
-                _dangerFillRenderer.enabled = showDangerFill;
-                ApplySpriteDiameter(_dangerFillRenderer, discSprite, _radiusUnits * 2f);
-                _dangerFillRenderer.color = new Color(ringColor.r, ringColor.g, ringColor.b, 0.34f);
+                _dangerFillRenderer.enabled = false;
             }
 
             if (_safeBoundaryRenderer != null)
             {
-                Sprite safeSprite = _safeRingSprite != null ? _safeRingSprite : Phase2VfxProceduralSprites.SoftRing;
-                _safeBoundaryRenderer.sprite = safeSprite;
-                ApplySpriteDiameter(_safeBoundaryRenderer, safeSprite, _radiusUnits * 2f);
-                _safeBoundaryRenderer.color = new Color(0.96f, 0.86f, 0.52f, 0.86f);
-                _safeBoundaryRenderer.enabled = true;
+                _safeBoundaryRenderer.enabled = false;
+            }
+
+            if (_innerPressureRing != null)
+            {
+                _innerPressureRing.enabled = false;
             }
 
             if (_burstFlashRenderer != null)
@@ -315,6 +310,14 @@ namespace DeadCells.BossDeath
                 }
             }
 
+            for (int i = 0; i < SwirlArcCount; i++)
+            {
+                if (_swirlArcs[i] != null)
+                {
+                    _swirlArcs[i].enabled = false;
+                }
+            }
+
             if (this != null && gameObject != null && gameObject.activeSelf)
             {
                 gameObject.SetActive(false);
@@ -334,66 +337,34 @@ namespace DeadCells.BossDeath
             float pulse = 0.84f + 0.16f * Mathf.Sin(_elapsed * (2f * Mathf.PI * MaxPulseHz));
             float glare = Mathf.Lerp(0.55f, 1.0f, Mathf.Clamp01(BossScreenFlashOverlay.ReducedFlashScale));
 
-            // Razor-thin feathered outer perimeter wire (no thick flat vector hoop)
-            if (_lineRenderer != null)
-            {
-                _lineRenderer.widthMultiplier = Mathf.Lerp(0.44f, 0.68f, progress01);
-                Color outer = Color.Lerp(_baseRingColor, BurstGoldColor, progress01 * 0.35f);
-                outer.a = Mathf.Clamp01(_baseRingColor.a * 0.78f * pulse * glare);
-                _lineRenderer.startColor = outer;
-                _lineRenderer.endColor = outer;
-                _lineRenderer.enabled = true;
-            }
+            // Keep MMO floor/UI ring decals strictly OFF during windup.
+            if (_lineRenderer != null) _lineRenderer.enabled = false;
+            if (_dangerFillRenderer != null) _dangerFillRenderer.enabled = false;
+            if (_safeBoundaryRenderer != null) _safeBoundaryRenderer.enabled = false;
+            if (_innerPressureRing != null) _innerPressureRing.enabled = false;
+            if (_groundScorchRing != null) _groundScorchRing.enabled = false;
 
-            if (_dangerFillRenderer != null && _showDangerFill)
-            {
-                float haloDiameter = _radiusUnits * 2f * Mathf.Lerp(1.02f, 0.98f, progress01);
-                ApplySpriteDiameter(_dangerFillRenderer, _dangerFillRenderer.sprite, haloDiameter);
-                Color fillCol = Color.Lerp(_baseRingColor, BurstRimColor, progress01);
-                fillCol.a = Mathf.Lerp(0.28f, 0.56f, progress01) * pulse * glare;
-                _dangerFillRenderer.color = fillCol;
-                _dangerFillRenderer.enabled = true;
-            }
-
-            if (_safeBoundaryRenderer != null)
-            {
-                float safeDiameter = _radiusUnits * 2f * Mathf.Lerp(1.04f, 1.00f, progress01);
-                ApplySpriteDiameter(_safeBoundaryRenderer, _safeBoundaryRenderer.sprite, safeDiameter);
-                Color safeCol = Color.Lerp(BurstGoldColor, BurstCoreColor, 0.35f + progress01 * 0.35f);
-                safeCol.a = Mathf.Lerp(0.68f, 0.96f, progress01) * pulse * glare;
-                _safeBoundaryRenderer.color = safeCol;
-                _safeBoundaryRenderer.enabled = true;
-            }
-
-            // Contracting StormLightningArc2D inner timing ring (WCAG <= 2.0 Hz pulse)
-            if (_innerPressureRing != null)
-            {
-                float contractRadius = _radiusUnits * Mathf.Lerp(0.94f, 0.16f, progress01 * progress01);
-                RebuildCracklingRingPoints(_innerRingPoints, worldCenter, contractRadius, crackleAmp: 0.10f * (1f - progress01 * 0.4f), phase: _elapsed * (2f * Mathf.PI * MaxPulseHz));
-                _innerPressureRing.SetPositions(_innerRingPoints);
-                _innerPressureRing.widthMultiplier = Mathf.Lerp(0.55f, 1.05f, progress01);
-                Color inner = Color.Lerp(BurstGoldColor, BurstCoreColor, progress01);
-                inner.a = Mathf.Lerp(0.52f, 0.95f, progress01) * pulse * glare;
-                _innerPressureRing.startColor = inner;
-                _innerPressureRing.endColor = inner;
-                _innerPressureRing.enabled = true;
-            }
-
-            // 4 crackling lightning convergence tendrils pulling energy inward to collapse core
-            float outerArcR = _radiusUnits * 0.98f;
-            float innerArcR = _radiusUnits * Mathf.Lerp(0.74f, 0.18f, progress01);
-            float swirlRad = progress01 * 0.65f;
+            // 6 intense radial crimson-gold storm tendrils pulling raw energy inward across the collapse radius.
+            float outerArcR = _radiusUnits * Mathf.Lerp(1.04f, 0.94f, progress01);
+            float innerArcR = _radiusUnits * Mathf.Lerp(0.56f, 0.12f, progress01);
+            float swirlRad = progress01 * 2.15f;
+            float angleStep = (Mathf.PI * 2f) / ConvergingArcCount;
+            float flickerSign = ((int)(_elapsed * 12f) & 1) == 0 ? 1f : -1f;
             for (int a = 0; a < ConvergingArcCount; a++)
             {
                 LineRenderer arc = _convergingArcs[a];
                 if (arc == null) continue;
-                float baseAngle = (Mathf.PI * 0.25f) + a * (Mathf.PI * 0.5f) + swirlRad;
+                float baseAngle = a * angleStep + swirlRad + (a % 2 == 0 ? 0.14f : -0.14f);
                 for (int i = 0; i < ConvergingArcPoints; i++)
                 {
                     float f = (float)i / (ConvergingArcPoints - 1);
                     float r = Mathf.Lerp(outerArcR, innerArcR, f);
-                    float ang = baseAngle + Mathf.Sin(f * Mathf.PI) * 0.22f;
-                    float jag = (i == 0 || i == ConvergingArcPoints - 1) ? 0f : ((i % 2 == 0 ? 0.18f : -0.16f) * Mathf.Sin(f * Mathf.PI));
+                    float spiralTwist = Mathf.Sin(f * Mathf.PI) * Mathf.Lerp(0.24f, 0.44f, progress01);
+                    float ang = baseAngle + spiralTwist;
+                    float jagAmp = Mathf.Lerp(0.14f, 0.28f, progress01);
+                    float jag = (i == 0 || i == ConvergingArcPoints - 1)
+                        ? 0f
+                        : (((i % 2 == 0) ? jagAmp : -jagAmp * 0.85f) * flickerSign * Mathf.Sin(f * Mathf.PI));
                     float cos = Mathf.Cos(ang);
                     float sin = Mathf.Sin(ang);
                     _arcScratch[i] = new Vector3(
@@ -403,36 +374,64 @@ namespace DeadCells.BossDeath
                 }
 
                 arc.SetPositions(_arcScratch);
-                arc.widthMultiplier = Mathf.Lerp(0.48f, 0.92f, progress01);
-                Color startCol = BurstRimColor;
-                startCol.a = Mathf.Lerp(0.28f, 0.68f, progress01) * glare;
-                Color endCol = BurstCoreColor;
-                endCol.a = Mathf.Lerp(0.58f, 0.95f, progress01) * glare;
+                arc.widthMultiplier = Mathf.Lerp(0.58f, 1.15f, progress01);
+                Color startCol = Color.Lerp(_baseRingColor, BurstRimColor, 0.5f);
+                startCol.a = Mathf.Lerp(0.32f, 0.78f, progress01) * pulse * glare;
+                Color endCol = Color.Lerp(BurstGoldColor, BurstCoreColor, progress01);
+                endCol.a = Mathf.Lerp(0.62f, 0.98f, progress01) * pulse * glare;
                 arc.startColor = startCol;
                 arc.endColor = endCol;
                 arc.enabled = true;
             }
 
-            // Grounded FloorY rune/scorch preview ring beneath collapse center
-            Vector3 floorAnchor = new Vector3(_center.x, _groundY + 0.08f, transform.position.z);
-            if (_groundScorchRing != null)
+            // 4 fragmented, whipping crimson-gold orbital storm arcs swirling around the perimeter so the
+            // blast radius reads organically from living storm lightning rather than a painted ring decal.
+            float orbitStep = (Mathf.PI * 2f) / SwirlArcCount;
+            float orbitSpin = -progress01 * 2.85f;
+            float arcSpanRad = Mathf.Lerp(0.82f, 1.16f, progress01);
+            for (int s = 0; s < SwirlArcCount; s++)
             {
-                _groundScorchRing.transform.position = floorAnchor;
-                float fw = _radiusUnits * Mathf.Lerp(1.65f, 1.32f, progress01);
-                _groundScorchRing.transform.localScale = new Vector3(fw, fw * 0.24f, 1f);
-                Color fc = Color.Lerp(BurstRimColor, BurstGoldColor, progress01 * 0.5f);
-                fc.a = Mathf.Lerp(0.24f, 0.62f, progress01) * pulse * glare;
-                _groundScorchRing.color = fc;
-                _groundScorchRing.enabled = true;
+                LineRenderer swirl = _swirlArcs[s];
+                if (swirl == null) continue;
+                float startAng = s * orbitStep + orbitSpin + (s % 2 == 0 ? 0.22f : -0.18f);
+                float radialBand = _radiusUnits * ((s % 2 == 0)
+                    ? Mathf.Lerp(0.98f, 0.84f, progress01)
+                    : Mathf.Lerp(0.84f, 0.64f, progress01));
+                for (int i = 0; i < SwirlArcPoints; i++)
+                {
+                    float f = (float)i / (SwirlArcPoints - 1);
+                    float ang = startAng + f * arcSpanRad;
+                    float env = Mathf.Sin(f * Mathf.PI);
+                    float radialJag = (i == 0 || i == SwirlArcPoints - 1)
+                        ? 0f
+                        : (((i % 2 == 0) ? 0.24f : -0.22f) * flickerSign * env);
+                    float r = Mathf.Max(0.25f, radialBand + radialJag);
+                    _swirlScratch[i] = new Vector3(
+                        worldCenter.x + Mathf.Cos(ang) * r,
+                        worldCenter.y + Mathf.Sin(ang) * r,
+                        worldCenter.z);
+                }
+
+                swirl.SetPositions(_swirlScratch);
+                swirl.widthMultiplier = Mathf.Lerp(0.55f, 1.20f, progress01);
+                Color headCol = Color.Lerp(BurstRimColor, BurstGoldColor, progress01 * 0.65f);
+                headCol.a = Mathf.Lerp(0.45f, 0.94f, progress01) * pulse * glare;
+                Color tailCol = BurstRimColor;
+                tailCol.a = 0.08f * glare;
+                swirl.startColor = tailCol;
+                swirl.endColor = headCol;
+                swirl.enabled = true;
             }
 
+            // Soft organic floor heat glow beneath the gathering storm core (no painted floor ring).
+            Vector3 floorAnchor = new Vector3(_center.x, _groundY + 0.08f, transform.position.z);
             if (_groundScorchGlow != null)
             {
                 _groundScorchGlow.transform.position = floorAnchor;
-                float gw = _radiusUnits * Mathf.Lerp(1.30f, 1.75f, progress01);
-                _groundScorchGlow.transform.localScale = new Vector3(gw, gw * 0.32f, 1f);
-                Color gc = BurstRimColor;
-                gc.a = Mathf.Lerp(0.10f, 0.24f, progress01) * pulse * glare;
+                float gw = _radiusUnits * Mathf.Lerp(0.95f, 1.55f, progress01);
+                _groundScorchGlow.transform.localScale = new Vector3(gw, gw * 0.26f, 1f);
+                Color gc = Color.Lerp(BurstRimColor, BurstGoldColor, progress01 * 0.4f);
+                gc.a = Mathf.Lerp(0.14f, 0.34f, progress01) * pulse * glare;
                 _groundScorchGlow.color = gc;
                 _groundScorchGlow.enabled = true;
             }
@@ -447,72 +446,42 @@ namespace DeadCells.BossDeath
             float coreAlpha = decay * Mathf.Lerp(0.55f, 1.0f, flashScale);
             float glareAlpha = decay * flashScale;
 
-            // Keep outer shock edge crisp, thin & bounded inside arena framing (never thick cream hoop clipping Boss HP bar!)
-            float shockOuterR = _radiusUnits * Mathf.Lerp(0.24f, 0.92f, expand);
-            RebuildRingPoints(_ringPoints, worldCenter, shockOuterR);
+            // Keep hatched danger disc, painted safe perimeter, and countdown ring OFF even on burst.
+            if (_dangerFillRenderer != null) _dangerFillRenderer.enabled = false;
+            if (_safeBoundaryRenderer != null) _safeBoundaryRenderer.enabled = false;
+            if (_innerPressureRing != null) _innerPressureRing.enabled = false;
+
+            // Jagged crimson-gold blast shockwave expanding cleanly and dissipating quadratically.
+            float shockOuterR = _radiusUnits * Mathf.Lerp(0.22f, 0.98f, expand);
+            RebuildCracklingRingPoints(_ringPoints, worldCenter, shockOuterR, crackleAmp: 0.22f * (1f - expand * 0.45f), phase: _burstElapsed * 6.0f);
             if (_lineRenderer != null)
             {
                 _lineRenderer.SetPositions(_ringPoints);
-                _lineRenderer.widthMultiplier = Mathf.Lerp(0.88f, 0.18f, expand);
-                Color c = Color.Lerp(BurstCoreColor, BurstGoldColor, expand);
-                c.a = 0.92f * coreAlpha;
+                _lineRenderer.widthMultiplier = Mathf.Lerp(1.15f, 0.20f, expand);
+                Color c = Color.Lerp(BurstCoreColor, BurstRimColor, expand * 0.72f);
+                c.a = 0.95f * coreAlpha;
                 _lineRenderer.startColor = c;
                 _lineRenderer.endColor = c;
                 _lineRenderer.enabled = coreAlpha > 0.01f;
             }
 
-            // Crackling jagged crimson-gold inner shockwave ring
-            if (_innerPressureRing != null)
-            {
-                float trailR = _radiusUnits * Mathf.Lerp(0.14f, 0.80f, expand);
-                RebuildCracklingRingPoints(_innerRingPoints, worldCenter, trailR, crackleAmp: 0.16f * (1f - expand * 0.5f), phase: _burstElapsed * 4.0f);
-                _innerPressureRing.SetPositions(_innerRingPoints);
-                _innerPressureRing.widthMultiplier = Mathf.Lerp(0.95f, 0.20f, expand);
-                Color c = Color.Lerp(BurstGoldColor, BurstRimColor, expand);
-                c.a = 0.82f * glareAlpha;
-                _innerPressureRing.startColor = c;
-                _innerPressureRing.endColor = c;
-                _innerPressureRing.enabled = glareAlpha > 0.01f;
-            }
-
-            // Crisp pixel shockwave ring expansion (bounded inside arena framing)
-            if (_dangerFillRenderer != null)
-            {
-                float fillDiameter = _radiusUnits * 2f * Mathf.Lerp(0.32f, 0.96f, expand);
-                ApplySpriteDiameter(_dangerFillRenderer, _dangerFillRenderer.sprite, fillDiameter);
-                Color c = Color.Lerp(BurstGoldColor, BurstRimColor, expand * 0.75f);
-                c.a = 0.56f * glareAlpha;
-                _dangerFillRenderer.color = c;
-                _dangerFillRenderer.enabled = glareAlpha > 0.01f;
-            }
-
-            if (_safeBoundaryRenderer != null)
-            {
-                float boundaryDiameter = _radiusUnits * 2f * Mathf.Lerp(0.92f, 1.06f, expand);
-                ApplySpriteDiameter(_safeBoundaryRenderer, _safeBoundaryRenderer.sprite, boundaryDiameter);
-                Color c = Color.Lerp(BurstCoreColor, BurstGoldColor, expand);
-                c.a = 0.78f * coreAlpha;
-                _safeBoundaryRenderer.color = c;
-                _safeBoundaryRenderer.enabled = coreAlpha > 0.01f;
-            }
-
             if (_burstFlashRenderer != null)
             {
-                float flashScaleUnits = _radiusUnits * Mathf.Lerp(0.55f, 1.38f, expand);
+                float flashScaleUnits = _radiusUnits * Mathf.Lerp(0.65f, 1.50f, expand);
                 _burstFlashRenderer.transform.position = worldCenter;
                 _burstFlashRenderer.transform.localScale = new Vector3(flashScaleUnits, flashScaleUnits, 1f);
                 Color c = Color.Lerp(BurstCoreColor, BurstRimColor, expand * 0.7f);
-                c.a = 0.30f * glareAlpha;
+                c.a = 0.42f * glareAlpha;
                 _burstFlashRenderer.color = c;
                 _burstFlashRenderer.enabled = glareAlpha > 0.01f;
             }
 
-            // Grounded FloorY blast scorch ring + floor bounce glow
+            // Grounded FloorY blast scorch flash + bounce glow
             Vector3 floorAnchor = new Vector3(_center.x, _groundY + 0.08f, transform.position.z);
             if (_groundScorchRing != null)
             {
                 _groundScorchRing.transform.position = floorAnchor;
-                float fw = _radiusUnits * Mathf.Lerp(0.85f, 2.05f, expand);
+                float fw = _radiusUnits * Mathf.Lerp(0.90f, 2.15f, expand);
                 _groundScorchRing.transform.localScale = new Vector3(fw, fw * 0.24f, 1f);
                 Color fc = Color.Lerp(BurstCoreColor, BurstRimColor, expand * 0.7f);
                 fc.a = 0.88f * coreAlpha;
@@ -523,29 +492,30 @@ namespace DeadCells.BossDeath
             if (_groundScorchGlow != null)
             {
                 _groundScorchGlow.transform.position = floorAnchor;
-                float gw = _radiusUnits * Mathf.Lerp(1.15f, 2.35f, expand);
+                float gw = _radiusUnits * Mathf.Lerp(1.20f, 2.45f, expand);
                 _groundScorchGlow.transform.localScale = new Vector3(gw, gw * 0.34f, 1f);
                 Color gc = Color.Lerp(BurstGoldColor, BurstRimColor, expand * 0.6f);
-                gc.a = 0.36f * glareAlpha;
+                gc.a = 0.44f * glareAlpha;
                 _groundScorchGlow.color = gc;
                 _groundScorchGlow.enabled = glareAlpha > 0.01f;
             }
 
-            // 4 crackling radial lightning forks snapping outward across the blast radius
-            float spokeTailR = _radiusUnits * Mathf.Lerp(0.06f, 0.58f, expand);
-            float spokeHeadR = _radiusUnits * Mathf.Lerp(0.32f, 0.94f, expand);
+            // 6 crackling radial lightning forks snapping violently outward across the blast radius
+            float spokeTailR = _radiusUnits * Mathf.Lerp(0.06f, 0.56f, expand);
+            float spokeHeadR = _radiusUnits * Mathf.Lerp(0.36f, 1.04f, expand);
+            float angleStep = (Mathf.PI * 2f) / ConvergingArcCount;
             for (int a = 0; a < ConvergingArcCount; a++)
             {
                 LineRenderer arc = _convergingArcs[a];
                 if (arc == null) continue;
-                float ang = (Mathf.PI * 0.25f) + a * (Mathf.PI * 0.5f);
+                float ang = a * angleStep + 0.26f;
                 float cos = Mathf.Cos(ang);
                 float sin = Mathf.Sin(ang);
                 for (int i = 0; i < ConvergingArcPoints; i++)
                 {
                     float f = (float)i / (ConvergingArcPoints - 1);
                     float r = Mathf.Lerp(spokeTailR, spokeHeadR, f);
-                    float jag = (i == 0 || i == ConvergingArcPoints - 1) ? 0f : ((i % 2 == 0 ? 0.20f : -0.20f) * (1f - f * 0.5f));
+                    float jag = (i == 0 || i == ConvergingArcPoints - 1) ? 0f : ((i % 2 == 0 ? 0.24f : -0.24f) * (1f - f * 0.45f));
                     _arcScratch[i] = new Vector3(
                         worldCenter.x + cos * r - sin * jag,
                         worldCenter.y + sin * r + cos * jag,
@@ -553,7 +523,7 @@ namespace DeadCells.BossDeath
                 }
 
                 arc.SetPositions(_arcScratch);
-                arc.widthMultiplier = Mathf.Lerp(1.05f, 0.22f, expand);
+                arc.widthMultiplier = Mathf.Lerp(1.25f, 0.24f, expand);
                 Color tailCol = BurstRimColor;
                 tailCol.a = 0f;
                 Color headCol = BurstCoreColor;
@@ -561,6 +531,37 @@ namespace DeadCells.BossDeath
                 arc.startColor = tailCol;
                 arc.endColor = headCol;
                 arc.enabled = coreAlpha > 0.01f;
+            }
+
+            // 4 orbital storm ribbons shredding outward with the shockwave
+            float swirlStep = (Mathf.PI * 2f) / SwirlArcCount;
+            float burstBandR = _radiusUnits * Mathf.Lerp(0.45f, 1.12f, expand);
+            for (int s = 0; s < SwirlArcCount; s++)
+            {
+                LineRenderer swirl = _swirlArcs[s];
+                if (swirl == null) continue;
+                float startAng = s * swirlStep + expand * 1.1f;
+                for (int i = 0; i < SwirlArcPoints; i++)
+                {
+                    float f = (float)i / (SwirlArcPoints - 1);
+                    float ang = startAng + f * 0.95f;
+                    float jag = (i == 0 || i == SwirlArcPoints - 1) ? 0f : ((i % 2 == 0 ? 0.22f : -0.22f) * (1f - expand * 0.5f));
+                    float r = Mathf.Max(0.20f, burstBandR + jag);
+                    _swirlScratch[i] = new Vector3(
+                        worldCenter.x + Mathf.Cos(ang) * r,
+                        worldCenter.y + Mathf.Sin(ang) * r,
+                        worldCenter.z);
+                }
+
+                swirl.SetPositions(_swirlScratch);
+                swirl.widthMultiplier = Mathf.Lerp(1.10f, 0.20f, expand);
+                Color cStart = BurstRimColor;
+                cStart.a = 0.20f * glareAlpha;
+                Color cEnd = BurstGoldColor;
+                cEnd.a = 0.92f * coreAlpha;
+                swirl.startColor = cStart;
+                swirl.endColor = cEnd;
+                swirl.enabled = coreAlpha > 0.01f;
             }
         }
 
@@ -638,8 +639,14 @@ namespace DeadCells.BossDeath
             _innerPressureRing.textureMode = LineTextureMode.Stretch;
             for (int i = 0; i < ConvergingArcCount; i++)
             {
-                _convergingArcs[i] = CreateChildLine($"ConvergingArc_{i}", arcMat, sortingLayerId, 15, 0.12f, 0.18f, ConvergingArcPoints, loop: false);
+                _convergingArcs[i] = CreateChildLine($"ConvergingArc_{i}", arcMat, sortingLayerId, 15, 0.14f, 0.20f, ConvergingArcPoints, loop: false);
                 _convergingArcs[i].textureMode = LineTextureMode.Stretch;
+            }
+
+            for (int i = 0; i < SwirlArcCount; i++)
+            {
+                _swirlArcs[i] = CreateChildLine($"SwirlStormArc_{i}", arcMat, sortingLayerId, 16, 0.08f, 0.22f, SwirlArcPoints, loop: false);
+                _swirlArcs[i].textureMode = LineTextureMode.Stretch;
             }
 
             var flashGo = new GameObject("CollapseBurstFlash") { layer = gameObject.layer };
@@ -680,18 +687,10 @@ namespace DeadCells.BossDeath
             Material arcMat = _lightningArcMaterial != null ? _lightningArcMaterial : fallbackMat;
             Material alphaMat = _fxAlphaMaterial != null ? _fxAlphaMaterial : fallbackMat;
 
-            if (_lineRenderer != null)
+            if (_lineRenderer != null && arcMat != null)
             {
-                if (_dashedRailMaterial != null)
-                {
-                    _lineRenderer.sharedMaterial = _dashedRailMaterial;
-                    _lineRenderer.textureMode = LineTextureMode.Tile;
-                }
-                else if (arcMat != null)
-                {
-                    _lineRenderer.sharedMaterial = arcMat;
-                    _lineRenderer.textureMode = LineTextureMode.Stretch;
-                }
+                _lineRenderer.sharedMaterial = arcMat;
+                _lineRenderer.textureMode = LineTextureMode.Stretch;
             }
 
             if (_dangerFillRenderer != null)
@@ -721,6 +720,15 @@ namespace DeadCells.BossDeath
                 }
             }
 
+            for (int i = 0; i < SwirlArcCount; i++)
+            {
+                if (_swirlArcs[i] != null && arcMat != null)
+                {
+                    _swirlArcs[i].sharedMaterial = arcMat;
+                    _swirlArcs[i].textureMode = LineTextureMode.Stretch;
+                }
+            }
+
             if (_burstFlashRenderer != null)
             {
                 if (_starburstSprite != null) _burstFlashRenderer.sprite = _starburstSprite;
@@ -738,18 +746,6 @@ namespace DeadCells.BossDeath
                 if (_safeRingSprite != null) _groundScorchRing.sprite = _safeRingSprite;
                 if (fallbackMat != null) _groundScorchRing.sharedMaterial = fallbackMat;
             }
-        }
-
-        private static void ApplySpriteDiameter(SpriteRenderer sr, Sprite sprite, float targetDiameterUnits)
-        {
-            if (sr == null)
-            {
-                return;
-            }
-
-            float spriteWidth = sprite != null ? sprite.bounds.size.x : 1f;
-            float scale = spriteWidth > 1e-4f ? targetDiameterUnits / spriteWidth : targetDiameterUnits;
-            sr.transform.localScale = new Vector3(scale, scale, 1f);
         }
 
         private SpriteRenderer CreateChildSprite(string name, Sprite sprite, Material mat, int sortingLayerId, int order)
