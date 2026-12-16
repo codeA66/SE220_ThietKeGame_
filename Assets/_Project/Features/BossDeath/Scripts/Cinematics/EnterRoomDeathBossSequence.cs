@@ -63,6 +63,7 @@ namespace DeadCells.BossDeath
             public AudioClip ShadowSwooshSfx;
             public AudioClip WallCloseSfx;
             public Action ClearStrayProjectiles;
+            public Func<bool> CanRestorePlayerHudAndControl;
             public float EstablishingHoldDurationSeconds = DefaultEstablishingHoldSeconds;
             public float ShadowFlyDurationSeconds = DefaultShadowFlyDurationSeconds;
             public float ShadowBackgroundFlyDurationSeconds = DefaultShadowBgFlyDurationSeconds;
@@ -258,13 +259,24 @@ namespace DeadCells.BossDeath
                     SetBossVisible(settings, true);
                 }
 
-                DarkFantasyHud.SetVisible(true);
+                bool playerAlive = settings.Player == null || settings.Player.Health == null || settings.Player.Health.IsAlive;
+                bool canRestore = playerAlive &&
+                    (settings.CanRestorePlayerHudAndControl == null || settings.CanRestorePlayerHudAndControl());
+
+                if (canRestore)
+                {
+                    DarkFantasyHud.SetVisible(true);
+                }
+
                 MinimapHud.SetSequenceBlocked(false);
-                settings.Player?.RestorePlayerControlAndPhysics();
+                if (canRestore)
+                {
+                    settings.Player?.RestorePlayerControlAndPhysics();
+                }
 
                 if (!canceled && !ct.IsCancellationRequested &&
                     settings.Player != null &&
-                    (settings.Player.Health == null || settings.Player.Health.IsAlive))
+                    canRestore)
                 {
                     settings.Player.GrantBriefInvulnerability(PostCutsceneGraceSeconds);
                 }
