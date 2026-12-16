@@ -67,7 +67,7 @@ namespace DeadCells.BossDeath
             _ctx.IsChargingSkill = true;
             _ctx.HasSuperArmor = GrantsSuperArmor;
             _ctx.Motor?.ResetForSkillCharge(zeroVelocity: true);
-            _ctx.Animator?.PlayState("p2_blink_reap", _ctx.SpeedMultiplier);
+            _ctx.Animator?.PlayState("p2_blink_load", _ctx.SpeedMultiplier);
 
             ComputeBlinkTarget(reverseSide: false);
             SpawnAfterimage(.10f);
@@ -134,6 +134,7 @@ namespace DeadCells.BossDeath
                         _elapsedTelegraph = 0f;
                         _chimePlayed = false;
                         _ctx.IsChargingSkill = true;
+                        _ctx.Animator?.PlayState("p2_blink_load", _ctx.SpeedMultiplier);
                         ComputeBlinkTarget(reverseSide: true);
                         PlayBlinkChime();
                     }
@@ -202,8 +203,9 @@ namespace DeadCells.BossDeath
             _chimePlayed = true;
             if (_ctx.Data != null)
             {
+                BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data.BlinkReap;
                 _ctx.PlayCombatSfx(
-                    _ctx.Data.Audio.BlinkChargeSfx,
+                    _ctx.ResolveSkillWarn(cfg, _ctx.Data.Audio.BlinkChargeSfx),
                     _blinkTarget,
                     AudioPriority.Critical,
                     "sfx_boss2_blink_charge",
@@ -225,10 +227,11 @@ namespace DeadCells.BossDeath
             _ctx.Controller.SyncTransformToMotor();
             // The pool is a child of the moving boss. Correct the departure in this same tick.
             if (departure != null) departure.PinBlinkAnchor();
-            _ctx.CameraFollow?.NotifyBossBlinkHysteresis(0.22f);
+            _ctx.CameraFollow?.NotifyBossBlinkHysteresis(0.22f, 1.8f);
             SpawnAfterimage(.055f);
 
             _ctx.IsChargingSkill = false;
+            _ctx.Animator?.PlayState("p2_blink_reap", _ctx.SpeedMultiplier);
             BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data?.BlinkReap;
             int dmg = _ctx.Data != null ? _ctx.Data.GetScaledDamage(cfg, useSecondaryDamage: secondCleave) : 24;
             Vector2 boxSize = cfg != null
@@ -236,11 +239,22 @@ namespace DeadCells.BossDeath
                 : new Vector2(4.2f, 2.4f);
 
             Vector2 cleaveCenter = _blinkTarget + new Vector2(_cleaveDir * 1.1f, -0.1f);
-            _ctx.TryDealBoxDamage(cleaveCenter, boxSize, 0f, dmg, isProjectile: false);
+            if (_ctx.TryDealBoxDamage(cleaveCenter, boxSize, 0f, dmg, isProjectile: false))
+            {
+                _ctx.TriggerCombatHitStop(0.055f);
+            }
+
+            if (_ctx.Data != null && _ctx.Data.Vfx.SlashesVfx != null)
+            {
+                _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.SlashesVfx, cleaveCenter, flipX: _cleaveDir < 0);
+            }
 
             if (_ctx.Data != null)
             {
-                _ctx.PlayCombatSfx(_ctx.Data.Audio.BlinkSlashSfx, _blinkTarget, AudioPriority.High);
+                AudioClip slashClip = secondCleave
+                    ? _ctx.ResolveSkillHit(cfg, _ctx.Data.Audio.BlinkSlashSfx)
+                    : _ctx.ResolveSkillRelease(cfg, _ctx.Data.Audio.BlinkSlashSfx);
+                _ctx.PlayCombatSfx(slashClip, _blinkTarget, AudioPriority.High);
             }
 
             _ctx.CameraFollow?.Punch(new Vector2(_cleaveDir, 0f), 0.18f, 0.16f);
