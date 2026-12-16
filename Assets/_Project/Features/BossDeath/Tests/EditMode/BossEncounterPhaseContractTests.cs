@@ -388,7 +388,7 @@ namespace DeadCells.BossDeath.Tests
                 fadeOverlay,
                 hitStop,
                 whiteGradientOverlay: whiteGradient,
-                deathArenaBuildIndex: 2);
+                deathArenaBuildIndex: 3);
 
             Assert.IsNotNull(exitTrigger.CustomTransitionHandler, "OnEnable/Configure must register custom transition handler.");
 
@@ -414,7 +414,7 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsTrue(deathTrigger.HasTriggered);
             Assert.AreEqual(1, deathTrigger.TriggerInvocationCount, "One-shot guard must reject duplicate triggers.");
             Assert.AreEqual(1, loadCalls);
-            Assert.AreEqual(2, loadedIndex);
+            Assert.AreEqual(3, loadedIndex);
             Assert.IsTrue(deathTrigger.LastSceneLoadStarted);
             Assert.IsFalse(runSession.IsCompleted, "ExitToDeathTrigger must intercept transition and never call CompleteRun.");
             Assert.IsTrue(player.Controller.IsInForcedLock,
