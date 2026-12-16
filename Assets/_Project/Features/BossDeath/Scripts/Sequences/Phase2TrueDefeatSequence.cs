@@ -799,6 +799,10 @@ namespace DeadCells.BossDeath
             private const int ImpactSparkCount = 8;
             private const int DawnRayShaftCount = 3;
             private const int ShatterRingSegments = 24;
+            private static readonly float[] DawnRayXOffsets = { -4.4f, -1.8f, 0.5f };
+            private static readonly float[] DawnRayTopWidths = { 1.8f, 2.5f, 1.6f };
+            private static readonly float[] DawnRayBotWidths = { 3.2f, 4.4f, 2.8f };
+            private static readonly float[] DawnRayAlphas = { 0.24f, 0.34f, 0.24f };
 
             private readonly Material _lineMat;
             private readonly Material _crownMat;
@@ -1094,11 +1098,6 @@ namespace DeadCells.BossDeath
                 float baseAlpha = t * Mathf.Clamp01(alphaScale);
                 bool show = baseAlpha > 0.01f;
 
-                float[] xOffsets = { -4.4f, -1.8f, 0.5f };
-                float[] topWidths = { 1.8f, 2.5f, 1.6f };
-                float[] botWidths = { 3.2f, 4.4f, 2.8f };
-                float[] alphas = { 0.24f, 0.34f, 0.24f };
-
                 for (int i = 0; i < DawnRayShaftCount; i++)
                 {
                     LineRenderer lr = _dawnRayShafts[i];
@@ -1107,15 +1106,15 @@ namespace DeadCells.BossDeath
                     if (!show) continue;
 
                     float scaleW = Mathf.Lerp(0.55f, 1.15f, t);
-                    float baseX = exitBasePos.x + xOffsets[i];
+                    float baseX = exitBasePos.x + DawnRayXOffsets[i];
                     lr.positionCount = 2;
                     lr.SetPosition(0, new Vector3(baseX - 4.4f, floorY + 14.5f, 0f));
                     lr.SetPosition(1, new Vector3(baseX, floorY + 0.1f, 0f));
-                    lr.startWidth = topWidths[i] * scaleW;
-                    lr.endWidth = botWidths[i] * scaleW;
+                    lr.startWidth = DawnRayTopWidths[i] * scaleW;
+                    lr.endWidth = DawnRayBotWidths[i] * scaleW;
                     Color rayColor = i == 2 ? DawnGoldRay : Color.Lerp(DawnMoonRay, DawnGoldRay, 0.35f + i * 0.25f);
                     lr.startColor = new Color(rayColor.r, rayColor.g, rayColor.b, 0.04f * baseAlpha);
-                    lr.endColor = new Color(rayColor.r, rayColor.g, rayColor.b, alphas[i] * baseAlpha);
+                    lr.endColor = new Color(rayColor.r, rayColor.g, rayColor.b, DawnRayAlphas[i] * baseAlpha);
                 }
 
                 if (_dawnExitLight != null)

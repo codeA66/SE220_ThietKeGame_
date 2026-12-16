@@ -28,4 +28,17 @@
 
 ## Test Evidence
 
-- **Status**: `In Progress — T00 baseline clean (803910e0, dbabedb0); launching Wave 1 (T01, T02, T03)`
+- **Status**: `In Progress (Awaiting Checkpoint #2 Play Mode Acceptance — T00..T10 complete, T11 Studio Panel & Codex PO audited, 4-Step Hash Lock in progress)`
+- **Build (`dotnet build -m:1 --disable-build-servers`)**: `0 Error(s)` (`.stackpowers/runs/p2o-T11/dotnet-build.log`)
+- **Unity EditMode (Unfiltered, `-batchmode -nographics`)**: `482 / 482 PASS`, `0` failed, `0` skipped, `0` inconclusive (`.stackpowers/evidence/p2o-editmode-full.xml`)
+- **Unity PlayMode (Unfiltered, GPU D3D12)**: `26 / 26` runnable PASS, `6` `[Explicit]` manual pilots skipped, `0` failed, `0` inconclusive, `0` NRE/Shader/SRP/OOM errors (`.stackpowers/evidence/p2o-playmode-full.xml`)
+- **Media, Visual, Audio & Shaders**:
+  - `6/6` canonical Phase 2 GPU captures (`08..13_p2_*.png`): `PASS (0 WARN, 0 FAIL)` (`09` shadow `89.8% -> 65.8%`, `10` `80.8% -> 59.4%`, `11` `75.0% -> 62.8%`, `12` focal `0.246 -> 0.348`).
+  - `30/30` Phase 2 audio manifest (`26 WAV + 4 OGG`, `0` `AUDIO_THIN_PURE_TONE`, `|V5 intro-loop peak| = 0.38 dB`, Overdrive `+2.24 dB`, combined `-3.30 dBTP`); `DeathArena_loop.ogg` untouched since `dbabedb0`.
+  - `180` preserved/refined hero frames + `_normal.png` + `8` `FxAdele` 5-layer pixel VFX packs (`453/453` T02 media PASS); `StormLightningArc2D` & `BossDeathFxAlpha2D` shaders `PASS (0 errors, 0 warnings)`; `ags check creativity` `PASS (281 files, 0 errors, 0 warnings)`.
+- **Read-Only T11 Studio Panel & Cross-Vendor PO (`gpt-6-astra xhigh`)**:
+  - `visual-critic` (`VC-VISUAL-QA`/`LF-LOOKDEV-JUICE`/`UX-FLOW`): `0` visual S1 blockers (~95% hero fidelity, olive/green sky bleed 100% gone, crisp pixel VFX); held only for Step-4 `.ags/state/media-receipt.json` refresh.
+  - `code-reviewer` (`LP-CODE-REVIEW`): `0` S1 blockers; 4 S2 items (`P2GuillotineDiveState` `isLocked`, `Phase2TrueDefeatSequence` static arrays, `PauseMenuController` lease guard, `DeathPhase2Controller` `gameObject.scene`) resolved before final SHA lock.
+  - `unity-specialist` (`TD-UNITY-AUDIT`): `0` S1 blockers (`BossDeath.asmdef` 9 refs locked, SRP Batcher clean, 0 Bilinear/Shader.Find); 2 WebGL atlas S2 items logged to `.stackpowers/deferred-work.md`.
+  - `qa-lead` (`QL-TEST-COVERAGE`): `0` S1 blockers, `0` weakened assertions (`E05` clean); held only for Step-4 dual receipt refresh.
+  - `codex-council` PO (`gpt-6-astra xhigh`): `0` runtime S1 blockers; AC-1..AC-4 automated evidence verified, awaiting Step-4 `ags verify FULL` + `media check all` refresh and Checkpoint #2 human Playtest `Accept`.

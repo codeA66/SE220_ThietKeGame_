@@ -319,7 +319,7 @@ namespace DeadCells.BossDeath
             Context.SetUltiDarknessAlpha(0f);
             Context.SetDissolve(0f);
             Context.Pools.ReturnAllToPool();
-            Context.Pools.Prewarm(null);
+            Context.Pools.Prewarm(null, gameObject.scene);
             Context.Motor.SnapTo(transform.position);
             ResetVisualMotionImmediate();
             Context.SuppressPhase1LingeringFx(clearActiveVfxPool: true);
@@ -361,7 +361,7 @@ namespace DeadCells.BossDeath
 
             if (!Context.Pools.IsPrewarmed)
             {
-                Context.Pools.Prewarm(null);
+                Context.Pools.Prewarm(null, gameObject.scene);
             }
 
             Context.Motor.SnapTo(transform.position);

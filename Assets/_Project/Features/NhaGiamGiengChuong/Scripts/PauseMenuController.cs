@@ -401,12 +401,9 @@ namespace DeadCells.NhaGiamGiengChuong
                 else if (!MenuPauseState.IsPaused)
                     Time.timeScale = 1f;
             }
-            else if (heldGlobalLease)
+            else if (heldGlobalLease && !MenuPauseState.IsPaused)
             {
-                if (_hitStop != null && _hitStop.isActiveAndEnabled)
-                    _hitStop.SetMenuPaused(false);
-                else if (!MenuPauseState.IsPaused)
-                    Time.timeScale = 1f;
+                Time.timeScale = 1f;
             }
         }
 

@@ -142,7 +142,7 @@ namespace DeadCells.BossDeath
                 {
                     float impactWidth = _ctx.Data?.GuillotineDive != null ? _ctx.Data.GuillotineDive.HitboxWidthUnits : 3.0f;
                     float progress = Mathf.Clamp01(1f - (_timer / Mathf.Max(0.1f, _telegraphTotal)));
-                    _ctx.Pools?.DiveVfx?.UpdateTelegraph(_ctx.CenterPosition, _plungeTarget.x, _ctx.FloorY, impactWidth, progress);
+                    _ctx.Pools?.DiveVfx?.UpdateTelegraph(_ctx.CenterPosition, _plungeTarget.x, _ctx.FloorY, impactWidth, progress, isLocked: _plungeLocked);
                 }
 
                 return;
