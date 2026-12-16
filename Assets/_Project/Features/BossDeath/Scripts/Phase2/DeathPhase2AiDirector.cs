@@ -117,7 +117,7 @@ namespace DeadCells.BossDeath
         public const float CornerGuardMultiplier = 1.5f;
         public const float SecondRecentWeightDecay = 0.25f;
         public const float OutOfBandFallbackMultiplier = 0.5f;
-        public const float MinSafeRhythmBreathGapSeconds = 0.35f;
+        public const float MinSafeRhythmBreathGapSeconds = 0.38f;
         private const int RecentHistoryCapacity = 5;
         private const int MaxSlidingWindowRepeats = 2;
 
@@ -218,7 +218,7 @@ namespace DeadCells.BossDeath
                 _stage2BEntered = true;
             }
 
-            // 2. Queued Stage 2B Rhythm-Pair follow-up (hard chain cap = 2, breath >= 0.35s, mandatory Exhaustion Lock)
+            // 2. Queued Stage 2B Rhythm-Pair follow-up (hard chain cap = 2, breath >= 0.38s, mandatory Exhaustion Lock)
             if (_hasPendingFollowUp)
             {
                 DeathPhase2SkillId followUpSkill = _pendingFollowUpSkill;
@@ -263,7 +263,7 @@ namespace DeadCells.BossDeath
             float distanceToHero = Vector2.Distance(snap.BossPosition, snap.HeroPosition);
             bool isStage2B = snap.Stage == DeathPhase2Stage.Stage2B || _stage2BEntered;
 
-            // 4. Stage 2B Rhythm-Pair scheduler (non-consecutive pairs, breath gap >= 0.35s)
+            // 4. Stage 2B Rhythm-Pair scheduler (non-consecutive pairs, breath gap >= 0.38s)
             if (isStage2B &&
                 !_lastTurnWasRhythmPair &&
                 _data.RhythmPairs.Count > 0 &&

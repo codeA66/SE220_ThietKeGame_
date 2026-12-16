@@ -1,3 +1,4 @@
+using System;
 using DeadCells.Core.Audio;
 using UnityEngine;
 
@@ -5,8 +6,8 @@ namespace DeadCells.BossDeath
 {
     /// <summary>
     /// P2_01 Voltaic Guillotine Dive: ascends to (heroX, FloorY + 7.6u) with plumb tell,
-    /// plunges at 32 u/s, emits twin floor shockwaves (and 2 delayed sky-bolts in Stage 2B),
-    /// then holds grounded melee punish window.
+    /// locks plunge X at 0.42s (0.20s hard dodge window), plunges at 32 u/s, emits twin floor
+    /// shockwaves (and 2 delayed sky-bolts in Stage 2B), then holds grounded melee punish window.
     /// </summary>
     public sealed class P2GuillotineDiveState : IDeathPhase2State
     {
@@ -16,13 +17,18 @@ namespace DeadCells.BossDeath
         private const float AscendSpeed = 8.5f;
         private const float ShockwaveSpeed = 13.5f;
         private const float Stage2BSkyBoltOffsetX = 4.5f;
+        private const float LockPlungeAtFraction = 0.42f / 0.62f;
 
         private readonly DeathPhase2Context _ctx;
         private readonly SkyLightningPillarEntity[] _spawnedBolts = new SkyLightningPillarEntity[2];
+        private readonly Action<SkyLightningPillarEntity> _cachedSkyBoltStrikeHandler;
 
         private Phase _phase;
         private float _timer;
+        private float _telegraphElapsed;
         private float _telegraphTotal;
+        private bool _plungeLocked;
+        private bool _skyBoltStrikeSfxPlayed;
         private float _plungeStartY;
         private Vector2 _plungeTarget;
         private bool _impactDealt;
@@ -52,6 +58,7 @@ namespace DeadCells.BossDeath
         public P2GuillotineDiveState(DeathPhase2Context ctx)
         {
             _ctx = ctx;
+            _cachedSkyBoltStrikeHandler = OnSkyBoltStrikeBegan;
         }
 
         public void Enter()
@@ -61,7 +68,10 @@ namespace DeadCells.BossDeath
 
             _phase = Phase.Telegraph;
             _timer = Mathf.Max(0.1f, telegraph);
+            _telegraphElapsed = 0f;
             _telegraphTotal = _timer;
+            _plungeLocked = false;
+            _skyBoltStrikeSfxPlayed = false;
             _plungeStartY = _ctx.FloorY + AscendHeightOffset;
             _impactDealt = false;
             _floorImpactCenterY = _ctx.FloorY + (_ctx.Data != null ? _ctx.Data.HitboxHalfHeightUnits : 2.1875f);
@@ -77,7 +87,7 @@ namespace DeadCells.BossDeath
 
             _ctx.Motor?.ResetForSkillCharge();
             _ctx.Motor?.MoveConstantTo(apexTarget, AscendSpeed, _ctx.SpeedMultiplier);
-            _ctx.Animator?.PlayState("p2_dive", _ctx.SpeedMultiplier);
+            _ctx.Animator?.PlayState("p2_dive_load", _ctx.SpeedMultiplier);
 
             float impactWidth = cfg != null ? cfg.HitboxWidthUnits : 3.0f;
             _ctx.Pools?.DiveVfx?.UpdateTelegraph(_ctx.CenterPosition, targetX, _ctx.FloorY, impactWidth, 0f);
@@ -85,7 +95,7 @@ namespace DeadCells.BossDeath
             if (_ctx.Data != null)
             {
                 _ctx.PlayCombatSfx(
-                    _ctx.Data.Audio.PlungeWarnSfx,
+                    _ctx.ResolveSkillWarn(cfg, _ctx.Data.Audio.PlungeWarnSfx),
                     _ctx.CenterPosition,
                     AudioPriority.Critical,
                     "sfx_boss2_plunge_warn",
@@ -109,8 +119,21 @@ namespace DeadCells.BossDeath
 
             if (_phase == Phase.Telegraph)
             {
-                float trackedX = Mathf.Clamp(_ctx.HeroCenterPosition.x, _ctx.ArenaLeftX + 1.2f, _ctx.ArenaRightX - 1.2f);
-                _plungeTarget = new Vector2(trackedX, _floorImpactCenterY);
+                _telegraphElapsed += dt;
+                if (!_plungeLocked && _telegraphElapsed < _telegraphTotal * LockPlungeAtFraction)
+                {
+                    float trackedX = Mathf.Clamp(_ctx.HeroCenterPosition.x, _ctx.ArenaLeftX + 1.2f, _ctx.ArenaRightX - 1.2f);
+                    _plungeTarget = new Vector2(trackedX, _floorImpactCenterY);
+                    _ctx.Motor?.MoveConstantTo(
+                        new Vector2(trackedX, _ctx.FloorY + AscendHeightOffset),
+                        AscendSpeed,
+                        _ctx.SpeedMultiplier);
+                }
+                else
+                {
+                    _plungeLocked = true;
+                }
+
                 if (_timer <= 0f)
                 {
                     BeginPlunge();
@@ -119,7 +142,7 @@ namespace DeadCells.BossDeath
                 {
                     float impactWidth = _ctx.Data?.GuillotineDive != null ? _ctx.Data.GuillotineDive.HitboxWidthUnits : 3.0f;
                     float progress = Mathf.Clamp01(1f - (_timer / Mathf.Max(0.1f, _telegraphTotal)));
-                    _ctx.Pools?.DiveVfx?.UpdateTelegraph(_ctx.CenterPosition, trackedX, _ctx.FloorY, impactWidth, progress);
+                    _ctx.Pools?.DiveVfx?.UpdateTelegraph(_ctx.CenterPosition, _plungeTarget.x, _ctx.FloorY, impactWidth, progress);
                 }
 
                 return;
@@ -173,6 +196,7 @@ namespace DeadCells.BossDeath
             _timer = cfg != null ? Mathf.Max(0.15f, cfg.ActiveSeconds) : 0.25f;
             _plungeStartY = Mathf.Max(_ctx.CenterPosition.y, _floorImpactCenterY + 1.5f);
             _ctx.IsChargingSkill = false;
+            _ctx.Animator?.PlayState("p2_dive", _ctx.SpeedMultiplier);
             _ctx.Motor?.MoveLinearTo(_plungeTarget, cellsPer30HzTick, 1f);
             _ctx.Pools?.DiveVfx?.UpdatePlungeWake(_plungeTarget.x, _plungeStartY, _ctx.CenterPosition.y);
         }
@@ -188,24 +212,32 @@ namespace DeadCells.BossDeath
             int waveDmg = _ctx.Data != null ? _ctx.Data.GetScaledDamage(cfg, useSecondaryDamage: true) : 20;
             Vector2 boxSize = cfg != null ? new Vector2(cfg.HitboxWidthUnits, cfg.HitboxHeightUnits) : new Vector2(3.0f, 2.6f);
 
-            _ctx.TryDealBoxDamage(
+            bool hitPlayer = _ctx.TryDealBoxDamage(
                 new Vector2(_plungeTarget.x, _ctx.FloorY + boxSize.y * 0.5f),
                 boxSize,
                 0f,
                 diveDmg,
                 isProjectile: false);
+            _ctx.TriggerCombatHitStop(hitPlayer ? 0.065f : 0.040f);
 
-            _ctx.Pools?.BurstVfx?.PlayDiveImpactBurst(new Vector2(_plungeTarget.x, _ctx.FloorY), boxSize.x);
+            Vector2 floorImpactPos = new Vector2(_plungeTarget.x, _ctx.FloorY);
+            _ctx.Pools?.BurstVfx?.PlayDiveImpactBurst(floorImpactPos, boxSize.x);
+            if (_ctx.Data != null && _ctx.Data.Vfx.DiveSlamVfx != null)
+            {
+                _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.DiveSlamVfx, floorImpactPos);
+            }
+
             SpawnShockwaves(waveDmg);
             if (_ctx.CurrentStage == DeathPhase2Stage.Stage2B)
             {
+                _skyBoltStrikeSfxPlayed = false;
                 SpawnStage2BSkyBolts(waveDmg);
             }
 
             if (_ctx.Data != null)
             {
-                _ctx.PlayCombatSfx(_ctx.Data.Audio.PlungeSlamSfx, _plungeTarget, AudioPriority.Critical);
-                _ctx.PlayCombatSfx(_ctx.Data.Audio.ShockwaveCrawlSfx, _plungeTarget, AudioPriority.High);
+                _ctx.PlayCombatSfx(_ctx.ResolveSkillRelease(cfg, _ctx.Data.Audio.PlungeSlamSfx), _plungeTarget, AudioPriority.Critical);
+                _ctx.PlayCombatSfx(_ctx.ResolveSkillHit(cfg, _ctx.Data.Audio.ShockwaveCrawlSfx), _plungeTarget, AudioPriority.High);
             }
 
             _ctx.CameraFollow?.Punch(Vector2.down, 0.24f, 0.20f);
@@ -273,9 +305,27 @@ namespace DeadCells.BossDeath
                     activeSeconds: 0.22f,
                     damage: boltDmg,
                     targetMask: _ctx.PlayerTargetMask,
-                    rng: _ctx.Rng);
+                    rng: _ctx.Rng,
+                    onStrikeBegan: _cachedSkyBoltStrikeHandler);
                 _spawnedBolts[i] = bolt;
             }
+        }
+
+        private void OnSkyBoltStrikeBegan(SkyLightningPillarEntity pillar)
+        {
+            if (_skyBoltStrikeSfxPlayed)
+            {
+                return;
+            }
+
+            _skyBoltStrikeSfxPlayed = true;
+            if (_ctx.Data != null)
+            {
+                Vector2 pos = pillar != null ? pillar.GroundBasePosition : _plungeTarget;
+                _ctx.PlayCombatSfx(_ctx.Data.Audio.LightningStrikeSfxB, pos, AudioPriority.Critical);
+            }
+
+            _ctx.CameraFollow?.Shake(0.18f, 0.16f);
         }
     }
 }

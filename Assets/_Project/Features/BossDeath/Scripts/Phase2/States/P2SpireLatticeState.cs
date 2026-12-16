@@ -1,3 +1,5 @@
+using System;
+using DeadCells.Combat;
 using DeadCells.Core.Audio;
 using UnityEngine;
 
@@ -5,11 +7,14 @@ namespace DeadCells.BossDeath
 {
     /// <summary>
     /// P2_02 Fulminant Spire Lattice: summons 4 vertical lightning pillars across the arena
-    /// with >= 3.6u safe lanes (2-wave alternating weave in Stage 2B) and ignites nearby Storm Shards.
+    /// with >= 3.6u safe lanes (2-wave staggered alternating weave in Stage 2B) and ignites nearby Storm Shards.
     /// </summary>
     public sealed class P2SpireLatticeState : IDeathPhase2State
     {
         private enum Phase { Telegraph, Active, Recover }
+
+        private const float Stage2BWaveBSpawnDelaySeconds = 0.25f;
+        private const float Stage2BWaveBStrikeOffsetSeconds = 0.65f;
 
         private static readonly float[] Stage2ALanes = { -9.6f, -3.2f, 3.2f, 9.6f };
         private static readonly float[] Stage2BWaveALanes = { -8.4f, 0.0f, 8.4f };
@@ -17,11 +22,20 @@ namespace DeadCells.BossDeath
 
         private readonly DeathPhase2Context _ctx;
         private readonly SkyLightningPillarEntity[] _spawnedPillars = new SkyLightningPillarEntity[8];
+        private readonly Action<SkyLightningPillarEntity> _cachedWaveBStrikeHandler;
+        private readonly Action<Health, DamageInfo> _cachedPillarHitHandler;
 
         private Phase _phase;
         private float _timer;
         private int _spawnedCount;
         private bool _waveBSpawned;
+        private bool _waveBSpawnPending;
+        private float _waveBSpawnTimer;
+        private bool _waveBStrikeSfxPlayed;
+        private float _cachedWidth;
+        private float _cachedHeight;
+        private float _cachedActiveSeconds;
+        private int _cachedDamage;
 
         public DeathPhase2Action ActionId => DeathPhase2Action.SpireLattice;
         public bool GrantsSuperArmor => _ctx.ActiveDecision.GrantsFollowUpSuperArmor;
@@ -29,6 +43,8 @@ namespace DeadCells.BossDeath
         public P2SpireLatticeState(DeathPhase2Context ctx)
         {
             _ctx = ctx;
+            _cachedWaveBStrikeHandler = OnWaveBStrikeBegan;
+            _cachedPillarHitHandler = OnPillarHitTarget;
         }
 
         public void Enter()
@@ -44,28 +60,35 @@ namespace DeadCells.BossDeath
             _timer = Mathf.Max(0.1f, telegraph);
             _spawnedCount = 0;
             _waveBSpawned = false;
+            _waveBSpawnPending = false;
+            _waveBSpawnTimer = 0f;
+            _waveBStrikeSfxPlayed = false;
+            _cachedWidth = width;
+            _cachedHeight = height;
+            _cachedActiveSeconds = active;
+            _cachedDamage = damage;
 
             _ctx.IsChargingSkill = true;
             _ctx.HasSuperArmor = GrantsSuperArmor;
             _ctx.Motor?.ResetForSkillCharge();
             _ctx.Motor?.MoveConstantTo(new Vector2(_ctx.CenterPosition.x, _ctx.FloorY + 3.8f), 4.0f, _ctx.SpeedMultiplier);
-            _ctx.Animator?.PlayState("p2_spire", _ctx.SpeedMultiplier);
+            _ctx.Animator?.PlayState("p2_spire_load", _ctx.SpeedMultiplier);
 
             float[] lanes = _ctx.CurrentStage == DeathPhase2Stage.Stage2B ? Stage2BWaveALanes : Stage2ALanes;
-            SpawnPillarWave(lanes, width, height, telegraph, active, damage, isSecondaryWave: false);
+            SpawnPillarWave(lanes, width, height, telegraph, active, damage, isSecondaryWave: false, onStrikeBegan: null);
 
             if (_ctx.CurrentStage == DeathPhase2Stage.Stage2B)
             {
-                // Pre-telegraph Wave B shifted +3.2u with 0.65s stagger & distinct amber-violet pre-weave contour
-                SpawnPillarWave(Stage2BWaveBLanes, width, height, telegraph + 0.65f, active, damage, isSecondaryWave: true);
-                _waveBSpawned = true;
+                // Stagger Wave B pre-weave telegraph by +0.25s while keeping the +0.65s strike offset.
+                _waveBSpawnPending = true;
+                _waveBSpawnTimer = Stage2BWaveBSpawnDelaySeconds;
             }
 
             if (_ctx.Data != null)
             {
                 _ctx.IgniteNearbyStormShards(_ctx.CenterPosition, _ctx.Data.StormShardArcDamage);
                 _ctx.PlayCombatSfx(
-                    _ctx.Data.Audio.LightningWarnSfx,
+                    _ctx.ResolveSkillWarn(cfg, _ctx.Data.Audio.LightningWarnSfx),
                     _ctx.CenterPosition,
                     AudioPriority.Critical,
                     "sfx_boss2_lightning_warn",
@@ -77,24 +100,46 @@ namespace DeadCells.BossDeath
         {
             _ctx.IsChargingSkill = false;
             _ctx.HasSuperArmor = false;
+            _waveBSpawnPending = false;
+            _waveBSpawnTimer = 0f;
+            _waveBStrikeSfxPlayed = false;
             ClearTrackedRefs();
         }
 
         public void Tick()
         {
-            _timer -= _ctx.Controller.CurrentTickDt;
+            float dt = _ctx.Controller.CurrentTickDt;
+            _timer -= dt;
             if (_phase == Phase.Telegraph)
             {
+                if (_waveBSpawnPending)
+                {
+                    _waveBSpawnTimer -= dt;
+                    if (_waveBSpawnTimer <= 0f)
+                    {
+                        SpawnPendingStage2BWaveB(Mathf.Max(0.15f, _timer + Stage2BWaveBStrikeOffsetSeconds));
+                    }
+                }
+
                 if (_timer <= 0f)
                 {
+                    if (_waveBSpawnPending)
+                    {
+                        SpawnPendingStage2BWaveB(Stage2BWaveBStrikeOffsetSeconds);
+                    }
+
                     _phase = Phase.Active;
                     _ctx.IsChargingSkill = false;
                     BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data?.SpireLattice;
-                    _timer = (_waveBSpawned ? 0.65f : 0f) + (cfg != null ? cfg.ActiveSeconds : 0.22f);
+                    _timer = (_waveBSpawned ? Stage2BWaveBStrikeOffsetSeconds : 0f) + (cfg != null ? cfg.ActiveSeconds : 0.22f);
+                    _ctx.Animator?.PlayState("p2_spire", _ctx.SpeedMultiplier);
 
                     if (_ctx.Data != null)
                     {
-                        _ctx.PlayCombatSfx(_ctx.Data.Audio.LightningStrikeSfxA, _ctx.CenterPosition, AudioPriority.Critical);
+                        _ctx.PlayCombatSfx(
+                            _ctx.ResolveSkillRelease(cfg, _ctx.Data.Audio.LightningStrikeSfxA),
+                            _ctx.CenterPosition,
+                            AudioPriority.Critical);
                     }
 
                     _ctx.CameraFollow?.Shake(0.22f, 0.20f);
@@ -127,6 +172,9 @@ namespace DeadCells.BossDeath
         {
             _ctx.IsChargingSkill = false;
             _ctx.HasSuperArmor = false;
+            _waveBSpawnPending = false;
+            _waveBSpawnTimer = 0f;
+            _waveBStrikeSfxPlayed = false;
             for (int i = 0; i < _spawnedCount; i++)
             {
                 if (_spawnedPillars[i] != null && _spawnedPillars[i].IsActiveInPool)
@@ -140,6 +188,21 @@ namespace DeadCells.BossDeath
             _spawnedCount = 0;
         }
 
+        private void SpawnPendingStage2BWaveB(float telegraphSeconds)
+        {
+            _waveBSpawnPending = false;
+            _waveBSpawned = true;
+            SpawnPillarWave(
+                Stage2BWaveBLanes,
+                _cachedWidth,
+                _cachedHeight,
+                telegraphSeconds,
+                _cachedActiveSeconds,
+                _cachedDamage,
+                isSecondaryWave: true,
+                onStrikeBegan: _cachedWaveBStrikeHandler);
+        }
+
         private void SpawnPillarWave(
             float[] laneOffsets,
             float width,
@@ -147,7 +210,8 @@ namespace DeadCells.BossDeath
             float telegraph,
             float active,
             int damage,
-            bool isSecondaryWave = false)
+            bool isSecondaryWave = false,
+            Action<SkyLightningPillarEntity> onStrikeBegan = null)
         {
             if (_ctx.Pools == null || laneOffsets == null)
             {
@@ -172,10 +236,36 @@ namespace DeadCells.BossDeath
                     activeSeconds: active,
                     damage: damage,
                     targetMask: _ctx.PlayerTargetMask,
-                    rng: _ctx.Rng);
+                    rng: _ctx.Rng,
+                    onHitTarget: _cachedPillarHitHandler,
+                    onStrikeBegan: onStrikeBegan);
                 pillar.SetTelegraphStyle(isSecondaryWave);
                 _spawnedPillars[_spawnedCount++] = pillar;
             }
+        }
+
+        private void OnWaveBStrikeBegan(SkyLightningPillarEntity pillar)
+        {
+            if (_waveBStrikeSfxPlayed)
+            {
+                return;
+            }
+
+            _waveBStrikeSfxPlayed = true;
+            if (_ctx.Data != null)
+            {
+                BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data.SpireLattice;
+                Vector2 pos = pillar != null ? pillar.GroundBasePosition : _ctx.CenterPosition;
+                _ctx.PlayCombatSfx(_ctx.ResolveSkillHit(cfg, _ctx.Data.Audio.LightningStrikeSfxB), pos, AudioPriority.Critical);
+            }
+
+            _ctx.CameraFollow?.Shake(0.24f, 0.22f);
+            _ctx.Animator?.PlayState("p2_spire", _ctx.SpeedMultiplier);
+        }
+
+        private void OnPillarHitTarget(Health target, DamageInfo info)
+        {
+            _ctx.TriggerCombatHitStop(0.045f);
         }
 
         private void ClearTrackedRefs()

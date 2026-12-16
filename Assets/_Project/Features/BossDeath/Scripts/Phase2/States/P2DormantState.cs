@@ -19,6 +19,7 @@ namespace DeadCells.BossDeath
         {
             _ctx.IsChargingSkill = false;
             _ctx.Motor?.StopImmediate();
+            _ctx.Animator?.PlayState("p2_idle", 1f);
         }
 
         public void Exit() { }

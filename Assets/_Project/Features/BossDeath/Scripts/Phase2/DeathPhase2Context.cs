@@ -48,23 +48,25 @@ namespace DeadCells.BossDeath
         private const float DefaultHeroCenterHeightOffset = 0.8f;
         private const float DefaultHeroHeadHeightOffset = 1.4f;
         private const float MaxUltiDarknessVeilAlpha = 0.28f;
+        private const float CombatHitStopCooldownSeconds = 0.25f;
 
-        private static readonly Color Stage2ASkyTint = new Color32(240, 92, 118, 255);
-        private static readonly Color Stage2ASkyWash = new Color32(66, 28, 52, 126);
-        private static readonly Color Stage2AFog = new Color32(182, 86, 108, 215);
-        private static readonly Color Stage2AGlobal = new Color32(214, 146, 162, 255);
+        // Pure Stage 2A/2B Crimson-Gold Eclipse color script (clean neutral-white-ramp RGB, zero olive/green bleed)
+        private static readonly Color Stage2ASkyTint = new Color32(236, 78, 108, 255);
+        private static readonly Color Stage2ASkyWash = new Color32(38, 20, 32, 136);       // #261420
+        private static readonly Color Stage2AFog = new Color32(98, 34, 56, 215);           // #622238
+        private static readonly Color Stage2AGlobal = new Color32(224, 164, 174, 255);
         private static readonly Color Stage2ABrazier = new Color32(246, 159, 0, 255);
-        private static readonly Color Stage2AMoonRayTint = new Color32(238, 146, 152, 255);
-        private static readonly Color Stage2AParallaxMidTint = new Color32(182, 106, 134, 255);
-        private static readonly Color Stage2AGroundMistTint = new Color32(194, 112, 136, 232);
-        private static readonly Color Stage2BSkyTint = new Color32(255, 84, 88, 255);
-        private static readonly Color Stage2BSkyWash = new Color32(96, 30, 46, 112);
-        private static readonly Color Stage2BFog = new Color32(214, 86, 80, 224);
-        private static readonly Color Stage2BGlobal = new Color32(230, 146, 142, 255);
+        private static readonly Color Stage2AMoonRayTint = new Color32(238, 134, 150, 255);
+        private static readonly Color Stage2AParallaxMidTint = new Color32(174, 92, 126, 255);
+        private static readonly Color Stage2AGroundMistTint = new Color32(156, 44, 68, 185);
+        private static readonly Color Stage2BSkyTint = new Color32(252, 68, 76, 255);
+        private static readonly Color Stage2BSkyWash = new Color32(54, 16, 28, 124);       // #36101C
+        private static readonly Color Stage2BFog = new Color32(124, 26, 42, 224);          // #7C1A2A
+        private static readonly Color Stage2BGlobal = new Color32(236, 156, 150, 255);
         private static readonly Color Stage2BBrazier = new Color32(255, 136, 42, 255);
-        private static readonly Color Stage2BMoonRayTint = new Color32(255, 154, 114, 255);
-        private static readonly Color Stage2BParallaxMidTint = new Color32(208, 94, 100, 255);
-        private static readonly Color Stage2BGroundMistTint = new Color32(224, 108, 98, 235);
+        private static readonly Color Stage2BMoonRayTint = new Color32(252, 136, 106, 255);
+        private static readonly Color Stage2BParallaxMidTint = new Color32(198, 78, 88, 255);
+        private static readonly Color Stage2BGroundMistTint = new Color32(182, 38, 52, 195);
 
         private static readonly string[] Phase1SkyBurstFxNames =
         {
@@ -77,7 +79,12 @@ namespace DeadCells.BossDeath
         };
 
         private readonly GameObject[] _cachedPhase1FxRoots = new GameObject[6];
+        private readonly bool[] _phase1FxLookupDone = new bool[6];
         private bool _hasSuppressedPhase1Fx;
+        private BoxCollider2D _cachedPlayerBox;
+        private bool _playerBoxLookupDone;
+        private Camera _cachedCamera;
+        private float _lastCombatHitStopTime = float.NegativeInfinity;
 
         private readonly float[] _skillReadyAt;
         private readonly Collider2D[] _overlapScratch = new Collider2D[16];
@@ -235,6 +242,8 @@ namespace DeadCells.BossDeath
             {
                 _skillReadyAt[i] = 0f;
             }
+
+            _lastCombatHitStopTime = float.NegativeInfinity;
         }
 
         public void PutSkillOnCooldown(DeathPhase2SkillId skillId, float now)
@@ -376,7 +385,7 @@ namespace DeadCells.BossDeath
                         Stage2ASkyWash,
                         Stage2AFog,
                         Stage2AGlobal,
-                        0.66f,
+                        0.68f,
                         Stage2ABrazier,
                         0.34f,
                         Stage2AMoonRayTint,
@@ -463,6 +472,12 @@ namespace DeadCells.BossDeath
                 lifetimeSeconds: Data.StormShardLifetimeSeconds,
                 playerBow: Player != null && Player.Context != null ? Player.Context.Bow : null,
                 onDeactivated: _cachedShardDeactivated);
+            PlayCombatSfx(
+                Data.Audio.ShardShatterSfx,
+                spawnPos,
+                AudioPriority.Normal,
+                volume: 0.48f,
+                pitchBase: 1.35f);
             return shard;
         }
 
@@ -507,7 +522,8 @@ namespace DeadCells.BossDeath
             int damage,
             bool isProjectile = false,
             float knockback = 0f,
-            Action<Health, DamageInfo> onHit = null)
+            Action<Health, DamageInfo> onHit = null,
+            HashSet<Health> persistentHitDedup = null)
         {
             if (damage <= 0 || size.x <= 0f || size.y <= 0f)
             {
@@ -542,6 +558,11 @@ namespace DeadCells.BossDeath
                     hitPlayerFromPhysics = true;
                 }
 
+                if (persistentHitDedup != null && persistentHitDedup.Contains(targetHealth))
+                {
+                    continue;
+                }
+
                 int dir = col.bounds.center.x >= center.x ? 1 : -1;
                 var info = new DamageInfo(
                     amount: damage,
@@ -557,6 +578,7 @@ namespace DeadCells.BossDeath
 
                 if (targetHealth.TakeDamage(in info))
                 {
+                    persistentHitDedup?.Add(targetHealth);
                     hitAny = true;
                     onHit?.Invoke(targetHealth, info);
                 }
@@ -567,6 +589,7 @@ namespace DeadCells.BossDeath
                 Player.Health != null &&
                 Player.Health.IsAlive &&
                 _hitDedupScratch.Add(Player.Health) &&
+                (persistentHitDedup == null || !persistentHitDedup.Contains(Player.Health)) &&
                 DoesPlayerOverlapBox(center, size, angleDeg))
             {
                 int dir = HeroCenterPosition.x >= center.x ? 1 : -1;
@@ -584,6 +607,7 @@ namespace DeadCells.BossDeath
 
                 if (Player.Health.TakeDamage(in info))
                 {
+                    persistentHitDedup?.Add(Player.Health);
                     hitAny = true;
                     onHit?.Invoke(Player.Health, info);
                 }
@@ -655,29 +679,26 @@ namespace DeadCells.BossDeath
                 Player != null &&
                 Player.Health != null &&
                 Player.Health.IsAlive &&
-                _hitDedupScratch.Add(Player.Health))
+                _hitDedupScratch.Add(Player.Health) &&
+                DoesPlayerOverlapCircle(center, radius))
             {
-                Vector2 heroDelta = HeroCenterPosition - center;
-                if (heroDelta.sqrMagnitude <= radius * radius)
-                {
-                    int dir = heroDelta.x >= 0f ? 1 : -1;
-                    var info = new DamageInfo(
-                        amount: damage,
-                        direction: dir,
-                        knockback: knockback,
-                        stun: 0f,
-                        isCritical: false,
-                        source: Controller != null ? Controller.gameObject : null,
-                        isProjectile: isProjectile,
-                        isStomp: false,
-                        bypassDamageFilter: false,
-                        bypassInvulnerability: false);
+                int dir = HeroCenterPosition.x >= center.x ? 1 : -1;
+                var info = new DamageInfo(
+                    amount: damage,
+                    direction: dir,
+                    knockback: knockback,
+                    stun: 0f,
+                    isCritical: false,
+                    source: Controller != null ? Controller.gameObject : null,
+                    isProjectile: isProjectile,
+                    isStomp: false,
+                    bypassDamageFilter: false,
+                    bypassInvulnerability: false);
 
-                    if (Player.Health.TakeDamage(in info))
-                    {
-                        hitAny = true;
-                        onHit?.Invoke(Player.Health, info);
-                    }
+                if (Player.Health.TakeDamage(in info))
+                {
+                    hitAny = true;
+                    onHit?.Invoke(Player.Health, info);
                 }
             }
 
@@ -693,11 +714,50 @@ namespace DeadCells.BossDeath
             }
 
             float dir = Player.transform.position.x >= CenterPosition.x ? 1f : -1f;
+            if (Application.isPlaying)
+            {
+                Player.ApplyNonDamagingKnockback(dir, distanceUnits, 0.22f);
+                return;
+            }
+
             float minX = ArenaLeftX + 1.0f;
             float maxX = ArenaRightX - 1.0f;
             float targetX = Mathf.Clamp(Player.transform.position.x + dir * distanceUnits, minX, maxX);
             Player.TeleportTo(new Vector2(targetX, Player.transform.position.y), 0);
         }
+
+        public void TriggerCombatHitStop(float durationSeconds)
+        {
+            if (durationSeconds <= 0f || HitStop == null || !HitStop.isActiveAndEnabled)
+            {
+                return;
+            }
+
+            if (BossUnscaledWait.IsMenuPaused(HitStop))
+            {
+                return;
+            }
+
+            float now = Controller != null && Controller.Clock != null
+                ? Controller.Clock()
+                : Time.unscaledTime;
+            if (now - _lastCombatHitStopTime < CombatHitStopCooldownSeconds)
+            {
+                return;
+            }
+
+            _lastCombatHitStopTime = now;
+            HitStop.Trigger(durationSeconds);
+        }
+
+        public AudioClip ResolveSkillWarn(BossDeathPhase2Data.Phase2SkillConfig cfg, AudioClip fallback) =>
+            cfg != null && cfg.SfxWarn != null ? cfg.SfxWarn : fallback;
+
+        public AudioClip ResolveSkillRelease(BossDeathPhase2Data.Phase2SkillConfig cfg, AudioClip fallback) =>
+            cfg != null && cfg.SfxRelease != null ? cfg.SfxRelease : fallback;
+
+        public AudioClip ResolveSkillHit(BossDeathPhase2Data.Phase2SkillConfig cfg, AudioClip fallback) =>
+            cfg != null && cfg.SfxHit != null ? cfg.SfxHit : fallback;
 
         public void PlayCombatSfx(
             AudioClip clip,
@@ -705,7 +765,8 @@ namespace DeadCells.BossDeath
             AudioPriority priority = AudioPriority.High,
             string captionKey = null,
             string captionText = null,
-            float volume = 0.85f)
+            float volume = 0.85f,
+            float pitchBase = 1f)
         {
             if (clip == null)
             {
@@ -718,7 +779,9 @@ namespace DeadCells.BossDeath
             }
 
             float pan = ComputeStereoPan(worldPos.x);
-            if (!CombatAudioHub.PlayClip(
+            if (CombatAudioHub.HasInstance)
+            {
+                CombatAudioHub.PlayClip(
                     clip,
                     volume: Mathf.Clamp01(volume),
                     pitchJitter: 0.05f,
@@ -726,7 +789,10 @@ namespace DeadCells.BossDeath
                     priority: priority,
                     bus: AudioBus.SfxGameplay,
                     captionKey: captionKey,
-                    captionText: captionText))
+                    captionText: captionText,
+                    pitchBase: pitchBase);
+            }
+            else
             {
                 if (SfxSource != null && SfxSource.isActiveAndEnabled)
                 {
@@ -844,8 +910,9 @@ namespace DeadCells.BossDeath
         {
             for (int i = 0; i < Phase1SkyBurstFxNames.Length; i++)
             {
-                if (_cachedPhase1FxRoots[i] == null)
+                if (!_phase1FxLookupDone[i])
                 {
+                    _phase1FxLookupDone[i] = true;
                     _cachedPhase1FxRoots[i] = GameObject.Find(Phase1SkyBurstFxNames[i]);
                 }
 
@@ -881,12 +948,16 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            Camera cam = CameraFollow != null ? CameraFollow.GetComponent<Camera>() : null;
-            if (cam == null)
+            if (_cachedCamera == null)
             {
-                cam = Camera.main;
+                _cachedCamera = CameraFollow != null ? CameraFollow.GetComponent<Camera>() : null;
+                if (_cachedCamera == null)
+                {
+                    _cachedCamera = Camera.main;
+                }
             }
 
+            Camera cam = _cachedCamera;
             if (cam == null)
             {
                 return;
@@ -937,6 +1008,7 @@ namespace DeadCells.BossDeath
             }
 
             AddStormCharge(-1);
+            TriggerCombatHitStop(0.030f);
             if (Data != null)
             {
                 PlayCombatSfx(
@@ -973,21 +1045,41 @@ namespace DeadCells.BossDeath
             return bestTarget;
         }
 
-        private bool DoesPlayerOverlapBox(Vector2 center, Vector2 size, float angleDeg)
+        private void GetPlayerAabb(out Vector2 heroCenter, out Vector2 heroHalf)
         {
-            Vector2 half = size * 0.5f;
-            Vector2 heroCenter;
-            Vector2 heroHalf;
-            if (Player != null && Player.TryGetComponent(out BoxCollider2D box))
+            if (!_playerBoxLookupDone && Player != null)
             {
-                heroCenter = (Vector2)Player.transform.position + box.offset;
-                heroHalf = box.size * 0.5f;
+                _playerBoxLookupDone = true;
+                Player.TryGetComponent(out _cachedPlayerBox);
+            }
+
+            if (Player != null && _cachedPlayerBox != null)
+            {
+                float edge = Mathf.Max(0f, _cachedPlayerBox.edgeRadius);
+                heroCenter = (Vector2)Player.transform.position + _cachedPlayerBox.offset;
+                heroHalf = _cachedPlayerBox.size * 0.5f + new Vector2(edge, edge);
             }
             else
             {
                 heroCenter = HeroCenterPosition;
                 heroHalf = new Vector2(0.4f, 0.77f);
             }
+        }
+
+        private bool DoesPlayerOverlapCircle(Vector2 center, float radius)
+        {
+            GetPlayerAabb(out Vector2 heroCenter, out Vector2 heroHalf);
+            float clampedX = Mathf.Clamp(center.x, heroCenter.x - heroHalf.x, heroCenter.x + heroHalf.x);
+            float clampedY = Mathf.Clamp(center.y, heroCenter.y - heroHalf.y, heroCenter.y + heroHalf.y);
+            float dx = center.x - clampedX;
+            float dy = center.y - clampedY;
+            return (dx * dx + dy * dy) <= radius * radius;
+        }
+
+        private bool DoesPlayerOverlapBox(Vector2 center, Vector2 size, float angleDeg)
+        {
+            Vector2 half = size * 0.5f;
+            GetPlayerAabb(out Vector2 heroCenter, out Vector2 heroHalf);
 
             Vector2 d = heroCenter - center;
             float wrappedAngle = Mathf.Repeat(angleDeg, 180f);

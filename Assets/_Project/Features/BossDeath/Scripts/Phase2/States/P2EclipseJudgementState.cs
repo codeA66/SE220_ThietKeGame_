@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using DeadCells.Combat;
 using DeadCells.Core.Audio;
 using UnityEngine;
 
@@ -11,16 +14,26 @@ namespace DeadCells.BossDeath
     {
         private enum BeatPhase { Beat1Pillars, Beat2FloorSweep, Beat3Collapse, Overheat }
 
+        private const float Beat2FloorBeamDurationSeconds = 0.58f;
+        private const float OverheatSteamIntervalSeconds = 0.40f;
+        private const int MaxOverheatSteamBursts = 4;
+
         private static readonly float[] Beat1SafeLanePillars = { -10.5f, -3.5f, 3.5f, 10.5f };
         private static readonly float[] Beat2PlatformBoltsX = { -5.5f, 5.5f };
 
         private readonly DeathPhase2Context _ctx;
         private readonly SkyLightningPillarEntity[] _activePillars = new SkyLightningPillarEntity[8];
+        private readonly Action<SkyLightningPillarEntity> _cachedBeat1StrikeHandler;
+        private readonly HashSet<Health> _beat2BeamHitDedup = new HashSet<Health>(4);
 
         private BeatPhase _beat;
         private float _timer;
+        private bool _beat1StrikeSfxPlayed;
         private bool _beat2FloorHitFired;
+        private float _beat2BeamRemaining;
         private bool _beat3Detonated;
+        private float _overheatSteamCooldown;
+        private int _overheatSteamCount;
         private EclipseSafeRingOverlay _centerRing;
 
         public DeathPhase2Action ActionId => DeathPhase2Action.EclipseJudgement;
@@ -29,14 +42,20 @@ namespace DeadCells.BossDeath
         public P2EclipseJudgementState(DeathPhase2Context ctx)
         {
             _ctx = ctx;
+            _cachedBeat1StrikeHandler = OnBeat1PillarStrikeBegan;
         }
 
         public void Enter()
         {
             _beat = BeatPhase.Beat1Pillars;
             _timer = 2.20f;
+            _beat1StrikeSfxPlayed = false;
             _beat2FloorHitFired = false;
+            _beat2BeamRemaining = 0f;
+            _beat2BeamHitDedup.Clear();
             _beat3Detonated = false;
+            _overheatSteamCooldown = 0f;
+            _overheatSteamCount = 0;
             _centerRing = null;
 
             _ctx.IsChargingSkill = false;
@@ -59,8 +78,9 @@ namespace DeadCells.BossDeath
 
             if (_ctx.Data != null)
             {
+                BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data.EclipseJudgement;
                 _ctx.PlayCombatSfx(
-                    _ctx.Data.Audio.SupernovaChargeSfx,
+                    _ctx.ResolveSkillWarn(cfg, _ctx.Data.Audio.SupernovaChargeSfx),
                     centerHover,
                     AudioPriority.Critical,
                     "sfx_boss2_supernova_charge",
@@ -81,6 +101,11 @@ namespace DeadCells.BossDeath
             {
                 _ctx.CameraFollow.SetCombatOrthoMultiplier(1f, 0.55f);
             }
+            _beat1StrikeSfxPlayed = false;
+            _beat2BeamRemaining = 0f;
+            _beat2BeamHitDedup.Clear();
+            _overheatSteamCooldown = 0f;
+            _overheatSteamCount = 0;
             _centerRing = null;
             ClearPillarRefs();
         }
@@ -108,6 +133,11 @@ namespace DeadCells.BossDeath
                     {
                         FireBeat2FloorBeam();
                     }
+                    else if (_beat2FloorHitFired && _beat2BeamRemaining > 0f)
+                    {
+                        TickBeat2FloorBeamDamage();
+                        _beat2BeamRemaining -= dt;
+                    }
 
                     if (_timer <= 0f)
                     {
@@ -134,6 +164,16 @@ namespace DeadCells.BossDeath
 
                 case BeatPhase.Overheat:
                 {
+                    if (_overheatSteamCount < MaxOverheatSteamBursts)
+                    {
+                        _overheatSteamCooldown -= dt;
+                        if (_overheatSteamCooldown <= 0f)
+                        {
+                            _overheatSteamCooldown += OverheatSteamIntervalSeconds;
+                            SpawnOverheatSteamBurst();
+                        }
+                    }
+
                     if (_timer <= 0f)
                     {
                         _ctx.Controller.CompleteCurrentSkill(
@@ -165,6 +205,11 @@ namespace DeadCells.BossDeath
                 _centerRing.ReturnToPool();
             }
 
+            _beat1StrikeSfxPlayed = false;
+            _beat2BeamRemaining = 0f;
+            _beat2BeamHitDedup.Clear();
+            _overheatSteamCooldown = 0f;
+            _overheatSteamCount = 0;
             _centerRing = null;
 
             for (int i = 0; i < _activePillars.Length; i++)
@@ -206,9 +251,27 @@ namespace DeadCells.BossDeath
                     activeSeconds: 0.25f,
                     damage: dmg,
                     targetMask: _ctx.PlayerTargetMask,
-                    rng: _ctx.Rng);
+                    rng: _ctx.Rng,
+                    onStrikeBegan: _cachedBeat1StrikeHandler);
                 _activePillars[i] = pillar;
             }
+        }
+
+        private void OnBeat1PillarStrikeBegan(SkyLightningPillarEntity pillar)
+        {
+            if (_beat1StrikeSfxPlayed)
+            {
+                return;
+            }
+
+            _beat1StrikeSfxPlayed = true;
+            if (_ctx.Data != null)
+            {
+                Vector2 pos = pillar != null ? pillar.GroundBasePosition : _ctx.CenterPosition;
+                _ctx.PlayCombatSfx(_ctx.Data.Audio.LightningStrikeSfxA, pos, AudioPriority.Critical);
+            }
+
+            _ctx.CameraFollow?.Shake(0.22f, 0.20f);
         }
 
         private void BeginBeat2()
@@ -216,6 +279,8 @@ namespace DeadCells.BossDeath
             _beat = BeatPhase.Beat2FloorSweep;
             _timer = 2.20f;
             _beat2FloorHitFired = false;
+            _beat2BeamRemaining = 0f;
+            _beat2BeamHitDedup.Clear();
 
             if (_ctx.Pools != null)
             {
@@ -261,6 +326,32 @@ namespace DeadCells.BossDeath
         private void FireBeat2FloorBeam()
         {
             _beat2FloorHitFired = true;
+            _beat2BeamRemaining = Beat2FloorBeamDurationSeconds;
+            _beat2BeamHitDedup.Clear();
+            BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data?.EclipseJudgement;
+
+            TickBeat2FloorBeamDamage();
+
+            _ctx.Pools?.FloorSweepVfx?.FireSweep(
+                _ctx.ArenaLeftX,
+                _ctx.ArenaRightX,
+                _ctx.FloorY,
+                height: 2.5f,
+                durationSeconds: Beat2FloorBeamDurationSeconds);
+
+            if (_ctx.Data != null)
+            {
+                _ctx.PlayCombatSfx(
+                    _ctx.ResolveSkillHit(cfg, _ctx.Data.Audio.LightningStrikeSfxB),
+                    _ctx.CenterPosition,
+                    AudioPriority.Critical);
+            }
+
+            _ctx.CameraFollow?.Shake(0.24f, 0.22f);
+        }
+
+        private void TickBeat2FloorBeamDamage()
+        {
             BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data?.EclipseJudgement;
             int dmg = _ctx.Data != null ? _ctx.Data.GetScaledDamage(cfg, useSecondaryDamage: true) : 24;
             float arenaWidth = Mathf.Max(4f, _ctx.ArenaRightX - _ctx.ArenaLeftX);
@@ -270,27 +361,16 @@ namespace DeadCells.BossDeath
                 new Vector2(arenaWidth, 2.5f),
                 0f,
                 dmg,
-                isProjectile: false);
-
-            _ctx.Pools?.FloorSweepVfx?.FireSweep(
-                _ctx.ArenaLeftX,
-                _ctx.ArenaRightX,
-                _ctx.FloorY,
-                height: 2.5f,
-                durationSeconds: 0.58f);
-
-            if (_ctx.Data != null)
-            {
-                _ctx.PlayCombatSfx(_ctx.Data.Audio.LightningStrikeSfxB, _ctx.CenterPosition, AudioPriority.Critical);
-            }
-
-            _ctx.CameraFollow?.Shake(0.24f, 0.22f);
+                isProjectile: false,
+                persistentHitDedup: _beat2BeamHitDedup);
         }
 
         private void BeginBeat3()
         {
             _beat = BeatPhase.Beat3Collapse;
             _timer = 1.80f;
+            _beat2BeamRemaining = 0f;
+            _beat2BeamHitDedup.Clear();
             _beat3Detonated = false;
 
             BossDeathPhase2Data.Phase2SkillConfig cfg = _ctx.Data?.EclipseJudgement;
@@ -322,13 +402,22 @@ namespace DeadCells.BossDeath
             Vector2 center = new Vector2(_ctx.ArenaCenterX, _ctx.FloorY + 1.5f);
 
             _ctx.TryDealCircleDamage(center, collapseRadius, cappedDmg, isProjectile: false);
+            _ctx.TriggerCombatHitStop(0.080f);
             _centerRing?.TriggerCollapseBurst(0.55f);
             _ctx.Pools?.BurstVfx?.PlayDiveImpactBurst(
                 new Vector2(_ctx.ArenaCenterX, _ctx.FloorY),
                 impactWidth: collapseRadius * 0.90f);
             if (_ctx.Data != null)
             {
-                _ctx.PlayCombatSfx(_ctx.Data.Audio.SupernovaReleaseSfx, center, AudioPriority.Critical);
+                if (_ctx.Data.Vfx.TrueShatterVfx != null)
+                {
+                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.TrueShatterVfx, center);
+                }
+
+                _ctx.PlayCombatSfx(
+                    _ctx.ResolveSkillRelease(cfg, _ctx.Data.Audio.SupernovaReleaseSfx),
+                    center,
+                    AudioPriority.Critical);
             }
 
             _ctx.CameraFollow?.Shake(0.36f, 0.30f);
@@ -338,6 +427,10 @@ namespace DeadCells.BossDeath
         {
             _beat = BeatPhase.Overheat;
             _timer = _ctx.Data != null ? Mathf.Max(0.25f, _ctx.Data.OverheatDurationSeconds) : 1.60f;
+            _beat2BeamRemaining = 0f;
+            _beat2BeamHitDedup.Clear();
+            _overheatSteamCount = 0;
+            _overheatSteamCooldown = OverheatSteamIntervalSeconds;
             _ctx.IsUltActive = false;
             _ctx.HasSuperArmor = false;
             _ctx.IsOverheatVulnerable = true;
@@ -350,6 +443,32 @@ namespace DeadCells.BossDeath
 
             _ctx.Motor?.MoveConstantTo(new Vector2(_ctx.ArenaCenterX, _ctx.FloorY + 1.5f), 5.0f, 1f);
             _ctx.Animator?.PlayState("p2_ult_overheat", 1f);
+
+            if (_ctx.Data != null)
+            {
+                _ctx.PlayCombatSfx(
+                    _ctx.Data.Audio.InterruptStaggerSfx,
+                    _ctx.CenterPosition,
+                    AudioPriority.High,
+                    "sfx_boss2_overheat",
+                    "[Lôi Thực quá tải — Cơ hội phản công!]");
+            }
+
+            SpawnOverheatSteamBurst();
+        }
+
+        private void SpawnOverheatSteamBurst()
+        {
+            if (_overheatSteamCount >= MaxOverheatSteamBursts)
+            {
+                return;
+            }
+
+            _overheatSteamCount++;
+            if (_ctx.Data != null && _ctx.Data.Vfx.DissolveAshVfx != null)
+            {
+                _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.DissolveAshVfx, _ctx.CenterPosition + new Vector2(0f, 0.45f));
+            }
         }
 
         private void ClearPillarRefs()

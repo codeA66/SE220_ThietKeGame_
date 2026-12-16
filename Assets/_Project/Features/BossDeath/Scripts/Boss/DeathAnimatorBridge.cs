@@ -17,16 +17,20 @@ namespace DeadCells.BossDeath
             public readonly int FrameCount;
             public readonly float BaseDurationSeconds;
             public readonly bool IsLooping;
+            public readonly float FrameRate;
 
-            public ClipSpec(int frameCount, float baseDurationSeconds, bool isLooping)
+            public ClipSpec(int frameCount, float baseDurationSeconds, bool isLooping, float frameRate = BaseClipFps)
             {
                 FrameCount = Mathf.Max(1, frameCount);
                 BaseDurationSeconds = Mathf.Max(0f, baseDurationSeconds);
                 IsLooping = isLooping;
+                FrameRate = frameRate > 0f ? frameRate : BaseClipFps;
             }
         }
 
         private const float BaseClipFps = 30f;
+        private static readonly int P2MoveStateHash = Animator.StringToHash("p2_move");
+        private static readonly int P2WalkStateHash = Animator.StringToHash("p2_walk");
         private static readonly int FlashPropertyId = Shader.PropertyToID("_Flash");
         private static readonly int DissolveAmountPropertyId = Shader.PropertyToID("_DissolveAmount");
         private static readonly int VerticalBiasPropertyId = Shader.PropertyToID("_VerticalBias");
@@ -77,21 +81,32 @@ namespace DeadCells.BossDeath
             { "walk_toIdle", new ClipSpec(8, 8f / BaseClipFps, false) },
             { "walkBack_toIdle", new ClipSpec(8, 8f / BaseClipFps, false) },
 
-            // Canonical 14-clip Phase 2 (Storm-Crowned Eclipse) frame counts at 30 fps
-            { "p2_idle", new ClipSpec(8, 8f / BaseClipFps, true) },
-            { "p2_move", new ClipSpec(18, 18f / BaseClipFps, true) },
-            { "p2_awaken", new ClipSpec(16, 16f / BaseClipFps, false) },
-            { "p2_dive", new ClipSpec(14, 14f / BaseClipFps, false) },
-            { "p2_spire", new ClipSpec(14, 14f / BaseClipFps, false) },
-            { "p2_blink_reap", new ClipSpec(16, 16f / BaseClipFps, false) },
-            { "p2_cross_rend", new ClipSpec(14, 14f / BaseClipFps, false) },
-            { "p2_lance_load", new ClipSpec(6, 6f / BaseClipFps, false) },
-            { "p2_lance_strike", new ClipSpec(6, 6f / BaseClipFps, false) },
-            { "p2_overdrive_scream", new ClipSpec(6, 6f / BaseClipFps, false) },
-            { "p2_ult_conduct", new ClipSpec(6, 6f / BaseClipFps, true) },
-            { "p2_ult_overheat", new ClipSpec(4, 4f / BaseClipFps, true) },
-            { "p2_stun", new ClipSpec(8, 8f / BaseClipFps, true) },
-            { "p2_true_defeat", new ClipSpec(10, 10f / BaseClipFps, false) }
+            // Canonical 24-state Phase 2 (Storm-Crowned Eclipse) specs synced with tools/phase2_sprite_manifest.json
+            { "p2_idle", new ClipSpec(16, 1.333f, true, 16f / 1.333f) },
+            { "p2_walk", new ClipSpec(10, 0.70f, true, 10f / 0.70f) },
+            { "p2_walkBack", new ClipSpec(10, 0.70f, true, 10f / 0.70f) },
+            { "p2_move", new ClipSpec(10, 0.70f, true, 10f / 0.70f) }, // Backward-compat alias for p2_walk
+            { "p2_awaken", new ClipSpec(12, 0.90f, false, 12f / 0.90f) },
+            { "p2_overdrive_scream", new ClipSpec(10, 0.95f, false, 10f / 0.95f) },
+            { "p2_ult_conduct", new ClipSpec(10, 0.80f, true, 10f / 0.80f) },
+            { "p2_ult_overheat", new ClipSpec(8, 0.80f, true, 8f / 0.80f) },
+            { "p2_stun", new ClipSpec(8, 0.64f, true, 8f / 0.64f) },
+            { "p2_true_defeat", new ClipSpec(10, 1.15f, false, 10f / 1.15f) },
+            { "p2_dive_load", new ClipSpec(6, 0.42f, false, 6f / 0.42f) },
+            { "p2_dive_charge", new ClipSpec(2, 0.16f, true, 2f / 0.16f) },
+            { "p2_dive", new ClipSpec(12, 0.72f, false, 12f / 0.72f) },
+            { "p2_spire_load", new ClipSpec(8, 0.54f, false, 8f / 0.54f) },
+            { "p2_spire_charge", new ClipSpec(2, 0.16f, true, 2f / 0.16f) },
+            { "p2_spire", new ClipSpec(8, 0.66f, false, 8f / 0.66f) },
+            { "p2_blink_load", new ClipSpec(6, 0.38f, false, 6f / 0.38f) },
+            { "p2_blink_charge", new ClipSpec(2, 0.14f, true, 2f / 0.14f) },
+            { "p2_blink_reap", new ClipSpec(11, 0.64f, false, 11f / 0.64f) },
+            { "p2_cross_load", new ClipSpec(8, 0.52f, false, 8f / 0.52f) },
+            { "p2_cross_charge", new ClipSpec(4, 0.26f, true, 4f / 0.26f) },
+            { "p2_cross_rend", new ClipSpec(10, 0.68f, false, 10f / 0.68f) },
+            { "p2_lance_load", new ClipSpec(7, 0.48f, false, 7f / 0.48f) },
+            { "p2_lance_charge", new ClipSpec(3, 0.18f, true, 3f / 0.18f) },
+            { "p2_lance_strike", new ClipSpec(7, 0.56f, false, 7f / 0.56f) }
         };
 
         private static readonly HashSet<string> RecoveryClipNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -104,7 +119,12 @@ namespace DeadCells.BossDeath
             "explosion_end",
             "lanceFaux_end",
             "lanceFaux_endNoSythe",
-            "teteChercheuse_end"
+            "teteChercheuse_end",
+            "p2_dive",
+            "p2_spire",
+            "p2_blink_reap",
+            "p2_cross_rend",
+            "p2_lance_strike"
         };
 
         private readonly Animator _animator;
@@ -167,6 +187,10 @@ namespace DeadCells.BossDeath
                 {
                     _animator.Play(stateHash, 0, 0f);
                 }
+                else if (stateHash == P2MoveStateHash && _animator.HasState(0, P2WalkStateHash))
+                {
+                    _animator.Play(P2WalkStateHash, 0, 0f);
+                }
             }
         }
 
@@ -221,7 +245,7 @@ namespace DeadCells.BossDeath
             }
 
             _clipElapsed += dt * AnimSpeed;
-            int rawFrame = Mathf.Max(0, Mathf.FloorToInt(_clipElapsed * BaseClipFps));
+            int rawFrame = Mathf.Max(0, Mathf.FloorToInt(_clipElapsed * _currentClipSpec.FrameRate));
             if (_currentClipSpec.FrameCount > 0)
             {
                 CurrentFrameIndex = _currentClipSpec.IsLooping
@@ -284,7 +308,7 @@ namespace DeadCells.BossDeath
                 float fps = clip.frameRate > 0f ? clip.frameRate : BaseClipFps;
                 int frames = Mathf.Max(1, Mathf.RoundToInt(clip.length * fps));
                 float duration = clip.length > 0f ? clip.length : (frames / fps);
-                map[stateKey] = new ClipSpec(frames, duration, clip.isLooping);
+                map[stateKey] = new ClipSpec(frames, duration, clip.isLooping, fps);
             }
 
             return map;
