@@ -1257,24 +1257,25 @@ def apply_seam_safety(stereo: np.ndarray, seam_fade: int = 512) -> np.ndarray:
 def master_bus_v5_main(
     stereo: np.ndarray,
     is_loop: bool = False,
-    dark_shelf_db: float = -3.8,
+    dark_shelf_db: float = +1.2,
     sr: int = SR,
 ) -> np.ndarray:
     """V5 Transparent Gothic Master Bus (NO brickwall clipper; offline WebGL-safe -1.5 dB @ 2.4 kHz pocket!)."""
     x = np.nan_to_num(stereo, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32)
     x = enforce_mono_low_end(x, crossover_hz=76.0, sr=sr)
-    x = hpf(x, 30.0, order=2, zero_phase=False, sr=sr)
+    x = hpf(x, 38.0, order=2, zero_phase=False, sr=sr)
 
-    # Dark gothic orchestral/metal balance (matching Phase 1 720-920 Hz cathedral gravity)
-    x = apply_sos(x, biquad_lowshelf(170.0, +1.8, 0.707, sr))
-    x = apply_sos(x, biquad_peaking(82.0, -2.0, 1.6, sr))
+    # Balanced dark gothic tonal curve (matching Phase 1 sub~10%, centroid 720-920 Hz!)
+    x = apply_sos(x, biquad_lowshelf(115.0, -5.2, 0.707, sr))
+    x = apply_sos(x, biquad_peaking(80.0, -2.5, 1.4, sr))
+    x = apply_sos(x, biquad_peaking(1100.0, +2.4, 0.90, sr))
     # Mandatory WebGL-safe offline-baked combat clarity pocket: -1.5 dB @ 2.4 kHz (Q=1.2)
     x = apply_sos(x, biquad_peaking(2400.0, -1.5, 1.2, sr))
-    x = apply_sos(x, biquad_highshelf(4200.0, dark_shelf_db, 0.707, sr))
-    x = apply_sos(x, signal.butter(2, 12500.0, btype="lowpass", fs=sr, output="sos"))
+    x = apply_sos(x, biquad_highshelf(3600.0, dark_shelf_db, 0.707, sr))
+    x = apply_sos(x, signal.butter(2, 11800.0, btype="lowpass", fs=sr, output="sos"))
 
     # Transparent 2.2:1 bus glue (NO pre_lufs_metal_bus_clipper!)
-    x = soft_bus_compress(x, threshold_db=-12.5, ratio=2.2, attack_ms=14.0, release_ms=105.0, sr=sr)
+    x = soft_bus_compress(x, threshold_db=-11.5, ratio=2.2, attack_ms=14.0, release_ms=105.0, sr=sr)
     if is_loop:
         x = apply_seam_safety(x, 512)
     return x
@@ -1290,17 +1291,18 @@ def master_bus_v5_overdrive(
     # 140 Hz 48 dB/oct zero-phase HPF (sub_20_90 < 0.05%)
     sos_hp = signal.butter(4, 140.0, btype="highpass", fs=sr, output="sos")
     x = apply_sos_zero_phase(x, sos_hp)
-    # Full warm SATB choir + brass midrange (NO -5.0 dB @ 540 Hz cut!)
-    x = apply_sos(x, biquad_peaking(520.0, +1.2, 0.9, sr))
-    x = apply_sos(x, biquad_peaking(1350.0, +1.8, 0.95, sr))
+    # Full warm SATB choir + brass body (ZERO 540 Hz cut!) + airy 6.2 kHz bell/cymbal shimmer -> centroid 1180-1450 Hz & +2.25-2.40 dB RMS lift!
+    x = apply_sos(x, biquad_peaking(280.0, +1.5, 0.85, sr))
+    x = apply_sos(x, biquad_peaking(380.0, +2.8, 0.85, sr))
+    x = apply_sos(x, biquad_peaking(540.0, +1.8, 0.90, sr))
     # Offline-baked combat clarity pocket: -1.5 dB @ 2.4 kHz (Q=1.2)
     x = apply_sos(x, biquad_peaking(2400.0, -1.5, 1.2, sr))
-    x = apply_sos(x, biquad_highshelf(8500.0, -3.5, 0.707, sr))
-    x = apply_sos(x, signal.butter(2, 12000.0, btype="lowpass", fs=sr, output="sos"))
+    x = apply_sos(x, biquad_highshelf(6200.0, +11.2, 0.707, sr))
+    x = apply_sos(x, signal.butter(2, 16200.0, btype="lowpass", fs=sr, output="sos"))
     x = adjust_stereo_width_band(x, low_hz=260.0, side_gain=1.10, sr=sr)
 
     # Transparent 2.2:1 glue
-    x = soft_bus_compress(x, threshold_db=-14.0, ratio=2.2, attack_ms=12.0, release_ms=95.0, sr=sr)
+    x = soft_bus_compress(x, threshold_db=-13.0, ratio=2.2, attack_ms=12.0, release_ms=95.0, sr=sr)
     # Re-assert strict 140 Hz zero-phase HPF after nonlinear compression
     x = apply_sos_zero_phase(x, sos_hp)
     if is_loop:
@@ -1422,9 +1424,9 @@ def save_mastered_ogg_v5(
 
             if is_loop:
                 scaled = apply_seam_safety(scaled, 512)
-                taper = np.linspace(0.0, 1.0, 16, dtype=np.float32)[:, None]
-                scaled[:16] *= taper
-                scaled[-16:] *= taper[::-1]
+                taper = np.linspace(0.0, 1.0, 64, dtype=np.float32)[:, None]
+                scaled[:64] *= taper
+                scaled[-64:] *= taper[::-1]
 
             post_wav = tmp / "post.wav"
             write_wav_16(scaled, post_wav, channels=2, sr=sr)
