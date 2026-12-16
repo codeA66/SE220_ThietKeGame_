@@ -28,6 +28,8 @@ namespace DeadCells.BossDeath
         public const string DefaultSortingLayerName = "Actors";
         public const int DefaultSortingOrder = -2;
         public const float DefaultMaxTurnRateDegPerSec = 95f;
+        public const float DefaultHomingCutoffDistanceUnits = 2.25f;
+        private const float MinTravelBeforePassCutoffUnits = 1.0f;
         private const int MaxPooledSegments = 64;
         private const float MaxGrabAuraAlpha = 0.16f;
 
@@ -81,14 +83,18 @@ namespace DeadCells.BossDeath
         private Vector3 _grabAuraBaseScale = Vector3.one;
         private bool _hasGrabAuraBaseScale;
         private float _grabAuraPulseElapsed;
+        private bool _homingLockedOut;
+        private float _distanceTraveledSinceLaunch;
 
         public bool AutoTickInUnityLifecycle { get; set; } = true;
         public bool SelfCleanWhenTargetDead { get; set; } = true;
         public bool SuppressGrabEffects { get; set; }
         public bool HonorTargetInvulnerability { get; set; } = true;
+        public bool EnablePassThroughHomingCutoff { get; set; } = true;
         public bool PlayLoopSfx { get; set; } = true;
         public float MaxTurnRateDegPerSec { get; set; } = DefaultMaxTurnRateDegPerSec;
         public bool IsPooled => _poolRelease != null;
+        public bool IsHomingLockedOut => _homingLockedOut;
         public Vector2 MoveDirection => _moveDirection;
 
         public Vector2 OriginPosition => _originPosition;
@@ -132,6 +138,12 @@ namespace DeadCells.BossDeath
         public void SetLaunchDelay(float delaySeconds)
         {
             _launchDelayRemaining = Mathf.Max(0f, delaySeconds);
+        }
+
+        public void ResetHomingLockout()
+        {
+            _homingLockedOut = false;
+            _distanceTraveledSinceLaunch = 0f;
         }
 
         public void StopLoopSfx()
@@ -189,10 +201,8 @@ namespace DeadCells.BossDeath
             _isDisposed = false;
             _isActive = true;
             _initialized = true;
-            _grabHoldVisible = false;
-            _grabHoldPending = false;
-            _pendingGrabVfx = null;
-            _pendingGrabVfxToken = 0u;
+            _homingLockedOut = false;
+            _distanceTraveledSinceLaunch = 0f;
             GrabAuraPulseTickCount = 0;
 
             transform.position = new Vector3(_originPosition.x, _originPosition.y, transform.position.z);
@@ -233,7 +243,12 @@ namespace DeadCells.BossDeath
             }
 
             _grabHoldPending = false;
-            _pendingGrabVfx = null;
+            if (_pendingGrabVfx != null)
+            {
+                _pendingGrabVfx.StopAndRelease(_pendingGrabVfxToken);
+                _pendingGrabVfx = null;
+            }
+
             _pendingGrabVfxToken = 0u;
 
             EnsureGrabHoldRenderer();
@@ -298,7 +313,12 @@ namespace DeadCells.BossDeath
         {
             _grabHoldVisible = false;
             _grabHoldPending = false;
-            _pendingGrabVfx = null;
+            if (_pendingGrabVfx != null)
+            {
+                _pendingGrabVfx.StopAndRelease(_pendingGrabVfxToken);
+                _pendingGrabVfx = null;
+            }
+
             _pendingGrabVfxToken = 0u;
             if (_grabHoldRenderer != null)
             {
@@ -396,7 +416,15 @@ namespace DeadCells.BossDeath
             }
             else if (_grabHoldPending)
             {
-                TryCompletePendingGrabHold(_pendingGrabPos);
+                if (_hasGrabbed && _target != null)
+                {
+                    _tipPosition = GetTargetWorldPosition();
+                    TryCompletePendingGrabHold(_tipPosition);
+                }
+                else
+                {
+                    TryCompletePendingGrabHold(_pendingGrabPos);
+                }
             }
             else if (_grabHoldVisible && !_hasGrabbed)
             {
@@ -424,8 +452,7 @@ namespace DeadCells.BossDeath
                 _tipPosition = targetWorld;
                 if (_grabHoldPending)
                 {
-                    _pendingGrabPos = targetWorld;
-                    TryCompletePendingGrabHold(targetWorld);
+                    TryCompletePendingGrabHold(_tipPosition);
                 }
 
                 UpdateChainVisuals();
@@ -452,9 +479,20 @@ namespace DeadCells.BossDeath
             float step = _speedUnitsPerSec * dt;
             bool evading = HonorTargetInvulnerability && IsTargetEvadingGrab();
 
-            // Gently steer toward target with a bounded angular turn-rate so stationary targets are caught cleanly
-            // while rolling/agile players can evade instead of facing instantaneous 180-deg snapping chains.
-            if (!evading && dist > 1e-4f)
+            if (!_homingLockedOut && EnablePassThroughHomingCutoff && MaxTurnRateDegPerSec > 0f)
+            {
+                bool withinCutoff = dist <= DefaultHomingCutoffDistanceUnits;
+                bool passedTarget = _distanceTraveledSinceLaunch >= MinTravelBeforePassCutoffUnits &&
+                                    Vector2.Dot(toTarget, _moveDirection) < 0f;
+                if (withinCutoff || passedTarget)
+                {
+                    _homingLockedOut = true;
+                }
+            }
+
+            // Gently steer toward target with a bounded angular turn-rate until pass-through homing cutoff locks
+            // the chain straight so agile players can evade cleanly without U-turns into their back.
+            if (!evading && !_homingLockedOut && dist > 1e-4f)
             {
                 Vector2 desiredDir = toTarget / dist;
                 if (MaxTurnRateDegPerSec > 0f && _moveDirection.sqrMagnitude > 1e-6f)
@@ -500,6 +538,10 @@ namespace DeadCells.BossDeath
                     if (_vfxSpawner != null && _grabVfx != null)
                     {
                         grabVfxHandle = _vfxSpawner.PlayHandle(_grabVfx, _tipPosition, flipX: facing < 0);
+                        if (grabVfxHandle != null && _target != null)
+                        {
+                            grabVfxHandle.AttachTo(_target, new Vector3(_targetOffset.x, _targetOffset.y, 0f));
+                        }
                     }
 
                     ShowGrabHoldAfterVfx(_tipPosition, facing, grabVfxHandle);
@@ -512,6 +554,7 @@ namespace DeadCells.BossDeath
             }
 
             _tipPosition = nextTip;
+            _distanceTraveledSinceLaunch += step;
             UpdateChainVisuals();
         }
 
