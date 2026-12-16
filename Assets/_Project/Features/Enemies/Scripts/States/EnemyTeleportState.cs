@@ -1,3 +1,4 @@
+using DeadCells.VFX;
 using UnityEngine;
 
 namespace DeadCells.Enemies.States
@@ -30,6 +31,8 @@ namespace DeadCells.Enemies.States
                 return;
             }
             Ctx.SetHorizontalVelocity(0f);
+            if (Ctx.Vfx != null)
+                Ctx.Vfx.Play(GeneratedVfx.WarpOut, Ctx.Bounds.center);
         }
 
         public override void Exit() => Ctx.Animator.SetAlpha(1f);
@@ -42,7 +45,11 @@ namespace DeadCells.Enemies.States
                 Ctx.Animator.SetAlpha(1f - Mathf.Clamp01(_timer / FadeOut));
                 if (_timer < FadeOut)
                     return;
+                // Measured before the move: the collider's bounds lag behind a body that was just moved.
+                Vector2 centerOffset = (Vector2)Ctx.Bounds.center - Ctx.Position;
                 Ctx.Teleport(_destination);
+                if (Ctx.Vfx != null)
+                    Ctx.Vfx.Play(GeneratedVfx.WarpIn, _destination + centerOffset);
                 Ctx.Face(Ctx.DirectionToPlayer);
                 Ctx.Animator.Play(Ctx.Animator.HasState(RiseAnim) ? RiseAnim : EnemyAnimator.Idle);
                 _moved = true;

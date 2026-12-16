@@ -5,6 +5,7 @@ using DeadCells.Core;
 using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
+using DeadCells.VFX;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -40,6 +41,7 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private Sprite _activeSprite;
 
         private InputAction _interactAction;
+        private VfxSpawner _vfx;
         private bool _isDiscovered;
         private bool _promptVisible;
         private bool _lockedHintVisible;
@@ -214,6 +216,11 @@ namespace DeadCells.NhaGiamGiengChuong
             Vector2 currentFeet = EncounterZone.GetColliderFeet(col);
             Vector2 delta = _pairedGate.ArrivalFeetPosition - currentFeet;
             actorTransform.position += (Vector3)delta;
+            // Only the arrival: the camera snaps away, so a burst at this gate would never be on screen.
+            if (_vfx == null)
+                _vfx = UnityEngine.Object.FindAnyObjectByType<VfxSpawner>();
+            if (_vfx != null)
+                _vfx.Play(GeneratedVfx.WarpIn, _pairedGate.ArrivalFeetPosition + Vector2.up * 0.9f);
 
             if (actorTransform.TryGetComponent<Rigidbody2D>(out var rb))
             {
