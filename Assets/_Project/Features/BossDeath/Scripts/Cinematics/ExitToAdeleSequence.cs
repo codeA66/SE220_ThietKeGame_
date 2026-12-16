@@ -29,7 +29,6 @@ namespace DeadCells.BossDeath
         private const float ChainSpawnDepthOffsetUnits = 7.5f;
         private const float DiveChainAnchorDepthOffsetUnits = 24.0f;
         private const float SyncStepFallbackSeconds = 0.05f;
-        private static readonly Color CyanGradientColor = new Color(0.25f, 0.92f, 1f, 0.85f);
 
         public sealed class Settings
         {
@@ -73,10 +72,12 @@ namespace DeadCells.BossDeath
 
             bool sceneLoadStarted = false;
             DeathChainEntity activeChain = null;
-            bool hadGradient = settings.WhiteGradientOverlay != null;
-            bool gradientWasActive = hadGradient && settings.WhiteGradientOverlay.gameObject.activeSelf;
-            Vector3 originalGradientScale = hadGradient ? settings.WhiteGradientOverlay.transform.localScale : Vector3.one;
             float baseOrtho = ResolveBaseOrthoSize(settings.CameraFollow);
+
+            if (settings.WhiteGradientOverlay != null)
+            {
+                settings.WhiteGradientOverlay.gameObject.SetActive(false);
+            }
 
             try
             {
@@ -97,7 +98,7 @@ namespace DeadCells.BossDeath
                 }
 
                 settings.CameraFollow?.Shake(0.32f, 0.45f);
-                await RampCyanGradientAsync(settings, originalGradientScale, settings.PreGrabDelaySeconds, ct);
+                await WaitDurationAsync(settings, settings.PreGrabDelaySeconds, ct);
 
                 if (settings.Player != null)
                 {
@@ -109,6 +110,7 @@ namespace DeadCells.BossDeath
                         bool grabSignaled = false;
                         activeChain.AutoTickInUnityLifecycle = settings.WaitUnscaled == null && Application.isPlaying;
                         activeChain.HonorTargetInvulnerability = false;
+                        activeChain.EnablePassThroughHomingCutoff = false;
                         activeChain.Initialize(
                             chainOrigin,
                             settings.Player.transform,
@@ -201,10 +203,9 @@ namespace DeadCells.BossDeath
                     activeChain.DisposeChain();
                 }
 
-                if (hadGradient && settings.WhiteGradientOverlay != null)
+                if (settings.WhiteGradientOverlay != null)
                 {
-                    settings.WhiteGradientOverlay.transform.localScale = originalGradientScale;
-                    settings.WhiteGradientOverlay.gameObject.SetActive(sceneLoadStarted && gradientWasActive);
+                    settings.WhiteGradientOverlay.gameObject.SetActive(false);
                 }
 
                 if (!sceneLoadStarted)
@@ -284,59 +285,6 @@ namespace DeadCells.BossDeath
             var runtimeGo = new GameObject("ExitToAdele_DeathChain");
             runtimeGo.transform.position = new Vector3(origin.x, origin.y, 0f);
             return runtimeGo.AddComponent<DeathChainEntity>();
-        }
-
-        private static void ShowCyanGradient(SpriteRenderer renderer, float alphaScale = 1f)
-        {
-            if (renderer == null)
-            {
-                return;
-            }
-
-            Color c = CyanGradientColor;
-            c.a = CyanGradientColor.a * Mathf.Clamp01(alphaScale);
-            renderer.color = c;
-            renderer.gameObject.SetActive(true);
-        }
-
-        private static async Awaitable RampCyanGradientAsync(
-            Settings settings,
-            Vector3 targetScale,
-            float durationSeconds,
-            CancellationToken ct)
-        {
-            SpriteRenderer renderer = settings.WhiteGradientOverlay;
-            if (renderer == null || durationSeconds <= 0f || settings.WaitUnscaled != null)
-            {
-                ShowCyanGradient(renderer, 1f);
-                await WaitDurationAsync(settings, durationSeconds, ct);
-                return;
-            }
-
-            ShowCyanGradient(renderer, 0f);
-            float elapsed = 0f;
-            while (elapsed < durationSeconds)
-            {
-                ct.ThrowIfCancellationRequested();
-                float dt = await StepFrameUnscaledAsync(settings, ct);
-                float nextElapsed = BossUnscaledWait.AccumulateUnscaledDelta(elapsed, dt, settings.HitStop);
-                if (Mathf.Approximately(nextElapsed, elapsed))
-                {
-                    continue;
-                }
-
-                elapsed = nextElapsed;
-                float p = Mathf.Clamp01(elapsed / durationSeconds);
-                float eased = 1f - Mathf.Pow(1f - p, 2f);
-                ShowCyanGradient(renderer, eased);
-                renderer.transform.localScale = new Vector3(
-                    targetScale.x,
-                    targetScale.y * Mathf.Lerp(0.35f, 1f, eased),
-                    targetScale.z);
-            }
-
-            ShowCyanGradient(renderer, 1f);
-            renderer.transform.localScale = targetScale;
         }
 
         private static float ResolveBaseOrthoSize(CameraFollow2D camFollow)
