@@ -1,4 +1,5 @@
 using DeadCells.CameraSystem;
+using DeadCells.Core;
 using UnityEngine;
 
 namespace DeadCells.BossDeath
@@ -68,6 +69,11 @@ namespace DeadCells.BossDeath
 
         private void Update()
         {
+            if (MenuPauseState.IsPaused)
+            {
+                return;
+            }
+
             if (_isSliding)
             {
                 Tick(Time.unscaledDeltaTime);
