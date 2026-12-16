@@ -567,7 +567,7 @@ namespace DeadCells.BossDeath
                 Player.Health != null &&
                 Player.Health.IsAlive &&
                 _hitDedupScratch.Add(Player.Health) &&
-                DoesPlayerOverlapBox(center, size))
+                DoesPlayerOverlapBox(center, size, angleDeg))
             {
                 int dir = HeroCenterPosition.x >= center.x ? 1 : -1;
                 var info = new DamageInfo(
@@ -973,13 +973,55 @@ namespace DeadCells.BossDeath
             return bestTarget;
         }
 
-        private bool DoesPlayerOverlapBox(Vector2 center, Vector2 size)
+        private bool DoesPlayerOverlapBox(Vector2 center, Vector2 size, float angleDeg)
         {
             Vector2 half = size * 0.5f;
-            Vector2 heroCenter = HeroCenterPosition;
-            Vector2 heroHalf = new Vector2(0.4f, 0.77f);
-            return Mathf.Abs(heroCenter.x - center.x) <= half.x + heroHalf.x &&
-                   Mathf.Abs(heroCenter.y - center.y) <= half.y + heroHalf.y;
+            Vector2 heroCenter;
+            Vector2 heroHalf;
+            if (Player != null && Player.TryGetComponent(out BoxCollider2D box))
+            {
+                heroCenter = (Vector2)Player.transform.position + box.offset;
+                heroHalf = box.size * 0.5f;
+            }
+            else
+            {
+                heroCenter = HeroCenterPosition;
+                heroHalf = new Vector2(0.4f, 0.77f);
+            }
+
+            Vector2 d = heroCenter - center;
+            float wrappedAngle = Mathf.Repeat(angleDeg, 180f);
+            if (wrappedAngle < 1e-3f || Mathf.Abs(wrappedAngle - 180f) < 1e-3f)
+            {
+                return Mathf.Abs(d.x) <= half.x + heroHalf.x &&
+                       Mathf.Abs(d.y) <= half.y + heroHalf.y;
+            }
+
+            float rad = angleDeg * Mathf.Deg2Rad;
+            float cos = Mathf.Cos(rad);
+            float sin = Mathf.Sin(rad);
+            float absCos = Mathf.Abs(cos);
+            float absSin = Mathf.Abs(sin);
+
+            // Separating Axis Theorem: 2 world axes + 2 oriented box local axes.
+            if (Mathf.Abs(d.x) > half.x * absCos + half.y * absSin + heroHalf.x)
+            {
+                return false;
+            }
+
+            if (Mathf.Abs(d.y) > half.x * absSin + half.y * absCos + heroHalf.y)
+            {
+                return false;
+            }
+
+            float projX = d.x * cos + d.y * sin;
+            if (Mathf.Abs(projX) > half.x + heroHalf.x * absCos + heroHalf.y * absSin)
+            {
+                return false;
+            }
+
+            float projY = -d.x * sin + d.y * cos;
+            return Mathf.Abs(projY) <= half.y + heroHalf.x * absSin + heroHalf.y * absCos;
         }
 
         private static Health ResolveTargetHealth(Collider2D col)

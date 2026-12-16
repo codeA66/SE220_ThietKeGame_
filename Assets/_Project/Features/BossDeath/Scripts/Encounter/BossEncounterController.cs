@@ -85,6 +85,7 @@ namespace DeadCells.BossDeath
         private const float DefeatMusicFadeOutSeconds = 0.80f;
         private const float StopMusicFadeOutSeconds = 0.60f;
         private const double MusicDspScheduleLeadSeconds = 0.08;
+        private const double StreamingSkipIntroDspScheduleLeadSeconds = 0.25;
 
         private readonly List<IBossPhase> _phases = new List<IBossPhase>(2);
 
@@ -1471,6 +1472,16 @@ namespace DeadCells.BossDeath
             if (_musicLoopSource != null) _musicLoopSource.volume = _musicLoopBaseVolume;
             if (_musicOverdriveSource != null) _musicOverdriveSource.volume = 0f;
 
+            if (loopClip != null && loopClip.loadState == AudioDataLoadState.Unloaded)
+            {
+                loopClip.LoadAudioData();
+            }
+
+            if (overdriveClip != null && overdriveClip.loadState == AudioDataLoadState.Unloaded)
+            {
+                overdriveClip.LoadAudioData();
+            }
+
             double nowDsp = AudioSettings.dspTime;
             if (!skipIntro && introClip != null && _musicIntroSource != null && introClip.samples > 0 && introClip.frequency > 0)
             {
@@ -1493,7 +1504,11 @@ namespace DeadCells.BossDeath
                     _musicIntroSource.clip = null;
                 }
 
-                _phase2LoopStartDsp = nowDsp + MusicDspScheduleLeadSeconds;
+                bool anyStreaming =
+                    (loopClip != null && loopClip.loadType == AudioClipLoadType.Streaming) ||
+                    (overdriveClip != null && overdriveClip.loadType == AudioClipLoadType.Streaming);
+                double scheduleLead = anyStreaming ? StreamingSkipIntroDspScheduleLeadSeconds : MusicDspScheduleLeadSeconds;
+                _phase2LoopStartDsp = nowDsp + scheduleLead;
                 SchedulePhase2LoopAndStem(loopClip, overdriveClip, _phase2LoopStartDsp);
             }
         }

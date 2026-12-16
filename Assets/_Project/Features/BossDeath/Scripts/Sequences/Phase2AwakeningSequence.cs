@@ -168,6 +168,19 @@ namespace DeadCells.BossDeath
                 settings.ClearStrayProjectiles?.Invoke();
                 settings.NextPhase?.PrepareForIntro();
 
+                // Resolve Beat E2 wake lights AFTER PrepareForIntro() (Boss_Death_Phase2 starts inactive in DeathArena,
+                // so pre-snapshotted Context lights are null and Phase 2's GameObject remains inactive until Beat E4).
+                Light2D e2RimLight = settings.BossRimLight;
+                if (e2RimLight == null)
+                {
+                    Light2D p1Rim = settings.Phase1Controller?.Context?.BossRimLight;
+                    e2RimLight = (p1Rim != null && p1Rim.gameObject.activeInHierarchy)
+                        ? p1Rim
+                        : settings.Phase2Controller?.Context?.BossRimLight;
+                }
+
+                Light2D e2CoreLight = settings.BossCoreLight ?? settings.Phase2Controller?.Context?.BossCoreLight;
+
                 if (settings.Phase2Controller != null && settings.Phase2Controller.Context != null)
                 {
                     settings.Phase2Controller.Context.SetDissolve(1f, 0.35f);
@@ -219,18 +232,18 @@ namespace DeadCells.BossDeath
                 {
                     ClampHeroInsideAmbushZone(settings, faceLeft: true);
                     settings.CameraFollow?.BeginFocusOverride(new Vector2(4.50f, floorY + 1.85f), 0.42f, baseOrtho * 0.88f);
-                    if (settings.BossCoreLight != null)
+                    if (e2CoreLight != null)
                     {
-                        settings.BossCoreLight.enabled = true;
-                        settings.BossCoreLight.color = EclipseGoldColor;
-                        settings.BossCoreLight.intensity = 0.25f;
+                        e2CoreLight.enabled = true;
+                        e2CoreLight.color = EclipseGoldColor;
+                        e2CoreLight.intensity = 0.25f;
                     }
 
-                    if (settings.BossRimLight != null)
+                    if (e2RimLight != null)
                     {
-                        settings.BossRimLight.enabled = true;
-                        settings.BossRimLight.color = EclipseGoldColor;
-                        settings.BossRimLight.intensity = 0.65f;
+                        e2RimLight.enabled = true;
+                        e2RimLight.color = EclipseGoldColor;
+                        e2RimLight.intensity = 0.65f;
                     }
 
                     if (settings.Phase2Data != null)
@@ -251,14 +264,14 @@ namespace DeadCells.BossDeath
                         progress =>
                         {
                             float eased = progress * progress * (3f - 2f * progress);
-                            if (settings.BossCoreLight != null)
+                            if (e2CoreLight != null)
                             {
-                                settings.BossCoreLight.intensity = Mathf.Lerp(0.25f, 0.65f, eased);
+                                e2CoreLight.intensity = Mathf.Lerp(0.25f, 0.65f, eased);
                             }
 
-                            if (settings.BossRimLight != null)
+                            if (e2RimLight != null)
                             {
-                                settings.BossRimLight.intensity = Mathf.Lerp(0.65f, 1.40f, eased);
+                                e2RimLight.intensity = Mathf.Lerp(0.65f, 1.40f, eased);
                             }
 
                             if (!firedE2Tremor && progress >= 0.65f)

@@ -128,6 +128,49 @@ namespace DeadCells.BossDeath.Tests
         }
 
         [Test]
+        public void Phase2AwakeningSequence_InactivePhase2OnFirstAwakening_StillRampsBeatE2WakeLight()
+        {
+            SequenceFixture fix = CreateFixture();
+            var p1RimGo = new GameObject("BossRimLight");
+            p1RimGo.transform.SetParent(fix.Phase1.transform, false);
+            Light2D p1Rim = p1RimGo.AddComponent<Light2D>();
+            p1Rim.intensity = 0.35f;
+            fix.Phase1.Context.BossRimLight = p1Rim;
+
+            // Mirror DeathArena.unity initial scene state: Boss_Death_Phase2 starts inactive and settings lights are null
+            fix.Phase2.gameObject.SetActive(false);
+
+            var seq = new Phase2AwakeningSequence();
+            var settings = BuildAwakeningSettings(fix, skipHeld: false);
+            settings.BossRimLight = null;
+            settings.BossCoreLight = null;
+
+            float peakP1RimIntensity = 0f;
+            float peakCoreIntensity = 0f;
+            settings.WaitUnscaled = (_, _) =>
+            {
+                if (p1Rim != null && p1Rim.gameObject.activeInHierarchy)
+                {
+                    peakP1RimIntensity = Mathf.Max(peakP1RimIntensity, p1Rim.intensity);
+                }
+
+                if (fix.CoreLight != null)
+                {
+                    peakCoreIntensity = Mathf.Max(peakCoreIntensity, fix.CoreLight.intensity);
+                }
+
+                return BossUnscaledWait.Completed();
+            };
+
+            Awaitable<bool> task = seq.RunAsync(settings, CancellationToken.None);
+            Assert.IsTrue(task.GetAwaiter().IsCompleted);
+            Assert.IsTrue(task.GetAwaiter().GetResult());
+            Assert.GreaterOrEqual(peakP1RimIntensity, 1.30f, "Beat E2 must ramp active Phase 1 corpse rim light when Phase 2 starts inactive.");
+            Assert.GreaterOrEqual(peakCoreIntensity, 0.60f, "Beat E2 must resolve Phase 2 core light after PrepareForIntro().");
+            Assert.IsTrue(fix.Phase2.gameObject.activeSelf);
+        }
+
+        [Test]
         public void Phase2TrueDefeatSequence_DissolvesToZeroCorpse_SetsDawnSky_AndSnapsOnSkip()
         {
             SequenceFixture fix = CreateFixture();

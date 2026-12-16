@@ -943,6 +943,54 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsFalse(IsFloorSweepActive());
         }
 
+        [Test]
+        public void TryDealBoxDamage_RotatedLanceAndCrouchCollider_HonorsObbAngleAndPlayerColliderHeight()
+        {
+            DeathPhase2Controller boss = CreateController(out _, out BossDeathPlayerTestHarness player);
+            boss.BeginCombat();
+
+            // Vertical (90 deg) Voltaic Lance (width=3.2 along Y, height=1.35 along X) centered at (0, 2.0):
+            // Player standing at (1.5, 0) has center (1.5, 0.8), half (0.4, 0.77) -> X span [1.1, 1.9], outside lance X span [-0.675, 0.675].
+            // Unrotated AABB fallback previously produced a phantom hit here (1.5 <= 1.6 + 0.4).
+            player.Controller.TeleportTo(new Vector2(1.5f, 0f), 1);
+            Physics2D.SyncTransforms();
+            int hpBefore = player.Health.Current;
+            bool missedRotated = boss.Context.TryDealBoxDamage(
+                center: new Vector2(0f, 2.0f),
+                size: new Vector2(3.2f, 1.35f),
+                angleDeg: 90f,
+                damage: 32,
+                isProjectile: false);
+            Assert.IsFalse(missedRotated, "Player outside rotated vertical lance corridor must NOT take phantom AABB damage.");
+            Assert.AreEqual(hpBefore, player.Health.Current);
+
+            // Positive control: Player centered directly on the vertical lance shaft (0, 0) -> center (0, 0.8), top 1.57 overlaps lance Y [0.4, 3.6]
+            player.Controller.TeleportTo(new Vector2(0f, 0f), 1);
+            Physics2D.SyncTransforms();
+            bool hitRotated = boss.Context.TryDealBoxDamage(
+                center: new Vector2(0f, 2.0f),
+                size: new Vector2(3.2f, 1.35f),
+                angleDeg: 90f,
+                damage: 32,
+                isProjectile: false);
+            Assert.IsTrue(hitRotated, "Player inside rotated vertical lance shaft must take damage.");
+            Assert.AreEqual(hpBefore - 32, player.Health.Current);
+
+            // Crouch negative control: shrink player BoxCollider2D to crouching height (top at 0.85u) under a box whose bottom is at 1.20u
+            player.Health.RestoreFull();
+            player.Collider.size = new Vector2(0.8f, 0.85f);
+            player.Collider.offset = new Vector2(0f, 0.425f);
+            Physics2D.SyncTransforms();
+            bool hitWhileCrouching = boss.Context.TryDealBoxDamage(
+                center: new Vector2(0f, 1.60f),
+                size: new Vector2(2.4f, 0.80f),
+                angleDeg: 0f,
+                damage: 20,
+                isProjectile: false);
+            Assert.IsFalse(hitWhileCrouching, "Crouching player whose BoxCollider2D clears a high horizontal box must NOT be hit by standing fallback.");
+            Assert.AreEqual(player.Health.Max, player.Health.Current);
+        }
+
         private DeathPhase2Controller CreateController(
             out BossDeathPhase2Data data,
             out BossDeathPlayerTestHarness player)
