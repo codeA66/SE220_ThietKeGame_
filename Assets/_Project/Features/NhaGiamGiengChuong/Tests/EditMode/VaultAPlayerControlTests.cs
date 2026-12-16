@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using System.Reflection;
 using DeadCells.Combat;
+using DeadCells.Core.Audio;
 using DeadCells.Player;
 using DeadCells.Player.StateMachine;
+using DeadCells.RunFlow;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -42,6 +44,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                     Object.DestroyImmediate(_created[i]);
             }
             _created.Clear();
+            AudioSettingsService.SetPauseDucked(false);
             Time.timeScale = 1f;
             Assets.GeometryAuditHelper.RestoreScene(_previousScene);
         }
@@ -65,6 +68,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             var player = playerGo.GetComponent<PlayerController>();
             var body = playerGo.GetComponent<Rigidbody2D>();
             var health = playerGo.GetComponent<Health>();
+            health.Initialize(100, 0f);
             var input = playerGo.GetComponent<PlayerInputReader>();
             var hitStop = new GameObject("HitStop").AddComponent<HitStop>();
             _created.Add(hitStop.gameObject);
@@ -141,6 +145,58 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.IsFalse(player.IsInScriptedSequence);
             Assert.AreEqual(machine.Idle, machine.Current);
             Assert.IsTrue(pauseMenu.CanPause);
+        }
+
+        [Test]
+        public void PauseMenuController_RunSessionMode_PausesResumesAndAutoClosesOnRunEnd()
+        {
+            var playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            Assert.IsNotNull(playerPrefab);
+
+            var playerGo = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab);
+            _created.Add(playerGo);
+            var player = playerGo.GetComponent<PlayerController>();
+            var input = playerGo.GetComponent<PlayerInputReader>();
+            var health = playerGo.GetComponent<Health>();
+            health.Initialize(100, 0f);
+
+            var runGo = new GameObject("RunSessionHost");
+            _created.Add(runGo);
+            var runSession = runGo.AddComponent<RunSession>();
+            typeof(RunSession)
+                .GetField("_playerHealth", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?.SetValue(runSession, health);
+
+            var hitStopGo = new GameObject("HitStopHost");
+            _created.Add(hitStopGo);
+            var hitStop = hitStopGo.AddComponent<HitStop>();
+
+            var pauseGo = new GameObject("RunPauseMenu");
+            _created.Add(pauseGo);
+            var pauseMenu = pauseGo.AddComponent<PauseMenuController>();
+            pauseMenu.ConfigureForRunSession(runSession, player, input, hitStop);
+
+            // Runtime overlay fonts must never be null or LegacyRuntime
+            Text[] texts = pauseGo.GetComponentsInChildren<Text>(true);
+            Assert.GreaterOrEqual(texts.Length, 4);
+            for (int i = 0; i < texts.Length; i++)
+            {
+                Assert.IsNotNull(texts[i].font);
+                Assert.AreNotEqual("LegacyRuntime", texts[i].font.name);
+            }
+
+            Assert.IsTrue(pauseMenu.CanPause);
+            Assert.IsTrue(pauseMenu.OpenPause());
+            Assert.IsTrue(pauseMenu.IsPaused);
+            Assert.IsTrue(hitStop.IsMenuPaused);
+            Assert.IsTrue(AudioSettingsService.IsPauseDucked);
+
+            // Ending the run auto-closes PauseMenu and restores audio ducking/menu pause
+            Assert.IsTrue(runSession.CompleteRun());
+            Assert.IsFalse(pauseMenu.IsPaused);
+            Assert.IsFalse(hitStop.IsMenuPaused);
+            Assert.IsFalse(AudioSettingsService.IsPauseDucked);
+            Assert.IsFalse(pauseMenu.CanPause);
         }
     }
 }

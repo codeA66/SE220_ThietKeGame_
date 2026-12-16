@@ -124,6 +124,7 @@ namespace DeadCells.HUD
 
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
+            IsSequenceBlocked = false;
             EnsureInActiveScene();
         }
 

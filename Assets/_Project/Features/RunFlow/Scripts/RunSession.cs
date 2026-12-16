@@ -21,17 +21,26 @@ namespace DeadCells.RunFlow
             public readonly string TargetScenePath;
             public readonly PlayerController.RunProgress Progress;
             public readonly string ArrivalCinematicId;
+            public readonly bool RestoreWallet;
+            public readonly int WalletGold;
+            public readonly int WalletGems;
 
             public StageContinuationPayload(
                 string originScenePath,
                 string targetScenePath,
                 PlayerController.RunProgress progress,
-                string arrivalCinematicId)
+                string arrivalCinematicId,
+                bool restoreWallet = false,
+                int walletGold = 0,
+                int walletGems = 0)
             {
                 OriginScenePath = originScenePath;
                 TargetScenePath = targetScenePath;
                 Progress = progress;
                 ArrivalCinematicId = arrivalCinematicId;
+                RestoreWallet = restoreWallet;
+                WalletGold = Math.Max(0, walletGold);
+                WalletGems = Math.Max(0, walletGems);
             }
         }
 
@@ -41,6 +50,10 @@ namespace DeadCells.RunFlow
         [SerializeField] private Health _playerHealth;
         private string _activeScenePath;
         private StageContinuationPayload? _incomingContinuation;
+        private StageContinuationPayload? _stageEntrySnapshot;
+        private int _stageEntryGold;
+        private int _stageEntryGems;
+        private bool _stageEntryHealthNormalized;
 
         private string ActiveScenePath => !string.IsNullOrEmpty(_activeScenePath) ? _activeScenePath : gameObject.scene.path;
 
@@ -48,6 +61,7 @@ namespace DeadCells.RunFlow
         public string RestartScenePath => !string.IsNullOrEmpty(RunOriginScenePath) ? RunOriginScenePath : ActiveScenePath;
         public string IncomingArrivalCinematicId { get; private set; }
         public bool ContinuedFromFirstStage => RunOriginScenePath == FirstStagePath && ActiveScenePath != FirstStagePath;
+        public bool HasStageEntryContinuation => _stageEntrySnapshot.HasValue;
 
         public bool IsDefeated { get; private set; }
         public bool IsCompleted { get; private set; }
@@ -130,13 +144,23 @@ namespace DeadCells.RunFlow
             if (_incomingContinuation.HasValue)
             {
                 StageContinuationPayload payload = _incomingContinuation.Value;
+                if (payload.RestoreWallet)
+                    Wallet.Restore(payload.WalletGold, payload.WalletGems);
                 RunOriginScenePath = !string.IsNullOrEmpty(payload.OriginScenePath) ? payload.OriginScenePath : ActiveScenePath;
                 IncomingArrivalCinematicId = payload.ArrivalCinematicId;
+                _stageEntrySnapshot = payload;
+                _stageEntryGold = Wallet.Gold;
+                _stageEntryGems = Wallet.Gems;
+                _stageEntryHealthNormalized = false;
             }
             else
             {
                 RunOriginScenePath = ActiveScenePath;
                 IncomingArrivalCinematicId = null;
+                _stageEntrySnapshot = null;
+                _stageEntryGold = 0;
+                _stageEntryGems = 0;
+                _stageEntryHealthNormalized = false;
                 Wallet.Reset();
             }
 
@@ -155,14 +179,77 @@ namespace DeadCells.RunFlow
             if (_playerHealth != null && _playerHealth.TryGetComponent<PlayerController>(out var player) && player.RunStats != null)
             {
                 player.RestoreRunProgress(progress);
+                if (_stageEntrySnapshot.HasValue)
+                {
+                    StageContinuationPayload entry = _stageEntrySnapshot.Value;
+                    _stageEntrySnapshot = new StageContinuationPayload(
+                        entry.OriginScenePath,
+                        entry.TargetScenePath,
+                        BuildStageRetryProgress(entry.Progress, _playerHealth.Max),
+                        arrivalCinematicId: null,
+                        restoreWallet: true,
+                        walletGold: _stageEntryGold,
+                        walletGems: _stageEntryGems);
+                    _stageEntryHealthNormalized = true;
+                }
             }
             else
             {
                 RunOriginScenePath = ActiveScenePath;
                 IncomingArrivalCinematicId = null;
+                _stageEntrySnapshot = null;
+                _stageEntryGold = 0;
+                _stageEntryGems = 0;
+                _stageEntryHealthNormalized = false;
                 Wallet.Reset();
                 GameDebug.LogWarning("Could not restore stage progress without the destination player.", LogTopic.Gameplay);
             }
+        }
+
+        /// <summary>
+        /// Stages the carried stage-entry run progress (with full HP and full max Flasks, and stage-entry currency)
+        /// for reloading the current stage cleanly via "Chơi lại màn này" without dropping prior-stage upgrades
+        /// or allowing mid-stage scroll/currency farming.
+        /// </summary>
+        public bool TryPrepareCurrentStageRetry()
+        {
+            if (IsEnded || string.IsNullOrEmpty(ActiveScenePath) || !_stageEntrySnapshot.HasValue)
+                return false;
+
+            StageContinuationPayload entry = _stageEntrySnapshot.Value;
+            PlayerController.RunProgress retryProgress = _stageEntryHealthNormalized
+                ? entry.Progress
+                : BuildStageRetryProgress(entry.Progress, int.MaxValue);
+
+            ClearContinuation();
+            _pendingContinuation = new StageContinuationPayload(
+                !string.IsNullOrEmpty(RunOriginScenePath) ? RunOriginScenePath : ActiveScenePath,
+                ActiveScenePath,
+                retryProgress,
+                arrivalCinematicId: null,
+                restoreWallet: true,
+                walletGold: _stageEntryGold,
+                walletGems: _stageEntryGems);
+            SceneManager.sceneLoaded -= OnContinuationSceneLoaded;
+            SceneManager.sceneLoaded += OnContinuationSceneLoaded;
+            return true;
+        }
+
+        private static PlayerController.RunProgress BuildStageRetryProgress(
+            PlayerController.RunProgress entryProgress,
+            int fullHealthValue)
+        {
+            int maxFlasks = entryProgress.Flasks.MaxFlasks > 0
+                ? entryProgress.Flasks.MaxFlasks
+                : PlayerFlaskInventory.DefaultStartingFlasks;
+            return new PlayerController.RunProgress(
+                new PlayerRunStats.Progress(
+                    entryProgress.Stats.Brutality,
+                    entryProgress.Stats.Tactics,
+                    entryProgress.Stats.Survival,
+                    Mathf.Max(1, fullHealthValue)),
+                entryProgress.Weapons,
+                new PlayerFlaskInventory.Progress(maxFlasks, maxFlasks));
         }
 
         private void OnEnable()

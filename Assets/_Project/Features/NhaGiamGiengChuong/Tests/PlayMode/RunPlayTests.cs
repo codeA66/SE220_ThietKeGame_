@@ -605,5 +605,129 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Assert.AreEqual(1, run2FinishedCount, $"[P07/{label}/Run2] Finished must fire exactly once.");
             Assert.AreEqual(1, panel2.ShowCount, $"[P07/{label}/Run2] Panel must show exactly once.");
         }
+
+        [UnityTest]
+        public IEnumerator PauseMenu_StageRetry_RealSceneReload_PreservesCarriedProgress_WhileFullRestartResets()
+        {
+            RunSession.ClearContinuation();
+            Wallet.Reset();
+            Wallet.AddGold(275);
+            Wallet.AddGems(9);
+
+            // Stage a carried Stage 1 (Room S 3/3 Flasks + Shortstring Bow + scrolls) -> Stage 3 (DeathArena) handoff.
+            var carriedEntryProgress = new PlayerController.RunProgress(
+                new PlayerRunStats.Progress(brutality: 3, tactics: 2, survival: 1, currentHealth: 42),
+                new PlayerWeaponLoadout.Progress(
+                    hasSword: true,
+                    hasBow: true,
+                    equipped: PlayerWeaponSlot.Bow,
+                    swordVariant: MeleeVariant.Impact,
+                    bowVariant: RangedVariant.Shortstring),
+                new PlayerFlaskInventory.Progress(currentFlasks: 1, maxFlasks: PlayerFlaskInventory.UpgradedMaxFlasks));
+
+            Assert.IsTrue(RunSession.TryAdvanceStage(
+                RunSession.SecondStagePath,
+                RunSession.FirstStagePath,
+                carriedEntryProgress,
+                "EnterDeathArena"));
+
+            int deathArenaIndex = SceneUtility.GetBuildIndexByScenePath(RunSession.ThirdStagePath);
+            Assert.GreaterOrEqual(deathArenaIndex, 0, "DeathArena must be registered in EditorBuildSettings.");
+            AsyncOperation loadOp = SceneManager.LoadSceneAsync(deathArenaIndex, LoadSceneMode.Single);
+            Assert.IsNotNull(loadOp);
+            yield return loadOp;
+
+            RunSession stage3Run = null;
+            PauseMenuController pauseMenu = null;
+            PlayerController player = null;
+            yield return PlayModeTestHelper.WaitUntil(() =>
+            {
+                stage3Run = UnityEngine.Object.FindAnyObjectByType<RunSession>();
+                pauseMenu = UnityEngine.Object.FindAnyObjectByType<PauseMenuController>(FindObjectsInactive.Include);
+                player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+                return stage3Run != null && pauseMenu != null && player != null && pauseMenu.CanPause;
+            }, 15f, "DeathArena did not finish arrival and spawn PauseMenuController.");
+
+            int stageEntryMaxHealth = player.Health.Max;
+            Assert.AreEqual(RunSession.ThirdStagePath, SceneManager.GetActiveScene().path);
+            Assert.AreEqual(42, player.Health.Current);
+            Assert.AreEqual(1, player.Flasks.CurrentFlasks);
+            Assert.AreEqual(PlayerFlaskInventory.UpgradedMaxFlasks, player.Flasks.MaxFlasks);
+            Assert.AreEqual(275, Wallet.Gold);
+            Assert.AreEqual(9, Wallet.Gems);
+
+            // Mutate mid-stage HP, flask count, and gold before triggering "Chơi lại màn này" via real SceneManager.LoadSceneAsync.
+            Assert.IsTrue(player.Health.TakeDamage(new DamageInfo(15, -1, 0f, 0f, false, null, false, false, true, true)));
+            Assert.IsTrue(player.Flasks.TryStartDrink(isControlBlocked: false));
+            Assert.IsTrue(player.Flasks.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
+            Assert.AreEqual(0, player.Flasks.CurrentFlasks);
+            Assert.IsTrue(Wallet.TrySpendGold(100));
+
+            var playerInput = player.GetComponent<PlayerInputReader>();
+            Assert.IsTrue(pauseMenu.OpenPause());
+            Assert.AreEqual(0f, Time.timeScale, 0.0001f);
+            Assert.IsFalse(playerInput.enabled);
+
+            Assert.IsTrue(pauseMenu.RestartRun());
+            Assert.IsFalse(pauseMenu.IsPaused);
+            Assert.IsFalse(playerInput.enabled, "PlayerInputReader must stay disabled during real async stage retry.");
+            Assert.AreEqual(0f, Time.timeScale, 0.0001f, "Time.timeScale must stay frozen while dying scene unloads.");
+
+            // Wait for the real reloaded DeathArena instance to finish Awake + Start.
+            RunSession reloadedRun = null;
+            PauseMenuController reloadedMenu = null;
+            PlayerController reloadedPlayer = null;
+            yield return PlayModeTestHelper.WaitUntil(() =>
+            {
+                reloadedRun = UnityEngine.Object.FindAnyObjectByType<RunSession>();
+                reloadedMenu = UnityEngine.Object.FindAnyObjectByType<PauseMenuController>(FindObjectsInactive.Include);
+                reloadedPlayer = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+                return reloadedRun != null && reloadedRun != stage3Run && reloadedMenu != null && reloadedPlayer != null && reloadedMenu.CanPause;
+            }, 15f, "Real SceneManager.LoadSceneAsync stage retry did not reload DeathArena.");
+            yield return null;
+
+            var reloadedHitStop = UnityEngine.Object.FindAnyObjectByType<HitStop>();
+            var reloadedInput = reloadedPlayer.GetComponent<PlayerInputReader>();
+            Assert.AreEqual(RunSession.ThirdStagePath, SceneManager.GetActiveScene().path);
+            Assert.AreEqual(1f, Time.timeScale, 0.0001f, "Reloaded scene must cleanly restore Time.timeScale == 1f.");
+            Assert.IsFalse(reloadedHitStop != null && reloadedHitStop.IsMenuPaused, "Reloaded scene HitStop must not remain menu-paused.");
+            Assert.IsTrue(reloadedInput.enabled, "Reloaded scene PlayerInputReader must be enabled.");
+            Assert.AreEqual(stageEntryMaxHealth, reloadedPlayer.Health.Max);
+            Assert.AreEqual(stageEntryMaxHealth, reloadedPlayer.Health.Current, "Stage retry must restore full HP.");
+            Assert.AreEqual(PlayerFlaskInventory.UpgradedMaxFlasks, reloadedPlayer.Flasks.MaxFlasks,
+                "Stage retry must preserve Room S 3/3 Flask upgrade across real reload.");
+            Assert.AreEqual(PlayerFlaskInventory.UpgradedMaxFlasks, reloadedPlayer.Flasks.CurrentFlasks,
+                "Stage retry must refill Flasks to full 3/3 across real reload.");
+            Assert.AreEqual(4, reloadedPlayer.RunStats.Level(CombatStat.Brutality));
+            Assert.AreEqual(3, reloadedPlayer.RunStats.Level(CombatStat.Tactics));
+            Assert.AreEqual(2, reloadedPlayer.RunStats.Level(CombatStat.Survival));
+            Assert.AreEqual(MeleeVariant.Impact, reloadedPlayer.Weapons.SwordVariant);
+            Assert.AreEqual(RangedVariant.Shortstring, reloadedPlayer.Weapons.BowVariant);
+            Assert.AreEqual(PlayerWeaponSlot.Bow, reloadedPlayer.Weapons.Equipped);
+            Assert.AreEqual(275, Wallet.Gold, "Stage retry must restore exact stage-entry Gold across real reload.");
+            Assert.AreEqual(9, Wallet.Gems, "Stage retry must restore exact stage-entry Gems across real reload.");
+            Assert.AreEqual(RunSession.FirstStagePath, reloadedRun.RunOriginScenePath);
+            Assert.IsTrue(reloadedRun.ContinuedFromFirstStage);
+            Assert.IsNull(reloadedRun.IncomingArrivalCinematicId, "Stage retry must skip the arrival drop-in cinematic.");
+            Assert.IsTrue(reloadedRun.HasStageEntryContinuation);
+
+            // "Chơi lại từ đầu" (RestartFullRun) via real SceneManager.LoadSceneAsync must return to Stage 1 cleanly reset.
+            Assert.IsTrue(reloadedMenu.OpenPause());
+            Assert.IsTrue(reloadedMenu.RestartFullRun());
+            yield return PlayModeTestHelper.WaitUntil(() => SceneManager.GetActiveScene().path == RunSession.FirstStagePath,
+                15f, "RestartFullRun did not reload Stage 1 (NhaGiamGiengChuong).");
+
+            var fresh = UnityEngine.Object.FindAnyObjectByType<LevelRunController>();
+            Assert.IsNotNull(fresh);
+            yield return PlayModeTestHelper.WaitForPlaying(fresh);
+            Assert.AreEqual(1f, Time.timeScale, 0.0001f);
+            Assert.AreEqual(PlayerFlaskInventory.DefaultStartingFlasks, fresh.Player.Flasks.MaxFlasks);
+            Assert.AreEqual(PlayerFlaskInventory.DefaultStartingFlasks, fresh.Player.Flasks.CurrentFlasks);
+            Assert.AreEqual(1, fresh.Player.RunStats.Level(CombatStat.Brutality));
+            Assert.AreEqual(1, fresh.Player.RunStats.Level(CombatStat.Tactics));
+            Assert.AreEqual(1, fresh.Player.RunStats.Level(CombatStat.Survival));
+            Assert.AreEqual(0, Wallet.Gold);
+            Assert.AreEqual(0, Wallet.Gems);
+        }
     }
 }
