@@ -106,8 +106,9 @@ namespace DeadCells.BossDeath
     /// <summary>
     /// Deterministic, zero-allocation AI Director for Boss Death Phase 2.
     /// Handles Stage 2B Overdrive escalation, Storm Charge P2_ULT priority, range band gating,
-    /// corner-escape weight boosting, 5-action anti-repeat decay, Stage 2B 2-move Rhythm Pairs,
-    /// and 10s Stun Diminishing Returns without modifying BossDeathData assets or cloning heap buffers.
+    /// corner-escape weight boosting, 5-action anti-repeat decay, Stage 2A 2-3 hit combos,
+    /// Stage 2B 2-4 hit relentless overdrive sequences, and 10s Stun Diminishing Returns
+    /// without modifying BossDeathData assets or cloning heap buffers.
     /// </summary>
     public sealed class DeathPhase2AiDirector
     {
@@ -117,15 +118,35 @@ namespace DeadCells.BossDeath
         public const float CornerGuardMultiplier = 1.5f;
         public const float SecondRecentWeightDecay = 0.25f;
         public const float OutOfBandFallbackMultiplier = 0.5f;
-        public const float MinSafeRhythmBreathGapSeconds = 0.38f;
+        public const float MinSafeRhythmBreathGapSeconds = 0.22f;
+        private const float Stage2BStandard3rdHitChance = 0.30f;
+        private const float Stage2BOverdrive4thHitChance = 0.50f;
         private const int RecentHistoryCapacity = 5;
         private const int MaxSlidingWindowRepeats = 2;
+        private const int MaxComboLength = 4;
 
         private struct Candidate
         {
             public DeathPhase2SkillId SkillId;
             public DeathPhase2Action Action;
             public float Weight;
+        }
+
+        private readonly struct OverdriveComboTemplate
+        {
+            public readonly DeathPhase2SkillId First;
+            public readonly DeathPhase2SkillId Second;
+            public readonly DeathPhase2SkillId Third;
+
+            public OverdriveComboTemplate(
+                DeathPhase2SkillId first,
+                DeathPhase2SkillId second,
+                DeathPhase2SkillId third)
+            {
+                First = first;
+                Second = second;
+                Third = third;
+            }
         }
 
         private static readonly DeathPhase2SkillId[] ActiveSkillIds =
@@ -137,11 +158,30 @@ namespace DeadCells.BossDeath
             DeathPhase2SkillId.P2_05_VoltaicLance
         };
 
+        private static readonly OverdriveComboTemplate[] Stage2BOverdriveTemplates =
+        {
+            new OverdriveComboTemplate(
+                DeathPhase2SkillId.P2_03_BlinkReap,
+                DeathPhase2SkillId.P2_05_VoltaicLance,
+                DeathPhase2SkillId.P2_01_GuillotineDive),
+            new OverdriveComboTemplate(
+                DeathPhase2SkillId.P2_04_CrossRend,
+                DeathPhase2SkillId.P2_02_SpireLattice,
+                DeathPhase2SkillId.P2_03_BlinkReap),
+            new OverdriveComboTemplate(
+                DeathPhase2SkillId.P2_01_GuillotineDive,
+                DeathPhase2SkillId.P2_03_BlinkReap,
+                DeathPhase2SkillId.P2_04_CrossRend)
+        };
+
         private readonly BossDeathPhase2Data _data;
         private readonly IGameRandom _rng;
         private readonly Candidate[] _candidates = new Candidate[8];
         private readonly DeathPhase2SkillId[] _recentHistory = new DeathPhase2SkillId[RecentHistoryCapacity];
         private readonly BossDeathPhase2Data.RhythmPairEntry[] _eligiblePairs = new BossDeathPhase2Data.RhythmPairEntry[4];
+        private readonly int[] _eligibleTemplateIndices = new int[4];
+        private readonly DeathPhase2SkillId[] _pendingComboQueue = new DeathPhase2SkillId[MaxComboLength];
+        private readonly DeathPhase2SkillId[] _comboDraft = new DeathPhase2SkillId[MaxComboLength];
 
         private int _recentCount;
         private bool _stage2BEntered;
@@ -149,7 +189,12 @@ namespace DeadCells.BossDeath
         private DeathPhase2SkillId _pendingFollowUpSkill;
         private RhythmPairId _activeRhythmPair;
         private float _pendingBreathGapSeconds;
+        private int _pendingQueueHead;
+        private int _pendingQueueCount;
+        private int _activeComboTotalHits;
+        private int _activeComboStepIndex;
         private bool _lastTurnWasRhythmPair;
+        private bool _lastTurnWasHeavyCombo;
         private int _stunHitCount;
         private float _stunWindowExpiresAt = float.NegativeInfinity;
 
@@ -164,6 +209,9 @@ namespace DeadCells.BossDeath
         public DeathPhase2SkillId PendingFollowUpSkill => _pendingFollowUpSkill;
         public RhythmPairId ActiveRhythmPair => _activeRhythmPair;
         public bool LastTurnWasRhythmPair => _lastTurnWasRhythmPair;
+        public int PendingComboRemainingCount => _pendingQueueCount;
+        public int ActiveComboLength => _activeComboTotalHits;
+        public int ActiveComboStepIndex => _activeComboStepIndex;
         public int RecentHistoryCount => _recentCount;
         public int StunHitCount => _stunHitCount;
         public float StunWindowExpiresAt => _stunWindowExpiresAt;
@@ -179,6 +227,10 @@ namespace DeadCells.BossDeath
             _pendingFollowUpSkill = DeathPhase2SkillId.P2_01_GuillotineDive;
             _activeRhythmPair = RhythmPairId.None;
             _pendingBreathGapSeconds = 0f;
+            _pendingQueueHead = 0;
+            _pendingQueueCount = 0;
+            _activeComboTotalHits = 0;
+            _activeComboStepIndex = 0;
         }
 
         public void Reset()
@@ -186,6 +238,7 @@ namespace DeadCells.BossDeath
             _recentCount = 0;
             _stage2BEntered = false;
             _lastTurnWasRhythmPair = false;
+            _lastTurnWasHeavyCombo = false;
             _stunHitCount = 0;
             _stunWindowExpiresAt = float.NegativeInfinity;
             ClearPendingFollowUp();
@@ -218,21 +271,69 @@ namespace DeadCells.BossDeath
                 _stage2BEntered = true;
             }
 
-            // 2. Queued Stage 2B Rhythm-Pair follow-up (hard chain cap = 2, breath >= 0.38s, mandatory Exhaustion Lock)
-            if (_hasPendingFollowUp)
+            // 2. Queued multi-hit combo follow-up (Stage 2A 2-3 hits, Stage 2B 2-4 hits;
+            //    0.22s / 0.24s Dive breath between hits; brief [0.20, 0.30]s recovery breath ONLY after 3+ hits)
+            if (_hasPendingFollowUp && _pendingQueueCount > 0)
             {
-                DeathPhase2SkillId followUpSkill = _pendingFollowUpSkill;
-                RhythmPairId pairId = _activeRhythmPair;
-                float breathGap = Mathf.Max(MinSafeRhythmBreathGapSeconds, _pendingBreathGapSeconds);
-                float exhaustionMin = _data.ExhaustionLockMinSeconds;
-                float exhaustionMax = Mathf.Max(exhaustionMin, _data.ExhaustionLockMaxSeconds);
-                float exhaustionLock = Mathf.Clamp(_rng.Range(exhaustionMin, exhaustionMax), exhaustionMin, exhaustionMax);
+                DeathPhase2SkillId followUpSkill = _pendingComboQueue[_pendingQueueHead];
+                _pendingQueueHead++;
+                _pendingQueueCount--;
+                _activeComboStepIndex++;
 
+                bool needsReplacement =
+                    (_recentCount > 0 && followUpSkill == _recentHistory[0]) ||
+                    (!IsSkillReady(in snap, followUpSkill) && CountReadyActiveSkills(in snap) > 0);
+                if (needsReplacement)
+                {
+                    float dist = Vector2.Distance(snap.BossPosition, snap.HeroPosition);
+                    bool pinned = IsCornerPinned(in snap);
+                    if (TryPickReplacementFollowUp(in snap, dist, pinned, out DeathPhase2SkillId replacement))
+                    {
+                        followUpSkill = replacement;
+                    }
+                    else if (_recentCount > 0 && followUpSkill == _recentHistory[0])
+                    {
+                        followUpSkill = PickAnyDistinctSkill(_recentHistory[0]);
+                    }
+                }
+
+                RhythmPairId pairId = _activeRhythmPair;
                 BossDeathPhase2Data.Phase2SkillConfig followConfig = _data.GetSkill(followUpSkill);
                 DeathPhase2Action followAction = followConfig != null ? followConfig.Action : DeathPhase2Action.GuillotineDive;
 
+                if (_pendingQueueCount > 0)
+                {
+                    DeathPhase2SkillId nextQueuedSkill = _pendingComboQueue[_pendingQueueHead];
+                    float nextBreathGap = ComputeComboBreathGap(nextQueuedSkill, pairBreathOverride: 0f);
+                    _hasPendingFollowUp = true;
+                    _pendingFollowUpSkill = nextQueuedSkill;
+                    _pendingBreathGapSeconds = nextBreathGap;
+                    RecordRecentSkill(followUpSkill);
+
+                    return new AiDecision(
+                        action: followAction,
+                        skillId: followUpSkill,
+                        rhythmPair: pairId,
+                        isRhythmPairFirst: true,
+                        isRhythmPairFollowUp: true,
+                        grantsFollowUpSuperArmor: true,
+                        requiredBreathGapSeconds: nextBreathGap,
+                        postActionExhaustionLockSeconds: 0f);
+                }
+
+                int completedComboHits = _activeComboTotalHits;
+                float incomingBreathGap = Mathf.Max(MinSafeRhythmBreathGapSeconds, _pendingBreathGapSeconds);
+                float exhaustionLock = 0f;
+                if (completedComboHits >= 3)
+                {
+                    float exhaustionMin = _data.ExhaustionLockMinSeconds;
+                    float exhaustionMax = Mathf.Max(exhaustionMin, _data.ExhaustionLockMaxSeconds);
+                    exhaustionLock = Mathf.Clamp(_rng.Range(exhaustionMin, exhaustionMax), exhaustionMin, exhaustionMax);
+                }
+
                 ClearPendingFollowUp();
                 _lastTurnWasRhythmPair = true;
+                _lastTurnWasHeavyCombo = completedComboHits >= 3;
                 RecordRecentSkill(followUpSkill);
 
                 return new AiDecision(
@@ -242,7 +343,7 @@ namespace DeadCells.BossDeath
                     isRhythmPairFirst: false,
                     isRhythmPairFollowUp: true,
                     grantsFollowUpSuperArmor: true,
-                    requiredBreathGapSeconds: breathGap,
+                    requiredBreathGapSeconds: incomingBreathGap,
                     postActionExhaustionLockSeconds: exhaustionLock);
             }
 
@@ -252,6 +353,7 @@ namespace DeadCells.BossDeath
             {
                 BossDeathPhase2Data.Phase2SkillConfig ult = _data.EclipseJudgement;
                 _lastTurnWasRhythmPair = false;
+                _lastTurnWasHeavyCombo = false;
                 return new AiDecision(
                     action: ult != null ? ult.Action : DeathPhase2Action.EclipseJudgement,
                     skillId: DeathPhase2SkillId.P2_ULT_EclipseJudgement,
@@ -263,38 +365,16 @@ namespace DeadCells.BossDeath
             float distanceToHero = Vector2.Distance(snap.BossPosition, snap.HeroPosition);
             bool isStage2B = snap.Stage == DeathPhase2Stage.Stage2B || _stage2BEntered;
 
-            // 4. Stage 2B Rhythm-Pair scheduler (non-consecutive pairs, breath gap >= 0.38s)
-            if (isStage2B &&
-                !_lastTurnWasRhythmPair &&
-                _data.RhythmPairs.Count > 0 &&
-                _rng.NextFloat01() < _data.RhythmPairChanceStage2B)
+            // 4. Relentless multi-hit combo scheduler across BOTH Stage 2A (55% 2-hit, 20% 3rd finisher)
+            //    and Stage 2B (75% 2-3 hit combos, 40% 3-4 hit overdrive sequences)
+            if (TryScheduleComboChain(in snap, distanceToHero, readyActiveCount, isStage2B, out AiDecision comboFirstDecision))
             {
-                BossDeathPhase2Data.RhythmPairEntry selectedPair = TrySelectRhythmPair(in snap, distanceToHero, readyActiveCount);
-                if (selectedPair != null)
-                {
-                    BossDeathPhase2Data.Phase2SkillConfig firstCfg = _data.GetSkill(selectedPair.FirstSkill);
-                    float breathGap = Mathf.Max(
-                        MinSafeRhythmBreathGapSeconds,
-                        Mathf.Max(selectedPair.BreathGapSeconds, _data.RhythmPairBreathGapSeconds));
-
-                    _hasPendingFollowUp = true;
-                    _pendingFollowUpSkill = selectedPair.FollowUpSkill;
-                    _activeRhythmPair = selectedPair.PairId;
-                    _pendingBreathGapSeconds = breathGap;
-                    RecordRecentSkill(selectedPair.FirstSkill);
-
-                    return new AiDecision(
-                        action: firstCfg.Action,
-                        skillId: selectedPair.FirstSkill,
-                        rhythmPair: selectedPair.PairId,
-                        isRhythmPairFirst: true,
-                        requiredBreathGapSeconds: breathGap,
-                        postActionExhaustionLockSeconds: 0f);
-                }
+                return comboFirstDecision;
             }
 
             // 5. Solo active skill selection with range bands, corner guard, and 5-action anti-repeat
             _lastTurnWasRhythmPair = false;
+            _lastTurnWasHeavyCombo = false;
             return SelectSoloActiveSkill(in snap, distanceToHero, readyActiveCount);
         }
 
@@ -339,6 +419,575 @@ namespace DeadCells.BossDeath
             }
 
             return Mathf.Max(0f, rawStunSeconds * (1f - Mathf.Clamp01(_data.BaseStunResist)) * diminishingFactor);
+        }
+
+        private bool TryScheduleComboChain(
+            in AiPerceptionSnapshot snap,
+            float distanceToHero,
+            int readyActiveCount,
+            bool isStage2B,
+            out AiDecision firstDecision)
+        {
+            firstDecision = default;
+            if (readyActiveCount < 2)
+            {
+                return false;
+            }
+
+            if (isStage2B)
+            {
+                if (_lastTurnWasHeavyCombo || _rng.NextFloat01() >= _data.RhythmPairChanceStage2B)
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                if (_lastTurnWasRhythmPair || _rng.NextFloat01() >= _data.ComboChainChanceStage2A)
+                {
+                    return false;
+                }
+            }
+
+            bool cornerPinned = IsCornerPinned(in snap);
+            int draftCount = 0;
+            RhythmPairId pairId = RhythmPairId.None;
+            float pairBreathOverride = 0f;
+
+            if (!isStage2B)
+            {
+                // Stage 2A (>45% HP): 55% 2-hit combo, 20% chance to extend to a 3rd finisher when off CD
+                bool extendThird = readyActiveCount >= 3 && _rng.NextFloat01() < _data.ComboExtend3rdChanceStage2A;
+                if (!TryPickWeightedComboSkill(in snap, distanceToHero, cornerPinned, draftCount: 0, out _comboDraft[0]))
+                {
+                    return false;
+                }
+
+                draftCount = 1;
+                if (TryFindCanonicalFollowUp(in snap, _comboDraft[0], out DeathPhase2SkillId canonicalFollow, out RhythmPairId matchedPair, out float matchedBreath))
+                {
+                    _comboDraft[1] = canonicalFollow;
+                    pairId = matchedPair;
+                    pairBreathOverride = matchedBreath;
+                    draftCount = 2;
+                }
+                else if (TryPickWeightedComboSkill(in snap, distanceToHero, cornerPinned, draftCount: 1, out _comboDraft[1]))
+                {
+                    draftCount = 2;
+                }
+
+                if (draftCount < 2)
+                {
+                    return false;
+                }
+
+                if (extendThird &&
+                    TryPickWeightedComboSkill(in snap, distanceToHero, cornerPinned, draftCount: 2, out _comboDraft[2]))
+                {
+                    draftCount = 3;
+                }
+            }
+            else
+            {
+                // Stage 2B (<=45% HP): 75% 2-3 hit combos, 40% push into 3-4 hit overdrive sequences
+                bool isOverdriveSequence = readyActiveCount >= 3 && _rng.NextFloat01() < _data.ComboOverdriveExtendChanceStage2B;
+
+                if (isOverdriveSequence)
+                {
+                    if (TrySelectStage2BOverdriveTemplate(in snap, distanceToHero, readyActiveCount, cornerPinned, out int templateIdx))
+                    {
+                        OverdriveComboTemplate tpl = Stage2BOverdriveTemplates[templateIdx];
+                        _comboDraft[0] = tpl.First;
+                        _comboDraft[1] = tpl.Second;
+                        _comboDraft[2] = tpl.Third;
+                        draftCount = 3;
+                        pairId = MatchCanonicalPairId(_comboDraft[0], _comboDraft[1], out pairBreathOverride);
+                    }
+                    else
+                    {
+                        draftCount = BuildBaseTwoHitCombo(in snap, distanceToHero, readyActiveCount, cornerPinned, out pairId, out pairBreathOverride);
+                        if (draftCount == 2 &&
+                            TryPickWeightedComboSkill(in snap, distanceToHero, cornerPinned, draftCount: 2, out _comboDraft[2]))
+                        {
+                            draftCount = 3;
+                        }
+                    }
+
+                    if (draftCount == 3 &&
+                        readyActiveCount >= 4 &&
+                        _rng.NextFloat01() < Stage2BOverdrive4thHitChance &&
+                        TryPickWeightedComboSkill(in snap, distanceToHero, cornerPinned, draftCount: 3, out _comboDraft[3]))
+                    {
+                        draftCount = 4;
+                    }
+                }
+                else
+                {
+                    draftCount = BuildBaseTwoHitCombo(in snap, distanceToHero, readyActiveCount, cornerPinned, out pairId, out pairBreathOverride);
+                    if (draftCount == 2 &&
+                        readyActiveCount >= 3 &&
+                        _rng.NextFloat01() < Stage2BStandard3rdHitChance &&
+                        TryPickWeightedComboSkill(in snap, distanceToHero, cornerPinned, draftCount: 2, out _comboDraft[2]))
+                    {
+                        draftCount = 3;
+                    }
+                }
+            }
+
+            if (draftCount < 2)
+            {
+                return false;
+            }
+
+            BossDeathPhase2Data.Phase2SkillConfig firstCfg = _data.GetSkill(_comboDraft[0]);
+            if (firstCfg == null)
+            {
+                return false;
+            }
+
+            int followCount = draftCount - 1;
+            for (int i = 0; i < followCount; i++)
+            {
+                _pendingComboQueue[i] = _comboDraft[i + 1];
+            }
+
+            float firstBreathGap = ComputeComboBreathGap(_comboDraft[1], pairBreathOverride);
+            _pendingQueueHead = 0;
+            _pendingQueueCount = followCount;
+            _activeComboTotalHits = draftCount;
+            _activeComboStepIndex = 0;
+            _hasPendingFollowUp = true;
+            _pendingFollowUpSkill = _pendingComboQueue[0];
+            _activeRhythmPair = pairId;
+            _pendingBreathGapSeconds = firstBreathGap;
+            RecordRecentSkill(_comboDraft[0]);
+
+            firstDecision = new AiDecision(
+                action: firstCfg.Action,
+                skillId: _comboDraft[0],
+                rhythmPair: pairId,
+                isRhythmPairFirst: true,
+                isRhythmPairFollowUp: false,
+                grantsFollowUpSuperArmor: false,
+                requiredBreathGapSeconds: firstBreathGap,
+                postActionExhaustionLockSeconds: 0f);
+            return true;
+        }
+
+        private int BuildBaseTwoHitCombo(
+            in AiPerceptionSnapshot snap,
+            float distanceToHero,
+            int readyActiveCount,
+            bool cornerPinned,
+            out RhythmPairId pairId,
+            out float pairBreathOverride)
+        {
+            pairId = RhythmPairId.None;
+            pairBreathOverride = 0f;
+
+            BossDeathPhase2Data.RhythmPairEntry selectedPair = TrySelectRhythmPair(in snap, distanceToHero, readyActiveCount);
+            if (selectedPair != null)
+            {
+                _comboDraft[0] = selectedPair.FirstSkill;
+                _comboDraft[1] = selectedPair.FollowUpSkill;
+                pairId = selectedPair.PairId;
+                pairBreathOverride = selectedPair.BreathGapSeconds;
+                return 2;
+            }
+
+            if (!TryPickWeightedComboSkill(in snap, distanceToHero, cornerPinned, draftCount: 0, out _comboDraft[0]))
+            {
+                return 0;
+            }
+
+            if (!TryPickWeightedComboSkill(in snap, distanceToHero, cornerPinned, draftCount: 1, out _comboDraft[1]))
+            {
+                return 0;
+            }
+
+            pairId = MatchCanonicalPairId(_comboDraft[0], _comboDraft[1], out pairBreathOverride);
+            return 2;
+        }
+
+        private bool TrySelectStage2BOverdriveTemplate(
+            in AiPerceptionSnapshot snap,
+            float distanceToHero,
+            int readyActiveCount,
+            bool cornerPinned,
+            out int chosenIndex)
+        {
+            chosenIndex = -1;
+            if (readyActiveCount < 3)
+            {
+                return false;
+            }
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool requireInRange = pass == 0;
+                int eligibleCount = 0;
+                float totalWeight = 0f;
+
+                for (int i = 0; i < Stage2BOverdriveTemplates.Length && eligibleCount < _eligibleTemplateIndices.Length; i++)
+                {
+                    OverdriveComboTemplate tpl = Stage2BOverdriveTemplates[i];
+                    if (!IsSkillReady(in snap, tpl.First) ||
+                        !IsSkillReady(in snap, tpl.Second) ||
+                        !IsSkillReady(in snap, tpl.Third))
+                    {
+                        continue;
+                    }
+
+                    if (_recentCount > 0 && tpl.First == _recentHistory[0])
+                    {
+                        continue;
+                    }
+
+                    BossDeathPhase2Data.Phase2SkillConfig firstCfg = _data.GetSkill(tpl.First);
+                    if (firstCfg == null)
+                    {
+                        continue;
+                    }
+
+                    bool inRange = distanceToHero >= firstCfg.MinRangeUnits && distanceToHero <= firstCfg.MaxRangeUnits;
+                    if (requireInRange && !inRange)
+                    {
+                        continue;
+                    }
+
+                    float weight = Mathf.Max(1f, firstCfg.SelectionWeight) * GetRangeBandAffinityMultiplier(tpl.First, distanceToHero);
+                    if (cornerPinned &&
+                        (tpl.First == DeathPhase2SkillId.P2_01_GuillotineDive || tpl.First == DeathPhase2SkillId.P2_03_BlinkReap))
+                    {
+                        weight *= CornerGuardMultiplier;
+                    }
+
+                    _eligibleTemplateIndices[eligibleCount++] = i;
+                    totalWeight += weight;
+                }
+
+                if (eligibleCount == 0 || totalWeight <= 0f)
+                {
+                    continue;
+                }
+
+                float roll = _rng.NextFloat01() * totalWeight;
+                float accum = 0f;
+                for (int i = 0; i < eligibleCount; i++)
+                {
+                    int idx = _eligibleTemplateIndices[i];
+                    OverdriveComboTemplate tpl = Stage2BOverdriveTemplates[idx];
+                    BossDeathPhase2Data.Phase2SkillConfig firstCfg = _data.GetSkill(tpl.First);
+                    float weight = Mathf.Max(1f, firstCfg.SelectionWeight) * GetRangeBandAffinityMultiplier(tpl.First, distanceToHero);
+                    if (cornerPinned &&
+                        (tpl.First == DeathPhase2SkillId.P2_01_GuillotineDive || tpl.First == DeathPhase2SkillId.P2_03_BlinkReap))
+                    {
+                        weight *= CornerGuardMultiplier;
+                    }
+
+                    accum += weight;
+                    chosenIndex = idx;
+                    if (roll < accum || i == eligibleCount - 1)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private bool TryFindCanonicalFollowUp(
+            in AiPerceptionSnapshot snap,
+            DeathPhase2SkillId firstSkill,
+            out DeathPhase2SkillId followUpSkill,
+            out RhythmPairId pairId,
+            out float breathGap)
+        {
+            followUpSkill = DeathPhase2SkillId.P2_01_GuillotineDive;
+            pairId = RhythmPairId.None;
+            breathGap = 0f;
+
+            var pairs = _data.RhythmPairs;
+            for (int i = 0; i < pairs.Count; i++)
+            {
+                BossDeathPhase2Data.RhythmPairEntry entry = pairs[i];
+                if (entry == null ||
+                    entry.PairId == RhythmPairId.None ||
+                    entry.SelectionWeight <= 0 ||
+                    entry.FirstSkill != firstSkill ||
+                    entry.FollowUpSkill == firstSkill)
+                {
+                    continue;
+                }
+
+                if (!IsSkillReady(in snap, entry.FollowUpSkill))
+                {
+                    continue;
+                }
+
+                followUpSkill = entry.FollowUpSkill;
+                pairId = entry.PairId;
+                breathGap = entry.BreathGapSeconds;
+                return true;
+            }
+
+            return false;
+        }
+
+        private RhythmPairId MatchCanonicalPairId(
+            DeathPhase2SkillId firstSkill,
+            DeathPhase2SkillId secondSkill,
+            out float breathGap)
+        {
+            breathGap = 0f;
+            var pairs = _data.RhythmPairs;
+            for (int i = 0; i < pairs.Count; i++)
+            {
+                BossDeathPhase2Data.RhythmPairEntry entry = pairs[i];
+                if (entry != null &&
+                    entry.PairId != RhythmPairId.None &&
+                    entry.FirstSkill == firstSkill &&
+                    entry.FollowUpSkill == secondSkill)
+                {
+                    breathGap = entry.BreathGapSeconds;
+                    return entry.PairId;
+                }
+            }
+
+            return RhythmPairId.None;
+        }
+
+        private bool TryPickWeightedComboSkill(
+            in AiPerceptionSnapshot snap,
+            float distanceToHero,
+            bool cornerPinned,
+            int draftCount,
+            out DeathPhase2SkillId chosenSkill)
+        {
+            chosenSkill = DeathPhase2SkillId.P2_01_GuillotineDive;
+            int readyActiveCount = CountReadyActiveSkills(in snap);
+            if (readyActiveCount <= draftCount)
+            {
+                return false;
+            }
+
+            for (int pass = 0; pass < 3; pass++)
+            {
+                bool inBandOnly = pass == 0;
+                bool enforceWindowCap = pass < 2;
+                int count = 0;
+                float totalWeight = 0f;
+
+                for (int i = 0; i < ActiveSkillIds.Length; i++)
+                {
+                    DeathPhase2SkillId skillId = ActiveSkillIds[i];
+                    if (!IsSkillReady(in snap, skillId) || IsSkillInComboDraft(skillId, draftCount))
+                    {
+                        continue;
+                    }
+
+                    if (draftCount == 0 && _recentCount > 0 && skillId == _recentHistory[0])
+                    {
+                        continue;
+                    }
+
+                    if (draftCount == 0 && enforceWindowCap && readyActiveCount >= 2 && CountInRecentHistory(skillId) >= MaxSlidingWindowRepeats)
+                    {
+                        continue;
+                    }
+
+                    BossDeathPhase2Data.Phase2SkillConfig cfg = _data.GetSkill(skillId);
+                    if (cfg == null || cfg.SelectionWeight <= 0)
+                    {
+                        continue;
+                    }
+
+                    bool inRange = distanceToHero >= cfg.MinRangeUnits && distanceToHero <= cfg.MaxRangeUnits;
+                    if (inBandOnly && !inRange)
+                    {
+                        continue;
+                    }
+
+                    float weight = cfg.SelectionWeight;
+                    weight *= (!inBandOnly && !inRange)
+                        ? OutOfBandFallbackMultiplier
+                        : GetRangeBandAffinityMultiplier(skillId, distanceToHero);
+
+                    if (cornerPinned &&
+                        (skillId == DeathPhase2SkillId.P2_01_GuillotineDive || skillId == DeathPhase2SkillId.P2_03_BlinkReap))
+                    {
+                        weight *= CornerGuardMultiplier;
+                    }
+
+                    if (draftCount == 0 && _recentCount >= 2 && skillId == _recentHistory[1])
+                    {
+                        weight *= SecondRecentWeightDecay;
+                    }
+
+                    _candidates[count++] = new Candidate
+                    {
+                        SkillId = skillId,
+                        Action = cfg.Action,
+                        Weight = weight
+                    };
+                    totalWeight += weight;
+                }
+
+                if (count == 0 || totalWeight <= 0f)
+                {
+                    continue;
+                }
+
+                float roll = _rng.NextFloat01() * totalWeight;
+                float accum = 0f;
+                int chosenIdx = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    accum += _candidates[i].Weight;
+                    chosenIdx = i;
+                    if (roll < accum || i == count - 1)
+                    {
+                        break;
+                    }
+                }
+
+                chosenSkill = _candidates[chosenIdx].SkillId;
+                return true;
+            }
+
+            return false;
+        }
+
+        private bool TryPickReplacementFollowUp(
+            in AiPerceptionSnapshot snap,
+            float distanceToHero,
+            bool cornerPinned,
+            out DeathPhase2SkillId replacement)
+        {
+            replacement = DeathPhase2SkillId.P2_01_GuillotineDive;
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool avoidRemainingQueued = pass == 0;
+                int count = 0;
+                float totalWeight = 0f;
+
+                for (int i = 0; i < ActiveSkillIds.Length; i++)
+                {
+                    DeathPhase2SkillId skillId = ActiveSkillIds[i];
+                    if (!IsSkillReady(in snap, skillId))
+                    {
+                        continue;
+                    }
+
+                    if (_recentCount > 0 && skillId == _recentHistory[0])
+                    {
+                        continue;
+                    }
+
+                    if (avoidRemainingQueued && IsSkillInPendingQueue(skillId))
+                    {
+                        continue;
+                    }
+
+                    BossDeathPhase2Data.Phase2SkillConfig cfg = _data.GetSkill(skillId);
+                    if (cfg == null || cfg.SelectionWeight <= 0)
+                    {
+                        continue;
+                    }
+
+                    float weight = cfg.SelectionWeight * GetRangeBandAffinityMultiplier(skillId, distanceToHero);
+                    if (cornerPinned &&
+                        (skillId == DeathPhase2SkillId.P2_01_GuillotineDive || skillId == DeathPhase2SkillId.P2_03_BlinkReap))
+                    {
+                        weight *= CornerGuardMultiplier;
+                    }
+
+                    _candidates[count++] = new Candidate
+                    {
+                        SkillId = skillId,
+                        Action = cfg.Action,
+                        Weight = weight
+                    };
+                    totalWeight += weight;
+                }
+
+                if (count == 0 || totalWeight <= 0f)
+                {
+                    continue;
+                }
+
+                float roll = _rng.NextFloat01() * totalWeight;
+                float accum = 0f;
+                int chosenIdx = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    accum += _candidates[i].Weight;
+                    chosenIdx = i;
+                    if (roll < accum || i == count - 1)
+                    {
+                        break;
+                    }
+                }
+
+                replacement = _candidates[chosenIdx].SkillId;
+                return true;
+            }
+
+            return false;
+        }
+
+        private float ComputeComboBreathGap(DeathPhase2SkillId nextSkill, float pairBreathOverride)
+        {
+            float baseGap = nextSkill == DeathPhase2SkillId.P2_01_GuillotineDive
+                ? _data.DiveComboBreathGapSeconds
+                : _data.RhythmPairBreathGapSeconds;
+            if (pairBreathOverride > 0f)
+            {
+                baseGap = Mathf.Max(baseGap, pairBreathOverride);
+            }
+
+            return Mathf.Max(MinSafeRhythmBreathGapSeconds, baseGap);
+        }
+
+        private bool IsSkillInComboDraft(DeathPhase2SkillId skillId, int draftCount)
+        {
+            for (int i = 0; i < draftCount; i++)
+            {
+                if (_comboDraft[i] == skillId)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool IsSkillInPendingQueue(DeathPhase2SkillId skillId)
+        {
+            for (int i = 0; i < _pendingQueueCount; i++)
+            {
+                if (_pendingComboQueue[_pendingQueueHead + i] == skillId)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static DeathPhase2SkillId PickAnyDistinctSkill(DeathPhase2SkillId excluded)
+        {
+            for (int i = 0; i < ActiveSkillIds.Length; i++)
+            {
+                if (ActiveSkillIds[i] != excluded)
+                {
+                    return ActiveSkillIds[i];
+                }
+            }
+
+            return DeathPhase2SkillId.P2_02_SpireLattice;
         }
 
         private BossDeathPhase2Data.RhythmPairEntry TrySelectRhythmPair(
@@ -430,7 +1079,7 @@ namespace DeadCells.BossDeath
                 return new AiDecision(
                     action: earliestCfg != null ? earliestCfg.Action : DeathPhase2Action.SpireLattice,
                     skillId: earliestSkill,
-                    postActionExhaustionLockSeconds: earliestCfg != null ? earliestCfg.GetPunishLockSeconds(snap.Stage) : 0.55f);
+                    postActionExhaustionLockSeconds: earliestCfg != null ? earliestCfg.GetPunishLockSeconds(snap.Stage) : 0.35f);
             }
 
             ApplyAntiRepeatAndWindowFilter(candidateCount, readyActiveCount, enforceWindowCap: true);
@@ -488,7 +1137,7 @@ namespace DeadCells.BossDeath
             return new AiDecision(
                 action: chosen.Action,
                 skillId: chosen.SkillId,
-                postActionExhaustionLockSeconds: chosenCfg != null ? chosenCfg.GetPunishLockSeconds(snap.Stage) : 0.55f);
+                postActionExhaustionLockSeconds: chosenCfg != null ? chosenCfg.GetPunishLockSeconds(snap.Stage) : 0.35f);
         }
 
         private int BuildCandidates(
