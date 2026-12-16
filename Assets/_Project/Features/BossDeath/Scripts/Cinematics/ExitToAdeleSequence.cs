@@ -42,7 +42,7 @@ namespace DeadCells.BossDeath
             public SpriteRenderer WhiteGradientOverlay;
             public VfxDefinition ChainGrabVfx;
             public AudioClip ChainGrabSfx;
-            public int DeathArenaBuildIndex = 2;
+            public int DeathArenaBuildIndex = 3;
             public float DiveSpeed = DefaultDiveSpeed;
             public float PreGrabDelaySeconds = DefaultPreGrabDelaySeconds;
             public float ChainSpeedOverrideUnitsPerSec = DefaultChainSpeedOverrideUnitsPerSec;
