@@ -10,6 +10,78 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -c \"import os,runpy,sys;from pathlib import Path;r=os.environ.get('CLAUDE_PROJECT_DIR');cands=([Path(r)] if r else [])+[Path.cwd(),*Path.cwd().parents];p=next((d/'.ags/cli.py' for d in cands if (d/'.ags/cli.py').is_file()),None);p and (setattr(sys,'argv',[str(p),'hook','--harness','claude','--root',str(p.parent.parent),'SessionStart']),runpy.run_path(str(p),run_name='__main__'))\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|MultiEdit|Write|mcp__.*(?:apply_edits|run_checks)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -c \"import os,runpy,sys;from pathlib import Path;r=os.environ.get('CLAUDE_PROJECT_DIR');cands=([Path(r)] if r else [])+[Path.cwd(),*Path.cwd().parents];p=next((d/'.ags/cli.py' for d in cands if (d/'.ags/cli.py').is_file()),None);p and (setattr(sys,'argv',[str(p),'hook','--harness','claude','--root',str(p.parent.parent),'PreToolUse']),runpy.run_path(str(p),run_name='__main__'))\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write|mcp__.*apply_edits",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -c \"import os,runpy,sys;from pathlib import Path;r=os.environ.get('CLAUDE_PROJECT_DIR');cands=([Path(r)] if r else [])+[Path.cwd(),*Path.cwd().parents];p=next((d/'.ags/cli.py' for d in cands if (d/'.ags/cli.py').is_file()),None);p and (setattr(sys,'argv',[str(p),'hook','--harness','claude','--root',str(p.parent.parent),'PostToolUse']),runpy.run_path(str(p),run_name='__main__'))\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -c \"import os,runpy,sys;from pathlib import Path;r=os.environ.get('CLAUDE_PROJECT_DIR');cands=([Path(r)] if r else [])+[Path.cwd(),*Path.cwd().parents];p=next((d/'.ags/cli.py' for d in cands if (d/'.ags/cli.py').is_file()),None);p and (setattr(sys,'argv',[str(p),'hook','--harness','claude','--root',str(p.parent.parent),'PreCompact']),runpy.run_path(str(p),run_name='__main__'))\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -c \"import os,runpy,sys;from pathlib import Path;r=os.environ.get('CLAUDE_PROJECT_DIR');cands=([Path(r)] if r else [])+[Path.cwd(),*Path.cwd().parents];p=next((d/'.ags/cli.py' for d in cands if (d/'.ags/cli.py').is_file()),None);p and (setattr(sys,'argv',[str(p),'hook','--harness','claude','--root',str(p.parent.parent),'PostCompact']),runpy.run_path(str(p),run_name='__main__'))\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -c \"import os,runpy,sys;from pathlib import Path;r=os.environ.get('CLAUDE_PROJECT_DIR');cands=([Path(r)] if r else [])+[Path.cwd(),*Path.cwd().parents];p=next((d/'.ags/cli.py' for d in cands if (d/'.ags/cli.py').is_file()),None);p and (setattr(sys,'argv',[str(p),'hook','--harness','claude','--root',str(p.parent.parent),'Stop']),runpy.run_path(str(p),run_name='__main__'))\"",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "permissions": {
