@@ -503,12 +503,17 @@ namespace DeadCells.Player
             var head = new Color32(190, 255, 190, 255);
             var tail = new Color32(40, 190, 90, 255);
             Vector3 feet = _context.Position;
-            for (int i = 0; i < 6; i++)
+            if (_spawner != null)
+                _spawner.Play(GeneratedVfx.HealBurst, ChestPoint());
+            for (int i = 0; i < 10; i++)
             {
-                Vector3 origin = feet + new Vector3(Mathf.Lerp(-0.45f, 0.45f, i / 5f), Random.Range(0f, 0.6f), 0f);
-                RisingStreak.Spawn(origin, _context.Sprite, head, tail, 0.1f, 0.18f,
-                    Random.Range(2.2f, 3.4f), Random.Range(0.35f, 0.6f), 0.08f, i);
+                Vector3 origin = feet + new Vector3(Mathf.Lerp(-0.55f, 0.55f, i / 9f), Random.Range(0f, 0.9f), 0f);
+                RisingStreak.Spawn(origin, _context.Sprite, head, tail, Random.Range(0.07f, 0.13f), 0.22f,
+                    Random.Range(2.4f, 4f), Random.Range(0.4f, 0.75f), 0.1f, i);
             }
+            StartCoroutine(FlashBody(0.25f));
+            if (_camera != null)
+                _camera.Shake(AwakenShakeAmplitude * 0.4f, 0.15f);
         }
 
         // Dying: a heavy burst of blood and a mist cloud, thrown the way the killing blow pushed.
