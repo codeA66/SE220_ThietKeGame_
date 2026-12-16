@@ -28,7 +28,11 @@ namespace DeadCells.BossDeath
             }
         }
 
+        public const string DeathLoopStateName = "death_loop";
+        public const string DeathProneLoopStateName = "death_prone_loop";
+
         private const float BaseClipFps = 30f;
+        private static readonly int DeathProneLoopStateHash = Animator.StringToHash(DeathProneLoopStateName);
         private static readonly int P2MoveStateHash = Animator.StringToHash("p2_move");
         private static readonly int P2WalkStateHash = Animator.StringToHash("p2_walk");
         private static readonly int FlashPropertyId = Shader.PropertyToID("_Flash");
@@ -42,6 +46,7 @@ namespace DeadCells.BossDeath
             { "idle", new ClipSpec(51, 51f / BaseClipFps, true) },
             { "hacheMenu", new ClipSpec(33, 33f / BaseClipFps, true) },
             { "death_loop", new ClipSpec(6, 6f / BaseClipFps, true) },
+            { DeathProneLoopStateName, new ClipSpec(6, 0.75f, true, 8f) },
             { "implosion_loop", new ClipSpec(11, 11f / BaseClipFps, true) },
             { "taunt_loop", new ClipSpec(39, 39f / BaseClipFps, true) },
             { "walk", new ClipSpec(30, 30f / BaseClipFps, true) },
@@ -147,6 +152,11 @@ namespace DeadCells.BossDeath
         public float CurrentVerticalBias { get; private set; } = 0.35f;
         public SpriteRenderer SpriteRenderer => _spriteRenderer;
         public Animator Animator => _animator;
+        public bool HasProneCorpseState =>
+            _animator != null &&
+            _animator.isActiveAndEnabled &&
+            _animator.runtimeAnimatorController != null &&
+            _animator.HasState(0, DeathProneLoopStateHash);
 
         public DeathAnimatorBridge(Animator animator, SpriteRenderer spriteRenderer)
         {
@@ -192,6 +202,23 @@ namespace DeadCells.BossDeath
                     _animator.Play(P2WalkStateHash, 0, 0f);
                 }
             }
+        }
+
+        /// <summary>
+        /// Plays the BottomCenter-pivoted prone corpse loop ("death_prone_loop") if present in the active
+        /// AnimatorController; otherwise falls back cleanly to "death_loop" so minimal test controllers never error.
+        /// Returns true when "death_prone_loop" was selected.
+        /// </summary>
+        public bool PlayProneCorpseLoop(float speed = 1f)
+        {
+            if (HasProneCorpseState)
+            {
+                PlayState(DeathProneLoopStateName, speed);
+                return true;
+            }
+
+            PlayState(DeathLoopStateName, speed);
+            return false;
         }
 
         public bool IsCurrentStateFinished()
