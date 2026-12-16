@@ -1,10 +1,18 @@
 using DeadCells.Combat;
+using DeadCells.Core;
 using DeadCells.Core.Audio;
 using DeadCells.Player.StateMachine;
 using UnityEngine;
 
 namespace DeadCells.Player
 {
+    public enum PlayerCutscenePose
+    {
+        Neutral = 0,
+        Flinch = 1,
+        BraceCrouch = 2
+    }
+
     /// <summary>
     /// Owns the player FSM and drives it from Update/FixedUpdate. Movement logic lives in the states.
     /// Routes Health events into the Hurt / Dead states.
@@ -46,6 +54,7 @@ namespace DeadCells.Player
         private Vector2 _spawnPoint;
         private float _respawnAt = -1f;
         private float _briefInvulnerabilityRemaining;
+        private PlayerCutscenePose _cutscenePose;
         private StarterWeaponPickup _focusedPickup;
 
         public PlayerContext Context => _context;
@@ -54,6 +63,7 @@ namespace DeadCells.Player
         public PlayerWeaponLoadout Weapons => _context?.Weapons;
         public PlayerRunStats RunStats { get; private set; }
         public PlayerFlaskInventory Flasks { get; private set; }
+        public PlayerCutscenePose CurrentCutscenePose => _cutscenePose;
         public event System.Action<int> Staggered;
 
         public readonly struct RunProgress
@@ -181,8 +191,54 @@ namespace DeadCells.Player
 
         public void AdvancePostCutsceneGrace(float unscaledDt)
         {
+            if (MenuPauseState.IsPaused)
+                return;
             if (_briefInvulnerabilityRemaining > 0f)
                 _briefInvulnerabilityRemaining = Mathf.Max(0f, _briefInvulnerabilityRemaining - Mathf.Max(0f, unscaledDt));
+        }
+
+        public void SetCutscenePose(PlayerCutscenePose pose)
+        {
+            _cutscenePose = pose;
+            if (_animator == null || !_animator.isActiveAndEnabled)
+                return;
+
+            switch (pose)
+            {
+                case PlayerCutscenePose.Flinch:
+                    _animator.SetCrouching(false);
+                    _animator.SetHurt(true);
+                    break;
+                case PlayerCutscenePose.BraceCrouch:
+                    _animator.SetHurt(false);
+                    _animator.SetCrouching(true);
+                    break;
+                default:
+                    _animator.SetHurt(false);
+                    _animator.SetCrouching(false);
+                    break;
+            }
+        }
+
+        public void ClearCutscenePose()
+        {
+            SetCutscenePose(PlayerCutscenePose.Neutral);
+        }
+
+        public void ApplyNonDamagingKnockback(float directionX, float distanceUnits, float durationSeconds = 0.22f)
+        {
+            if (_context == null || (_health != null && !_health.IsAlive))
+                return;
+            if (IsInScriptedSequence || IsInForcedLock)
+                return;
+            if (float.IsNaN(directionX) || float.IsNaN(distanceUnits) || float.IsNaN(durationSeconds))
+                return;
+            if (Mathf.Abs(directionX) < 0.0001f || distanceUnits <= 0f || durationSeconds <= 0f)
+                return;
+
+            float sign = directionX > 0f ? 1f : -1f;
+            float v0 = (2f * distanceUnits) / durationSeconds;
+            _context.ApplyExternalHorizontalPush(sign * v0, durationSeconds);
         }
 
         public void BeginChokeLock(Vector2 anchorPosition, int facingDirection)
@@ -224,7 +280,9 @@ namespace DeadCells.Player
         public void RestorePlayerControlAndPhysics()
         {
             _briefInvulnerabilityRemaining = 0f;
+            ClearCutscenePose();
 
+            bool isAlive = _health == null || _health.IsAlive;
             if (_machine != null &&
                 (_machine.Current == _machine.Choke ||
                  _machine.Current == _machine.ForcedDive ||
@@ -233,11 +291,11 @@ namespace DeadCells.Player
                 _context?.RestoreDefaultPhysics();
                 if (_body != null && _context != null)
                     _context.RefreshFrame();
-                _machine.ForceChangeState(_health != null && _health.IsAlive ? _machine.ResolveDefaultState() : _machine.Dead);
+                _machine.ForceChangeState(isAlive ? _machine.ResolveDefaultState() : _machine.Dead);
             }
 
             _context?.RestoreDefaultPhysics();
-            if (_input != null && !_input.enabled)
+            if (_input != null && !_input.enabled && isAlive && !MenuPauseState.IsPaused)
                 _input.enabled = true;
         }
 
@@ -246,6 +304,7 @@ namespace DeadCells.Player
             if (_machine == null || _context == null)
                 return;
             Flasks?.CancelDrink();
+            _context.ClearExternalPush();
             _machine.ScriptedWalk.ConfigureHold();
             if (_machine.Current != _machine.ScriptedWalk)
                 _machine.ForceChangeState(_machine.ScriptedWalk);
@@ -258,21 +317,38 @@ namespace DeadCells.Player
             if (_machine == null || _context == null)
                 return;
             Flasks?.CancelDrink();
+            _context.ClearExternalPush();
             _machine.ScriptedWalk.ConfigureWalk(targetX, speedMultiplier);
             if (_machine.Current != _machine.ScriptedWalk)
                 _machine.ForceChangeState(_machine.ScriptedWalk);
+        }
+
+        public void BeginScriptedBackstep(float targetX, int lockedFacing, float speedMultiplier = 0.65f)
+        {
+            if (_machine == null || _context == null)
+                return;
+            Flasks?.CancelDrink();
+            _context.ClearExternalPush();
+            int resolvedFacing = lockedFacing == 0 ? _context.FacingDirection : (lockedFacing > 0 ? 1 : -1);
+            _machine.ScriptedWalk.ConfigureBackstep(targetX, resolvedFacing, speedMultiplier);
+            if (_machine.Current != _machine.ScriptedWalk)
+                _machine.ForceChangeState(_machine.ScriptedWalk);
+            else
+                _context.Face(resolvedFacing);
         }
 
         public void EndScriptedSequence()
         {
             if (_machine == null || _context == null)
                 return;
+            ClearCutscenePose();
             if (_machine.Current == _machine.ScriptedWalk)
                 _machine.ForceChangeState(_health != null && _health.IsAlive ? _machine.Idle : _machine.Dead);
         }
 
         public void TeleportTo(Vector2 position, int facingDirection)
         {
+            _context?.ClearExternalPush();
             if (_body != null)
             {
                 _body.position = position;
@@ -286,7 +362,8 @@ namespace DeadCells.Player
 
         private void Update()
         {
-            AdvancePostCutsceneGrace(Time.unscaledDeltaTime);
+            if (!MenuPauseState.IsPaused)
+                AdvancePostCutsceneGrace(Time.unscaledDeltaTime);
 
             if (_respawnAt >= 0f && Time.time >= _respawnAt)
                 Respawn();
@@ -342,7 +419,11 @@ namespace DeadCells.Player
             _animator.SetLocomotion(Mathf.Abs(_body.linearVelocity.x), _context.IsGrounded, _body.linearVelocity.y);
         }
 
-        private void FixedUpdate() => _machine.FixedTick();
+        private void FixedUpdate()
+        {
+            _context?.TickExternalPush(Time.fixedDeltaTime);
+            _machine.FixedTick();
+        }
 
         private bool CanReadScroll() => _health.IsAlive && _context.IsGrounded &&
             (_machine.Current == _machine.Idle || _machine.Current == _machine.Run || _machine.Current == _machine.Crouch);
@@ -484,9 +565,13 @@ namespace DeadCells.Player
             Physics2D.SyncTransforms();
             _health.RestoreFull();
             _bow.ResetShots();
+            _context.ClearExternalPush();
             _context.ClearComboCarry();
             _context.SetCrouchCollider(false);
+            ClearCutscenePose();
             _machine.ForceChangeState(_machine.Idle);
+            if (_input != null && !MenuPauseState.IsPaused)
+                _input.enabled = true;
         }
     }
 }
