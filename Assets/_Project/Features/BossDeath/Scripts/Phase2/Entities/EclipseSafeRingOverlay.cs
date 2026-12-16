@@ -29,9 +29,17 @@ namespace DeadCells.BossDeath
         private readonly LineRenderer[] _convergingArcs = new LineRenderer[ConvergingArcCount];
 
         private LineRenderer _innerPressureRing;
+        private SpriteRenderer _safeBoundaryRenderer;
         private SpriteRenderer _burstFlashRenderer;
         private SpriteRenderer _groundScorchRing;
         private SpriteRenderer _groundScorchGlow;
+        private Sprite _hatchedDiscSprite;
+        private Sprite _safeRingSprite;
+        private Sprite _starburstSprite;
+        private Material _lightningArcMaterial;
+        private Material _fxAlphaMaterial;
+        private Material _dashedRailMaterial;
+        private Material _additiveMaterial;
         private bool _visualRigBuilt;
 
         private Action<EclipseSafeRingOverlay> _poolRelease;
@@ -54,6 +62,9 @@ namespace DeadCells.BossDeath
         public Vector2 Center => _center;
         public float RadiusUnits => _radiusUnits;
         public LineRenderer LineRenderer => _lineRenderer;
+        public LineRenderer InnerPressureRing => _innerPressureRing;
+        public SpriteRenderer DangerFillRenderer => _dangerFillRenderer;
+        public SpriteRenderer SafeBoundaryRenderer => _safeBoundaryRenderer;
         public int VertexCapacity => _ringPoints.Length;
 
         private void Awake()
@@ -80,6 +91,25 @@ namespace DeadCells.BossDeath
         public void SetPoolRelease(Action<EclipseSafeRingOverlay> poolRelease)
         {
             _poolRelease = poolRelease;
+        }
+
+        internal void ConfigureVfxAssets(
+            Sprite hatchedDiscSprite,
+            Sprite safeRingSprite,
+            Sprite starburstSprite,
+            Material lightningArcMaterial,
+            Material fxAlphaMaterial,
+            Material dashedRailMaterial,
+            Material additiveMaterial)
+        {
+            _hatchedDiscSprite = hatchedDiscSprite;
+            _safeRingSprite = safeRingSprite;
+            _starburstSprite = starburstSprite;
+            _lightningArcMaterial = lightningArcMaterial;
+            _fxAlphaMaterial = fxAlphaMaterial;
+            _dashedRailMaterial = dashedRailMaterial;
+            _additiveMaterial = additiveMaterial;
+            ApplyConfiguredVfxAssets();
         }
 
         public void Activate(
@@ -121,10 +151,20 @@ namespace DeadCells.BossDeath
 
             if (_dangerFillRenderer != null)
             {
-                _dangerFillRenderer.sprite = Phase2VfxProceduralSprites.SoftRing;
+                Sprite discSprite = _hatchedDiscSprite != null ? _hatchedDiscSprite : Phase2VfxProceduralSprites.SoftRing;
+                _dangerFillRenderer.sprite = discSprite;
                 _dangerFillRenderer.enabled = showDangerFill;
-                _dangerFillRenderer.transform.localScale = new Vector3(_radiusUnits * 2f, _radiusUnits * 2f, 1f);
-                _dangerFillRenderer.color = new Color(ringColor.r, ringColor.g, ringColor.b, 0.14f);
+                ApplySpriteDiameter(_dangerFillRenderer, discSprite, _radiusUnits * 2f);
+                _dangerFillRenderer.color = new Color(ringColor.r, ringColor.g, ringColor.b, 0.34f);
+            }
+
+            if (_safeBoundaryRenderer != null)
+            {
+                Sprite safeSprite = _safeRingSprite != null ? _safeRingSprite : Phase2VfxProceduralSprites.SoftRing;
+                _safeBoundaryRenderer.sprite = safeSprite;
+                ApplySpriteDiameter(_safeBoundaryRenderer, safeSprite, _radiusUnits * 2f);
+                _safeBoundaryRenderer.color = new Color(0.96f, 0.86f, 0.52f, 0.86f);
+                _safeBoundaryRenderer.enabled = true;
             }
 
             if (_burstFlashRenderer != null)
@@ -242,6 +282,11 @@ namespace DeadCells.BossDeath
                 _dangerFillRenderer.enabled = false;
             }
 
+            if (_safeBoundaryRenderer != null)
+            {
+                _safeBoundaryRenderer.enabled = false;
+            }
+
             if (_innerPressureRing != null)
             {
                 _innerPressureRing.enabled = false;
@@ -302,23 +347,33 @@ namespace DeadCells.BossDeath
 
             if (_dangerFillRenderer != null && _showDangerFill)
             {
-                float haloScale = _radiusUnits * 2f * Mathf.Lerp(1.04f, 0.96f, progress01);
-                _dangerFillRenderer.transform.localScale = new Vector3(haloScale, haloScale, 1f);
+                float haloDiameter = _radiusUnits * 2f * Mathf.Lerp(1.02f, 0.98f, progress01);
+                ApplySpriteDiameter(_dangerFillRenderer, _dangerFillRenderer.sprite, haloDiameter);
                 Color fillCol = Color.Lerp(_baseRingColor, BurstRimColor, progress01);
-                fillCol.a = Mathf.Lerp(0.14f, 0.30f, progress01) * pulse * glare;
+                fillCol.a = Mathf.Lerp(0.28f, 0.56f, progress01) * pulse * glare;
                 _dangerFillRenderer.color = fillCol;
                 _dangerFillRenderer.enabled = true;
             }
 
-            // Crackling jagged inner contracting storm ring
+            if (_safeBoundaryRenderer != null)
+            {
+                float safeDiameter = _radiusUnits * 2f * Mathf.Lerp(1.04f, 1.00f, progress01);
+                ApplySpriteDiameter(_safeBoundaryRenderer, _safeBoundaryRenderer.sprite, safeDiameter);
+                Color safeCol = Color.Lerp(BurstGoldColor, BurstCoreColor, 0.35f + progress01 * 0.35f);
+                safeCol.a = Mathf.Lerp(0.68f, 0.96f, progress01) * pulse * glare;
+                _safeBoundaryRenderer.color = safeCol;
+                _safeBoundaryRenderer.enabled = true;
+            }
+
+            // Contracting StormLightningArc2D inner timing ring (WCAG <= 2.0 Hz pulse)
             if (_innerPressureRing != null)
             {
-                float contractRadius = _radiusUnits * Mathf.Lerp(0.92f, 0.18f, progress01 * progress01);
-                RebuildCracklingRingPoints(_innerRingPoints, worldCenter, contractRadius, crackleAmp: 0.11f * (1f - progress01 * 0.4f), phase: _elapsed * 3.5f);
+                float contractRadius = _radiusUnits * Mathf.Lerp(0.94f, 0.16f, progress01 * progress01);
+                RebuildCracklingRingPoints(_innerRingPoints, worldCenter, contractRadius, crackleAmp: 0.10f * (1f - progress01 * 0.4f), phase: _elapsed * (2f * Mathf.PI * MaxPulseHz));
                 _innerPressureRing.SetPositions(_innerRingPoints);
-                _innerPressureRing.widthMultiplier = Mathf.Lerp(0.45f, 0.85f, progress01);
+                _innerPressureRing.widthMultiplier = Mathf.Lerp(0.55f, 1.05f, progress01);
                 Color inner = Color.Lerp(BurstGoldColor, BurstCoreColor, progress01);
-                inner.a = Mathf.Lerp(0.42f, 0.88f, progress01) * glare;
+                inner.a = Mathf.Lerp(0.52f, 0.95f, progress01) * pulse * glare;
                 _innerPressureRing.startColor = inner;
                 _innerPressureRing.endColor = inner;
                 _innerPressureRing.enabled = true;
@@ -420,15 +475,25 @@ namespace DeadCells.BossDeath
                 _innerPressureRing.enabled = glareAlpha > 0.01f;
             }
 
-            // Feathered additive plasma ring bloom (replaces thick solid vector stroke!)
+            // Crisp pixel shockwave ring expansion (bounded inside arena framing)
             if (_dangerFillRenderer != null)
             {
-                float fillScale = _radiusUnits * 2f * Mathf.Lerp(0.32f, 0.96f, expand);
-                _dangerFillRenderer.transform.localScale = new Vector3(fillScale, fillScale, 1f);
+                float fillDiameter = _radiusUnits * 2f * Mathf.Lerp(0.32f, 0.96f, expand);
+                ApplySpriteDiameter(_dangerFillRenderer, _dangerFillRenderer.sprite, fillDiameter);
                 Color c = Color.Lerp(BurstGoldColor, BurstRimColor, expand * 0.75f);
-                c.a = 0.52f * glareAlpha;
+                c.a = 0.56f * glareAlpha;
                 _dangerFillRenderer.color = c;
                 _dangerFillRenderer.enabled = glareAlpha > 0.01f;
+            }
+
+            if (_safeBoundaryRenderer != null)
+            {
+                float boundaryDiameter = _radiusUnits * 2f * Mathf.Lerp(0.92f, 1.06f, expand);
+                ApplySpriteDiameter(_safeBoundaryRenderer, _safeBoundaryRenderer.sprite, boundaryDiameter);
+                Color c = Color.Lerp(BurstCoreColor, BurstGoldColor, expand);
+                c.a = 0.78f * coreAlpha;
+                _safeBoundaryRenderer.color = c;
+                _safeBoundaryRenderer.enabled = coreAlpha > 0.01f;
             }
 
             if (_burstFlashRenderer != null)
@@ -548,26 +613,143 @@ namespace DeadCells.BossDeath
             _visualRigBuilt = true;
             _lineRenderer.startWidth = 0.16f;
             _lineRenderer.endWidth = 0.16f;
-            Material mat = _lineRenderer.sharedMaterial;
+            Material mat = _additiveMaterial != null ? _additiveMaterial : _lineRenderer.sharedMaterial;
             int sortingLayerId = _lineRenderer.sortingLayerID;
 
-            _innerPressureRing = CreateChildLine("InnerPressureRing", mat, sortingLayerId, 14, 0.12f, 0.12f, RingVertexCount, loop: true);
+            if (_dangerFillRenderer == null)
+            {
+                _dangerFillRenderer = CreateChildSprite(
+                    "DangerHatchedDisc",
+                    _hatchedDiscSprite != null ? _hatchedDiscSprite : Phase2VfxProceduralSprites.SoftRing,
+                    _fxAlphaMaterial != null ? _fxAlphaMaterial : mat,
+                    sortingLayerId,
+                    12);
+            }
+
+            _safeBoundaryRenderer = CreateChildSprite(
+                "SafeBoundaryRing",
+                _safeRingSprite != null ? _safeRingSprite : Phase2VfxProceduralSprites.SoftRing,
+                _fxAlphaMaterial != null ? _fxAlphaMaterial : mat,
+                sortingLayerId,
+                14);
+
+            Material arcMat = _lightningArcMaterial != null ? _lightningArcMaterial : mat;
+            _innerPressureRing = CreateChildLine("InnerPressureRing", arcMat, sortingLayerId, 16, 0.20f, 0.20f, RingVertexCount, loop: true);
+            _innerPressureRing.textureMode = LineTextureMode.Stretch;
             for (int i = 0; i < ConvergingArcCount; i++)
             {
-                _convergingArcs[i] = CreateChildLine($"ConvergingArc_{i}", mat, sortingLayerId, 15, 0.08f, 0.13f, ConvergingArcPoints, loop: false);
+                _convergingArcs[i] = CreateChildLine($"ConvergingArc_{i}", arcMat, sortingLayerId, 15, 0.12f, 0.18f, ConvergingArcPoints, loop: false);
+                _convergingArcs[i].textureMode = LineTextureMode.Stretch;
             }
 
             var flashGo = new GameObject("CollapseBurstFlash") { layer = gameObject.layer };
             flashGo.transform.SetParent(transform, false);
             _burstFlashRenderer = flashGo.AddComponent<SpriteRenderer>();
-            _burstFlashRenderer.sprite = Phase2VfxProceduralSprites.SoftGlow;
+            _burstFlashRenderer.sprite = _starburstSprite != null ? _starburstSprite : Phase2VfxProceduralSprites.SoftGlow;
             if (mat != null) _burstFlashRenderer.sharedMaterial = mat;
             _burstFlashRenderer.sortingLayerID = sortingLayerId;
             _burstFlashRenderer.sortingOrder = 16;
             _burstFlashRenderer.enabled = false;
 
-            _groundScorchGlow = CreateChildSprite("GroundScorchGlow", Phase2VfxProceduralSprites.SoftGlow, mat, sortingLayerId, 13);
-            _groundScorchRing = CreateChildSprite("GroundScorchRing", Phase2VfxProceduralSprites.SoftRing, mat, sortingLayerId, 17);
+            _groundScorchGlow = CreateChildSprite(
+                "GroundScorchGlow",
+                _starburstSprite != null ? _starburstSprite : Phase2VfxProceduralSprites.SoftGlow,
+                mat,
+                sortingLayerId,
+                13);
+            _groundScorchRing = CreateChildSprite(
+                "GroundScorchRing",
+                _safeRingSprite != null ? _safeRingSprite : Phase2VfxProceduralSprites.SoftRing,
+                mat,
+                sortingLayerId,
+                17);
+
+            ApplyConfiguredVfxAssets();
+        }
+
+        private void ApplyConfiguredVfxAssets()
+        {
+            if (!_visualRigBuilt)
+            {
+                return;
+            }
+
+            Material fallbackMat = _additiveMaterial != null
+                ? _additiveMaterial
+                : (_lineRenderer != null ? _lineRenderer.sharedMaterial : null);
+            Material arcMat = _lightningArcMaterial != null ? _lightningArcMaterial : fallbackMat;
+            Material alphaMat = _fxAlphaMaterial != null ? _fxAlphaMaterial : fallbackMat;
+
+            if (_lineRenderer != null)
+            {
+                if (_dashedRailMaterial != null)
+                {
+                    _lineRenderer.sharedMaterial = _dashedRailMaterial;
+                    _lineRenderer.textureMode = LineTextureMode.Tile;
+                }
+                else if (arcMat != null)
+                {
+                    _lineRenderer.sharedMaterial = arcMat;
+                    _lineRenderer.textureMode = LineTextureMode.Stretch;
+                }
+            }
+
+            if (_dangerFillRenderer != null)
+            {
+                if (_hatchedDiscSprite != null) _dangerFillRenderer.sprite = _hatchedDiscSprite;
+                if (alphaMat != null) _dangerFillRenderer.sharedMaterial = alphaMat;
+            }
+
+            if (_safeBoundaryRenderer != null)
+            {
+                if (_safeRingSprite != null) _safeBoundaryRenderer.sprite = _safeRingSprite;
+                if (alphaMat != null) _safeBoundaryRenderer.sharedMaterial = alphaMat;
+            }
+
+            if (_innerPressureRing != null && arcMat != null)
+            {
+                _innerPressureRing.sharedMaterial = arcMat;
+                _innerPressureRing.textureMode = LineTextureMode.Stretch;
+            }
+
+            for (int i = 0; i < ConvergingArcCount; i++)
+            {
+                if (_convergingArcs[i] != null && arcMat != null)
+                {
+                    _convergingArcs[i].sharedMaterial = arcMat;
+                    _convergingArcs[i].textureMode = LineTextureMode.Stretch;
+                }
+            }
+
+            if (_burstFlashRenderer != null)
+            {
+                if (_starburstSprite != null) _burstFlashRenderer.sprite = _starburstSprite;
+                if (fallbackMat != null) _burstFlashRenderer.sharedMaterial = fallbackMat;
+            }
+
+            if (_groundScorchGlow != null)
+            {
+                if (_starburstSprite != null) _groundScorchGlow.sprite = _starburstSprite;
+                if (fallbackMat != null) _groundScorchGlow.sharedMaterial = fallbackMat;
+            }
+
+            if (_groundScorchRing != null)
+            {
+                if (_safeRingSprite != null) _groundScorchRing.sprite = _safeRingSprite;
+                if (fallbackMat != null) _groundScorchRing.sharedMaterial = fallbackMat;
+            }
+        }
+
+        private static void ApplySpriteDiameter(SpriteRenderer sr, Sprite sprite, float targetDiameterUnits)
+        {
+            if (sr == null)
+            {
+                return;
+            }
+
+            float spriteWidth = sprite != null ? sprite.bounds.size.x : 1f;
+            float scale = spriteWidth > 1e-4f ? targetDiameterUnits / spriteWidth : targetDiameterUnits;
+            sr.transform.localScale = new Vector3(scale, scale, 1f);
         }
 
         private SpriteRenderer CreateChildSprite(string name, Sprite sprite, Material mat, int sortingLayerId, int order)
