@@ -150,7 +150,7 @@ namespace DeadCells.BossDeath
         private Color _corpseFlickerRestoreColor = CorpseRimPurpleColor;
         private float _corpseFlickerRestoreIntensity = CorpseRimBaseIntensity;
         private VitalityRemnantOrbRig _vitalityOrbRig;
-        private DawnExitGlowRig _dawnExitGlowRig;
+        private DawnVolumetricExitRig _dawnExitGlowRig;
 
         private const float Phase2OverdriveSwellSeconds = 1.60f;
         private const float Phase2OverdriveMaxGainRatio = 0.85f;
@@ -329,6 +329,7 @@ namespace DeadCells.BossDeath
             TickCorpseRimFlicker(unscaledDt);
             TickVitalityRemnantOrb(unscaledDt);
             TickDistantStormThunder(unscaledDt);
+            _dawnExitGlowRig?.Tick(unscaledDt);
 
             if (Time.timeScale <= 0f)
             {
@@ -2743,8 +2744,8 @@ namespace DeadCells.BossDeath
                 lineMat = p2Data?.Vfx?.FxAlphaMaterial;
             }
 
-            _dawnExitGlowRig ??= new DawnExitGlowRig(transform, lineMat);
-            _dawnExitGlowRig.Show(new Vector2(rightX + 5.8f, floorY), floorY, Phase2TrueDefeatSequence.PersistentDawnGlowAlpha);
+            _dawnExitGlowRig ??= new DawnVolumetricExitRig(transform, lineMat, "__Phase2DawnExitGlow");
+            _dawnExitGlowRig.Show(new Vector2(rightX + 5.8f, floorY), floorY, widenProgress01: 1f, Phase2TrueDefeatSequence.PersistentDawnGlowAlpha);
         }
 
         private void HidePersistentDawnExitGlow()
@@ -2975,141 +2976,6 @@ namespace DeadCells.BossDeath
                 if (_root != null)
                 {
                     _root.position = new Vector3(_currentPosition.x, _currentPosition.y, 0f);
-                }
-            }
-        }
-
-        private sealed class DawnExitGlowRig
-        {
-            private const int ShaftCount = 3;
-            private static readonly float[] RayXOffsets = { -4.4f, -1.8f, 0.5f };
-            private static readonly float[] RayTopWidths = { 1.8f, 2.5f, 1.6f };
-            private static readonly float[] RayBotWidths = { 3.2f, 4.4f, 2.8f };
-            private static readonly float[] RayAlphas = { 0.24f, 0.34f, 0.24f };
-            private static readonly Color DawnMoonRayColor = new Color32(214, 238, 255, 255);
-            private static readonly Color DawnGoldRayColor = new Color32(255, 232, 176, 255);
-
-            private GameObject _root;
-            private readonly LineRenderer[] _shafts = new LineRenderer[ShaftCount];
-            private Light2D _exitLight;
-
-            public bool IsVisible { get; private set; }
-
-            public DawnExitGlowRig(Transform parent, Material lineMat)
-            {
-                _root = new GameObject("__Phase2DawnExitGlow");
-                if (parent != null)
-                {
-                    _root.transform.SetParent(parent, false);
-                }
-
-                for (int i = 0; i < ShaftCount; i++)
-                {
-                    var shaftGo = new GameObject($"DawnPersistentRayShaft_{i}");
-                    shaftGo.transform.SetParent(_root.transform, false);
-                    LineRenderer lr = shaftGo.AddComponent<LineRenderer>();
-                    lr.useWorldSpace = true;
-                    lr.loop = false;
-                    lr.numCapVertices = 0;
-                    lr.numCornerVertices = 0;
-                    lr.sortingLayerName = "VFX";
-                    lr.sortingOrder = 12 + i;
-                    if (lineMat != null)
-                    {
-                        lr.sharedMaterial = lineMat;
-                    }
-
-                    lr.enabled = false;
-                    _shafts[i] = lr;
-                }
-
-                var lightGo = new GameObject("DawnPersistentExitLight");
-                lightGo.transform.SetParent(_root.transform, false);
-                _exitLight = lightGo.AddComponent<Light2D>();
-                _exitLight.lightType = Light2D.LightType.Point;
-                _exitLight.color = Color.Lerp(DawnMoonRayColor, DawnGoldRayColor, 0.65f);
-                _exitLight.intensity = 0f;
-                _exitLight.pointLightInnerRadius = 2.2f;
-                _exitLight.pointLightOuterRadius = 8.5f;
-                _exitLight.enabled = false;
-            }
-
-            public void Show(Vector2 exitBasePos, float floorY, float alphaScale)
-            {
-                if (_root == null)
-                {
-                    return;
-                }
-
-                float baseAlpha = Mathf.Clamp01(alphaScale);
-                bool show = baseAlpha > 0.01f;
-                IsVisible = show;
-
-                for (int i = 0; i < ShaftCount; i++)
-                {
-                    LineRenderer lr = _shafts[i];
-                    if (lr == null) continue;
-                    lr.enabled = show;
-                    if (!show) continue;
-
-                    float scaleW = 1.15f;
-                    float baseX = exitBasePos.x + RayXOffsets[i];
-                    lr.positionCount = 2;
-                    lr.SetPosition(0, new Vector3(baseX - 4.4f, floorY + 14.5f, 0f));
-                    lr.SetPosition(1, new Vector3(baseX, floorY + 0.1f, 0f));
-                    lr.startWidth = RayTopWidths[i] * scaleW;
-                    lr.endWidth = RayBotWidths[i] * scaleW;
-                    Color rayColor = i == 2 ? DawnGoldRayColor : Color.Lerp(DawnMoonRayColor, DawnGoldRayColor, 0.35f + i * 0.25f);
-                    lr.startColor = new Color(rayColor.r, rayColor.g, rayColor.b, 0.04f * baseAlpha);
-                    lr.endColor = new Color(rayColor.r, rayColor.g, rayColor.b, RayAlphas[i] * baseAlpha);
-                }
-
-                if (_exitLight != null)
-                {
-                    _exitLight.enabled = show;
-                    if (show)
-                    {
-                        _exitLight.transform.position = new Vector3(exitBasePos.x - 1.2f, floorY + 2.4f, 0f);
-                        _exitLight.color = Color.Lerp(DawnMoonRayColor, DawnGoldRayColor, 0.65f);
-                        _exitLight.intensity = 1.85f * baseAlpha;
-                    }
-                }
-            }
-
-            public void HideAll()
-            {
-                IsVisible = false;
-                for (int i = 0; i < _shafts.Length; i++)
-                {
-                    if (_shafts[i] != null)
-                    {
-                        _shafts[i].enabled = false;
-                    }
-                }
-
-                if (_exitLight != null)
-                {
-                    _exitLight.intensity = 0f;
-                    _exitLight.enabled = false;
-                }
-            }
-
-            public void Dispose()
-            {
-                HideAll();
-                if (_root != null)
-                {
-                    if (Application.isPlaying)
-                    {
-                        UnityEngine.Object.Destroy(_root);
-                    }
-                    else
-                    {
-                        UnityEngine.Object.DestroyImmediate(_root);
-                    }
-
-                    _root = null;
-                    _exitLight = null;
                 }
             }
         }

@@ -94,7 +94,7 @@ namespace DeadCells.Core.Tests
                 (
                     "DeadCells/AdditiveGodRay2D",
                     "Assets/_Project/Art/Shaders/AdditiveGodRay2D.shader",
-                    new[] { "_MainTex", "_Color", "_ScrollSpeed", "_ShimmerStrength" },
+                    new[] { "_MainTex", "_Color", "_ScrollSpeed", "_ShimmerStrength", "_EdgeSoftness", "_FloorClipY", "_FloorFadeHeight", "_ProceduralMode" },
                     false
                 ),
                 (

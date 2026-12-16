@@ -892,12 +892,7 @@ namespace DeadCells.BossDeath
             private const int FractureRayPoints = 4;
             private const int EmberStreakCount = 12;
             private const int ImpactSparkCount = 8;
-            private const int DawnRayShaftCount = 3;
             private const int ShatterRingSegments = 24;
-            private static readonly float[] DawnRayXOffsets = { -4.4f, -1.8f, 0.5f };
-            private static readonly float[] DawnRayTopWidths = { 1.8f, 2.5f, 1.6f };
-            private static readonly float[] DawnRayBotWidths = { 3.2f, 4.4f, 2.8f };
-            private static readonly float[] DawnRayAlphas = { 0.24f, 0.34f, 0.24f };
 
             private readonly Material _lineMat;
             private readonly Material _crownMat;
@@ -920,9 +915,8 @@ namespace DeadCells.BossDeath
             private readonly Light2D _scorchEmberLight;
             private readonly LineRenderer[] _impactSparks = new LineRenderer[ImpactSparkCount];
 
-            // Crisp Dawn ExitRay shafts + warm DAExit point Light2D beacon
-            private readonly LineRenderer[] _dawnRayShafts = new LineRenderer[DawnRayShaftCount];
-            private readonly Light2D _dawnExitLight;
+            // Unified silky volumetric Dawn Exit god-ray rig (reuses DeadCells/AdditiveGodRay2D, zero flat LineRenderer quads)
+            private readonly DawnVolumetricExitRig _dawnRig;
 
             public GameObject Root { get; private set; }
 
@@ -984,20 +978,7 @@ namespace DeadCells.BossDeath
                     _impactSparks[i] = CreateLine(Root.transform, $"CrownImpactSpark_{i}", 37, 0.10f, 0.02f, loop: false);
                 }
 
-                for (int i = 0; i < DawnRayShaftCount; i++)
-                {
-                    _dawnRayShafts[i] = CreateLine(Root.transform, $"DawnExitRayShaft_{i}", 12 + i, 2.2f, 3.6f, loop: false);
-                }
-
-                var exitLightGo = new GameObject("DawnExitBeaconLight");
-                exitLightGo.transform.SetParent(Root.transform, false);
-                _dawnExitLight = exitLightGo.AddComponent<Light2D>();
-                _dawnExitLight.lightType = Light2D.LightType.Point;
-                _dawnExitLight.color = DawnGoldRay;
-                _dawnExitLight.intensity = 0f;
-                _dawnExitLight.pointLightInnerRadius = 2.2f;
-                _dawnExitLight.pointLightOuterRadius = 8.5f;
-                _dawnExitLight.enabled = false;
+                _dawnRig = new DawnVolumetricExitRig(Root.transform, _lineMat, "DawnExitVolumetricRig");
             }
 
             public void UpdateFractureRays(Vector2 origin, float intensity01, float radiusScale, float seedShift)
@@ -1308,58 +1289,18 @@ namespace DeadCells.BossDeath
                 HideFractureRays();
                 HideDisintegrationColumn();
                 HideStormCrownProp(keepScorchRemnant: false);
-                for (int i = 0; i < _dawnRayShafts.Length; i++)
-                {
-                    if (_dawnRayShafts[i] != null) _dawnRayShafts[i].enabled = false;
-                }
-
-                if (_dawnExitLight != null)
-                {
-                    _dawnExitLight.intensity = 0f;
-                    _dawnExitLight.enabled = false;
-                }
+                _dawnRig?.HideAll();
             }
 
             public void UpdateDawnMoonrayBeam(Vector2 exitBasePos, float floorY, float widenProgress01, float alphaScale)
             {
                 if (Root == null) return;
-                float t = Mathf.Clamp01(widenProgress01);
-                float baseAlpha = t * Mathf.Clamp01(alphaScale);
-                bool show = baseAlpha > 0.01f;
-
-                for (int i = 0; i < DawnRayShaftCount; i++)
-                {
-                    LineRenderer lr = _dawnRayShafts[i];
-                    if (lr == null) continue;
-                    lr.enabled = show;
-                    if (!show) continue;
-
-                    float scaleW = Mathf.Lerp(0.55f, 1.15f, t);
-                    float baseX = exitBasePos.x + DawnRayXOffsets[i];
-                    lr.positionCount = 2;
-                    lr.SetPosition(0, new Vector3(baseX - 4.4f, floorY + 14.5f, 0f));
-                    lr.SetPosition(1, new Vector3(baseX, floorY + 0.1f, 0f));
-                    lr.startWidth = DawnRayTopWidths[i] * scaleW;
-                    lr.endWidth = DawnRayBotWidths[i] * scaleW;
-                    Color rayColor = i == 2 ? DawnGoldRay : Color.Lerp(DawnMoonRay, DawnGoldRay, 0.35f + i * 0.25f);
-                    lr.startColor = new Color(rayColor.r, rayColor.g, rayColor.b, 0.04f * baseAlpha);
-                    lr.endColor = new Color(rayColor.r, rayColor.g, rayColor.b, DawnRayAlphas[i] * baseAlpha);
-                }
-
-                if (_dawnExitLight != null)
-                {
-                    _dawnExitLight.enabled = show;
-                    if (show)
-                    {
-                        _dawnExitLight.transform.position = new Vector3(exitBasePos.x - 1.2f, floorY + 2.4f, 0f);
-                        _dawnExitLight.color = Color.Lerp(DawnMoonRay, DawnGoldRay, 0.65f);
-                        _dawnExitLight.intensity = 1.85f * baseAlpha;
-                    }
-                }
+                _dawnRig?.Show(exitBasePos, floorY, widenProgress01, alphaScale);
             }
 
             public void Dispose()
             {
+                _dawnRig?.Dispose();
                 if (Root != null)
                 {
                     DestroySafe(Root);
@@ -1509,6 +1450,360 @@ namespace DeadCells.BossDeath
                 {
                     UnityEngine.Object.DestroyImmediate(obj);
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Shared AGS lookdev-lighting volumetric dawn exit rig used by both Sequence F (F5/F6) and
+    /// persistent post-victory DAExit glow so the handoff has zero visual pop, zero hard polygon edges,
+    /// coherent celestial shaft angles (matching ExitRay_PortalShaft / MoonRay_*), and smooth world-Y floor melt.
+    /// </summary>
+    public sealed class DawnVolumetricExitRig
+    {
+        public const int ShaftCount = 3;
+
+        private const string GodRayShaderName = "DeadCells/AdditiveGodRay2D";
+        private const int UnitQuadSize = 4;
+
+        // Motivated coherent upper-right -> lower-left '/' angle matching DeathArena ExitRay_PortalShaft (-20 deg)
+        private static readonly float[] ShaftCenterXOffsets = { -3.55f, -0.65f, 1.75f };
+        private static readonly float[] ShaftCenterYOffsets = { 5.95f, 5.75f, 5.25f };
+        private static readonly float[] ShaftAnglesDeg = { -21.0f, -19.5f, -18.0f };
+        private static readonly float[] ShaftWidths = { 4.90f, 5.60f, 4.35f };
+        private static readonly float[] ShaftHeights = { 13.60f, 13.90f, 12.60f };
+        private static readonly float[] ShaftPeakAlphas = { 0.24f, 0.36f, 0.32f };
+        private static readonly float[] ShaftFloorFadeBands = { 2.85f, 2.35f, 1.95f };
+        private static readonly float[] ShaftScrollSpeeds = { 0.08f, 0.11f, 0.095f };
+        private static readonly string[] ShaftSortingLayers = { "ParallaxMid", "Background", "Background" };
+        private static readonly int[] ShaftSortingOrders = { -1, -2, -1 };
+
+        private static readonly Color DawnMoonSilver = new Color32(198, 232, 255, 255); // #C6E8FF cool twilight fill
+        private static readonly Color DawnCreamGold = new Color32(255, 236, 194, 255);  // #FFECC2 cathedral break
+        private static readonly Color DawnHearthGold = new Color32(255, 212, 130, 255); // #FFD482 warm portal key
+        private static readonly Color DawnBounceGold = new Color32(255, 224, 156, 255); // #FFE09C indirect floor bounce
+
+        private static readonly int ColorPropId = Shader.PropertyToID("_Color");
+        private static readonly int ScrollSpeedPropId = Shader.PropertyToID("_ScrollSpeed");
+        private static readonly int ShimmerStrengthPropId = Shader.PropertyToID("_ShimmerStrength");
+        private static readonly int EdgeSoftnessPropId = Shader.PropertyToID("_EdgeSoftness");
+        private static readonly int FloorClipYPropId = Shader.PropertyToID("_FloorClipY");
+        private static readonly int FloorFadeHeightPropId = Shader.PropertyToID("_FloorFadeHeight");
+        private static readonly int ProceduralModePropId = Shader.PropertyToID("_ProceduralMode");
+
+        private GameObject _root;
+        private readonly SpriteRenderer[] _shafts = new SpriteRenderer[ShaftCount];
+        private readonly MaterialPropertyBlock[] _shaftMpbs = new MaterialPropertyBlock[ShaftCount];
+        private SpriteRenderer _groundBouncePool;
+        private readonly MaterialPropertyBlock _bounceMpb = new MaterialPropertyBlock();
+        private Light2D _skylightBounce;
+
+        private Texture2D _ownedUnitTexture;
+        private Sprite _ownedUnitSprite;
+        private Material _ownedGodRayMat;
+
+        private Vector2 _lastExitBasePos;
+        private float _lastFloorY;
+        private float _lastWiden01 = 1f;
+        private float _lastAlphaScale;
+        private float _breathPhase;
+
+        public bool IsVisible { get; private set; }
+        public GameObject Root => _root;
+        public SpriteRenderer[] ShaftRenderers => _shafts;
+        public SpriteRenderer GroundBounceRenderer => _groundBouncePool;
+        public Light2D SkylightBounce => _skylightBounce;
+
+        public DawnVolumetricExitRig(Transform parent, Material fallbackAdditiveMat, string rootName = "__Phase2DawnExitGlow")
+        {
+            _root = new GameObject(string.IsNullOrEmpty(rootName) ? "__Phase2DawnExitGlow" : rootName);
+            if (parent != null)
+            {
+                _root.transform.SetParent(parent, false);
+            }
+
+            Material godRayMat = ResolveVolumetricMaterial(fallbackAdditiveMat);
+            _ownedUnitSprite = BuildPointUnitSprite(out _ownedUnitTexture);
+
+            for (int i = 0; i < ShaftCount; i++)
+            {
+                var shaftGo = new GameObject($"DawnVolumetricShaft_{i}");
+                shaftGo.transform.SetParent(_root.transform, false);
+                SpriteRenderer sr = shaftGo.AddComponent<SpriteRenderer>();
+                sr.sprite = _ownedUnitSprite;
+                if (godRayMat != null)
+                {
+                    sr.sharedMaterial = godRayMat;
+                }
+
+                sr.sortingLayerName = ShaftSortingLayers[i];
+                sr.sortingOrder = ShaftSortingOrders[i];
+                sr.enabled = false;
+                _shafts[i] = sr;
+                _shaftMpbs[i] = new MaterialPropertyBlock();
+            }
+
+            var bounceGo = new GameObject("DawnFloorBounceHaze");
+            bounceGo.transform.SetParent(_root.transform, false);
+            _groundBouncePool = bounceGo.AddComponent<SpriteRenderer>();
+            _groundBouncePool.sprite = _ownedUnitSprite;
+            if (godRayMat != null)
+            {
+                _groundBouncePool.sharedMaterial = godRayMat;
+            }
+
+            _groundBouncePool.sortingLayerName = "Background";
+            _groundBouncePool.sortingOrder = -2;
+            _groundBouncePool.enabled = false;
+
+            var lightGo = new GameObject("DawnPersistentExitLight");
+            lightGo.transform.SetParent(_root.transform, false);
+            _skylightBounce = lightGo.AddComponent<Light2D>();
+            _skylightBounce.lightType = Light2D.LightType.Point;
+            _skylightBounce.color = DawnCreamGold;
+            _skylightBounce.intensity = 0f;
+            _skylightBounce.pointLightInnerRadius = 1.8f;
+            _skylightBounce.pointLightOuterRadius = 11.2f;
+            _skylightBounce.falloffIntensity = 0.78f;
+            _skylightBounce.enabled = false;
+        }
+
+        public void Show(Vector2 exitBasePos, float floorY, float widenProgress01, float alphaScale)
+        {
+            if (_root == null)
+            {
+                return;
+            }
+
+            _lastExitBasePos = exitBasePos;
+            _lastFloorY = floorY;
+            _lastWiden01 = Mathf.Clamp01(widenProgress01);
+            _lastAlphaScale = Mathf.Clamp01(alphaScale);
+            ApplyVisualState(breathFactor: 1f);
+        }
+
+        public void Tick(float unscaledDt)
+        {
+            if (!IsVisible || _root == null || unscaledDt <= 0f)
+            {
+                return;
+            }
+
+            // Gentle 0.42 Hz living atmospheric cloud-drift shimmer (strictly < 3 Hz flash-safety cap)
+            _breathPhase = (_breathPhase + unscaledDt * 0.42f * Mathf.PI * 2f) % (Mathf.PI * 200f);
+            float breath = 1f + 0.055f * Mathf.Sin(_breathPhase);
+            ApplyVisualState(breath);
+        }
+
+        public void HideAll()
+        {
+            IsVisible = false;
+            _lastAlphaScale = 0f;
+            for (int i = 0; i < _shafts.Length; i++)
+            {
+                if (_shafts[i] != null)
+                {
+                    _shafts[i].enabled = false;
+                }
+            }
+
+            if (_groundBouncePool != null)
+            {
+                _groundBouncePool.enabled = false;
+            }
+
+            if (_skylightBounce != null)
+            {
+                _skylightBounce.intensity = 0f;
+                _skylightBounce.enabled = false;
+            }
+        }
+
+        public void Dispose()
+        {
+            HideAll();
+            if (_root != null)
+            {
+                DestroySafe(_root);
+                _root = null;
+            }
+
+            DestroySafe(_ownedUnitSprite);
+            _ownedUnitSprite = null;
+            DestroySafe(_ownedUnitTexture);
+            _ownedUnitTexture = null;
+            DestroySafe(_ownedGodRayMat);
+            _ownedGodRayMat = null;
+        }
+
+        private void ApplyVisualState(float breathFactor)
+        {
+            float baseAlpha = _lastWiden01 * _lastAlphaScale;
+            bool show = baseAlpha > 0.01f;
+            IsVisible = show;
+
+            // Gentle perceptual curve so settled 0.35f persistent glow remains warm, dreamy, and unclipped
+            float visualAlpha = show ? Mathf.Pow(baseAlpha, 0.68f) : 0f;
+            float widthScale = Mathf.Lerp(0.68f, 1.0f, _lastWiden01);
+            float floorClipY = _lastFloorY + 0.04f;
+
+            for (int i = 0; i < ShaftCount; i++)
+            {
+                SpriteRenderer sr = _shafts[i];
+                if (sr == null) continue;
+                sr.enabled = show;
+                if (!show) continue;
+
+                float phaseBreath = 1f + 0.045f * Mathf.Sin(_breathPhase + i * 1.45f);
+                float worldW = ShaftWidths[i] * widthScale;
+                float worldH = ShaftHeights[i];
+                Transform tr = sr.transform;
+                tr.position = new Vector3(_lastExitBasePos.x + ShaftCenterXOffsets[i], _lastFloorY + ShaftCenterYOffsets[i], 0f);
+                tr.rotation = Quaternion.Euler(0f, 0f, ShaftAnglesDeg[i]);
+                tr.localScale = ComputeSpriteScale(sr.sprite, worldW, worldH);
+
+                Color shaftColor = i == 0 ? DawnMoonSilver : (i == 1 ? DawnCreamGold : DawnHearthGold);
+                float a = Mathf.Clamp01(ShaftPeakAlphas[i] * visualAlpha * phaseBreath);
+                sr.color = new Color(shaftColor.r, shaftColor.g, shaftColor.b, a);
+
+                MaterialPropertyBlock mpb = _shaftMpbs[i];
+                sr.GetPropertyBlock(mpb);
+                mpb.SetColor(ColorPropId, Color.white);
+                mpb.SetFloat(ScrollSpeedPropId, ShaftScrollSpeeds[i]);
+                mpb.SetFloat(ShimmerStrengthPropId, 0.22f);
+                mpb.SetFloat(EdgeSoftnessPropId, 0.30f);
+                mpb.SetFloat(FloorClipYPropId, floorClipY);
+                mpb.SetFloat(FloorFadeHeightPropId, ShaftFloorFadeBands[i]);
+                mpb.SetFloat(ProceduralModePropId, 1.0f);
+                sr.SetPropertyBlock(mpb);
+            }
+
+            if (_groundBouncePool != null)
+            {
+                _groundBouncePool.enabled = show;
+                if (show)
+                {
+                    Transform btr = _groundBouncePool.transform;
+                    btr.position = new Vector3(_lastExitBasePos.x - 0.35f, _lastFloorY + 0.85f, 0f);
+                    btr.rotation = Quaternion.identity;
+                    btr.localScale = ComputeSpriteScale(_groundBouncePool.sprite, 8.8f * widthScale, 2.35f);
+
+                    float bounceA = Mathf.Clamp01(0.22f * visualAlpha * breathFactor);
+                    _groundBouncePool.color = new Color(DawnBounceGold.r, DawnBounceGold.g, DawnBounceGold.b, bounceA);
+
+                    _groundBouncePool.GetPropertyBlock(_bounceMpb);
+                    _bounceMpb.SetColor(ColorPropId, Color.white);
+                    _bounceMpb.SetFloat(ScrollSpeedPropId, 0.05f);
+                    _bounceMpb.SetFloat(ShimmerStrengthPropId, 0.10f);
+                    _bounceMpb.SetFloat(EdgeSoftnessPropId, 0.32f);
+                    _bounceMpb.SetFloat(FloorClipYPropId, _lastFloorY - 0.02f);
+                    _bounceMpb.SetFloat(FloorFadeHeightPropId, 0.52f);
+                    _bounceMpb.SetFloat(ProceduralModePropId, 2.0f);
+                    _groundBouncePool.SetPropertyBlock(_bounceMpb);
+                }
+            }
+
+            if (_skylightBounce != null)
+            {
+                _skylightBounce.enabled = show;
+                if (show)
+                {
+                    _skylightBounce.transform.position = new Vector3(_lastExitBasePos.x - 1.35f, _lastFloorY + 4.45f, 0f);
+                    _skylightBounce.color = Color.Lerp(DawnMoonSilver, DawnHearthGold, 0.72f);
+                    _skylightBounce.pointLightInnerRadius = 1.8f;
+                    _skylightBounce.pointLightOuterRadius = 11.2f;
+                    _skylightBounce.falloffIntensity = 0.78f;
+                    _skylightBounce.intensity = 1.15f * baseAlpha * breathFactor;
+                }
+            }
+        }
+
+        private Material ResolveVolumetricMaterial(Material fallbackAdditiveMat)
+        {
+            Shader resolvedShader = null;
+            GameObject existingExitRay = GameObject.Find("ExitRay_PortalShaft");
+            if (existingExitRay != null && existingExitRay.TryGetComponent(out SpriteRenderer existingSr) &&
+                existingSr.sharedMaterial != null &&
+                existingSr.sharedMaterial.shader != null &&
+                string.Equals(existingSr.sharedMaterial.shader.name, GodRayShaderName, StringComparison.Ordinal))
+            {
+                resolvedShader = existingSr.sharedMaterial.shader;
+            }
+
+            if (resolvedShader == null)
+            {
+                resolvedShader = Shader.Find(GodRayShaderName);
+            }
+
+            if (resolvedShader != null)
+            {
+                _ownedGodRayMat = new Material(resolvedShader)
+                {
+                    name = "Mat_DawnVolumetricExit_Runtime",
+                    hideFlags = HideFlags.HideAndDontSave
+                };
+                _ownedGodRayMat.SetColor(ColorPropId, Color.white);
+                _ownedGodRayMat.SetFloat(ScrollSpeedPropId, 0.10f);
+                _ownedGodRayMat.SetFloat(ShimmerStrengthPropId, 0.22f);
+                _ownedGodRayMat.SetFloat(EdgeSoftnessPropId, 0.30f);
+                return _ownedGodRayMat;
+            }
+
+            return fallbackAdditiveMat;
+        }
+
+        private static Vector3 ComputeSpriteScale(Sprite sprite, float desiredWorldWidth, float desiredWorldHeight)
+        {
+            if (sprite == null)
+            {
+                return new Vector3(desiredWorldWidth, desiredWorldHeight, 1f);
+            }
+
+            Vector2 size = sprite.bounds.size;
+            float sx = size.x > 1e-4f ? desiredWorldWidth / size.x : desiredWorldWidth;
+            float sy = size.y > 1e-4f ? desiredWorldHeight / size.y : desiredWorldHeight;
+            return new Vector3(sx, sy, 1f);
+        }
+
+        private static Sprite BuildPointUnitSprite(out Texture2D texture)
+        {
+            texture = new Texture2D(UnitQuadSize, UnitQuadSize, TextureFormat.RGBA32, mipChain: false)
+            {
+                name = "Tex_DawnVolumetricQuad_Point",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Point,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+
+            var pixels = new Color32[UnitQuadSize * UnitQuadSize];
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                pixels[i] = new Color32(255, 255, 255, 255);
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+
+            Sprite sprite = Sprite.Create(
+                texture,
+                new Rect(0f, 0f, UnitQuadSize, UnitQuadSize),
+                new Vector2(0.5f, 0.5f),
+                pixelsPerUnit: UnitQuadSize);
+            sprite.name = "Spr_DawnVolumetricQuad";
+            sprite.hideFlags = HideFlags.HideAndDontSave;
+            return sprite;
+        }
+
+        private static void DestroySafe(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying)
+            {
+                UnityEngine.Object.Destroy(obj);
+            }
+            else
+            {
+                UnityEngine.Object.DestroyImmediate(obj);
             }
         }
     }

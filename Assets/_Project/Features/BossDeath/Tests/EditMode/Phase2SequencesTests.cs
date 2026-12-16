@@ -413,6 +413,90 @@ namespace DeadCells.BossDeath.Tests
         }
 
         [Test]
+        public void DawnVolumetricExitRig_UsesFeatheredGodRaySprites_ZeroLineRenderers_CoherentAngle_AndFloorMelt()
+        {
+            var parentGo = new GameObject("__DawnRigTestRoot");
+            _created.Add(parentGo);
+
+            var rig = new DawnVolumetricExitRig(parentGo.transform, fallbackAdditiveMat: null, rootName: "__TestDawnExitGlow");
+            try
+            {
+                Assert.IsNotNull(rig.Root);
+                Assert.AreEqual(0, rig.Root.GetComponentsInChildren<LineRenderer>(true).Length,
+                    "DawnVolumetricExitRig must use soft feathered volumetric SpriteRenderers — zero hard-edged LineRenderer trapezoids.");
+
+                rig.Show(new Vector2(18.55f, 0f), floorY: 0f, widenProgress01: 1f, alphaScale: Phase2TrueDefeatSequence.PersistentDawnGlowAlpha);
+                Assert.IsTrue(rig.IsVisible);
+                Assert.AreEqual(DawnVolumetricExitRig.ShaftCount, rig.ShaftRenderers.Length);
+
+                var mpb = new MaterialPropertyBlock();
+                int floorClipId = Shader.PropertyToID("_FloorClipY");
+                int floorBandId = Shader.PropertyToID("_FloorFadeHeight");
+                int edgeSoftId = Shader.PropertyToID("_EdgeSoftness");
+                int procModeId = Shader.PropertyToID("_ProceduralMode");
+
+                for (int i = 0; i < rig.ShaftRenderers.Length; i++)
+                {
+                    SpriteRenderer sr = rig.ShaftRenderers[i];
+                    Assert.IsNotNull(sr);
+                    Assert.IsTrue(sr.enabled);
+                    Assert.IsNotNull(sr.sprite, $"Shaft {i} must carry volumetric quad sprite.");
+                    Assert.AreEqual(FilterMode.Point, sr.sprite.texture.filterMode,
+                        $"Shaft {i} must stay Point-filtered (analytical HLSL shader supplies infinite-DPI Gaussian feathering).");
+                    Assert.IsTrue(sr.sortingLayerName == "Background" || sr.sortingLayerName == "ParallaxMid",
+                        $"Shaft {i} must render behind Ground/Actors (got '{sr.sortingLayerName}') so Hero silhouette stays crisp.");
+                    Assert.Less(sr.sortingOrder, 0, $"Shaft {i} must sit behind foreground gameplay layers.");
+
+                    float zDeg = Mathf.DeltaAngle(0f, sr.transform.eulerAngles.z);
+                    Assert.Less(zDeg, -14f, $"Shaft {i} must slant coherently upper-right -> lower-left ('/') matching ExitRay_PortalShaft.");
+                    Assert.Greater(zDeg, -26f, $"Shaft {i} angle ({zDeg:F1} deg) drifted outside coherent cathedral skylight cone.");
+
+                    sr.GetPropertyBlock(mpb);
+                    Assert.GreaterOrEqual(mpb.GetFloat(floorClipId), 0f,
+                        $"Shaft {i} must clip/melt cleanly at or above floorY so zero rays bleed below the grass floor.");
+                    Assert.GreaterOrEqual(mpb.GetFloat(floorBandId), 1.5f,
+                        $"Shaft {i} must fade softly across >= 1.5u floor dissipation band.");
+                    Assert.GreaterOrEqual(mpb.GetFloat(edgeSoftId), 0.24f,
+                        $"Shaft {i} must apply generous lateral feathering.");
+                    Assert.AreEqual(1.0f, mpb.GetFloat(procModeId), 1e-4f,
+                        $"Shaft {i} must drive analytical volumetric shaft mode (_ProceduralMode == 1).");
+                }
+
+                Assert.IsNotNull(rig.GroundBounceRenderer);
+                Assert.IsTrue(rig.GroundBounceRenderer.enabled);
+                Assert.AreEqual("Background", rig.GroundBounceRenderer.sortingLayerName);
+                rig.GroundBounceRenderer.GetPropertyBlock(mpb);
+                Assert.AreEqual(2.0f, mpb.GetFloat(procModeId), 1e-4f,
+                    "GroundBounceRenderer must drive analytical radial floor bounce mode (_ProceduralMode == 2).");
+
+                Assert.IsNotNull(rig.SkylightBounce);
+                Assert.IsTrue(rig.SkylightBounce.enabled);
+                Assert.GreaterOrEqual(rig.SkylightBounce.falloffIntensity, 0.70f,
+                    "Skylight bounce Light2D must use soft wide penumbra falloff (>= 0.70).");
+                Assert.Greater(rig.SkylightBounce.transform.position.y, 3.5f,
+                    "Skylight bounce must sit high overhead rather than as a wall-pasted spotlight bulb.");
+
+                float beforeIntensity = rig.SkylightBounce.intensity;
+                rig.Tick(0.6f);
+                Assert.AreNotEqual(beforeIntensity, rig.SkylightBounce.intensity,
+                    "DawnVolumetricExitRig.Tick must drive gentle living atmospheric breathing.");
+
+                rig.HideAll();
+                Assert.IsFalse(rig.IsVisible);
+                Assert.IsFalse(rig.SkylightBounce.enabled);
+                Assert.IsFalse(rig.GroundBounceRenderer.enabled);
+                foreach (SpriteRenderer sr in rig.ShaftRenderers)
+                {
+                    Assert.IsFalse(sr.enabled);
+                }
+            }
+            finally
+            {
+                rig.Dispose();
+            }
+        }
+
+        [Test]
         public void EncounterController_FakeVictoryAmbush_DrivesVoDucking_AndKeepsSinglePhaseUntouched()
         {
             SequenceFixture fix = CreateFixture();
