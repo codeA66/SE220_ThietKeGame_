@@ -225,7 +225,7 @@ namespace DeadCells.VFX
             {
                 if (!IsUsable(s_warpOut))
                 {
-                    Sprite[] frames = BuildWarp();
+                    var frames = (Sprite[])WarpIn.Frames.Clone();
                     System.Array.Reverse(frames);
                     s_warpOut = Register(VfxDefinition.Create("Vfx_WarpOut", frames, Fps, 1.5f, 10, 2).AsUnlit());
                 }
