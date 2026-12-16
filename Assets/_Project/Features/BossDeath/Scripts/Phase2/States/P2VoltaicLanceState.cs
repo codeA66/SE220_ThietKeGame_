@@ -15,7 +15,10 @@ namespace DeadCells.BossDeath
 
         private const float LockRailAtFraction = 0.48f / 0.70f;
         private const float Stage2BRingDelay = 0.40f;
-        private static readonly Color AfterimageTint = new Color(0.96f, 0.62f, 0f, 0.72f);
+        private const float DenseAfterimageIntervalSeconds = 0.045f;
+        private const float DashWakeSparkIntervalSeconds = 0.075f;
+        private static readonly Color AfterimageTintA = new Color(0.98f, 0.68f, 0.16f, 0.80f);
+        private static readonly Color AfterimageTintB = new Color(1.00f, 0.34f, 0.28f, 0.76f);
 
         private readonly DeathPhase2Context _ctx;
 
@@ -28,6 +31,8 @@ namespace DeadCells.BossDeath
         private Vector2 _dashStartPos;
         private bool _dashHitDealt;
         private float _afterimageCooldown;
+        private float _wakeSparkCooldown;
+        private int _afterimageIndex;
         private bool _grantsSuperArmorNow;
         private EclipseSafeRingOverlay _activeSkidRing;
 
@@ -49,6 +54,8 @@ namespace DeadCells.BossDeath
             _railLocked = false;
             _dashHitDealt = false;
             _afterimageCooldown = 0f;
+            _wakeSparkCooldown = 0f;
+            _afterimageIndex = 0;
             _grantsSuperArmorNow = false;
             _activeSkidRing = null;
 
@@ -58,6 +65,8 @@ namespace DeadCells.BossDeath
             _ctx.Animator?.PlayState("p2_lance_load", _ctx.SpeedMultiplier);
             UpdateAimRail();
             UpdateTelegraphSightline();
+            _ctx.PulseCombatLights(2.4f, 2.2f, 0.45f);
+            _ctx.BurstCloakEmbers(20);
 
             if (_ctx.Data != null)
             {
@@ -91,9 +100,19 @@ namespace DeadCells.BossDeath
                 {
                     UpdateAimRail();
                 }
-                else
+                else if (!_railLocked)
                 {
                     _railLocked = true;
+                    _ctx.PulseCombatLights(2.6f, 2.4f, 0.24f);
+                    _ctx.BurstCloakEmbers(12);
+                    if (_ctx.Data != null && _ctx.Data.Vfx != null && _ctx.Data.Vfx.LightningSparksVfx != null)
+                    {
+                        _ctx.Vfx?.PlayHandle(
+                            _ctx.Data.Vfx.LightningSparksVfx,
+                            _ctx.CenterPosition + _lockedDir * 0.72f,
+                            flipX: _lockedDir.x < 0f,
+                            scale: 1.30f);
+                    }
                 }
 
                 if (_timer <= 0f)
@@ -175,6 +194,9 @@ namespace DeadCells.BossDeath
             _ctx.Motor?.MoveLinearTo(projected, cellsPer30HzTick, 1f);
             _ctx.Pools?.BurstVfx?.PlayMuzzleBurst(_dashStartPos, _lockedDir);
             _ctx.Pools?.LanceVfx?.UpdateDashWake(_dashStartPos, _ctx.CenterPosition);
+            _ctx.PulseCombatLights(2.5f, 2.3f, 0.35f);
+            _ctx.BurstCloakEmbers(16);
+            _ctx.CameraFollow?.Punch(_lockedDir, 0.22f, 0.15f);
 
             if (_ctx.Data != null)
             {
@@ -191,7 +213,7 @@ namespace DeadCells.BossDeath
             _afterimageCooldown -= dt;
             if (_afterimageCooldown <= 0f)
             {
-                _afterimageCooldown = 0.08f;
+                _afterimageCooldown = DenseAfterimageIntervalSeconds;
                 EclipseAfterimageEntity ghost = _ctx.Pools?.RentAfterimage();
                 if (ghost != null)
                 {
@@ -199,7 +221,23 @@ namespace DeadCells.BossDeath
                     Vector3 anchorPos = body != null ? body.transform.position : (Vector3)_ctx.CenterPosition;
                     Sprite spr = body != null ? body.sprite : null;
                     bool flipX = _ctx.Motor != null && _ctx.Motor.FacingDirection < 0;
-                    ghost.Activate(anchorPos, spr, flipX, AfterimageTint, 0.22f);
+                    Color tint = (_afterimageIndex++ & 1) == 0 ? AfterimageTintA : AfterimageTintB;
+                    ghost.Activate(anchorPos, spr, flipX, tint, 0.24f);
+                }
+            }
+
+            _wakeSparkCooldown -= dt;
+            if (_wakeSparkCooldown <= 0f)
+            {
+                _wakeSparkCooldown = DashWakeSparkIntervalSeconds;
+                _ctx.BurstCloakEmbers(5);
+                if (_ctx.Data != null && _ctx.Data.Vfx != null && _ctx.Data.Vfx.LightningSparksVfx != null)
+                {
+                    _ctx.Vfx?.PlayHandle(
+                        _ctx.Data.Vfx.LightningSparksVfx,
+                        _ctx.CenterPosition,
+                        flipX: _lockedDir.x < 0f,
+                        scale: 1.15f);
                 }
             }
 
@@ -234,9 +272,29 @@ namespace DeadCells.BossDeath
             _ctx.Motor?.StopImmediate();
             _ctx.Pools?.LanceVfx?.Hide();
             _ctx.Pools?.BurstVfx?.PlayWallImpactBurst(_ctx.CenterPosition, -_lockedDir);
-            _ctx.TriggerCombatHitStop(0.035f);
+            _ctx.PulseCombatLights(2.5f, 2.3f, 0.34f);
+            _ctx.BurstCloakEmbers(24);
+            _ctx.TriggerCombatFlash(new Color(1f, 0.45f, 0.30f), 0.24f, 0.14f);
+            _ctx.TriggerCombatHitStop(0.05f);
             if (_ctx.Data != null)
             {
+                if (_ctx.Data.Vfx != null)
+                {
+                    if (_ctx.Data.Vfx.TrueShatterVfx != null)
+                    {
+                        _ctx.Vfx?.PlayHandle(
+                            _ctx.Data.Vfx.TrueShatterVfx,
+                            _ctx.CenterPosition,
+                            flipX: _lockedDir.x < 0f,
+                            scale: 1.65f);
+                    }
+
+                    if (_ctx.Data.Vfx.OverdriveWaveVfx != null)
+                    {
+                        _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.OverdriveWaveVfx, _ctx.CenterPosition, scale: 1.65f);
+                    }
+                }
+
                 BossDeathPhase2Data.Phase2SkillConfig lanceCfg = _ctx.Data.VoltaicLance;
                 _ctx.PlayCombatSfx(
                     _ctx.ResolveSkillHit(lanceCfg, _ctx.Data.Audio.PlungeSlamSfx),
@@ -245,8 +303,8 @@ namespace DeadCells.BossDeath
                     volume: 0.68f);
             }
 
-            _ctx.CameraFollow?.Punch(_lockedDir, 0.26f, 0.18f);
-            _ctx.CameraFollow?.Shake(0.18f, 0.18f);
+            _ctx.CameraFollow?.Punch(_lockedDir, 0.34f, 0.22f);
+            _ctx.CameraFollow?.Shake(0.34f, 0.25f);
 
             if (_ctx.CurrentStage == DeathPhase2Stage.Stage2B && _ctx.Pools != null)
             {
@@ -287,10 +345,20 @@ namespace DeadCells.BossDeath
 
             _ctx.TryDealCircleDamage(_ctx.CenterPosition, radius, ringDmg, isProjectile: false);
             _activeSkidRing?.TriggerCollapseBurst(0.28f);
+            _ctx.PulseCombatLights(2.5f, 2.4f, 0.30f);
+            _ctx.BurstCloakEmbers(20);
+            _ctx.TriggerCombatFlash(new Color(1f, 0.56f, 0.30f), 0.22f, 0.12f);
             if (_ctx.Data != null)
             {
+                if (_ctx.Data.Vfx != null && _ctx.Data.Vfx.OverdriveWaveVfx != null)
+                {
+                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.OverdriveWaveVfx, _ctx.CenterPosition, scale: 1.55f);
+                }
+
                 _ctx.PlayCombatSfx(_ctx.Data.Audio.LightningStrikeSfxA, _ctx.CenterPosition, AudioPriority.High);
             }
+
+            _ctx.CameraFollow?.Shake(0.28f, 0.22f);
 
             _activeSkidRing = null;
             EnterRecovery();
