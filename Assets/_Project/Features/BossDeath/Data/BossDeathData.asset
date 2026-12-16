@@ -231,7 +231,7 @@ MonoBehaviour:
     _skillId: 6
     _damage: 0
     _chargeSeconds: 7
-    _cooldownSeconds: 18
+    _cooldownSeconds: 26
     _hitFrame: 138
     _radiusCells: 0
     _hitboxWidthCells: 0
@@ -259,11 +259,11 @@ MonoBehaviour:
     _orbSpiralAngularSpeedRadPerSec: 12
     _orbEaseDurationSeconds: 1.5
     _orbSpawnDropPx: 18
-    _chainGrabRadiusPx: 24
+    _chainGrabRadiusPx: 18
     _chargeSeconds: 7
     _drainEndTriggerSeconds: 2.4
     _spiralDurationSeconds: 4
-    _chainMissTimeoutSeconds: 3.5
+    _chainMissTimeoutSeconds: 2.8
     _nukeMaxHpRatio: 0.55
     _postUltimateAiLock: 1.5
     _bossHorizontalOffsetCells: 4.9
