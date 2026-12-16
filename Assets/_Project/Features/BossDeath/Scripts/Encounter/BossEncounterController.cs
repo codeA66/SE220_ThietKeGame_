@@ -150,6 +150,7 @@ namespace DeadCells.BossDeath
         private Color _corpseFlickerRestoreColor = CorpseRimPurpleColor;
         private float _corpseFlickerRestoreIntensity = CorpseRimBaseIntensity;
         private VitalityRemnantOrbRig _vitalityOrbRig;
+        private DawnExitGlowRig _dawnExitGlowRig;
 
         private const float Phase2OverdriveSwellSeconds = 1.60f;
         private const float Phase2OverdriveMaxGainRatio = 0.85f;
@@ -193,6 +194,7 @@ namespace DeadCells.BossDeath
         public bool VitalityRemnantCollected { get; private set; }
         public bool IsVitalityRemnantOrbVisible => _vitalityOrbRig != null && _vitalityOrbRig.IsVisible;
         public Vector2 VitalityRemnantOrbPosition => _vitalityOrbRig != null ? _vitalityOrbRig.Position : Vector2.zero;
+        public bool IsPersistentDawnGlowVisible => _dawnExitGlowRig != null && _dawnExitGlowRig.IsVisible;
         public bool CorpseRimFlickerTriggered => _corpseRimFlickerTriggered;
         public double Phase2LoopStartDsp => _phase2LoopStartDsp;
         public double Phase2OverdriveFadeStartDsp => _phase2OverdriveFadeStartDsp;
@@ -357,6 +359,8 @@ namespace DeadCells.BossDeath
             AbortAndCleanup();
             _vitalityOrbRig?.Dispose();
             _vitalityOrbRig = null;
+            _dawnExitGlowRig?.Dispose();
+            _dawnExitGlowRig = null;
         }
 
         public void Configure(
@@ -654,17 +658,21 @@ namespace DeadCells.BossDeath
             Vector2 orbPos = VitalityRemnantOrbPosition;
             HideVitalityRemnantOrb();
 
-            int flaskRefill = _phase2Data != null
-                ? _phase2Data.BetweenPhaseFlaskRefill
+            BossDeathPhase2Data p2Data = ResolvePhase2Data();
+            int flaskRefill = p2Data != null
+                ? Mathf.Max(0, p2Data.BetweenPhaseFlaskRefill)
                 : DefaultBetweenPhaseFlaskRefill;
-            _player.Flasks?.RefillCharges(flaskRefill);
+            if (flaskRefill > 0)
+            {
+                _player.Flasks?.RefillCharges(flaskRefill);
+            }
 
+            float healRatio = p2Data != null
+                ? Mathf.Clamp01(p2Data.BetweenPhaseHealRatio)
+                : DefaultBetweenPhaseHealRatio;
             if (_player.Health != null && _player.Health.IsAlive)
             {
-                float healRatio = _phase2Data != null
-                    ? _phase2Data.BetweenPhaseHealRatio
-                    : DefaultBetweenPhaseHealRatio;
-                int healAmount = Mathf.RoundToInt(_player.Health.Max * Mathf.Max(0f, healRatio));
+                int healAmount = Mathf.RoundToInt(_player.Health.Max * healRatio);
                 if (healAmount > 0)
                 {
                     _player.Health.Heal(healAmount);
@@ -675,10 +683,10 @@ namespace DeadCells.BossDeath
 
             float pan = CombatAudioHub.ComputeWorldPan(orbPos != Vector2.zero ? (Vector3)orbPos : _player.transform.position);
             CombatAudioHub.TryPlay(SfxId.ChestHeal, 0.90f, pan);
-            if (_phase2Data != null && _phase2Data.Audio.ShardShatterSfx != null)
+            if (p2Data != null && p2Data.Audio.ShardShatterSfx != null)
             {
                 CombatAudioHub.PlayClip(
-                    _phase2Data.Audio.ShardShatterSfx,
+                    p2Data.Audio.ShardShatterSfx,
                     volume: 0.65f,
                     pitchJitter: 0.04f,
                     panStereo: pan,
@@ -687,17 +695,18 @@ namespace DeadCells.BossDeath
                     pitchBase: 1.15f);
             }
 
+            int healPercent = Mathf.RoundToInt(healRatio * 100f);
             AudioSettingsService.EmitCaption(
                 "sfx_boss2_vitality_remnant",
-                "[Thu hồi Tinh Khí — +2 Bình Máu]",
+                FormatVitalityRemnantCaption(flaskRefill, healPercent),
                 AudioBus.SfxGameplay,
                 AudioPriority.High,
                 pan);
 
-            if (_vfxSpawner != null && _phase2Data != null && _phase2Data.Vfx.LightningSparksVfx != null)
+            if (_vfxSpawner != null && p2Data != null && p2Data.Vfx.LightningSparksVfx != null)
             {
                 Vector2 vfxPos = orbPos != Vector2.zero ? orbPos : (Vector2)_player.transform.position + new Vector2(0f, 0.9f);
-                PooledVfx burst = _vfxSpawner.PlayHandle(_phase2Data.Vfx.LightningSparksVfx, vfxPos, flipX: false, scale: 0.95f);
+                PooledVfx burst = _vfxSpawner.PlayHandle(p2Data.Vfx.LightningSparksVfx, vfxPos, flipX: false, scale: 0.95f);
                 burst?.SetTintOverride(VitalityOrbLightColor);
             }
 
@@ -758,6 +767,7 @@ namespace DeadCells.BossDeath
             IsExitUnlocked = false;
             _distantStormTimer = 0f;
             HideVitalityRemnantOrb();
+            HidePersistentDawnExitGlow();
             ResetCorpseRimFlickerState(restoreLight: true);
 
             CancelAndDisposeSequenceCts();
@@ -1194,6 +1204,11 @@ namespace DeadCells.BossDeath
                 {
                     if (finalPhase is DeathPhase2Controller phase2Final && phase2Final.TrueDefeatState != null)
                     {
+                        if (phase2Final.Context != null && _defeatLightningFx != null && phase2Final.Context.DefeatLightningFx == null)
+                        {
+                            phase2Final.Context.DefeatLightningFx = _defeatLightningFx;
+                        }
+
                         phase2Final.TrueDefeatState.PlayVo = PlayVoWithDuckAndCaption;
                         phase2Final.TrueDefeatState.UnlockTrueVictoryExit = UnlockTrueVictoryExit;
                         phase2Final.TrueDefeatState.StopCutsceneAudioAndVo = StopCutsceneAudioAndReleaseVoDuck;
@@ -1208,6 +1223,11 @@ namespace DeadCells.BossDeath
                 }
 
                 ct.ThrowIfCancellationRequested();
+
+                if (!_isAborted && finalPhase is DeathPhase2Controller)
+                {
+                    ShowPersistentDawnExitGlow();
+                }
 
                 bool alreadyRestoredDawn = finalPhase is DeathPhase2Controller p2Done &&
                                            p2Done.TrueDefeatState != null &&
@@ -1341,6 +1361,7 @@ namespace DeadCells.BossDeath
             IsVitalityRemnantAvailable = false;
             VitalityRemnantCollected = false;
             HideVitalityRemnantOrb();
+            HidePersistentDawnExitGlow();
             ResetCorpseRimFlickerState(restoreLight: true);
             DisarmPhase2AmbushTrigger();
             LockBossDoor();
@@ -2660,12 +2681,75 @@ namespace DeadCells.BossDeath
                 _vitalityRemnantRenderer,
                 _vitalityRemnantLight,
                 _vitalityRemnantCollider);
-            _vitalityOrbRig.Spawn(new Vector2(spawnX, spawnY), _phase2Data, transform);
+            _vitalityOrbRig.Spawn(new Vector2(spawnX, spawnY), ResolvePhase2Data(), transform);
         }
 
         private void HideVitalityRemnantOrb()
         {
             _vitalityOrbRig?.Hide();
+        }
+
+        private BossDeathPhase2Data ResolvePhase2Data()
+        {
+            if (_phase2Data != null)
+            {
+                return _phase2Data;
+            }
+
+            for (int i = 0; i < _phases.Count; i++)
+            {
+                if (_phases[i] is DeathPhase2Controller p2 && p2.Context?.Data != null)
+                {
+                    return p2.Context.Data;
+                }
+            }
+
+            return null;
+        }
+
+        private static string FormatVitalityRemnantCaption(int flaskRefill, int healPercent)
+        {
+            if (flaskRefill > 0 && healPercent > 0)
+            {
+                return $"[Thu hồi Tinh Khí — +{flaskRefill} Bình Máu, +{healPercent}% HP]";
+            }
+
+            if (flaskRefill > 0)
+            {
+                return $"[Thu hồi Tinh Khí — +{flaskRefill} Bình Máu]";
+            }
+
+            if (healPercent > 0)
+            {
+                return $"[Thu hồi Tinh Khí — +{healPercent}% HP]";
+            }
+
+            return "[Thu hồi Tinh Khí]";
+        }
+
+        private void ShowPersistentDawnExitGlow()
+        {
+            float floorY = _bounds != null ? _bounds.FloorY : 0f;
+            float rightX = _bounds != null ? _bounds.ArenaRightX : 12.75f;
+            BossDeathPhase2Data p2Data = ResolvePhase2Data();
+            Material lineMat = p2Data?.Vfx?.AdditiveMaterial;
+            if (lineMat == null && _defeatLightningFx != null && _defeatLightningFx.PrimaryBolt != null)
+            {
+                lineMat = _defeatLightningFx.PrimaryBolt.sharedMaterial;
+            }
+
+            if (lineMat == null)
+            {
+                lineMat = p2Data?.Vfx?.FxAlphaMaterial;
+            }
+
+            _dawnExitGlowRig ??= new DawnExitGlowRig(transform, lineMat);
+            _dawnExitGlowRig.Show(new Vector2(rightX + 5.8f, floorY), floorY, Phase2TrueDefeatSequence.PersistentDawnGlowAlpha);
+        }
+
+        private void HidePersistentDawnExitGlow()
+        {
+            _dawnExitGlowRig?.HideAll();
         }
 
         private void TickVitalityRemnantOrb(float unscaledDt)
@@ -2682,7 +2766,7 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            if (_vitalityOrbRig.Tick(unscaledDt, _player, _phase2Data))
+            if (_vitalityOrbRig.Tick(unscaledDt, _player, ResolvePhase2Data()))
             {
                 TryCollectVitalityRemnant();
             }
@@ -2891,6 +2975,141 @@ namespace DeadCells.BossDeath
                 if (_root != null)
                 {
                     _root.position = new Vector3(_currentPosition.x, _currentPosition.y, 0f);
+                }
+            }
+        }
+
+        private sealed class DawnExitGlowRig
+        {
+            private const int ShaftCount = 3;
+            private static readonly float[] RayXOffsets = { -4.4f, -1.8f, 0.5f };
+            private static readonly float[] RayTopWidths = { 1.8f, 2.5f, 1.6f };
+            private static readonly float[] RayBotWidths = { 3.2f, 4.4f, 2.8f };
+            private static readonly float[] RayAlphas = { 0.24f, 0.34f, 0.24f };
+            private static readonly Color DawnMoonRayColor = new Color32(214, 238, 255, 255);
+            private static readonly Color DawnGoldRayColor = new Color32(255, 232, 176, 255);
+
+            private GameObject _root;
+            private readonly LineRenderer[] _shafts = new LineRenderer[ShaftCount];
+            private Light2D _exitLight;
+
+            public bool IsVisible { get; private set; }
+
+            public DawnExitGlowRig(Transform parent, Material lineMat)
+            {
+                _root = new GameObject("__Phase2DawnExitGlow");
+                if (parent != null)
+                {
+                    _root.transform.SetParent(parent, false);
+                }
+
+                for (int i = 0; i < ShaftCount; i++)
+                {
+                    var shaftGo = new GameObject($"DawnPersistentRayShaft_{i}");
+                    shaftGo.transform.SetParent(_root.transform, false);
+                    LineRenderer lr = shaftGo.AddComponent<LineRenderer>();
+                    lr.useWorldSpace = true;
+                    lr.loop = false;
+                    lr.numCapVertices = 0;
+                    lr.numCornerVertices = 0;
+                    lr.sortingLayerName = "VFX";
+                    lr.sortingOrder = 12 + i;
+                    if (lineMat != null)
+                    {
+                        lr.sharedMaterial = lineMat;
+                    }
+
+                    lr.enabled = false;
+                    _shafts[i] = lr;
+                }
+
+                var lightGo = new GameObject("DawnPersistentExitLight");
+                lightGo.transform.SetParent(_root.transform, false);
+                _exitLight = lightGo.AddComponent<Light2D>();
+                _exitLight.lightType = Light2D.LightType.Point;
+                _exitLight.color = Color.Lerp(DawnMoonRayColor, DawnGoldRayColor, 0.65f);
+                _exitLight.intensity = 0f;
+                _exitLight.pointLightInnerRadius = 2.2f;
+                _exitLight.pointLightOuterRadius = 8.5f;
+                _exitLight.enabled = false;
+            }
+
+            public void Show(Vector2 exitBasePos, float floorY, float alphaScale)
+            {
+                if (_root == null)
+                {
+                    return;
+                }
+
+                float baseAlpha = Mathf.Clamp01(alphaScale);
+                bool show = baseAlpha > 0.01f;
+                IsVisible = show;
+
+                for (int i = 0; i < ShaftCount; i++)
+                {
+                    LineRenderer lr = _shafts[i];
+                    if (lr == null) continue;
+                    lr.enabled = show;
+                    if (!show) continue;
+
+                    float scaleW = 1.15f;
+                    float baseX = exitBasePos.x + RayXOffsets[i];
+                    lr.positionCount = 2;
+                    lr.SetPosition(0, new Vector3(baseX - 4.4f, floorY + 14.5f, 0f));
+                    lr.SetPosition(1, new Vector3(baseX, floorY + 0.1f, 0f));
+                    lr.startWidth = RayTopWidths[i] * scaleW;
+                    lr.endWidth = RayBotWidths[i] * scaleW;
+                    Color rayColor = i == 2 ? DawnGoldRayColor : Color.Lerp(DawnMoonRayColor, DawnGoldRayColor, 0.35f + i * 0.25f);
+                    lr.startColor = new Color(rayColor.r, rayColor.g, rayColor.b, 0.04f * baseAlpha);
+                    lr.endColor = new Color(rayColor.r, rayColor.g, rayColor.b, RayAlphas[i] * baseAlpha);
+                }
+
+                if (_exitLight != null)
+                {
+                    _exitLight.enabled = show;
+                    if (show)
+                    {
+                        _exitLight.transform.position = new Vector3(exitBasePos.x - 1.2f, floorY + 2.4f, 0f);
+                        _exitLight.color = Color.Lerp(DawnMoonRayColor, DawnGoldRayColor, 0.65f);
+                        _exitLight.intensity = 1.85f * baseAlpha;
+                    }
+                }
+            }
+
+            public void HideAll()
+            {
+                IsVisible = false;
+                for (int i = 0; i < _shafts.Length; i++)
+                {
+                    if (_shafts[i] != null)
+                    {
+                        _shafts[i].enabled = false;
+                    }
+                }
+
+                if (_exitLight != null)
+                {
+                    _exitLight.intensity = 0f;
+                    _exitLight.enabled = false;
+                }
+            }
+
+            public void Dispose()
+            {
+                HideAll();
+                if (_root != null)
+                {
+                    if (Application.isPlaying)
+                    {
+                        UnityEngine.Object.Destroy(_root);
+                    }
+                    else
+                    {
+                        UnityEngine.Object.DestroyImmediate(_root);
+                    }
+
+                    _root = null;
+                    _exitLight = null;
                 }
             }
         }
