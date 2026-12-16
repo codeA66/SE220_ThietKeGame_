@@ -2396,6 +2396,14 @@ namespace DeadCells.BossDeath.Editor
         }
 
         /// <summary>
+        /// Parses a JSON object using the zero-dependency RFC-8259 MiniJsonParser.
+        /// </summary>
+        internal static Dictionary<string, object> ParseJsonObject(string json)
+        {
+            return MiniJsonParser.Parse(json) as Dictionary<string, object>;
+        }
+
+        /// <summary>
         /// Zero-dependency RFC-8259 JSON parser for Editor-time CDB &amp; Adele_tracks dictionary deserialization.
         /// </summary>
         private static class MiniJsonParser
