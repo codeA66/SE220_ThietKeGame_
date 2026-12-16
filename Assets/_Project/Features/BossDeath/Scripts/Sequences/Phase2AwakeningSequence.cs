@@ -34,8 +34,6 @@ namespace DeadCells.BossDeath
         private const float SyncStepFallbackSeconds = 0.05f;
         private const float DefaultBaseOrthoSize = 7.0f;
         private const float TitleEntranceStartScale = 1.06f;
-        private const float AwakeningGlobalIntensity = 0.62f;
-        private const float Stage2AGlobalIntensity = 0.66f;
         private const float AwakeningFlashAlpha = 0.30f;
         private const float AwakeningFlashDuration = 0.18f;
 
@@ -47,24 +45,6 @@ namespace DeadCells.BossDeath
         private static readonly Color InterludeBrazier = new Color32(178, 128, 86, 255);
         private static readonly Color InterludeParallaxMidTint = new Color32(138, 158, 194, 255);
         private static readonly Color InterludeGroundMistTint = new Color32(124, 148, 180, 215);
-
-        private static readonly Color AwakeningSkyTint = new Color32(220, 74, 136, 255);
-        private static readonly Color AwakeningSkyWash = new Color32(34, 16, 36, 232);          // Plum-void wash, crushed_shadow <= 62%
-        private static readonly Color AwakeningFog = new Color32(172, 46, 118, 175);
-        private static readonly Color AwakeningGlobal = new Color32(230, 168, 184, 255);
-        private static readonly Color AwakeningBrazier = new Color32(246, 159, 0, 255);
-        private static readonly Color AwakeningMoonKeyTint = new Color32(246, 159, 0, 255);     // #F69F00 MoonKey
-        private static readonly Color AwakeningParallaxMidTint = new Color32(184, 96, 138, 255);
-        private static readonly Color AwakeningGroundMistTint = new Color32(214, 138, 154, 245);
-
-        private static readonly Color Stage2ASkyTint = new Color32(236, 72, 108, 255);
-        private static readonly Color Stage2ASkyWash = new Color32(38, 20, 32, 216);            // #261420 blood-eclipse wine
-        private static readonly Color Stage2AFog = new Color32(176, 42, 88, 180);
-        private static readonly Color Stage2AGlobal = new Color32(204, 134, 150, 255);
-        private static readonly Color Stage2ABrazier = new Color32(246, 159, 0, 255);
-        private static readonly Color Stage2AMoonRayTint = new Color32(234, 138, 144, 255);
-        private static readonly Color Stage2AParallaxMidTint = new Color32(176, 94, 124, 255);
-        private static readonly Color Stage2AGroundMistTint = new Color32(174, 92, 118, 215);
 
         private static readonly Color EclipseBarFillColor = new Color32(209, 47, 63, 255);      // #D12F3F
         private static readonly Color EclipseBarTrailColor = new Color32(217, 167, 74, 255);    // #D9A74A
@@ -347,19 +327,22 @@ namespace DeadCells.BossDeath
 
                             settings.Phase1Controller?.Context?.Animator?.SetDissolve(eased, 0.35f);
                             _runtimeFx?.UpdateLevitationTethers(corpseOrigin, pos, floorY, progress);
+                            var awakenPal = Phase2AtmospherePalettes.Awakening;
                             settings.SkyRig?.SetAtmosphere(
-                                Mathf.Lerp(0.55f, 1.80f, eased),
-                                Color.Lerp(InterludeSkyTint, AwakeningSkyTint, eased),
-                                Color.Lerp(InterludeSkyWash, AwakeningSkyWash, eased),
-                                Color.Lerp(InterludeFog, AwakeningFog, eased),
-                                Color.Lerp(InterludeGlobal, AwakeningGlobal, eased),
-                                AwakeningGlobalIntensity,
-                                Color.Lerp(InterludeBrazier, AwakeningBrazier, eased),
+                                Mathf.Lerp(0.55f, awakenPal.SpeedMultiplier, eased),
+                                Color.Lerp(InterludeSkyTint, awakenPal.VortexTint, eased),
+                                Color.Lerp(InterludeSkyWash, awakenPal.SkyWashColor, eased),
+                                Color.Lerp(InterludeFog, awakenPal.FogColor, eased),
+                                Color.Lerp(InterludeGlobal, awakenPal.GlobalLightColor, eased),
+                                Mathf.Lerp(0.62f, awakenPal.GlobalLightIntensity, eased),
+                                Color.Lerp(InterludeBrazier, awakenPal.BrazierColor, eased),
                                 Mathf.Lerp(0.30f, 1.00f, eased),
-                                Color.Lerp(InterludeGlobal, AwakeningMoonKeyTint, eased),
-                                Color.Lerp(InterludeParallaxMidTint, AwakeningParallaxMidTint, eased),
-                                Color.Lerp(InterludeGroundMistTint, AwakeningGroundMistTint, eased),
-                                suppressPhase1BurstFx: true);
+                                Color.Lerp(InterludeGlobal, awakenPal.MoonKeyColor, eased),
+                                Color.Lerp(InterludeParallaxMidTint, awakenPal.ParallaxMidTint, eased),
+                                Color.Lerp(InterludeGroundMistTint, awakenPal.GroundMistTint, eased),
+                                suppressPhase1BurstFx: true,
+                                moonKeyIntensityOverride: Mathf.Lerp(0.85f, awakenPal.MoonKeyIntensity, eased),
+                                moonKeyColorOverride: Color.Lerp(InterludeGlobal, awakenPal.MoonKeyColor, eased));
                         });
                 }
 
@@ -378,19 +361,7 @@ namespace DeadCells.BossDeath
                 // soft flash #FFF2D1 a=0.30 / 0.18s; StartMusicOnce(skipIntro: false) (2.75 + 0.05 + 3.200 = 6.000s!) THEN SwapArenaAmbience(EclipseStormAmbience)
                 if (!WasSkipped)
                 {
-                    settings.SkyRig?.SetAtmosphere(
-                        1.80f,
-                        AwakeningSkyTint,
-                        AwakeningSkyWash,
-                        AwakeningFog,
-                        AwakeningGlobal,
-                        AwakeningGlobalIntensity,
-                        AwakeningBrazier,
-                        1.00f,
-                        AwakeningMoonKeyTint,
-                        AwakeningParallaxMidTint,
-                        AwakeningGroundMistTint,
-                        suppressPhase1BurstFx: true);
+                    Phase2AtmospherePalettes.Awakening.ApplyTo(settings.SkyRig, suppressPhase1BurstFx: true);
                     HidePhase1Corpse(settings, floorY);
                     ShowPhase2AtAnchor(settings, awakenAnchor, dissolve: 1f, applyStageVisuals: false, enableStage2ALights: true);
                     settings.Phase2Controller?.Context?.Animator?.PlayState("p2_awaken", 1f);
@@ -517,19 +488,10 @@ namespace DeadCells.BossDeath
                             settings.BossHealthBarHud?.SetRefillFraction(easedRefill);
 
                             // Settle Awakening sky into Stage 2A blood-eclipse wine across E5 (preserve 1.80x vortex contract)
-                            settings.SkyRig?.SetAtmosphere(
-                                1.80f,
-                                Color.Lerp(AwakeningSkyTint, Stage2ASkyTint, easedRefill),
-                                Color.Lerp(AwakeningSkyWash, Stage2ASkyWash, easedRefill),
-                                Color.Lerp(AwakeningFog, Stage2AFog, easedRefill),
-                                Color.Lerp(AwakeningGlobal, Stage2AGlobal, easedRefill),
-                                Mathf.Lerp(AwakeningGlobalIntensity, Stage2AGlobalIntensity, easedRefill),
-                                Color.Lerp(AwakeningBrazier, Stage2ABrazier, easedRefill),
-                                Mathf.Lerp(1.00f, 0.36f, easedRefill),
-                                Color.Lerp(AwakeningMoonKeyTint, Stage2AMoonRayTint, easedRefill),
-                                Color.Lerp(AwakeningParallaxMidTint, Stage2AParallaxMidTint, easedRefill),
-                                Color.Lerp(AwakeningGroundMistTint, Stage2AGroundMistTint, easedRefill),
-                                suppressPhase1BurstFx: true);
+                            Phase2AtmospherePalettes.BeatPalette.Lerp(
+                                Phase2AtmospherePalettes.Awakening,
+                                Phase2AtmospherePalettes.Stage2A,
+                                easedRefill).ApplyTo(settings.SkyRig, suppressPhase1BurstFx: true);
                         });
                 }
 
@@ -654,19 +616,7 @@ namespace DeadCells.BossDeath
             HidePhase1Corpse(settings, floorY);
             ShowPhase2AtAnchor(settings, combatAnchor, dissolve: 0f);
             CloseWallsAndDoor(settings, animateWalls: false);
-            settings.SkyRig?.SetAtmosphere(
-                1.80f,
-                Stage2ASkyTint,
-                Stage2ASkyWash,
-                Stage2AFog,
-                Stage2AGlobal,
-                Stage2AGlobalIntensity,
-                Stage2ABrazier,
-                0.34f,
-                Stage2AMoonRayTint,
-                Stage2AParallaxMidTint,
-                Stage2AGroundMistTint,
-                suppressPhase1BurstFx: true);
+            Phase2AtmospherePalettes.Stage2A.ApplyTo(settings.SkyRig, suppressPhase1BurstFx: true);
             settings.DefeatLightningFx?.ClearImmediate();
             settings.ScreenFlashOverlay?.ClearImmediate();
             settings.Letterbox?.ResetImmediate();
@@ -1022,7 +972,7 @@ namespace DeadCells.BossDeath
                     if (ctx.BossCoreLight != null)
                     {
                         ctx.BossCoreLight.enabled = true;
-                        ctx.BossCoreLight.color = data != null ? data.Vfx.CoreColorStage2A : AwakeningMoonKeyTint;
+                        ctx.BossCoreLight.color = data != null ? data.Vfx.CoreColorStage2A : Phase2AtmospherePalettes.Awakening.MoonKeyColor;
                         ctx.BossCoreLight.intensity = 1.25f;
                     }
                 }

@@ -50,24 +50,6 @@ namespace DeadCells.BossDeath
         private const float MaxUltiDarknessVeilAlpha = 0.28f;
         private const float CombatHitStopCooldownSeconds = 0.25f;
 
-        // Pure Stage 2A/2B Crimson-Gold Eclipse color script (clean neutral-white-ramp RGB, zero olive/green bleed)
-        private static readonly Color Stage2ASkyTint = new Color32(236, 78, 108, 255);
-        private static readonly Color Stage2ASkyWash = new Color32(38, 20, 32, 136);       // #261420
-        private static readonly Color Stage2AFog = new Color32(98, 34, 56, 215);           // #622238
-        private static readonly Color Stage2AGlobal = new Color32(224, 164, 174, 255);
-        private static readonly Color Stage2ABrazier = new Color32(246, 159, 0, 255);
-        private static readonly Color Stage2AMoonRayTint = new Color32(238, 134, 150, 255);
-        private static readonly Color Stage2AParallaxMidTint = new Color32(174, 92, 126, 255);
-        private static readonly Color Stage2AGroundMistTint = new Color32(156, 44, 68, 185);
-        private static readonly Color Stage2BSkyTint = new Color32(252, 68, 76, 255);
-        private static readonly Color Stage2BSkyWash = new Color32(54, 16, 28, 124);       // #36101C
-        private static readonly Color Stage2BFog = new Color32(124, 26, 42, 224);          // #7C1A2A
-        private static readonly Color Stage2BGlobal = new Color32(236, 156, 150, 255);
-        private static readonly Color Stage2BBrazier = new Color32(255, 136, 42, 255);
-        private static readonly Color Stage2BMoonRayTint = new Color32(252, 136, 106, 255);
-        private static readonly Color Stage2BParallaxMidTint = new Color32(198, 78, 88, 255);
-        private static readonly Color Stage2BGroundMistTint = new Color32(182, 38, 52, 195);
-
         private static readonly string[] Phase1SkyBurstFxNames =
         {
             "DeathArena_fogFX",
@@ -363,35 +345,11 @@ namespace DeadCells.BossDeath
             {
                 if (is2B)
                 {
-                    SkyRig.SetAtmosphere(
-                        2.30f,
-                        Stage2BSkyTint,
-                        Stage2BSkyWash,
-                        Stage2BFog,
-                        Stage2BGlobal,
-                        0.72f,
-                        Stage2BBrazier,
-                        0.38f,
-                        Stage2BMoonRayTint,
-                        Stage2BParallaxMidTint,
-                        Stage2BGroundMistTint,
-                        suppressPhase1BurstFx: true);
+                    Phase2AtmospherePalettes.Stage2B.ApplyTo(SkyRig, suppressPhase1BurstFx: true);
                 }
                 else
                 {
-                    SkyRig.SetAtmosphere(
-                        1.80f,
-                        Stage2ASkyTint,
-                        Stage2ASkyWash,
-                        Stage2AFog,
-                        Stage2AGlobal,
-                        0.68f,
-                        Stage2ABrazier,
-                        0.34f,
-                        Stage2AMoonRayTint,
-                        Stage2AParallaxMidTint,
-                        Stage2AGroundMistTint,
-                        suppressPhase1BurstFx: true);
+                    Phase2AtmospherePalettes.Stage2A.ApplyTo(SkyRig, suppressPhase1BurstFx: true);
                 }
             }
 

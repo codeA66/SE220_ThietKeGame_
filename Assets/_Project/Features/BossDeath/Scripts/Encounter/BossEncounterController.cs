@@ -2390,6 +2390,11 @@ namespace DeadCells.BossDeath
             {
                 _bossHealthBarHud.SetVisible(false, immediate: true);
             }
+
+            if (_playerInput != null && !CanRestoreLivePlayerHudAndControl())
+            {
+                _playerInput.enabled = false;
+            }
         }
 
         private void OnRunDefeated() => AbortAndCleanup();

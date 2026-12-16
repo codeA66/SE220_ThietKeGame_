@@ -80,7 +80,15 @@ namespace DeadCells.Player
         private void OnEnable()
         {
             if (_actions != null)
-                _actions.FindActionMap("Player")?.Enable();
+            {
+                InputActionMap map = _actions.FindActionMap("Player");
+                if (map != null)
+                {
+                    if (map.enabled)
+                        map.Disable();
+                    map.Enable();
+                }
+            }
         }
 
         private void OnDisable()

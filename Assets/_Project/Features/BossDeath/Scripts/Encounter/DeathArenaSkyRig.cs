@@ -727,49 +727,49 @@ namespace DeadCells.BossDeath
         public static readonly Color AwakeningFlashColor = new Color32(255, 242, 209, 77); // #FFF2D1 a=0.30
 
         public static readonly BeatPalette Awakening = new BeatPalette(
-            speedMultiplier: 1.45f,
-            vortexTint: new Color32(220, 74, 136, 255),
-            skyWashColor: new Color32(34, 16, 36, 215),        // #221024
-            fogColor: new Color32(110, 36, 72, 185),           // #6E2448
-            globalLightColor: new Color32(230, 168, 184, 255), // #E6A8B8
-            globalLightIntensity: 0.62f,
+            speedMultiplier: 1.80f,
+            vortexTint: new Color32(236, 94, 154, 255),
+            skyWashColor: new Color32(58, 30, 62, 185),        // #3A1E3E — rich nocturnal plum above black crush
+            fogColor: new Color32(150, 58, 106, 195),          // #963A6A
+            globalLightColor: new Color32(240, 186, 202, 255), // #F0BACA
+            globalLightIntensity: 0.80f,
             brazierColor: new Color32(246, 159, 0, 255),       // #F69F00
-            moonRayAlpha: 0.36f,
-            moonRayTint: new Color32(242, 182, 156, 255),      // #F2B69C
-            parallaxMidTint: new Color32(184, 96, 138, 255),   // #B8608A
-            groundMistTint: new Color32(164, 58, 94, 195),     // #A43A5E
-            moonKeyIntensity: 1.15f,
+            moonRayAlpha: 0.46f,
+            moonRayTint: new Color32(248, 196, 172, 255),      // #F8C4AC
+            parallaxMidTint: new Color32(210, 124, 166, 255),  // #D27CA6
+            groundMistTint: new Color32(198, 92, 128, 215),    // #C65C80
+            moonKeyIntensity: 1.22f,
             moonKeyColor: new Color32(246, 159, 0, 255));      // #F69F00
 
         public static readonly BeatPalette Stage2A = new BeatPalette(
             speedMultiplier: 1.80f,
-            vortexTint: new Color32(236, 72, 108, 255),
-            skyWashColor: new Color32(38, 20, 32, 210),        // #261420
-            fogColor: new Color32(98, 34, 56, 185),            // #622238
-            globalLightColor: new Color32(224, 164, 174, 255), // #E0A4AE
-            globalLightIntensity: 0.68f,
+            vortexTint: new Color32(246, 96, 134, 255),
+            skyWashColor: new Color32(68, 38, 60, 182),        // #44263C — storm violet-crimson above black crush
+            fogColor: new Color32(154, 62, 100, 200),          // #9A3E64
+            globalLightColor: new Color32(238, 188, 198, 255), // #EEBCC6
+            globalLightIntensity: 0.90f,
             brazierColor: new Color32(246, 159, 0, 255),       // #F69F00
-            moonRayAlpha: 0.34f,
-            moonRayTint: new Color32(234, 138, 144, 255),      // #EA8A90
-            parallaxMidTint: new Color32(176, 94, 124, 255),   // #B05E7C
-            groundMistTint: new Color32(156, 44, 68, 185),     // #9C2C44
-            moonKeyIntensity: 0.85f,
-            moonKeyColor: new Color32(242, 166, 150, 255));
+            moonRayAlpha: 0.48f,
+            moonRayTint: new Color32(246, 168, 174, 255),      // #F6A8AE
+            parallaxMidTint: new Color32(218, 136, 170, 255),  // #DA88AA
+            groundMistTint: new Color32(196, 86, 114, 200),    // #C45672
+            moonKeyIntensity: 1.08f,
+            moonKeyColor: new Color32(248, 186, 172, 255));
 
         public static readonly BeatPalette Stage2B = new BeatPalette(
             speedMultiplier: 2.30f,
-            vortexTint: new Color32(255, 84, 88, 255),
-            skyWashColor: new Color32(54, 16, 28, 215),        // #36101C
-            fogColor: new Color32(124, 26, 42, 195),           // #7C1A2A
-            globalLightColor: new Color32(236, 156, 150, 255), // #EC9C96
-            globalLightIntensity: 0.72f,
-            brazierColor: new Color32(255, 136, 42, 255),      // #FF882A
-            moonRayAlpha: 0.38f,
-            moonRayTint: new Color32(255, 154, 114, 255),      // #FF9A72
-            parallaxMidTint: new Color32(208, 94, 100, 255),   // #D05E64
-            groundMistTint: new Color32(182, 38, 52, 195),     // #B62634
-            moonKeyIntensity: 0.95f,
-            moonKeyColor: new Color32(255, 164, 118, 255));
+            vortexTint: new Color32(255, 108, 112, 255),
+            skyWashColor: new Color32(82, 30, 48, 188),        // #521E30 — molten blood-eclipse above black crush
+            fogColor: new Color32(168, 52, 74, 205),           // #A8344A
+            globalLightColor: new Color32(246, 178, 172, 255), // #F6B2AC
+            globalLightIntensity: 0.92f,
+            brazierColor: new Color32(255, 146, 52, 255),      // #FF9234
+            moonRayAlpha: 0.52f,
+            moonRayTint: new Color32(255, 176, 138, 255),      // #FFB08A
+            parallaxMidTint: new Color32(236, 134, 140, 255),  // #EC868C
+            groundMistTint: new Color32(212, 70, 86, 205),     // #D44656
+            moonKeyIntensity: 1.18f,
+            moonKeyColor: new Color32(255, 182, 138, 255));
 
         public static readonly BeatPalette ShatterWarm = new BeatPalette(
             speedMultiplier: 1.45f,

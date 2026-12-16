@@ -27,7 +27,7 @@ namespace DeadCells.BossDeath.Tests.Play
     /// Executes live Start()/Update()/Animator/Light2D/PostProcessing/PlayerHUD pipelines and
     /// captures 4 authentic 1280x720 Play Mode QA screenshots under production/qa/evidence/story-boss-death-phase1/.
     /// </summary>
-    public sealed class DeathArenaPlayModeQaTests
+    public sealed class DeathArenaPlayModeQaTests : InputTestFixture
     {
         private const int CaptureWidth = 1280;
         private const int CaptureHeight = 720;
@@ -38,8 +38,19 @@ namespace DeadCells.BossDeath.Tests.Play
 
         private readonly List<GameObject> _tempSpawned = new List<GameObject>();
 
+        public override void Setup()
+        {
+            base.Setup();
+        }
+
+        public override void TearDown()
+        {
+            Time.timeScale = 1f;
+            base.TearDown();
+        }
+
         [UnityTearDown]
-        public IEnumerator TearDown()
+        public IEnumerator CleanupAfterPlayModeTest()
         {
             for (int i = _tempSpawned.Count - 1; i >= 0; i--)
             {
@@ -50,6 +61,15 @@ namespace DeadCells.BossDeath.Tests.Play
             }
 
             _tempSpawned.Clear();
+            foreach (PlayerInputReader reader in UnityEngine.Object.FindObjectsByType<PlayerInputReader>(FindObjectsInactive.Include))
+            {
+                if (reader != null)
+                {
+                    reader.SetSkipHeldForTests(false);
+                    reader.enabled = false;
+                }
+            }
+
             MenuPauseState.ResetForDomainReload();
             AudioSettingsService.SetVoDuckNormalized(0f);
             Time.timeScale = 1f;
@@ -1645,8 +1665,6 @@ namespace DeadCells.BossDeath.Tests.Play
         [UnityTest]
         public IEnumerator DeathArena_SameFrameEscapeAtAmbushAndIntroTriggers_OpensPauseWithoutFiringCutscene_AndResumesCleanly()
         {
-            var inputFixture = new InputTestFixture();
-            inputFixture.Setup();
             PlayerInputReader playerInput = null;
             PauseMenuController pauseMenu = null;
 
@@ -1699,7 +1717,7 @@ namespace DeadCells.BossDeath.Tests.Play
                 // Part A: Same-frame Esc + RoomDeathTrigger entry -> Pause opens, Intro does NOT fire
                 PlacePlayerGrounded(player, new Vector3(bounds.RoomDeathTrigger.bounds.center.x, bounds.FloorY, 0f));
                 Physics2D.SyncTransforms();
-                inputFixture.Press(keyboard.escapeKey);
+                Press(keyboard.escapeKey);
                 yield return null;
 
                 Assert.IsTrue(pauseMenu.IsPaused, "Same-frame Esc at RoomDeathTrigger must open PauseMenu.");
@@ -1710,16 +1728,16 @@ namespace DeadCells.BossDeath.Tests.Play
                 Assert.IsFalse(encounter.IsSequenceRunning,
                     "Intro sequence must remain idle while menu-paused.");
 
-                inputFixture.Release(keyboard.escapeKey);
+                Release(keyboard.escapeKey);
                 yield return null;
                 yield return null;
                 Assert.IsTrue(pauseMenu.IsPaused);
                 Assert.IsFalse(encounter.EncounterStarted);
 
                 // Resume via real Esc -> Intro cutscene now launches cleanly
-                inputFixture.Press(keyboard.escapeKey);
+                Press(keyboard.escapeKey);
                 yield return null;
-                inputFixture.Release(keyboard.escapeKey);
+                Release(keyboard.escapeKey);
                 yield return null;
 
                 Assert.IsFalse(pauseMenu.IsPaused, "Second Esc press must close PauseMenu cleanly.");
@@ -1771,7 +1789,7 @@ namespace DeadCells.BossDeath.Tests.Play
                 // Part B: Same-frame Esc + crossing x = 10.60f ambush trigger -> Pause opens, Seq E does NOT fire
                 PlacePlayerGrounded(player, new Vector3(10.60f, bounds.FloorY, 0f));
                 Physics2D.SyncTransforms();
-                inputFixture.Press(keyboard.escapeKey);
+                Press(keyboard.escapeKey);
                 yield return null;
 
                 Assert.IsTrue(pauseMenu.IsPaused, "Same-frame Esc at x=10.60 ambush trigger must open PauseMenu.");
@@ -1782,7 +1800,7 @@ namespace DeadCells.BossDeath.Tests.Play
                 Assert.IsFalse(encounter.IsSequenceRunning,
                     "Sequence E must not start while menu-paused.");
 
-                inputFixture.Release(keyboard.escapeKey);
+                Release(keyboard.escapeKey);
                 yield return null;
                 yield return null;
                 Assert.IsTrue(pauseMenu.IsPaused);
@@ -1790,9 +1808,9 @@ namespace DeadCells.BossDeath.Tests.Play
                 Assert.IsFalse(encounter.IsSequenceRunning);
 
                 // Resume via real Esc -> Sequence E fires cleanly!
-                inputFixture.Press(keyboard.escapeKey);
+                Press(keyboard.escapeKey);
                 yield return null;
-                inputFixture.Release(keyboard.escapeKey);
+                Release(keyboard.escapeKey);
                 yield return null;
 
                 Assert.IsFalse(pauseMenu.IsPaused);
@@ -1819,7 +1837,14 @@ namespace DeadCells.BossDeath.Tests.Play
                     pauseMenu.Resume();
                 }
 
-                inputFixture.TearDown();
+                foreach (PlayerInputReader reader in UnityEngine.Object.FindObjectsByType<PlayerInputReader>(FindObjectsInactive.Include))
+                {
+                    if (reader != null)
+                    {
+                        reader.SetSkipHeldForTests(false);
+                        reader.enabled = false;
+                    }
+                }
             }
         }
 
