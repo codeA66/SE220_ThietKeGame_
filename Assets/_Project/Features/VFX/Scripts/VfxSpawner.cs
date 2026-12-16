@@ -13,9 +13,12 @@ namespace DeadCells.VFX
         [SerializeField] private VfxDefinition[] _prewarm;
 
         private readonly Dictionary<VfxDefinition, Stack<PooledVfx>> _pools = new();
+        private readonly List<PooledVfx> _active = new();
 
         private void Awake()
         {
+            if (_prewarm == null)
+                return;
             foreach (var definition in _prewarm)
             {
                 if (definition == null)
@@ -37,6 +40,39 @@ namespace DeadCells.VFX
             var pool = GetPool(definition);
             var vfx = pool.Count > 0 ? pool.Pop() : Create(definition);
             vfx.Play(position, flipX, angle, scale);
+            _active.Add(vfx);
+        }
+
+        /// <summary>
+        /// Plays an effect and returns its active PooledVfx handle so callers can attach, loop,
+        /// set velocity/speed/timebase, or cancel/release it cleanly.
+        /// </summary>
+        public PooledVfx PlayHandle(VfxDefinition definition, Vector2 position, bool flipX = false, float angle = 0f, float scale = 1f)
+        {
+            if (definition == null)
+                return null;
+            var pool = GetPool(definition);
+            var vfx = pool.Count > 0 ? pool.Pop() : Create(definition);
+            vfx.Play(new Vector3(position.x, position.y, 0f), flipX, angle, scale);
+            _active.Add(vfx);
+            return vfx;
+        }
+
+        /// <summary>
+        /// Cleanly stops and returns every active PooledVfx owned by this spawner to its pool.
+        /// </summary>
+        public void ReleaseAllActive()
+        {
+            while (_active.Count > 0)
+            {
+                int lastIndex = _active.Count - 1;
+                PooledVfx vfx = _active[lastIndex];
+                _active.RemoveAt(lastIndex);
+                if (vfx != null)
+                {
+                    vfx.StopAndRelease();
+                }
+            }
         }
 
         private Stack<PooledVfx> GetPool(VfxDefinition definition)
@@ -60,6 +96,10 @@ namespace DeadCells.VFX
             return vfx;
         }
 
-        private void Release(PooledVfx vfx) => GetPool(vfx.Definition).Push(vfx);
+        private void Release(PooledVfx vfx)
+        {
+            _active.Remove(vfx);
+            GetPool(vfx.Definition).Push(vfx);
+        }
     }
 }

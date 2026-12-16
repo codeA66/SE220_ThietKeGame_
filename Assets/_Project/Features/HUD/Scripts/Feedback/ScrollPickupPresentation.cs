@@ -14,6 +14,8 @@ namespace DeadCells.HUD
         private const float BreakAt = 0.36f;
         private const float BurstAt = 1.01f;
         private const float RevealDuration = 1.93f;
+        private const int BlurDownsampleFactor = 4;
+        private const int HorizontalBlurPassIndex = 1;
 
         [SerializeField] private SpriteRenderer _playerSprite;
         [SerializeField] private SpriteRenderer _pose;
@@ -36,7 +38,7 @@ namespace DeadCells.HUD
         [SerializeField] private AudioClip _power;
 
         private PowerScrollPickup _pickup;
-        private Texture2D _snapshot;
+        private Texture _snapshot;
         private bool _playerWasVisible;
         private bool _hudWasVisible;
         private bool _stripWasVisible;
@@ -84,13 +86,17 @@ namespace DeadCells.HUD
             }
 
             SetBars(0f);
+            ReleaseBlurredFrame();
             if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
             {
                 yield return new WaitForEndOfFrame();
-                _snapshot = ScreenCapture.CaptureScreenshotAsTexture();
+                CaptureBlurredFrame();
             }
-            _blur.texture = _snapshot;
-            _blur.enabled = _snapshot != null;
+            if (_blur != null)
+            {
+                _blur.texture = _snapshot;
+                _blur.enabled = _snapshot != null;
+            }
             RestoreHud();
         }
 
@@ -121,23 +127,76 @@ namespace DeadCells.HUD
                 _blur.enabled = false;
                 _blur.texture = null;
             }
-            if (_snapshot != null)
-                Destroy(_snapshot);
-            _snapshot = null;
+            ReleaseBlurredFrame();
         }
 
         private void OnDestroy()
         {
             if (_blur != null)
                 _blur.texture = null;
-            if (_snapshot != null)
+            ReleaseBlurredFrame();
+        }
+
+        private void CaptureBlurredFrame()
+        {
+            Camera cam = Camera.main;
+            if (cam == null)
+                return;
+
+            int width = Mathf.Max(1, Screen.width / BlurDownsampleFactor);
+            int height = Mathf.Max(1, Screen.height / BlurDownsampleFactor);
+
+            RenderTexture captureRt = RenderTexture.GetTemporary(width, height, 16, RenderTextureFormat.ARGB32);
+            captureRt.filterMode = FilterMode.Bilinear;
+            captureRt.wrapMode = TextureWrapMode.Clamp;
+
+            RenderTexture prevTarget = cam.targetTexture;
+            try
             {
-                if (Application.isPlaying)
-                    Destroy(_snapshot);
-                else
-                    DestroyImmediate(_snapshot);
-                _snapshot = null;
+                cam.targetTexture = captureRt;
+                cam.Render();
             }
+            finally
+            {
+                cam.targetTexture = prevTarget;
+            }
+
+            var blurredRt = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32)
+            {
+                name = "ScrollFocusBlur_Downsampled",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            blurredRt.Create();
+
+            Material blurMaterial = _blur != null ? _blur.material : null;
+            if (blurMaterial != null && blurMaterial.passCount > HorizontalBlurPassIndex)
+            {
+                // Pass 1 performs the horizontal 5-tap separable Gaussian pass; RawImage renders Pass 0 (vertical + tint).
+                Graphics.Blit(captureRt, blurredRt, blurMaterial, HorizontalBlurPassIndex);
+            }
+            else
+            {
+                Graphics.Blit(captureRt, blurredRt);
+            }
+
+            _snapshot = blurredRt;
+            RenderTexture.ReleaseTemporary(captureRt);
+        }
+
+        private void ReleaseBlurredFrame()
+        {
+            if (_snapshot == null)
+                return;
+
+            if (_snapshot is RenderTexture rt && rt.IsCreated())
+                rt.Release();
+
+            if (Application.isPlaying)
+                Destroy(_snapshot);
+            else
+                DestroyImmediate(_snapshot);
+            _snapshot = null;
         }
 
         public void Confirm(CombatStat stat)

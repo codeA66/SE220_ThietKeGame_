@@ -1,8 +1,13 @@
 using System;
 using DeadCells.Combat;
+using DeadCells.Core;
+using DeadCells.Core.Audio;
+using DeadCells.HUD;
 using DeadCells.Player;
+using DeadCells.RunFlow;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace DeadCells.NhaGiamGiengChuong
@@ -15,6 +20,11 @@ namespace DeadCells.NhaGiamGiengChuong
     [DisallowMultipleComponent]
     public sealed class PauseMenuController : MonoBehaviour
     {
+        private static readonly string[] AllowedSerifFallbacks = { "Georgia", "Palatino Linotype", "Cambria" };
+        private static bool s_sceneHookRegistered;
+        private static Font s_fallbackDisplayFont;
+        private static Font s_fallbackBodyFont;
+
         [SerializeField] private LevelRunController _run;
         [SerializeField] private PlayerController _player;
         [SerializeField] private PlayerInputReader _playerInput;
@@ -30,19 +40,102 @@ namespace DeadCells.NhaGiamGiengChuong
         private static readonly Color BrightGold = new Color32(236, 190, 86, 255);
         private static readonly Color Bone = new Color32(226, 212, 184, 255);
         private static readonly Color Crimson = new Color32(150, 24, 32, 255);
-        private static Font s_menuFont;
 
+        private RunSession _runSession;
+        private Button _restartFullRunButton;
+        private GameObject _runtimeCanvasRoot;
+        private GameObject _styledPanelRoot;
         private bool _isPaused;
         private bool _subscribed;
-        private GameObject _styledPanelRoot;
+        private bool _isReloadingScene;
+        private bool _holdingReloadTimeFreeze;
+        private bool _holdsGlobalPauseLease;
+        private bool _holdsHitStopPause;
 
         public bool IsPaused => _isPaused;
         public bool CanPause =>
-            _run != null &&
-            _run.IsPlaying &&
-            (_player == null || ((_player.RunStats == null || !_player.RunStats.IsChoosing) && !_player.IsInScriptedSequence));
+            !_isReloadingScene &&
+            ((_run != null && _run.IsPlaying) || (_run == null && _runSession != null && !_runSession.IsEnded)) &&
+            (_player == null ||
+             ((_player.Health == null || _player.Health.IsAlive) &&
+              (_player.RunStats == null || !_player.RunStats.IsChoosing) &&
+              !_player.IsInScriptedSequence &&
+              !_player.IsInForcedLock));
 
         public Action QuitHandler { get; set; }
+        public Func<int, bool> SceneLoader { get; set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            s_sceneHookRegistered = false;
+            s_fallbackDisplayFont = null;
+            s_fallbackBodyFont = null;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void RegisterSceneHook()
+        {
+            if (s_sceneHookRegistered)
+                return;
+            s_sceneHookRegistered = true;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            EnsureInRunSessionScene();
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void EnsureInRunSessionScene()
+        {
+            if (FindAnyObjectByType<PauseMenuController>(FindObjectsInactive.Include) != null)
+                return;
+
+            RunSession runSession = FindAnyObjectByType<RunSession>();
+            PlayerController player = FindAnyObjectByType<PlayerController>();
+            if (runSession == null || player == null)
+                return;
+
+            var host = new GameObject("RunPauseMenu");
+            var controller = host.AddComponent<PauseMenuController>();
+            controller.ConfigureForRunSession(
+                runSession,
+                player,
+                player.GetComponent<PlayerInputReader>(),
+                FindAnyObjectByType<HitStop>());
+        }
+
+        public void ConfigureForRunSession(
+            RunSession runSession,
+            PlayerController player,
+            PlayerInputReader playerInput,
+            HitStop hitStop)
+        {
+            if (_isPaused)
+                AudioSettingsService.SetPauseDucked(false);
+            ReleaseMenuTimeFreeze();
+            Unsubscribe();
+            DestroyRuntimeCanvasIfOwned();
+            _run = null;
+            _runSession = runSession;
+            _restartFullRunButton = null;
+            _player = player;
+            _playerInput = playerInput;
+            _hitStop = hitStop;
+            _isPaused = false;
+            _isReloadingScene = false;
+            _holdingReloadTimeFreeze = false;
+            _styledPanelRoot = null;
+
+            BuildRuntimePauseOverlay();
+            if (_panelRoot != null)
+                _panelRoot.SetActive(false);
+
+            if (isActiveAndEnabled)
+                Subscribe();
+        }
 
         public void Configure(
             LevelRunController run,
@@ -54,8 +147,14 @@ namespace DeadCells.NhaGiamGiengChuong
             Button restartButton,
             Button quitButton)
         {
+            if (_isPaused)
+                AudioSettingsService.SetPauseDucked(false);
+            ReleaseMenuTimeFreeze();
             Unsubscribe();
+            DestroyRuntimeCanvasIfOwned();
             _run = run;
+            _runSession = null;
+            _restartFullRunButton = null;
             _player = player;
             _playerInput = playerInput;
             _hitStop = hitStop;
@@ -64,6 +163,8 @@ namespace DeadCells.NhaGiamGiengChuong
             _restartButton = restartButton;
             _quitButton = quitButton;
             _isPaused = false;
+            _isReloadingScene = false;
+            _holdingReloadTimeFreeze = false;
             ApplyMenuStyle();
 
             if (_panelRoot != null)
@@ -84,16 +185,20 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             if (_panelRoot == null || _styledPanelRoot == _panelRoot)
                 return;
+
+            Transform cardBorder = _panelRoot.transform.Find("CardBorder");
+            if (cardBorder == null)
+                return;
             _styledPanelRoot = _panelRoot;
 
-            Font font = MenuFont();
+            Font displayFont = ResolveDisplayFont();
+            Font bodyFont = ResolveBodyFont();
             var backdrop = _panelRoot.GetComponent<Image>();
             if (backdrop != null)
                 backdrop.color = new Color(Obsidian.r, Obsidian.g, Obsidian.b, 0.90f);
 
-            Transform cardBorder = _panelRoot.transform.Find("CardBorder");
-            Transform cardFill = cardBorder != null ? cardBorder.Find("CardFill") : null;
-            if (cardBorder != null && cardBorder.TryGetComponent(out Image borderImage))
+            Transform cardFill = cardBorder.Find("CardFill");
+            if (cardBorder.TryGetComponent(out Image borderImage))
                 borderImage.color = new Color32(176, 138, 64, 255);
             if (cardFill != null && cardFill.TryGetComponent(out Image fillImage))
                 fillImage.color = new Color32(18, 14, 18, 248);
@@ -111,7 +216,9 @@ namespace DeadCells.NhaGiamGiengChuong
                 bool isTitle = text.gameObject.name == "TitleText";
                 bool isLegend = text.gameObject.name.StartsWith("Legend", StringComparison.Ordinal);
                 text.resizeTextForBestFit = true;
-                text.font = font;
+                Font targetFont = isLegend ? bodyFont : displayFont;
+                if (targetFont != null)
+                    text.font = targetFont;
                 text.fontStyle = isLegend ? FontStyle.Normal : FontStyle.Bold;
                 text.resizeTextMinSize = isTitle ? 42 : isLegend ? 17 : 20;
                 text.resizeTextMaxSize = isTitle ? 58 : isLegend ? 23 : 26;
@@ -193,7 +300,7 @@ namespace DeadCells.NhaGiamGiengChuong
             headingRect.anchoredPosition = new Vector2(0f, -10f);
             headingRect.sizeDelta = new Vector2(-20f, 26f);
             var text = headingGo.GetComponent<Text>();
-            text.font = MenuFont();
+            text.font = ResolveDisplayFont();
             text.fontSize = 17;
             text.fontStyle = FontStyle.Bold;
             text.alignment = TextAnchor.MiddleCenter;
@@ -251,18 +358,6 @@ namespace DeadCells.NhaGiamGiengChuong
             rect.sizeDelta = size;
         }
 
-        private static Font MenuFont()
-        {
-            if (s_menuFont == null)
-            {
-                s_menuFont = Font.CreateDynamicFontFromOSFont(
-                    new[] { "Georgia", "Palatino Linotype", "Cambria", "Times New Roman" }, 16);
-                if (s_menuFont == null)
-                    s_menuFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            }
-            return s_menuFont;
-        }
-
         private void OnEnable()
         {
             Subscribe();
@@ -276,16 +371,26 @@ namespace DeadCells.NhaGiamGiengChuong
         private void OnDestroy()
         {
             Unsubscribe();
-            if (_isPaused)
+            if (_isPaused || _holdingReloadTimeFreeze || _holdsGlobalPauseLease)
             {
+                bool wasPaused = _isPaused;
                 _isPaused = false;
-                if (_hitStop != null)
-                    _hitStop.SetMenuPaused(false);
-                else
-                    Time.timeScale = 1f;
-                if (_playerInput != null &&
+                _holdingReloadTimeFreeze = false;
+                if (wasPaused)
+                    AudioSettingsService.SetPauseDucked(false);
+                ReleaseMenuTimeFreeze();
+                bool isAlive = _player == null || _player.Health == null || _player.Health.IsAlive;
+                bool playerAllowsInput = _player == null ||
+                    (isAlive && !_player.IsInScriptedSequence && !_player.IsInForcedLock);
+                bool runAllowsInput = !_isReloadingScene && (_run != null
+                    ? (_run.IsPlaying && !_run.GameplayLocked)
+                    : (_runSession == null || !_runSession.IsEnded));
+                if (wasPaused &&
+                    _playerInput != null &&
+                    !MenuPauseState.IsPaused &&
                     (_hitStop == null || !_hitStop.IsMenuPaused) &&
-                    (_run == null || (_run.IsPlaying && !_run.GameplayLocked)))
+                    playerAllowsInput &&
+                    runAllowsInput)
                     _playerInput.enabled = true;
             }
         }
@@ -320,14 +425,13 @@ namespace DeadCells.NhaGiamGiengChuong
                 return false;
 
             _isPaused = true;
+            AudioSettingsService.SetPauseDucked(true);
+            CombatAudioHub.Play(SfxId.UiConfirm);
             if (_panelRoot != null)
                 _panelRoot.SetActive(true);
             if (_playerInput != null)
                 _playerInput.enabled = false;
-            if (_hitStop != null)
-                _hitStop.SetMenuPaused(true);
-            else
-                Time.timeScale = 0f;
+            AcquireMenuTimeFreeze();
 
             if (_resumeButton != null)
             {
@@ -344,16 +448,23 @@ namespace DeadCells.NhaGiamGiengChuong
                 return false;
 
             _isPaused = false;
+            AudioSettingsService.SetPauseDucked(false);
+            CombatAudioHub.Play(SfxId.UiCancel);
             if (_panelRoot != null)
                 _panelRoot.SetActive(false);
-            if (_hitStop != null)
-                _hitStop.SetMenuPaused(false);
-            else
-                Time.timeScale = 1f;
+            ReleaseMenuTimeFreeze();
 
+            bool isAlive = _player == null || _player.Health == null || _player.Health.IsAlive;
+            bool playerAllowsInput = _player == null ||
+                (isAlive && !_player.IsInScriptedSequence && !_player.IsInForcedLock);
+            bool runAllowsInput = !_isReloadingScene && (_run != null
+                ? (_run.IsPlaying && !_run.GameplayLocked)
+                : (_runSession == null || !_runSession.IsEnded));
             if (_playerInput != null &&
+                !MenuPauseState.IsPaused &&
                 (_hitStop == null || !_hitStop.IsMenuPaused) &&
-                (_run == null || (_run.IsPlaying && !_run.GameplayLocked)))
+                playerAllowsInput &&
+                runAllowsInput)
                 _playerInput.enabled = true;
 
             return true;
@@ -361,11 +472,140 @@ namespace DeadCells.NhaGiamGiengChuong
 
         public bool RestartRun()
         {
-            if (_run == null || !_run.IsPlaying)
+            if (_isReloadingScene)
                 return false;
 
-            Resume();
-            return _run.TryRestartFromPause();
+            if (_run != null)
+            {
+                if (!_run.IsPlaying)
+                    return false;
+
+                Resume();
+                return _run.TryRestartFromPause();
+            }
+
+            if (_runSession == null || _runSession.IsEnded)
+                return false;
+
+            return ReloadSceneByBuildIndex(gameObject.scene.buildIndex, preserveStageEntryProgress: true);
+        }
+
+        public bool RestartFullRun()
+        {
+            if (_isReloadingScene || _runSession == null || _runSession.IsEnded)
+                return false;
+
+            int firstStageIndex = SceneUtility.GetBuildIndexByScenePath(RunSession.FirstStagePath);
+            if (firstStageIndex < 0)
+                firstStageIndex = gameObject.scene.buildIndex;
+            return ReloadSceneByBuildIndex(firstStageIndex, preserveStageEntryProgress: false);
+        }
+
+        private bool ReloadSceneByBuildIndex(int sceneIndex, bool preserveStageEntryProgress)
+        {
+            if (SceneLoader == null && (sceneIndex < 0 || !Application.CanStreamedLevelBeLoaded(sceneIndex)))
+            {
+                GameDebug.LogError("Cannot restart scene because it is not in Build Settings.", LogTopic.Gameplay);
+                return false;
+            }
+
+            bool stagedRetry = preserveStageEntryProgress && _runSession != null && _runSession.TryPrepareCurrentStageRetry();
+            if (!stagedRetry)
+                RunSession.ClearContinuation();
+
+            bool loadStarted = SceneLoader != null
+                ? SceneLoader.Invoke(sceneIndex)
+                : SceneManager.LoadSceneAsync(sceneIndex, LoadSceneMode.Single) != null;
+            if (!loadStarted)
+            {
+                if (stagedRetry)
+                    RunSession.ClearContinuation();
+                return false;
+            }
+
+            _isReloadingScene = true;
+            if (_playerInput != null)
+                _playerInput.enabled = false;
+
+            if (_isPaused)
+            {
+                _isPaused = false;
+                AudioSettingsService.SetPauseDucked(false);
+                if (_panelRoot != null)
+                    _panelRoot.SetActive(false);
+
+                // Keep simulation frozen while real async loading streams the reloaded scene so enemies,
+                // Boss attacks, or magnetized pickups cannot fire before unload; OnDestroy restores timeScale.
+                if (SceneLoader == null)
+                    _holdingReloadTimeFreeze = true;
+                else
+                    ReleaseMenuTimeFreeze();
+            }
+            else if (SceneLoader == null)
+            {
+                AcquireMenuTimeFreeze();
+                _holdingReloadTimeFreeze = true;
+            }
+
+            return true;
+        }
+
+        private void AcquireMenuTimeFreeze()
+        {
+            if (!_holdsGlobalPauseLease)
+            {
+                MenuPauseState.Acquire();
+                _holdsGlobalPauseLease = true;
+            }
+
+            if (!_holdsHitStopPause)
+            {
+                if (_hitStop != null && _hitStop.isActiveAndEnabled)
+                {
+                    _hitStop.SetMenuPaused(true);
+                    _holdsHitStopPause = true;
+                }
+                else
+                {
+                    Time.timeScale = 0f;
+                }
+            }
+        }
+
+        private void ReleaseMenuTimeFreeze()
+        {
+            bool heldGlobalLease = _holdsGlobalPauseLease;
+            if (_holdsGlobalPauseLease)
+            {
+                _holdsGlobalPauseLease = false;
+                MenuPauseState.Release();
+            }
+
+            if (_holdsHitStopPause)
+            {
+                _holdsHitStopPause = false;
+                if (_hitStop != null && _hitStop.isActiveAndEnabled)
+                    _hitStop.SetMenuPaused(false);
+                else if (!MenuPauseState.IsPaused)
+                    Time.timeScale = 1f;
+            }
+            else if (heldGlobalLease && !MenuPauseState.IsPaused)
+            {
+                Time.timeScale = 1f;
+            }
+        }
+
+        private void DestroyRuntimeCanvasIfOwned()
+        {
+            if (_runtimeCanvasRoot == null)
+                return;
+
+            GameObject toDestroy = _runtimeCanvasRoot;
+            _runtimeCanvasRoot = null;
+            if (Application.isPlaying)
+                Destroy(toDestroy);
+            else
+                DestroyImmediate(toDestroy);
         }
 
         public void QuitGame()
@@ -393,10 +633,17 @@ namespace DeadCells.NhaGiamGiengChuong
 
             if (_run != null)
                 _run.Finished += OnRunFinished;
+            if (_runSession != null)
+            {
+                _runSession.Defeated += OnRunSessionEnded;
+                _runSession.Completed += OnRunSessionEnded;
+            }
             if (_resumeButton != null)
                 _resumeButton.onClick.AddListener(OnResumeClicked);
             if (_restartButton != null)
                 _restartButton.onClick.AddListener(OnRestartClicked);
+            if (_restartFullRunButton != null)
+                _restartFullRunButton.onClick.AddListener(OnRestartFullRunClicked);
             if (_quitButton != null)
                 _quitButton.onClick.AddListener(OnQuitClicked);
         }
@@ -409,20 +656,180 @@ namespace DeadCells.NhaGiamGiengChuong
 
             if (_run != null)
                 _run.Finished -= OnRunFinished;
+            if (_runSession != null)
+            {
+                _runSession.Defeated -= OnRunSessionEnded;
+                _runSession.Completed -= OnRunSessionEnded;
+            }
             if (_resumeButton != null)
                 _resumeButton.onClick.RemoveListener(OnResumeClicked);
             if (_restartButton != null)
                 _restartButton.onClick.RemoveListener(OnRestartClicked);
+            if (_restartFullRunButton != null)
+                _restartFullRunButton.onClick.RemoveListener(OnRestartFullRunClicked);
             if (_quitButton != null)
                 _quitButton.onClick.RemoveListener(OnQuitClicked);
         }
 
         private void OnRunFinished(LevelOutcome _) => Resume();
 
+        private void OnRunSessionEnded() => Resume();
+
         private void OnResumeClicked() => Resume();
 
         private void OnRestartClicked() => RestartRun();
 
+        private void OnRestartFullRunClicked() => RestartFullRun();
+
         private void OnQuitClicked() => QuitGame();
+
+        private void BuildRuntimePauseOverlay()
+        {
+            Font displayFont = ResolveDisplayFont();
+            Font bodyFont = ResolveBodyFont();
+
+            var canvasGo = new GameObject("RunPauseCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            canvasGo.transform.SetParent(transform, false);
+            _runtimeCanvasRoot = canvasGo;
+
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 120;
+
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            var backdrop = new GameObject("PauseBackdrop", typeof(RectTransform), typeof(Image));
+            backdrop.transform.SetParent(canvasGo.transform, false);
+            var backdropRt = backdrop.GetComponent<RectTransform>();
+            backdropRt.anchorMin = Vector2.zero;
+            backdropRt.anchorMax = Vector2.one;
+            backdropRt.offsetMin = Vector2.zero;
+            backdropRt.offsetMax = Vector2.zero;
+            backdrop.GetComponent<Image>().color = new Color32(6, 9, 16, 198);
+
+            bool showFullRunRestart = !string.Equals(gameObject.scene.path, RunSession.FirstStagePath, StringComparison.Ordinal);
+            float cardHeight = showFullRunRestart ? 430f : 356f;
+
+            var cardBorder = new GameObject("PauseCardBorder", typeof(RectTransform), typeof(Image));
+            cardBorder.transform.SetParent(backdrop.transform, false);
+            var borderRt = cardBorder.GetComponent<RectTransform>();
+            borderRt.anchorMin = new Vector2(0.5f, 0.5f);
+            borderRt.anchorMax = new Vector2(0.5f, 0.5f);
+            borderRt.sizeDelta = new Vector2(468f, cardHeight + 6f);
+            cardBorder.GetComponent<Image>().color = new Color32(198, 158, 76, 225);
+
+            var card = new GameObject("PauseCard", typeof(RectTransform), typeof(Image));
+            card.transform.SetParent(cardBorder.transform, false);
+            var cardRt = card.GetComponent<RectTransform>();
+            cardRt.anchorMin = Vector2.zero;
+            cardRt.anchorMax = Vector2.one;
+            cardRt.offsetMin = new Vector2(3f, 3f);
+            cardRt.offsetMax = new Vector2(-3f, -3f);
+            card.GetComponent<Image>().color = new Color32(15, 20, 31, 245);
+
+            var titleGo = new GameObject("TitleText", typeof(RectTransform), typeof(Text));
+            titleGo.transform.SetParent(card.transform, false);
+            var titleRt = titleGo.GetComponent<RectTransform>();
+            titleRt.anchorMin = new Vector2(0f, 1f);
+            titleRt.anchorMax = new Vector2(1f, 1f);
+            titleRt.pivot = new Vector2(0.5f, 1f);
+            titleRt.anchoredPosition = new Vector2(0f, -26f);
+            titleRt.sizeDelta = new Vector2(-40f, 52f);
+            var titleText = titleGo.GetComponent<Text>();
+            titleText.text = "TẠM DỪNG";
+            titleText.font = displayFont;
+            titleText.fontSize = 36;
+            titleText.fontStyle = FontStyle.Bold;
+            titleText.alignment = TextAnchor.MiddleCenter;
+            titleText.color = new Color32(236, 198, 112, 255);
+
+            float nextY = -104f;
+            _resumeButton = CreateRuntimeButton(card.transform, "ResumeButton", "Tiếp tục", bodyFont, nextY, primary: true);
+            nextY -= 72f;
+            _restartButton = CreateRuntimeButton(card.transform, "RestartStageButton", "Chơi lại màn này", bodyFont, nextY, primary: false);
+            nextY -= 72f;
+            if (showFullRunRestart)
+            {
+                _restartFullRunButton = CreateRuntimeButton(card.transform, "RestartFullRunButton", "Chơi lại từ đầu", bodyFont, nextY, primary: false);
+                nextY -= 72f;
+            }
+            _quitButton = CreateRuntimeButton(card.transform, "QuitButton", "Thoát game", bodyFont, nextY, primary: false);
+
+            _panelRoot = backdrop;
+        }
+
+        private static Button CreateRuntimeButton(
+            Transform parent,
+            string name,
+            string label,
+            Font font,
+            float anchoredY,
+            bool primary)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 1f);
+            rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = new Vector2(0f, anchoredY);
+            rt.sizeDelta = new Vector2(360f, 56f);
+
+            var img = go.GetComponent<Image>();
+            img.color = primary ? new Color32(128, 34, 46, 240) : new Color32(28, 37, 54, 240);
+
+            var button = go.GetComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color32(236, 212, 160, 255);
+            colors.selectedColor = new Color32(246, 218, 152, 255);
+            colors.pressedColor = new Color32(180, 150, 102, 255);
+            button.colors = colors;
+
+            var textGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            textGo.transform.SetParent(go.transform, false);
+            var textRt = textGo.GetComponent<RectTransform>();
+            textRt.anchorMin = Vector2.zero;
+            textRt.anchorMax = Vector2.one;
+            textRt.offsetMin = new Vector2(12f, 4f);
+            textRt.offsetMax = new Vector2(-12f, -4f);
+
+            var text = textGo.GetComponent<Text>();
+            text.text = label;
+            text.font = font;
+            text.fontSize = 24;
+            text.fontStyle = FontStyle.Bold;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = new Color32(242, 244, 248, 255);
+
+            return button;
+        }
+
+        private static Font ResolveDisplayFont()
+        {
+            Font catalogFont = HudFontCatalog.LoadDisplayFont();
+            if (catalogFont != null)
+                return catalogFont;
+
+#if !UNITY_WEBGL
+            s_fallbackDisplayFont ??= Font.CreateDynamicFontFromOSFont(AllowedSerifFallbacks, 32);
+#endif
+            return s_fallbackDisplayFont;
+        }
+
+        private static Font ResolveBodyFont()
+        {
+            Font catalogFont = HudFontCatalog.LoadBodyFont();
+            if (catalogFont != null)
+                return catalogFont;
+
+#if !UNITY_WEBGL
+            s_fallbackBodyFont ??= Font.CreateDynamicFontFromOSFont(AllowedSerifFallbacks, 24);
+#endif
+            return s_fallbackBodyFont;
+        }
     }
 }

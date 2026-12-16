@@ -1,0 +1,353 @@
+fileFormatVersion: 2
+guid: fed2f178f627ed042a8fb81a5322d9cf
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 8022084075348022436
+    second: FXAtkfauchageUp_0017_0
+  - first:
+      213: 4924364252068592762
+    second: FXAtkfauchageUp_0017_1
+  - first:
+      213: 6568425561401339959
+    second: FXAtkfauchageUp_0017_2
+  - first:
+      213: 8732671915689875476
+    second: FXAtkfauchageUp_0017_3
+  - first:
+      213: -1277526105136256939
+    second: FXAtkfauchageUp_0017_4
+  - first:
+      213: -7353915293641575946
+    second: FXAtkfauchageUp_0017_5
+  - first:
+      213: -5727043974192610500
+    second: FXAtkfauchageUp_0017_6
+  - first:
+      213: -8173418096158337004
+    second: FXAtkfauchageUp_0017_7
+  - first:
+      213: -8610543969819572450
+    second: FXAtkfauchageUp_0017_8
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 32
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 0
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: FXAtkfauchageUp_0017_0
+      rect:
+        serializedVersion: 2
+        x: 549
+        y: 584
+        width: 10
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4a4df65b6fa245f60800000000000000
+      internalID: 8022084075348022436
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchageUp_0017_1
+      rect:
+        serializedVersion: 2
+        x: 579
+        y: 561
+        width: 47
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a7c3e25623bd65440800000000000000
+      internalID: 4924364252068592762
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchageUp_0017_2
+      rect:
+        serializedVersion: 2
+        x: 555
+        y: 374
+        width: 126
+        height: 207
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7303ce04f3cb72b50800000000000000
+      internalID: 6568425561401339959
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchageUp_0017_3
+      rect:
+        serializedVersion: 2
+        x: 669
+        y: 498
+        width: 20
+        height: 25
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 41899b2f6dea03970800000000000000
+      internalID: 8732671915689875476
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchageUp_0017_4
+      rect:
+        serializedVersion: 2
+        x: 504
+        y: 341
+        width: 18
+        height: 27
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 558a018a6c0554ee0800000000000000
+      internalID: -1277526105136256939
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchageUp_0017_5
+      rect:
+        serializedVersion: 2
+        x: 545
+        y: 348
+        width: 42
+        height: 59
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6f17e2ec005a1f990800000000000000
+      internalID: -7353915293641575946
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchageUp_0017_6
+      rect:
+        serializedVersion: 2
+        x: 568
+        y: 335
+        width: 17
+        height: 25
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c33453149d37580b0800000000000000
+      internalID: -5727043974192610500
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchageUp_0017_7
+      rect:
+        serializedVersion: 2
+        x: 531
+        y: 315
+        width: 23
+        height: 22
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4189bb1db8f229e80800000000000000
+      internalID: -8173418096158337004
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FXAtkfauchageUp_0017_8
+      rect:
+        serializedVersion: 2
+        x: 532
+        y: 298
+        width: 21
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e17c50c41e3318880800000000000000
+      internalID: -8610543969819572450
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      FXAtkfauchageUp_0017_0: 8022084075348022436
+      FXAtkfauchageUp_0017_1: 4924364252068592762
+      FXAtkfauchageUp_0017_2: 6568425561401339959
+      FXAtkfauchageUp_0017_3: 8732671915689875476
+      FXAtkfauchageUp_0017_4: -1277526105136256939
+      FXAtkfauchageUp_0017_5: -7353915293641575946
+      FXAtkfauchageUp_0017_6: -5727043974192610500
+      FXAtkfauchageUp_0017_7: -8173418096158337004
+      FXAtkfauchageUp_0017_8: -8610543969819572450
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 849777d5e4a0ac44b813409b626d866a, type: 3}
+  m_Name: Vfx_P2_LightningSparks
+  m_EditorClassIdentifier: VFX::DeadCells.VFX.VfxDefinition
+  _frames:
+  - {fileID: 21300000, guid: 691ee3600b42c3f47bcd779e922bac4e, type: 3}
+  - {fileID: 21300000, guid: 370623012ef980847a42255e13ef315f, type: 3}
+  - {fileID: 21300000, guid: 5a8adbb7ce134824a9affd5011508d59, type: 3}
+  - {fileID: 21300000, guid: ffcc94fcc11f4ce4090f57f308da436c, type: 3}
+  - {fileID: 21300000, guid: 540981dd8cb38b947983585d7f877abe, type: 3}
+  - {fileID: 21300000, guid: 07661e92e5bc4d74d9d47985f8ae6bef, type: 3}
+  - {fileID: 21300000, guid: 796a21d1bb704be4190fab2a9ff6e48e, type: 3}
+  - {fileID: 21300000, guid: 900000cd5f895304da0a07072024f228, type: 3}
+  - {fileID: 21300000, guid: b0ba455cf8f07d345a988ca0be7de87f, type: 3}
+  - {fileID: 21300000, guid: 42b5e012513fc5440a3c103fce832f49, type: 3}
+  _fps: 24
+  _tint: {r: 1, g: 1, b: 1, a: 1}
+  _scale: 1
+  _sortingOrder: 13
+  _prewarmCount: 3
+  _unlit: 1
+  _materialOverride: {fileID: 2100000, guid: 042dd3b8c23560645a3cd787df50c82e, type: 2}

@@ -12,6 +12,10 @@ namespace DeadCells.Enemies.States
         private const float ThrowHeight = 1.4f;
         private const float FlightTime = 0.8f;
         private const float AfterThrow = 0.3f;
+        private const float MinForwardDistance = 1.5f;
+        private const float MinForwardSpeed = 0.5f;
+        private const float MaxHorizontalSpeed = 14f;
+        private const float MaxVerticalSpeed = 16f;
 
         private bool _thrown;
 
@@ -40,12 +44,15 @@ namespace DeadCells.Enemies.States
             Vector2 target = Ctx.Player.position;
             float g = Mathf.Abs(Physics2D.gravity.y);
             int n = Skill.ProjectileCount;
+            // Never throw backwards through the Grenadier's own back if the player rolled behind during windup.
+            float forwardCenterDx = Mathf.Max((target.x - from.x) * Ctx.Facing, MinForwardDistance);
+            float vy = Mathf.Clamp((target.y - from.y) / FlightTime + 0.5f * g * FlightTime, 1f, MaxVerticalSpeed);
             for (int i = 0; i < n; i++)
             {
                 float offset = n > 1 ? Mathf.Lerp(-Skill.LandingSpread, Skill.LandingSpread, i / (float)(n - 1)) : 0f;
-                // Ballistic velocity that reaches (target.x + offset, target.y) after FlightTime.
-                float vx = (target.x + offset - from.x) / FlightTime;
-                float vy = (target.y - from.y) / FlightTime + 0.5f * g * FlightTime;
+                // Ballistic forward velocity reaching (from.x + Facing * (forwardCenterDx + offset), target.y) after FlightTime.
+                float forwardSpeed = Mathf.Clamp((forwardCenterDx + offset) / FlightTime, MinForwardSpeed, MaxHorizontalSpeed);
+                float vx = Ctx.Facing * forwardSpeed;
                 var p = Ctx.Projectiles.Get(Skill.ProjectilePrefab);
                 p.LaunchLob(from, new Vector2(vx, vy), Skill.Damage, Skill.FuseTime, Skill.BlastRadius, Skill.BlastVfx, Ctx.Owner);
             }

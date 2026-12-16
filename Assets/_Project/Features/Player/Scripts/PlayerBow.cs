@@ -10,12 +10,20 @@ namespace DeadCells.Player
     /// <summary>Owns the bow's ammunition, shot sequence and pooled arrows. Charging lives in the FSM.</summary>
     public class PlayerBow : MonoBehaviour
     {
+        private const float UpwardAimRangeX = 9.6f;
+        private const float UpwardAimCeilingY = 6.0f;
+        private const float UpwardAimMaxAngleDeg = 50f;
+        private static readonly Vector2 PointBlankBoxSize = new Vector2(0.24f, 0.28f);
+
         [SerializeField] private BowWeaponData _data;
         [SerializeField] private RecoverableArrow _arrowPrefab;
 
         private readonly List<RecoverableArrow> _activeArrows = new();
         private readonly Collider2D[] _aimResults = new Collider2D[16];
+        private readonly RaycastHit2D[] _losHits = new RaycastHit2D[4];
+        private readonly RaycastHit2D[] _pointBlankHits = new RaycastHit2D[8];
         private ContactFilter2D _aimFilter;
+        private ContactFilter2D _solidGroundFilter;
         private ObjectPool<RecoverableArrow> _pool;
         private PlayerRunStats _stats;
         private LayerMask _targets;
@@ -46,6 +54,8 @@ namespace DeadCells.Player
             int oneWayLayer = LayerMask.NameToLayer("OneWayPlatform");
             int oneWayBit = oneWayLayer >= 0 ? (1 << oneWayLayer) : (1 << 9);
             _solidGround = ground.value & ~oneWayBit;
+            _solidGroundFilter = new ContactFilter2D { useTriggers = false };
+            _solidGroundFilter.SetLayerMask(_solidGround);
             _aimFilter = new ContactFilter2D { useTriggers = true };
             _aimFilter.SetLayerMask(targets);
             _stats = stats;
@@ -64,7 +74,6 @@ namespace DeadCells.Player
         {
             if (Time.time > _comboExpiresAt)
                 _nextShot = 0;
-            CombatAudioHub.Play(SfxId.BowDraw, 0.55f);
             return _data.GetShot(_nextShot, variant);
         }
 
@@ -76,10 +85,10 @@ namespace DeadCells.Player
             offset.x *= facing;
             Vector2 origin = feet + offset;
             Vector2 bodyOrigin = new Vector2(feet.x, origin.y);
-            RaycastHit2D wallHit = Physics2D.Linecast(bodyOrigin, origin, _solidGround);
-            if (wallHit.collider != null)
+            if (TryLinecastSolid(bodyOrigin, origin, out RaycastHit2D wallHit))
                 origin = wallHit.point - new Vector2(facing * 0.02f, 0f);
-            Vector2 aimDir = ResolveAimDirection(origin, feet, facing, crouching);
+            Vector2 spawnOrigin = ResolvePointBlankSpawnOrigin(bodyOrigin, origin, feet, facing, crouching);
+            Vector2 aimDir = ResolveAimDirection(spawnOrigin, feet, facing, crouching);
             // The last shot of the combo is the heavy finisher (DC: 60 damage vs 35 and 40).
             bool heavy = _data.ShotCount > 1 && _nextShot == _data.ShotCount - 1;
             var arrow = _pool.Get();
@@ -89,14 +98,78 @@ namespace DeadCells.Player
             _comboExpiresAt = Time.time + _data.ComboResetTime;
             _readyAt = Time.time + shot.Cooldown;
             int damage = _stats.ScaleDamage(shot.Damage, _data.ScalingStat);
-            arrow.Launch(origin, aimDir, _data, damage, _targets, _ground, gameObject, heavy);
+            arrow.Launch(spawnOrigin, aimDir, _data, damage, _targets, _ground, gameObject, heavy);
             CombatAudioHub.Play(SfxId.BowRelease, 0.80f);
-            Fired?.Invoke(origin, facing, heavy);
+            Fired?.Invoke(spawnOrigin, facing, heavy);
             AmmoChanged?.Invoke(Ammo, _data.AmmoCapacity);
             return true;
         }
 
-        private Vector2 ResolveAimDirection(Vector2 origin, Vector2 feet, int facing, bool crouching)
+        private Vector2 ResolvePointBlankSpawnOrigin(Vector2 bodyOrigin, Vector2 muzzleOrigin, Vector2 feet, int facing, bool crouching)
+        {
+            Vector2 delta = muzzleOrigin - bodyOrigin;
+            float dist = delta.magnitude;
+            if (dist <= 0.001f)
+                return muzzleOrigin;
+
+            Vector2 dir = delta / dist;
+            int sweepCount = Physics2D.BoxCast(bodyOrigin, PointBlankBoxSize, 0f, dir, _aimFilter, _pointBlankHits, dist);
+            for (int i = 0; i < sweepCount; i++)
+            {
+                var col = _pointBlankHits[i].collider;
+                if (col == null || col.gameObject == gameObject)
+                    continue;
+                if (!col.TryGetComponent<Hurtbox>(out var hurtbox) || hurtbox.Target is not Health health || !health.IsAlive)
+                    continue;
+                Vector2 checkPoint = _pointBlankHits[i].distance > 0f ? _pointBlankHits[i].point : bodyOrigin;
+                if (TryLinecastSolid(bodyOrigin, checkPoint, out _))
+                    continue;
+                return bodyOrigin;
+            }
+
+            if (!crouching)
+            {
+                float spanX = Mathf.Abs(muzzleOrigin.x - feet.x);
+                float spanY = Mathf.Max(PointBlankBoxSize.y, bodyOrigin.y - feet.y);
+                var boxCenter = new Vector2((feet.x + muzzleOrigin.x) * 0.5f, feet.y + spanY * 0.5f);
+                int lowCount = Physics2D.OverlapBox(boxCenter, new Vector2(spanX, spanY), 0f, _aimFilter, _aimResults);
+                for (int i = 0; i < lowCount; i++)
+                {
+                    var col = _aimResults[i];
+                    if (col == null || col.gameObject == gameObject)
+                        continue;
+                    if (!col.TryGetComponent<Hurtbox>(out var hurtbox) || hurtbox.Target is not Health health || !health.IsAlive)
+                        continue;
+                    var bounds = col.bounds;
+                    if ((bounds.center.x - feet.x) * facing < 0f)
+                        continue;
+                    if (TryLinecastSolid(bodyOrigin, bounds.center, out _))
+                        continue;
+                    return bodyOrigin;
+                }
+            }
+
+            return muzzleOrigin;
+        }
+
+        private bool TryLinecastSolid(Vector2 from, Vector2 to, out RaycastHit2D nearestHit)
+        {
+            int count = Physics2D.Linecast(from, to, _solidGroundFilter, _losHits);
+            nearestHit = default;
+            float bestDist = float.PositiveInfinity;
+            bool found = false;
+            for (int i = 0; i < count; i++)
+            {
+                if (_losHits[i].collider == null || _losHits[i].distance >= bestDist)
+                    continue;
+                bestDist = _losHits[i].distance;
+                nearestHit = _losHits[i];
+                found = true;
+            }
+            return found;
+        }
+
+        public Vector2 ResolveAimDirection(Vector2 origin, Vector2 feet, int facing, bool crouching)
         {
             Vector2 straight = Vector2.right * facing;
             if (crouching)
@@ -121,10 +194,10 @@ namespace DeadCells.Player
                     continue;
 
                 var bounds = col.bounds;
-                if ((bounds.center.x - origin.x) * facing <= 0.2f)
+                if ((bounds.center.x - origin.x) * facing <= 0f)
                     continue;
 
-                if (Physics2D.Linecast(origin, bounds.center, _solidGround))
+                if (TryLinecastSolid(origin, bounds.center, out _))
                     continue;
 
                 if (bounds.max.y >= minY && bounds.min.y <= maxY)
@@ -143,6 +216,48 @@ namespace DeadCells.Player
 
             if (bestLowTarget != null)
                 return ((Vector2)bestLowTarget.bounds.center - origin).normalized;
+
+            int highCount = Physics2D.OverlapBox(
+                new Vector2(origin.x + facing * (UpwardAimRangeX * 0.5f), origin.y + UpwardAimCeilingY * 0.5f),
+                new Vector2(UpwardAimRangeX, UpwardAimCeilingY),
+                0f,
+                _aimFilter,
+                _aimResults);
+
+            Collider2D bestHighTarget = null;
+            float bestHighDistSq = float.PositiveInfinity;
+
+            for (int i = 0; i < highCount; i++)
+            {
+                var col = _aimResults[i];
+                if (col == null || !col.TryGetComponent<Hurtbox>(out var hurtbox) || hurtbox.Target == null || !hurtbox.Target.IsAlive)
+                    continue;
+
+                var bounds = col.bounds;
+                float dx = bounds.center.x - origin.x;
+                if (dx * facing <= 0.2f)
+                    continue;
+
+                if (bounds.center.y <= maxY || bounds.center.y > origin.y + UpwardAimCeilingY)
+                    continue;
+
+                float dy = bounds.center.y - origin.y;
+                if (Mathf.Atan2(dy, Mathf.Abs(dx)) * Mathf.Rad2Deg > UpwardAimMaxAngleDeg)
+                    continue;
+
+                if (TryLinecastSolid(origin, bounds.center, out _))
+                    continue;
+
+                float distSq = dx * dx + dy * dy;
+                if (distSq < bestHighDistSq)
+                {
+                    bestHighDistSq = distSq;
+                    bestHighTarget = col;
+                }
+            }
+
+            if (bestHighTarget != null)
+                return ((Vector2)bestHighTarget.bounds.center - origin).normalized;
 
             return straight;
         }

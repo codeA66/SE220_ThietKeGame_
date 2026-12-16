@@ -1,4 +1,5 @@
 using DeadCells.Combat;
+using DeadCells.Core.Audio;
 using DeadCells.VFX;
 using UnityEngine;
 
@@ -48,17 +49,23 @@ namespace DeadCells.HUD
 
         private void OnHit(DamageInfo damage)
         {
-            PlayContact(damage, _impactBlood, _hitSound);
+            PlayContact(damage, _impactBlood, _hitSound, AudioPriority.Normal, "sfx_combat_enemy_hit", "[Enemy Hit]");
         }
 
         private void OnDefeated(DamageInfo damage)
         {
-            PlayContact(damage, _defeatBlood, _fatalSound);
+            PlayContact(damage, _defeatBlood, _fatalSound, AudioPriority.High, "sfx_combat_enemy_defeat", "[Enemy Defeated]");
             if (_bar != null)
                 _bar.SetActive(false);
         }
 
-        private void PlayContact(DamageInfo damage, VfxDefinition blood, AudioClip sound)
+        private void PlayContact(
+            DamageInfo damage,
+            VfxDefinition blood,
+            AudioClip sound,
+            AudioPriority priority,
+            string captionKey,
+            string captionText)
         {
             if (_vfx != null && _target != null && _body != null)
             {
@@ -68,8 +75,28 @@ namespace DeadCells.HUD
                 _vfx.Play(_impactFlash, position);
             }
 
-            if (_audio != null && sound != null)
-                _audio.PlayOneShot(sound, 0.75f);
+            if (sound != null)
+            {
+                float pan = _target != null ? CombatAudioHub.ComputeWorldPan(_target.transform.position) : 0f;
+                if (CombatAudioHub.HasInstance)
+                {
+                    CombatAudioHub.PlayClip(
+                        sound,
+                        volume: 0.75f,
+                        pitchJitter: CombatAudioHub.DefaultCombatPitchJitter,
+                        panStereo: pan,
+                        priority: priority,
+                        bus: AudioBus.SfxGameplay,
+                        captionKey: captionKey,
+                        captionText: captionText);
+                }
+                else if (_audio != null)
+                {
+                    _audio.PlayOneShot(
+                        sound,
+                        0.75f * AudioSettingsService.GetFallbackSourceMultiplier(AudioBus.SfxGameplay, _audio));
+                }
+            }
         }
     }
 }

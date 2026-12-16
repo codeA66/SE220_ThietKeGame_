@@ -18,13 +18,17 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private GameObject _fissureVisual;
         [SerializeField] private PassageTransition _entryPassage;
         [SerializeField] private ParticleSystem _breakParticles;
+        [SerializeField] private AudioSource _revealAudioSource;
+        [SerializeField] private AudioClip _secretRevealClip;
+        [SerializeField] private float _secretRevealVolume = 0.62f;
 
         private bool _isBroken;
         private bool _subscribed;
 
         public bool IsBroken => _isBroken;
         public Health WallHealth => _health;
-        public Collider2D HurtboxCollider => _hurtboxCollider;
+        public BoxCollider2D HurtboxCollider => _hurtboxCollider as BoxCollider2D;
+        public AudioClip SecretRevealClip => _secretRevealClip;
         public PassageTransition EntryPassage => _entryPassage;
 
         public void Configure(
@@ -33,7 +37,9 @@ namespace DeadCells.NhaGiamGiengChuong
             GameObject intactVisual,
             GameObject fissureVisual,
             PassageTransition entryPassage,
-            ParticleSystem breakParticles = null)
+            ParticleSystem breakParticles = null,
+            AudioSource revealAudioSource = null,
+            AudioClip secretRevealClip = null)
         {
             Unsubscribe();
             _health = health;
@@ -42,6 +48,8 @@ namespace DeadCells.NhaGiamGiengChuong
             _fissureVisual = fissureVisual;
             _entryPassage = entryPassage;
             _breakParticles = breakParticles;
+            _revealAudioSource = revealAudioSource;
+            _secretRevealClip = secretRevealClip;
             _isBroken = false;
             ApplyVisualState();
             Subscribe();
@@ -82,6 +90,8 @@ namespace DeadCells.NhaGiamGiengChuong
             _isBroken = true;
             ApplyVisualState();
             CombatAudioHub.Play(SfxId.StompImpact, 0.78f);
+            if (Application.isPlaying && _revealAudioSource != null && _secretRevealClip != null)
+                _revealAudioSource.PlayOneShot(_secretRevealClip, Mathf.Clamp01(_secretRevealVolume));
             if (_breakParticles != null)
                 _breakParticles.Play();
             if (_entryPassage != null)

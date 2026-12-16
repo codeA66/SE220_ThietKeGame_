@@ -1,0 +1,847 @@
+fileFormatVersion: 2
+guid: 2fa29b71c7166d24fa798d6f86371a54
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -6927508694142756571
+    second: vfx_p2_telegraph_safe_ring_0
+  - first:
+      213: -371605409383290579
+    second: vfx_p2_telegraph_safe_ring_1
+  - first:
+      213: 3008021485294679215
+    second: vfx_p2_telegraph_safe_ring_2
+  - first:
+      213: -1582300310114804817
+    second: vfx_p2_telegraph_safe_ring_3
+  - first:
+      213: -2865793385090140432
+    second: vfx_p2_telegraph_safe_ring_4
+  - first:
+      213: -6361342625736423632
+    second: vfx_p2_telegraph_safe_ring_5
+  - first:
+      213: -1122447215345462924
+    second: vfx_p2_telegraph_safe_ring_6
+  - first:
+      213: -6177255725481345340
+    second: vfx_p2_telegraph_safe_ring_7
+  - first:
+      213: -6892829051688283572
+    second: vfx_p2_telegraph_safe_ring_8
+  - first:
+      213: -8210565146725562392
+    second: vfx_p2_telegraph_safe_ring_9
+  - first:
+      213: -4201281723859597338
+    second: vfx_p2_telegraph_safe_ring_10
+  - first:
+      213: -4106053066669880948
+    second: vfx_p2_telegraph_safe_ring_11
+  - first:
+      213: -3417936307764759007
+    second: vfx_p2_telegraph_safe_ring_12
+  - first:
+      213: 6320050668929392171
+    second: vfx_p2_telegraph_safe_ring_13
+  - first:
+      213: -1662476476187189543
+    second: vfx_p2_telegraph_safe_ring_14
+  - first:
+      213: -6126189787030708979
+    second: vfx_p2_telegraph_safe_ring_15
+  - first:
+      213: -5809807048332345843
+    second: vfx_p2_telegraph_safe_ring_16
+  - first:
+      213: -6508890642670365657
+    second: vfx_p2_telegraph_safe_ring_17
+  - first:
+      213: 3712590160424045563
+    second: vfx_p2_telegraph_safe_ring_18
+  - first:
+      213: -6241996965204264153
+    second: vfx_p2_telegraph_safe_ring_19
+  - first:
+      213: 8074656088097186285
+    second: vfx_p2_telegraph_safe_ring_20
+  - first:
+      213: -9118533917955286310
+    second: vfx_p2_telegraph_safe_ring_21
+  - first:
+      213: 3604224713700108169
+    second: vfx_p2_telegraph_safe_ring_22
+  - first:
+      213: 209432467816883442
+    second: vfx_p2_telegraph_safe_ring_23
+  - first:
+      213: -7601382554930138122
+    second: vfx_p2_telegraph_safe_ring_24
+  - first:
+      213: 3259841150954567545
+    second: vfx_p2_telegraph_safe_ring_25
+  - first:
+      213: 6780775970215229142
+    second: vfx_p2_telegraph_safe_ring_26
+  - first:
+      213: 6354016596205076494
+    second: vfx_p2_telegraph_safe_ring_27
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 32
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 0
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_0
+      rect:
+        serializedVersion: 2
+        x: 24
+        y: 96
+        width: 16
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 529d033db8b8cdf90800000000000000
+      internalID: -6927508694142756571
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_1
+      rect:
+        serializedVersion: 2
+        x: 42
+        y: 107
+        width: 16
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d29681959dac7daf0800000000000000
+      internalID: -371605409383290579
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_2
+      rect:
+        serializedVersion: 2
+        x: 62
+        y: 109
+        width: 16
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fa47bbb8a93aeb920800000000000000
+      internalID: 3008021485294679215
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_3
+      rect:
+        serializedVersion: 2
+        x: 82
+        y: 102
+        width: 16
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fabdd97504a8a0ae0800000000000000
+      internalID: -1582300310114804817
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_4
+      rect:
+        serializedVersion: 2
+        x: 12
+        y: 81
+        width: 14
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0f6b9029918aa38d0800000000000000
+      internalID: -2865793385090140432
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_5
+      rect:
+        serializedVersion: 2
+        x: 36
+        y: 89
+        width: 15
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0370e62f598f7b7a0800000000000000
+      internalID: -6361342625736423632
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_6
+      rect:
+        serializedVersion: 2
+        x: 55
+        y: 97
+        width: 15
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 471153264344c60f0800000000000000
+      internalID: -1122447215345462924
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_7
+      rect:
+        serializedVersion: 2
+        x: 74
+        y: 91
+        width: 15
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4cebfeb65aaf54aa0800000000000000
+      internalID: -6177255725481345340
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_8
+      rect:
+        serializedVersion: 2
+        x: 97
+        y: 88
+        width: 16
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c4290ac4f70c750a0800000000000000
+      internalID: -6892829051688283572
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_9
+      rect:
+        serializedVersion: 2
+        x: 7
+        y: 61
+        width: 12
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8e7483020863e0e80800000000000000
+      internalID: -8210565146725562392
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_10
+      rect:
+        serializedVersion: 2
+        x: 24
+        y: 73
+        width: 13
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6e70200188c02b5c0800000000000000
+      internalID: -4201281723859597338
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_11
+      rect:
+        serializedVersion: 2
+        x: 90
+        y: 77
+        width: 13
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c890d3c9d7e5407c0800000000000000
+      internalID: -4106053066669880948
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_12
+      rect:
+        serializedVersion: 2
+        x: 108
+        y: 70
+        width: 13
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 12675ce790d0190d0800000000000000
+      internalID: -3417936307764759007
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_13
+      rect:
+        serializedVersion: 2
+        x: 22
+        y: 54
+        width: 9
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b2e910c299455b750800000000000000
+      internalID: 6320050668929392171
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_14
+      rect:
+        serializedVersion: 2
+        x: 98
+        y: 58
+        width: 9
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9de5b6df372bde8e0800000000000000
+      internalID: -1662476476187189543
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_15
+      rect:
+        serializedVersion: 2
+        x: 110
+        y: 50
+        width: 12
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d0d986db8d66bfaa0800000000000000
+      internalID: -6126189787030708979
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_16
+      rect:
+        serializedVersion: 2
+        x: 8
+        y: 41
+        width: 13
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d0ef69e654b6f5fa0800000000000000
+      internalID: -5809807048332345843
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_17
+      rect:
+        serializedVersion: 2
+        x: 26
+        y: 35
+        width: 13
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 724d4c13276cba5a0800000000000000
+      internalID: -6508890642670365657
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_18
+      rect:
+        serializedVersion: 2
+        x: 92
+        y: 39
+        width: 13
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bfb8faca415c58330800000000000000
+      internalID: 3712590160424045563
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_19
+      rect:
+        serializedVersion: 2
+        x: 103
+        y: 30
+        width: 14
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 72bfee7e4d8ff59a0800000000000000
+      internalID: -6241996965204264153
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_20
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 23
+        width: 15
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: de16a764ee0fe0070800000000000000
+      internalID: 8074656088097186285
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_21
+      rect:
+        serializedVersion: 2
+        x: 31
+        y: 11
+        width: 16
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ada9ce3b6b5747180800000000000000
+      internalID: -9118533917955286310
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_22
+      rect:
+        serializedVersion: 2
+        x: 40
+        y: 23
+        width: 15
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 98767c6f747c40230800000000000000
+      internalID: 3604224713700108169
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_23
+      rect:
+        serializedVersion: 2
+        x: 59
+        y: 21
+        width: 15
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2f4a8a848bd08e200800000000000000
+      internalID: 209432467816883442
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_24
+      rect:
+        serializedVersion: 2
+        x: 78
+        y: 25
+        width: 15
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6f3b98317d6728690800000000000000
+      internalID: -7601382554930138122
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_25
+      rect:
+        serializedVersion: 2
+        x: 89
+        y: 15
+        width: 16
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 977f8d261484d3d20800000000000000
+      internalID: 3259841150954567545
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_26
+      rect:
+        serializedVersion: 2
+        x: 51
+        y: 6
+        width: 16
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6d6fe2e91d72a1e50800000000000000
+      internalID: 6780775970215229142
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: vfx_p2_telegraph_safe_ring_27
+      rect:
+        serializedVersion: 2
+        x: 71
+        y: 7
+        width: 16
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e008db1ed600e2850800000000000000
+      internalID: 6354016596205076494
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      vfx_p2_telegraph_safe_ring_0: -6927508694142756571
+      vfx_p2_telegraph_safe_ring_1: -371605409383290579
+      vfx_p2_telegraph_safe_ring_10: -4201281723859597338
+      vfx_p2_telegraph_safe_ring_11: -4106053066669880948
+      vfx_p2_telegraph_safe_ring_12: -3417936307764759007
+      vfx_p2_telegraph_safe_ring_13: 6320050668929392171
+      vfx_p2_telegraph_safe_ring_14: -1662476476187189543
+      vfx_p2_telegraph_safe_ring_15: -6126189787030708979
+      vfx_p2_telegraph_safe_ring_16: -5809807048332345843
+      vfx_p2_telegraph_safe_ring_17: -6508890642670365657
+      vfx_p2_telegraph_safe_ring_18: 3712590160424045563
+      vfx_p2_telegraph_safe_ring_19: -6241996965204264153
+      vfx_p2_telegraph_safe_ring_2: 3008021485294679215
+      vfx_p2_telegraph_safe_ring_20: 8074656088097186285
+      vfx_p2_telegraph_safe_ring_21: -9118533917955286310
+      vfx_p2_telegraph_safe_ring_22: 3604224713700108169
+      vfx_p2_telegraph_safe_ring_23: 209432467816883442
+      vfx_p2_telegraph_safe_ring_24: -7601382554930138122
+      vfx_p2_telegraph_safe_ring_25: 3259841150954567545
+      vfx_p2_telegraph_safe_ring_26: 6780775970215229142
+      vfx_p2_telegraph_safe_ring_27: 6354016596205076494
+      vfx_p2_telegraph_safe_ring_3: -1582300310114804817
+      vfx_p2_telegraph_safe_ring_4: -2865793385090140432
+      vfx_p2_telegraph_safe_ring_5: -6361342625736423632
+      vfx_p2_telegraph_safe_ring_6: -1122447215345462924
+      vfx_p2_telegraph_safe_ring_7: -6177255725481345340
+      vfx_p2_telegraph_safe_ring_8: -6892829051688283572
+      vfx_p2_telegraph_safe_ring_9: -8210565146725562392
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

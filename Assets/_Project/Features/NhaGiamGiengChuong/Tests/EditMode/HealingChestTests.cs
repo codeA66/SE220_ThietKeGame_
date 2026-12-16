@@ -83,22 +83,34 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
         }
 
         [Test]
-        public void U04_HealingChest_RestoresFullOnce_DisablesPromptAndGlow_AndIgnoresRepeatOrSecondLoss()
+        public void U04_HealingChest_RefillsFlasksOnce_DisablesPromptAndGlow_AndIgnoresRepeatOrSecondSpend()
         {
             var f = CreateFixture();
             Assert.AreEqual(0, f.Chest.PaidHealGoldCost);
+
+            // Negative control: taking HP damage while flasks are full keeps prompt hidden and preserves reward.
             Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(35, 1, 0f, 0f, false, null)));
             Assert.AreEqual(65, f.Health.Current);
+            f.Chest.RefreshVisualState();
+            Assert.IsFalse(f.Chest.PromptVisible, "[U04/FullFlasksDamagedHP] prompt must stay hidden when flasks are full.");
+            Assert.IsFalse(f.Chest.TryInteract(), "[U04/FullFlasksDamagedHP] expected=false");
+            Assert.AreEqual(HealingChest.FullFlasksMessage, f.Chest.LastFeedbackMessage);
+            Assert.IsTrue(f.Chest.HasReward);
+
+            // Drink 1 flask so CurrentFlasks drops to 1/2 -> chest prompt appears.
+            Assert.IsTrue(f.Flasks.TryStartDrink(false));
+            Assert.IsTrue(f.Flasks.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
+            Assert.AreEqual(1, f.Flasks.CurrentFlasks);
 
             int healEvents = 0;
             f.Chest.Healed += () => healEvents++;
             f.Chest.RefreshVisualState();
-            Assert.IsTrue(f.Chest.PromptVisible, "[U04/Before] prompt should be visible when missing HP.");
+            Assert.IsTrue(f.Chest.PromptVisible, "[U04/Before] prompt should be visible when missing flask charges.");
             Assert.IsTrue(f.Chest.GlowVisible, "[U04/Before] glow should be visible.");
 
-            // First press heals to Max, consumes reward, turns off prompt and glow.
+            // First press refills flasks to Max, consumes reward, turns off prompt and glow.
             Assert.IsTrue(f.Chest.TryInteract(), "[U04/FirstPress] expected=true");
-            Assert.AreEqual(f.Health.Max, f.Health.Current, "[U04/FirstPress] HP expected=Max");
+            Assert.AreEqual(f.Flasks.MaxFlasks, f.Flasks.CurrentFlasks, "[U04/FirstPress] Flasks expected=Max");
             Assert.AreEqual(1, healEvents, "[U04/FirstPress] healEvents expected=1");
             Assert.IsTrue(f.Chest.IsConsumed);
             Assert.IsFalse(f.Chest.HasPaidHeal);
@@ -111,11 +123,11 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.IsFalse(f.Chest.TryInteract(), "[U04/RepeatPress] expected=false");
             Assert.AreEqual(1, healEvents);
 
-            // Second damage taken later in same run: chest stays consumed, HP remains damaged.
-            Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(40, 1, 0f, 0f, false, null)));
-            Assert.AreEqual(60, f.Health.Current);
-            Assert.IsFalse(f.Chest.TryInteract(), "[U04/AfterSecondDamage] expected=false");
-            Assert.AreEqual(60, f.Health.Current, "[U04/AfterSecondDamage] HP expected=60");
+            // Spend another flask later in same run: chest stays consumed, flasks remain at 1.
+            SpendOneFlask(f.Health, f.Flasks, 40);
+            Assert.AreEqual(1, f.Flasks.CurrentFlasks);
+            Assert.IsFalse(f.Chest.TryInteract(), "[U04/AfterSecondSpend] expected=false");
+            Assert.AreEqual(1, f.Flasks.CurrentFlasks, "[U04/AfterSecondSpend] Flasks expected=1");
             Assert.AreEqual(1, healEvents);
         }
 
@@ -140,8 +152,9 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                 for (int i = 0; i < freeUses; i++)
                 {
                     Assert.IsFalse(f.Chest.HasPaidHeal);
-                    Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null)));
+                    SpendOneFlask(f.Health, f.Flasks, 30);
                     Assert.IsTrue(f.Chest.TryInteract());
+                    Assert.AreEqual(f.Flasks.MaxFlasks, f.Flasks.CurrentFlasks);
                     Assert.AreEqual(24, Wallet.Gold);
                 }
 
@@ -149,20 +162,21 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                 Assert.IsTrue(f.Chest.HasPaidHeal);
                 Assert.IsFalse(f.Chest.GlowVisible);
                 Assert.AreSame(openedSprite, visual.sprite);
-                Assert.IsFalse(f.Chest.TryInteract(), "A full-health attempt must not charge gold.");
+                Assert.IsFalse(f.Chest.TryInteract(), "A full-flask attempt must not charge gold.");
+                Assert.AreEqual(HealingChest.FullFlasksMessage, f.Chest.LastFeedbackMessage);
                 Assert.AreEqual(24, Wallet.Gold);
 
-                Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null)));
+                SpendOneFlask(f.Health, f.Flasks, 30);
                 Assert.IsFalse(f.Chest.TryInteract());
                 Assert.IsTrue(f.Chest.PromptVisible);
                 Assert.AreEqual("Cần 25 vàng", label.text);
-                Assert.AreEqual(70, f.Health.Current);
+                Assert.AreEqual(1, f.Flasks.CurrentFlasks);
                 Assert.AreEqual(24, Wallet.Gold);
                 Assert.IsTrue(f.Chest.HasPaidHeal);
 
                 Wallet.AddGold(26);
                 f.Chest.RefreshVisualState();
-                Assert.AreEqual("[E] Hồi máu · 25 vàng", label.text);
+                Assert.AreEqual("[E] Hồi bình máu · 25 vàng", label.text);
                 var otherHealth = Track(new GameObject("OtherHealth")).AddComponent<Health>();
                 otherHealth.Initialize(100, 0f);
                 Assert.IsTrue(otherHealth.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null)));
@@ -174,22 +188,22 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
 
                 int walletEvents = 0;
                 int healEvents = 0;
-                int healthEvents = 0;
+                int flaskEvents = 0;
                 bool reenteredWallet = true;
-                bool reenteredHealth = true;
+                bool reenteredFlask = true;
                 void OnWallet(int gold, int gems)
                 {
                     walletEvents++;
                     reenteredWallet = f.Chest.TryInteract();
                 }
-                void OnHealth(int current, int max)
+                void OnFlaskChanged(int current, int max)
                 {
-                    healthEvents++;
-                    reenteredHealth = f.Chest.TryInteract();
+                    flaskEvents++;
+                    reenteredFlask = f.Chest.TryInteract();
                 }
                 f.Chest.Healed += () => healEvents++;
                 Wallet.Changed += OnWallet;
-                f.Health.Changed += OnHealth;
+                f.Flasks.Changed += OnFlaskChanged;
                 try
                 {
                     Assert.IsTrue(f.Chest.TryInteract());
@@ -197,21 +211,21 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                 finally
                 {
                     Wallet.Changed -= OnWallet;
-                    f.Health.Changed -= OnHealth;
+                    f.Flasks.Changed -= OnFlaskChanged;
                 }
 
                 Assert.AreEqual(1, walletEvents);
-                Assert.AreEqual(1, healthEvents);
+                Assert.AreEqual(1, flaskEvents);
                 Assert.AreEqual(1, healEvents);
                 Assert.IsFalse(reenteredWallet);
-                Assert.IsFalse(reenteredHealth);
+                Assert.IsFalse(reenteredFlask);
                 Assert.AreEqual(25, Wallet.Gold);
                 Assert.AreEqual(7, Wallet.Gems);
-                Assert.AreEqual(f.Health.Max, f.Health.Current);
+                Assert.AreEqual(f.Flasks.MaxFlasks, f.Flasks.CurrentFlasks);
                 Assert.IsFalse(f.Chest.HasPaidHeal);
                 Assert.IsFalse(f.Chest.GlowVisible);
                 Assert.AreSame(openedSprite, visual.sprite);
-                Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null)));
+                SpendOneFlask(f.Health, f.Flasks, 30);
                 Assert.IsFalse(f.Chest.TryInteract());
                 f.Chest.RefreshVisualState();
                 Assert.IsFalse(f.Chest.PromptVisible);
@@ -240,44 +254,44 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                 var (visual, closedSprite, openedSprite) = AttachChestVisual(f.Chest);
                 Assert.AreEqual(2, f.Chest.RemainingUses);
                 Assert.IsFalse(f.Chest.TryInteract());
-                Assert.AreEqual(HealingChest.FullHealthMessage, f.Chest.LastFeedbackMessage);
+                Assert.AreEqual(HealingChest.FullFlasksMessage, f.Chest.LastFeedbackMessage);
                 Assert.AreEqual(2, f.Chest.RemainingUses);
 
-                Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(35, 1, 0f, 0f, false, null)));
+                SpendOneFlask(f.Health, f.Flasks, 35);
                 f.Chest.RefreshVisualState();
                 Assert.IsTrue(f.Chest.PromptVisible);
-                Assert.AreEqual("[E] Hồi máu (còn 2)", label.text);
+                Assert.AreEqual("[E] Hồi bình máu (còn 2)", label.text);
 
-                int remainingDuringFirstHeal = -1;
+                int remainingDuringFirstRefill = -1;
                 bool reentered = false;
-                f.Health.Changed += (current, max) =>
+                f.Flasks.Changed += (current, max) =>
                 {
-                    if (current != max || remainingDuringFirstHeal >= 0)
+                    if (current != max || remainingDuringFirstRefill >= 0)
                         return;
-                    remainingDuringFirstHeal = f.Chest.RemainingUses;
-                    Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(20, 1, 0f, 0f, false, null)));
+                    remainingDuringFirstRefill = f.Chest.RemainingUses;
+                    SpendOneFlask(f.Health, f.Flasks, 20);
                     reentered = f.Chest.TryInteract();
                 };
 
                 Assert.IsTrue(f.Chest.TryInteract());
-                Assert.AreEqual(1, remainingDuringFirstHeal);
+                Assert.AreEqual(1, remainingDuringFirstRefill);
                 Assert.IsFalse(reentered);
                 Assert.AreEqual(1, f.Chest.RemainingUses);
                 Assert.IsFalse(f.Chest.IsConsumed);
                 Assert.IsTrue(f.Chest.GlowVisible);
                 Assert.IsTrue(f.Chest.PromptVisible);
-                Assert.AreEqual("[E] Hồi máu (còn 1)", label.text);
+                Assert.AreEqual("[E] Hồi bình máu (còn 1)", label.text);
                 Assert.AreSame(closedSprite, visual.sprite);
                 Assert.AreEqual(Color.white, visual.color);
 
                 Assert.IsTrue(f.Chest.TryInteract());
-                Assert.AreEqual(f.Health.Max, f.Health.Current);
+                Assert.AreEqual(f.Flasks.MaxFlasks, f.Flasks.CurrentFlasks);
                 Assert.IsTrue(f.Chest.IsConsumed);
                 Assert.IsFalse(f.Chest.GlowVisible);
                 Assert.IsFalse(f.Chest.PromptVisible);
                 Assert.AreSame(openedSprite, visual.sprite);
                 Assert.AreNotEqual(Color.white, visual.color);
-                Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(20, 1, 0f, 0f, false, null)));
+                SpendOneFlask(f.Health, f.Flasks, 20);
                 Assert.IsFalse(f.Chest.TryInteract());
                 Assert.AreEqual(2, CreateFixture(prefix).Chest.RemainingUses);
             }
@@ -289,32 +303,32 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
         }
 
         [Test]
-        public void U05_HealingChest_AtFullHealth_ShowsFullMessage_KeepsReward_AndHealsAfterDamage()
+        public void U05_HealingChest_AtFullFlasks_ShowsFullMessage_KeepsReward_AndRefillsAfterFlaskSpend()
         {
             var f = CreateFixture();
-            Assert.AreEqual(f.Health.Max, f.Health.Current);
+            Assert.AreEqual(f.Flasks.MaxFlasks, f.Flasks.CurrentFlasks);
 
             int healEvents = 0;
             string shownFeedback = null;
             f.Chest.Healed += () => healEvents++;
             f.Chest.FeedbackShown += msg => shownFeedback = msg;
 
-            // Interact at full HP -> shows "Đầy máu", keeps reward and glow, does not heal.
-            Assert.IsFalse(f.Chest.TryInteract(), "[U05/FullHP] expected=false");
-            Assert.AreEqual(HealingChest.FullHealthMessage, shownFeedback, "[U05/FullHP] feedback expected='Đầy máu'");
-            Assert.AreEqual(HealingChest.FullHealthMessage, f.Chest.LastFeedbackMessage);
+            // Interact at full flasks -> shows "Bình máu đã đầy", keeps reward and glow, does not spend stock.
+            Assert.IsFalse(f.Chest.TryInteract(), "[U05/FullFlasks] expected=false");
+            Assert.AreEqual(HealingChest.FullFlasksMessage, shownFeedback, "[U05/FullFlasks] feedback expected='Bình máu đã đầy'");
+            Assert.AreEqual(HealingChest.FullFlasksMessage, f.Chest.LastFeedbackMessage);
             Assert.IsTrue(f.Chest.HasReward);
             Assert.IsTrue(f.Chest.GlowVisible);
             Assert.AreEqual(0, healEvents);
 
-            // Take damage -> prompt appears, next interact heals to Max once.
-            Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null)));
-            Assert.AreEqual(70, f.Health.Current);
+            // Spend a flask -> prompt appears, next interact refills flasks to Max once.
+            SpendOneFlask(f.Health, f.Flasks, 30);
+            Assert.AreEqual(1, f.Flasks.CurrentFlasks);
             f.Chest.RefreshVisualState();
-            Assert.IsTrue(f.Chest.PromptVisible, "[U05/Damaged] prompt must appear.");
+            Assert.IsTrue(f.Chest.PromptVisible, "[U05/SpentFlask] prompt must appear.");
 
-            Assert.IsTrue(f.Chest.TryInteract(), "[U05/AfterDamage] expected=true");
-            Assert.AreEqual(f.Health.Max, f.Health.Current);
+            Assert.IsTrue(f.Chest.TryInteract(), "[U05/AfterFlaskSpend] expected=true");
+            Assert.AreEqual(f.Flasks.MaxFlasks, f.Flasks.CurrentFlasks);
             Assert.AreEqual(1, healEvents);
             Assert.IsTrue(f.Chest.IsConsumed);
         }
@@ -325,7 +339,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             // Variant 1: Other actor attempts deferred grant.
             {
                 var f = CreateFixture();
-                f.Health.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null));
+                SpendOneFlask(f.Health, f.Flasks, 30);
                 var otherGo = Track(new GameObject("OtherActor"));
                 otherGo.transform.position = new Vector3(72f, 0f, 0f);
                 var otherCol = otherGo.AddComponent<BoxCollider2D>();
@@ -336,92 +350,94 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                 var deferred = f.Chest.CreateDeferredGrant(otherGo, otherHealth, otherCol);
                 Assert.IsFalse(deferred(), "[U06/OtherActor] expected=false");
                 Assert.AreEqual(75, otherHealth.Current);
-                Assert.AreEqual(70, f.Health.Current);
+                Assert.AreEqual(1, f.Flasks.CurrentFlasks);
                 Assert.IsTrue(f.Chest.HasReward);
             }
 
             // Variant 2: Player leaves trigger before deferred grant executes, then returns and presses again.
             {
                 var f = CreateFixture();
-                f.Health.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null));
+                SpendOneFlask(f.Health, f.Flasks, 30);
                 var deferred = f.Chest.CreateDeferredGrant(f.PlayerGo, f.Health, f.PlayerCol);
 
                 // Move outside trigger (trigger is [70.75, 73.25]).
                 f.PlayerGo.transform.position = new Vector3(65f, 0f, 0f);
                 Assert.IsFalse(deferred(), "[U06/LeftTrigger] expected=false");
-                Assert.AreEqual(70, f.Health.Current);
+                Assert.AreEqual(1, f.Flasks.CurrentFlasks);
                 Assert.IsTrue(f.Chest.HasReward);
 
                 // Return into trigger -> fresh interact succeeds once.
                 f.PlayerGo.transform.position = new Vector3(72f, 0f, 0f);
                 Assert.IsTrue(f.Chest.TryInteract(), "[U06/Returned] expected=true");
-                Assert.AreEqual(100, f.Health.Current);
+                Assert.AreEqual(f.Flasks.MaxFlasks, f.Flasks.CurrentFlasks);
                 Assert.IsTrue(f.Chest.IsConsumed);
             }
 
             // Variant 3: Player dies before deferred grant executes.
             {
                 var f = CreateFixture();
-                f.Health.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null));
+                SpendOneFlask(f.Health, f.Flasks, 30);
                 var deferred = f.Chest.CreateDeferredGrant(f.PlayerGo, f.Health, f.PlayerCol);
 
                 f.Health.TakeDamage(new DamageInfo(999, 1, 0f, 0f, false, null));
                 Assert.AreEqual(0, f.Health.Current);
                 Assert.IsFalse(deferred(), "[U06/PlayerDead] expected=false");
                 Assert.AreEqual(0, f.Health.Current);
+                Assert.AreEqual(1, f.Flasks.CurrentFlasks);
                 Assert.IsTrue(f.Chest.HasReward);
             }
 
             // Variant 4: Run ends/locks before deferred grant executes.
             {
                 var f = CreateFixture();
-                f.Health.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null));
+                SpendOneFlask(f.Health, f.Flasks, 30);
                 var deferred = f.Chest.CreateDeferredGrant(f.PlayerGo, f.Health, f.PlayerCol);
 
                 f.Run.RequestWin(5);
                 f.Run.ResolvePendingOutcome(6);
                 Assert.AreEqual(LevelPhase.Ended, f.Run.Phase);
                 Assert.IsFalse(deferred(), "[U06/RunEnded] expected=false");
-                Assert.AreEqual(70, f.Health.Current);
+                Assert.AreEqual(1, f.Flasks.CurrentFlasks);
                 Assert.IsTrue(f.Chest.HasReward);
             }
 
-            // Variant 5: Player healed to Max from another source before deferred grant executes.
+            // Variant 5: Player flasks refilled from another source before deferred grant executes.
             {
                 var f = CreateFixture();
-                f.Health.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null));
+                SpendOneFlask(f.Health, f.Flasks, 30);
                 var deferred = f.Chest.CreateDeferredGrant(f.PlayerGo, f.Health, f.PlayerCol);
 
-                f.Health.RestoreFull();
-                Assert.IsFalse(deferred(), "[U06/HealedExternally] expected=false");
-                Assert.AreEqual(100, f.Health.Current);
+                f.Flasks.RefillToFull();
+                Assert.IsFalse(deferred(), "[U06/RefilledExternally] expected=false");
+                Assert.AreEqual(HealingChest.FullFlasksMessage, f.Chest.LastFeedbackMessage);
+                Assert.AreEqual(f.Flasks.MaxFlasks, f.Flasks.CurrentFlasks);
                 Assert.IsTrue(f.Chest.HasReward);
             }
 
             // Variant 6: Initial press from outside trigger.
             {
                 var f = CreateFixture();
-                f.Health.TakeDamage(new DamageInfo(30, 1, 0f, 0f, false, null));
+                SpendOneFlask(f.Health, f.Flasks, 30);
                 f.PlayerGo.transform.position = new Vector3(60f, 0f, 0f);
                 Assert.IsFalse(f.Chest.TryInteract(), "[U06/PressOutside] expected=false");
-                Assert.AreEqual(70, f.Health.Current);
+                Assert.AreEqual(1, f.Flasks.CurrentFlasks);
                 Assert.IsTrue(f.Chest.HasReward);
             }
         }
 
         [Test]
-        public void U07_HealingChest_GuardsReentrancyInsideHealthChangedCallback()
+        public void U07_HealingChest_GuardsReentrancyInsideFlaskChangedCallback()
         {
             var f = CreateFixture();
-            Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(40, 1, 0f, 0f, false, null)));
-            Assert.AreEqual(60, f.Health.Current);
+            SpendOneFlask(f.Health, f.Flasks, 40);
+            Assert.AreEqual(1, f.Flasks.CurrentFlasks);
 
             int maxTransitions = 0;
-            bool reenteredWhileDamaged = false;
+            bool reenteredWhileMissing = false;
             bool reenteredResult = true;
             bool guardFlag = false;
 
-            f.Health.Changed += (current, max) =>
+            f.Flasks.Changed += (current, max) =>
             {
                 if (current == max)
                 {
@@ -429,35 +445,34 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                     if (!guardFlag)
                     {
                         guardFlag = true;
-                        bool hitApplied = f.Health.TakeDamage(new DamageInfo(20, 1, 0f, 0f, false, null));
-                        Assert.IsTrue(hitApplied, "[U07/CallbackHit] damage inside Changed must apply.");
-                        Assert.AreEqual(80, f.Health.Current);
-                        reenteredWhileDamaged = f.Health.Current < f.Health.Max;
+                        SpendOneFlask(f.Health, f.Flasks, 20);
+                        Assert.AreEqual(1, f.Flasks.CurrentFlasks);
+                        reenteredWhileMissing = !f.Flasks.IsFull;
                         reenteredResult = f.Chest.TryInteract();
                     }
                 }
             };
 
             Assert.IsTrue(f.Chest.TryInteract(), "[U07/OuterInteract] expected=true");
-            Assert.IsTrue(reenteredWhileDamaged, "[U07/ReentryConfirmed] nested call must happen while missing HP.");
+            Assert.IsTrue(reenteredWhileMissing, "[U07/ReentryConfirmed] nested call must happen while missing flasks.");
             Assert.IsFalse(reenteredResult, "[U07/NestedResult] nested interact must be rejected.");
-            Assert.AreEqual(1, maxTransitions, "[U07/MaxTransitions] RestoreFull to Max must occur exactly once.");
-            Assert.AreEqual(80, f.Health.Current, "[U07/FinalHP] HP must stay at 80 after nested hit.");
+            Assert.AreEqual(1, maxTransitions, "[U07/MaxTransitions] RefillToFull to Max must occur exactly once.");
+            Assert.AreEqual(1, f.Flasks.CurrentFlasks, "[U07/FinalFlasks] Flasks must stay at 1 after nested spend.");
             Assert.IsTrue(f.Chest.IsConsumed, "[U07/Consumed] chest ends consumed.");
             Assert.IsFalse(f.Chest.PromptVisible, "[U07/PromptOff]");
             Assert.IsFalse(f.Chest.GlowVisible, "[U07/GlowOff]");
         }
 
         [Test]
-        public void TryInteract_WhenHealed_SwapsVisualSpriteAndTint()
+        public void TryInteract_WhenRefilled_SwapsVisualSpriteAndTint()
         {
             var f = CreateFixture();
             var (visualSr, _, openedSprite) = AttachChestVisual(f.Chest);
 
-            Assert.IsTrue(f.Health.TakeDamage(new DamageInfo(35, 1, 0f, 0f, false, null)));
-            Assert.IsTrue(f.Chest.TryInteract(), "[T1.5/ChestHeal]");
+            SpendOneFlask(f.Health, f.Flasks, 35);
+            Assert.IsTrue(f.Chest.TryInteract(), "[T1.5/ChestFlaskRefill]");
 
-            Assert.AreSame(openedSprite, visualSr.sprite, "[T1.5/ChestSprite] HealingChest must swap to _openedSprite on heal.");
+            Assert.AreSame(openedSprite, visualSr.sprite, "[T1.5/ChestSprite] HealingChest must swap to _openedSprite on refill.");
             var expectedTint = new Color(0.55f, 0.58f, 0.62f, 1f);
             Assert.AreEqual(expectedTint.r, visualSr.color.r, 1e-3f, "[T1.5/ChestTintR]");
             Assert.AreEqual(expectedTint.g, visualSr.color.g, 1e-3f, "[T1.5/ChestTintG]");
@@ -680,10 +695,12 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             chest.Configure(run, player, trigger, null, promptGo, glowGo, health, playerCol);
 
             Assert.IsTrue(health.TakeDamage(new DamageInfo(35, 1, 0f, 0f, false, null)));
-            Assert.AreEqual(65, health.Current);
+            Assert.IsTrue(player.Flasks.TryStartDrink(false));
+            Assert.IsTrue(player.Flasks.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
+            Assert.AreEqual(1, player.Flasks.CurrentFlasks);
 
             chest.RefreshVisualState();
-            Assert.IsTrue(chest.PromptVisible, "Precondition: prompt visible while damaged and unlocked.");
+            Assert.IsTrue(chest.PromptVisible, "Precondition: prompt visible while missing flask charges and unlocked.");
 
             // 1. Scripted sequence lock hides prompt and blocks interaction.
             player.EnterTransitionLock();
@@ -692,7 +709,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.IsFalse(chest.PromptVisible, "Prompt must hide during scripted sequence.");
             Assert.IsFalse(promptGo.activeSelf);
             Assert.IsFalse(chest.TryInteract(), "TryInteract must fail during scripted sequence.");
-            Assert.AreEqual(65, health.Current);
+            Assert.AreEqual(1, player.Flasks.CurrentFlasks);
             Assert.IsTrue(chest.HasReward);
 
             player.EndScriptedSequence();
@@ -713,7 +730,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.IsFalse(chest.PromptVisible, "Prompt must hide while scroll upgrade menu is open.");
             Assert.IsFalse(promptGo.activeSelf);
             Assert.IsFalse(chest.TryInteract(), "TryInteract must fail while scroll upgrade menu is open.");
-            Assert.AreEqual(65, health.Current);
+            Assert.AreEqual(1, player.Flasks.CurrentFlasks);
             Assert.IsTrue(chest.HasReward);
 
             player.RunStats.CancelChoice();
@@ -729,9 +746,120 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
 
             chest.RefreshVisualState();
             Assert.IsTrue(chest.PromptVisible, "Prompt must return once upgrade input lock clears.");
-            Assert.IsTrue(chest.TryInteract(), "Chest must heal once all input locks clear.");
-            Assert.AreEqual(health.Max, health.Current);
+            Assert.IsTrue(chest.TryInteract(), "Chest must refill flasks once all input locks clear.");
+            Assert.AreEqual(player.Flasks.MaxFlasks, player.Flasks.CurrentFlasks);
             Assert.IsTrue(chest.IsConsumed);
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        public void FlaskCapacityPickup_UpgradesFromSpentFlasksTo3Of3Full_SingleClaim_AndRejectsDeadOrBlocked(int initialFlasksRemaining)
+        {
+            var player = CreatePlayerFromPrefab(new Vector2(54.25f, 24.0f));
+            var health = player.Health;
+            var playerCol = player.GetComponent<BoxCollider2D>();
+
+            var runGo = Track(new GameObject("PickupRun"));
+            var run = runGo.AddComponent<LevelRunController>();
+            run.Configure(player, health);
+            Assert.IsTrue(run.TickIntro(new DummyPlayState(), 0f));
+
+            // Drain flasks down to initialFlasksRemaining (0/2 or 1/2).
+            int toSpend = 2 - initialFlasksRemaining;
+            for (int i = 0; i < toSpend; i++)
+                SpendOneFlask(health, player.Flasks, 25);
+            Assert.AreEqual(initialFlasksRemaining, player.Flasks.CurrentFlasks);
+            Assert.AreEqual(2, player.Flasks.MaxFlasks);
+
+            var pickupGo = Track(new GameObject("I28_FlaskCapacityPickup"));
+            pickupGo.transform.position = new Vector3(54.25f, 24.0f, 0f);
+            var trigger = pickupGo.AddComponent<BoxCollider2D>();
+            trigger.isTrigger = true;
+            trigger.offset = new Vector2(0f, 0.75f);
+            trigger.size = new Vector2(2.2f, 1.5f);
+
+            var promptGo = Track(new GameObject("Prompt"));
+            promptGo.transform.SetParent(pickupGo.transform, false);
+            var promptText = Track(new GameObject("Label", typeof(RectTransform))).AddComponent<Text>();
+            promptText.transform.SetParent(promptGo.transform, false);
+            var glowGo = Track(new GameObject("Glow"));
+            glowGo.transform.SetParent(pickupGo.transform, false);
+            var visualGo = Track(new GameObject("Visual"));
+            visualGo.transform.SetParent(pickupGo.transform, false);
+            visualGo.AddComponent<SpriteRenderer>();
+
+            var pickup = pickupGo.AddComponent<FlaskCapacityPickup>();
+            int collectedCount = 0;
+            pickup.Collected += () => collectedCount++;
+            pickup.Configure(run, player, trigger, null, promptGo, glowGo, health, playerCol, player.Flasks, visualGo);
+
+            Assert.AreEqual(FlaskCapacityPickup.DefaultPromptText, promptText.text);
+            Assert.IsTrue(pickup.PromptVisible);
+            Assert.IsTrue(pickup.GlowVisible);
+
+            // Negative control 1: outside trigger zone -> cannot claim.
+            player.transform.position = new Vector3(48f, 24f, 0f);
+            pickup.RefreshVisualState();
+            Assert.IsFalse(pickup.PromptVisible);
+            Assert.IsFalse(pickup.TryInteract());
+            Assert.AreEqual(initialFlasksRemaining, player.Flasks.CurrentFlasks);
+            Assert.AreEqual(2, player.Flasks.MaxFlasks);
+
+            // Negative control 2: scripted sequence lock inside trigger -> blocked.
+            player.transform.position = new Vector3(54.25f, 24f, 0f);
+            player.EnterTransitionLock();
+            pickup.RefreshVisualState();
+            Assert.IsFalse(pickup.PromptVisible);
+            Assert.IsFalse(pickup.TryInteract());
+            player.EndScriptedSequence();
+
+            // Positive control (0/2 -> 3/3 AND 1/2 -> 3/3 full on single claim).
+            pickup.RefreshVisualState();
+            Assert.IsTrue(pickup.PromptVisible);
+            Assert.IsTrue(pickup.TryInteract());
+            Assert.AreEqual(1, collectedCount);
+            Assert.IsTrue(pickup.IsCollected);
+            Assert.IsFalse(pickup.IsAvailable);
+            Assert.IsFalse(pickup.PromptVisible);
+            Assert.IsFalse(pickup.GlowVisible);
+            Assert.IsFalse(visualGo.activeSelf);
+            Assert.AreEqual(3, player.Flasks.MaxFlasks);
+            Assert.AreEqual(3, player.Flasks.CurrentFlasks);
+
+            // Negative control 3: duplicate claim ignored.
+            Assert.IsFalse(pickup.TryInteract());
+            Assert.AreEqual(1, collectedCount);
+        }
+
+        [Test]
+        public void FlaskCapacityPickup_RejectsDeadPlayerAndMissingTriggerOverlap()
+        {
+            var player = CreatePlayerFromPrefab(new Vector2(54.25f, 24.0f));
+            var health = player.Health;
+            var playerCol = player.GetComponent<BoxCollider2D>();
+
+            var runGo = Track(new GameObject("DeadPickupRun"));
+            var run = runGo.AddComponent<LevelRunController>();
+            run.Configure(player, health);
+            Assert.IsTrue(run.TickIntro(new DummyPlayState(), 0f));
+
+            var pickupGo = Track(new GameObject("I28_FlaskCapacityPickup_Dead"));
+            pickupGo.transform.position = new Vector3(54.25f, 24.0f, 0f);
+            var trigger = pickupGo.AddComponent<BoxCollider2D>();
+            trigger.isTrigger = true;
+            trigger.offset = new Vector2(0f, 0.75f);
+            trigger.size = new Vector2(2.2f, 1.5f);
+
+            var pickup = pickupGo.AddComponent<FlaskCapacityPickup>();
+            pickup.Configure(run, player, trigger, null, null, null, health, playerCol, player.Flasks);
+
+            health.TakeDamage(new DamageInfo(999, -1, 0f, 0f, false, null));
+            Assert.IsFalse(health.IsAlive);
+            pickup.RefreshVisualState();
+            Assert.IsFalse(pickup.PromptVisible);
+            Assert.IsFalse(pickup.TryInteract());
+            Assert.IsTrue(pickup.IsAvailable);
+            Assert.AreEqual(2, player.Flasks.MaxFlasks);
         }
 
         private PlayerController CreatePlayerFromPrefab(Vector2 position)
@@ -830,7 +958,15 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             method.Invoke(target, null);
         }
 
-        private (LevelRunController Run, GameObject PlayerGo, BoxCollider2D PlayerCol, Health Health, HealingChest Chest, GameObject PromptGo, GameObject GlowGo) CreateFixture(string profilePrefix = null, int paidHealGoldCost = 0)
+        private static void SpendOneFlask(Health health, PlayerFlaskInventory flasks, int damage = 30)
+        {
+            if (health.Current >= health.Max)
+                Assert.IsTrue(health.TakeDamage(new DamageInfo(damage, 1, 0f, 0f, false, null)));
+            Assert.IsTrue(flasks.TryStartDrink(false));
+            Assert.IsTrue(flasks.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
+        }
+
+        private (LevelRunController Run, GameObject PlayerGo, BoxCollider2D PlayerCol, Health Health, PlayerFlaskInventory Flasks, HealingChest Chest, GameObject PromptGo, GameObject GlowGo) CreateFixture(string profilePrefix = null, int paidHealGoldCost = 0)
         {
             var playerGo = Track(new GameObject("Player"));
             playerGo.transform.position = new Vector3(72f, 0f, 0f);
@@ -839,6 +975,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             playerCol.offset = new Vector2(0f, 0.8f);
             var health = playerGo.AddComponent<Health>();
             health.Initialize(100, 0f);
+            var flasks = new PlayerFlaskInventory(health);
 
             var runGo = Track(new GameObject("Run"));
             var run = runGo.AddComponent<LevelRunController>();
@@ -862,7 +999,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             promptGo.transform.SetParent(chestGo.transform, false);
             var labelGo = Track(new GameObject("Label", typeof(RectTransform)));
             labelGo.transform.SetParent(promptGo.transform, false);
-            labelGo.AddComponent<Text>().text = "[E] Hồi đầy máu";
+            labelGo.AddComponent<Text>().text = "[E] Hồi bình máu";
             var glowGo = Track(new GameObject("Glow"));
             glowGo.transform.SetParent(chestGo.transform, false);
 
@@ -873,9 +1010,9 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                 serializedChest.FindProperty("_paidHealGoldCost").intValue = paidHealGoldCost;
                 serializedChest.ApplyModifiedPropertiesWithoutUndo();
             }
-            chest.Configure(run, null, trigger, null, promptGo, glowGo, health, playerCol);
+            chest.Configure(run, null, trigger, null, promptGo, glowGo, health, playerCol, null, flasks);
 
-            return (run, playerGo, playerCol, health, chest, promptGo, glowGo);
+            return (run, playerGo, playerCol, health, flasks, chest, promptGo, glowGo);
         }
 
         private GameObject Track(GameObject go)

@@ -1,0 +1,16 @@
+{
+    "name": "BossDeath",
+    "rootNamespace": "DeadCells.BossDeath",
+    "references": [
+        "Core",
+        "Combat",
+        "Player",
+        "CameraSystem",
+        "VFX",
+        "RunFlow",
+        "HUD",
+        "UnityEngine.UI",
+        "Unity.RenderPipelines.Universal.2D.Runtime"
+    ],
+    "autoReferenced": true
+}

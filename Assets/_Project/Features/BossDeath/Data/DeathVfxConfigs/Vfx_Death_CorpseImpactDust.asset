@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 849777d5e4a0ac44b813409b626d866a, type: 3}
+  m_Name: Vfx_Death_CorpseImpactDust
+  m_EditorClassIdentifier: VFX::DeadCells.VFX.VfxDefinition
+  _frames:
+  - {fileID: 21300000, guid: abc900b47ec51e7439ac92c98df3d4cf, type: 3}
+  - {fileID: 21300000, guid: c3f74b9e8e37e0f499563b22cfe6afb6, type: 3}
+  - {fileID: 21300000, guid: 0894c5456f892da4c95ba75f9d341719, type: 3}
+  - {fileID: 21300000, guid: 0b44bdf87161aa14e83e648b578e9154, type: 3}
+  - {fileID: 21300000, guid: 139e41e8f9008b4428104481710126d7, type: 3}
+  - {fileID: 21300000, guid: 7411e432efd63244a87a6d5a39e6177e, type: 3}
+  - {fileID: 21300000, guid: 8b88c0a1d2ed40d478235699cc758083, type: 3}
+  - {fileID: 21300000, guid: 5f2f9a9be2cb1ac4d829ac82ea9c6c2b, type: 3}
+  - {fileID: 21300000, guid: d3efce9ebc8c9c340b19c5039d7c58dd, type: 3}
+  - {fileID: 21300000, guid: d3199792940eee644af0e6d9a50faa1d, type: 3}
+  _fps: 24
+  _tint: {r: 1, g: 1, b: 1, a: 1}
+  _scale: 1
+  _sortingOrder: 16
+  _prewarmCount: 2
+  _unlit: 1
+  _materialOverride: {fileID: 2100000, guid: bc487f5c09ce437408c966ffc0d20b18, type: 2}

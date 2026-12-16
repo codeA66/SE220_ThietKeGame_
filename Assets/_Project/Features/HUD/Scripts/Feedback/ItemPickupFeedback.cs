@@ -1,3 +1,4 @@
+using DeadCells.Core.Audio;
 using DeadCells.Currency;
 using DeadCells.Player;
 using DeadCells.VFX;
@@ -51,16 +52,56 @@ namespace DeadCells.HUD
                 return;
             if (_effects != null && _glint != null && _player != null)
                 _effects.Play(_glint, _player.position + Vector3.up * 0.8f);
-            if (_audio != null && _goldSound != null)
-                _audio.PlayOneShot(_goldSound, 0.68f);
+            if (_goldSound != null)
+            {
+                float pan = _player != null ? CombatAudioHub.ComputeWorldPan(_player.position) : 0f;
+                if (CombatAudioHub.HasInstance)
+                {
+                    CombatAudioHub.PlayClip(
+                        _goldSound,
+                        volume: 0.68f,
+                        pitchJitter: CombatAudioHub.DefaultCombatPitchJitter,
+                        panStereo: pan,
+                        priority: AudioPriority.Normal,
+                        bus: AudioBus.SfxGameplay,
+                        captionKey: "sfx_item_gold_pickup",
+                        captionText: "[Gold Collected]");
+                }
+                else if (_audio != null)
+                {
+                    _audio.PlayOneShot(
+                        _goldSound,
+                        0.68f * AudioSettingsService.GetFallbackSourceMultiplier(AudioBus.SfxGameplay, _audio));
+                }
+            }
         }
 
         private void OnWeaponCollected(Vector3 position)
         {
             if (_effects != null && _glint != null)
                 _effects.Play(_glint, position);
-            if (_audio != null && _weaponSound != null)
-                _audio.PlayOneShot(_weaponSound, 0.78f);
+            if (_weaponSound != null)
+            {
+                float pan = CombatAudioHub.ComputeWorldPan(position);
+                if (CombatAudioHub.HasInstance)
+                {
+                    CombatAudioHub.PlayClip(
+                        _weaponSound,
+                        volume: 0.78f,
+                        pitchJitter: 0.03f,
+                        panStereo: pan,
+                        priority: AudioPriority.High,
+                        bus: AudioBus.SfxGameplay,
+                        captionKey: "sfx_item_weapon_pickup",
+                        captionText: "[Weapon Equipped]");
+                }
+                else if (_audio != null)
+                {
+                    _audio.PlayOneShot(
+                        _weaponSound,
+                        0.78f * AudioSettingsService.GetFallbackSourceMultiplier(AudioBus.SfxGameplay, _audio));
+                }
+            }
         }
     }
 }

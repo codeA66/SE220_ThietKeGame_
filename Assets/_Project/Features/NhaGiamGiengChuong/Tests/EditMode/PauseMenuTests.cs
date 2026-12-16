@@ -2,15 +2,19 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using DeadCells.Combat;
+using DeadCells.Core;
+using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.Player.StateMachine;
+using DeadCells.RunFlow;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
@@ -37,6 +41,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
         {
             _previousScene = Assets.GeometryAuditHelper.CaptureCurrentScenePath();
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            MenuPauseState.ResetForDomainReload();
             ResetMinimapStaticState();
             _inputFixture.Setup();
             _inputFixtureActive = true;
@@ -51,7 +56,11 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                     Object.DestroyImmediate(_created[i]);
             }
             _created.Clear();
+            MenuPauseState.ResetForDomainReload();
             ResetMinimapStaticState();
+            RunSession.ClearContinuation();
+            Wallet.Reset();
+            AudioSettingsService.SetPauseDucked(false);
             Time.timeScale = 1f;
             if (_inputFixtureActive)
             {
@@ -579,6 +588,276 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.IsFalse(playerInput.enabled, "PlayerInputReader must remain disabled while another pause ref is held.");
             hitStop.SetMenuPaused(false);
             Assert.IsFalse(hitStop.IsMenuPaused);
+        }
+
+        [Test]
+        public void PauseMenu_RunSessionRestartStage_PreservesCarriedStageEntryProgressWithFullVitals_WhileRestartFullRunClearsIt()
+        {
+            RunSession.ClearContinuation();
+            Wallet.Reset();
+            Wallet.AddGold(275);
+            Wallet.AddGems(9);
+
+            // 1. Player enters DeathArena carrying Room S 3/3 Flask upgrade, Sword + Bow, scrolls, and damaged HP/spent flasks.
+            var carriedEntryProgress = new PlayerController.RunProgress(
+                new PlayerRunStats.Progress(brutality: 3, tactics: 2, survival: 1, currentHealth: 42),
+                new PlayerWeaponLoadout.Progress(hasSword: true, hasBow: true, equipped: PlayerWeaponSlot.Bow),
+                new PlayerFlaskInventory.Progress(currentFlasks: 1, maxFlasks: PlayerFlaskInventory.UpgradedMaxFlasks));
+
+            Assert.IsTrue(RunSession.TryAdvanceStage(
+                RunSession.SecondStagePath,
+                RunSession.FirstStagePath,
+                carriedEntryProgress,
+                "EnterDeathArena"));
+
+            var player = CreateInitializedPlayerForRunSession(out var health, out var input);
+            var hitStop = Track(new GameObject("HitStop_StageRetry")).AddComponent<HitStop>();
+
+            var runGo = Track(new GameObject("RunSession_DeathArena"));
+            var runSession = runGo.AddComponent<RunSession>();
+            SetPrivateField(runSession, "_playerHealth", health);
+            runSession.InitializeForScene(RunSession.ThirdStagePath);
+            InvokeMethod(runSession, "Start");
+
+            int stageEntryMaxHealth = health.Max;
+            Assert.Greater(stageEntryMaxHealth, 100);
+            Assert.AreEqual(42, health.Current);
+            Assert.AreEqual(1, player.Flasks.CurrentFlasks);
+            Assert.AreEqual(PlayerFlaskInventory.UpgradedMaxFlasks, player.Flasks.MaxFlasks);
+            Assert.AreEqual(4, player.RunStats.Level(CombatStat.Brutality));
+            Assert.AreEqual(3, player.RunStats.Level(CombatStat.Tactics));
+            Assert.AreEqual(2, player.RunStats.Level(CombatStat.Survival));
+            Assert.IsTrue(player.Weapons.Owns(PlayerWeaponSlot.Sword));
+            Assert.IsTrue(player.Weapons.Owns(PlayerWeaponSlot.Bow));
+            Assert.AreEqual(PlayerWeaponSlot.Bow, player.Weapons.Equipped);
+            Assert.AreEqual(RunSession.FirstStagePath, runSession.RunOriginScenePath);
+            Assert.IsTrue(runSession.ContinuedFromFirstStage);
+            Assert.IsTrue(runSession.HasStageEntryContinuation);
+
+            // 2. Mid-stage mutations (taking damage, spending flasks, spending gold) must NOT corrupt stage-entry snapshot
+            // or trigger false gold pickup events when clicking "Chơi lại màn này".
+            Assert.IsTrue(health.TakeDamage(new DamageInfo(20, -1, 0f, 0f, false, null, false, false, true, true)));
+            Assert.IsTrue(player.Flasks.TryStartDrink(isControlBlocked: false));
+            Assert.IsTrue(player.Flasks.TickDrink(PlayerFlaskInventory.DrinkDurationSeconds));
+            Assert.AreEqual(0, player.Flasks.CurrentFlasks);
+            Assert.IsTrue(Wallet.TrySpendGold(120));
+            Assert.AreEqual(155, Wallet.Gold);
+
+            var menuGo = Track(new GameObject("PauseMenu_DeathArena"));
+            var menu = menuGo.AddComponent<PauseMenuController>();
+            menu.ConfigureForRunSession(runSession, player, input, hitStop);
+            // Re-configuring must clean up the prior runtime Canvas instead of leaking duplicates.
+            menu.ConfigureForRunSession(runSession, player, input, hitStop);
+            Assert.AreEqual(1, menuGo.GetComponentsInChildren<Canvas>(true).Length,
+                "Repeated ConfigureForRunSession must not leak duplicate RunPauseCanvas instances.");
+
+            int loadedSceneIndex = int.MinValue;
+            menu.SceneLoader = idx =>
+            {
+                loadedSceneIndex = idx;
+                return true;
+            };
+
+            // 3. "Chơi lại màn này" (RestartRun) keeps input disabled, does NOT mutate dying-scene Wallet prematurely,
+            // and restores stage-entry Gold/Gems + FULL HP + FULL 3/3 Flasks cleanly upon reloaded scene InitializeForScene.
+            int prematureWalletEvents = 0;
+            Action<int, int> walletWatcher = (_, _) => prematureWalletEvents++;
+            Wallet.Changed += walletWatcher;
+            try
+            {
+                Assert.IsTrue(menu.OpenPause());
+                Assert.IsFalse(input.enabled);
+                Assert.IsTrue(menu.RestartRun());
+                Assert.IsFalse(menu.IsPaused);
+                Assert.IsFalse(input.enabled, "PlayerInputReader must remain disabled while scene reload is in flight.");
+                Assert.AreEqual(menuGo.scene.buildIndex, loadedSceneIndex);
+                Assert.AreEqual(0, prematureWalletEvents,
+                    "RestartRun must defer Wallet restoration to the reloaded scene's InitializeForScene so spent-gold refunds never trigger false pickup feedback.");
+            }
+            finally
+            {
+                Wallet.Changed -= walletWatcher;
+            }
+
+            // Even if a stray coin pickup lands before the old scene finishes unloading, reloaded InitializeForScene restores exact stage-entry currency.
+            Wallet.AddGold(500);
+
+            // Simulate reloaded DeathArena claiming the pending retry continuation & restoring the player.
+            var reloadedPlayer = CreateInitializedPlayerForRunSession(out var reloadedHealth, out var reloadedInput);
+            var reloadedRun = Track(new GameObject("RunSession_DeathArena_Reloaded")).AddComponent<RunSession>();
+            SetPrivateField(reloadedRun, "_playerHealth", reloadedHealth);
+            reloadedRun.InitializeForScene(RunSession.ThirdStagePath);
+            InvokeMethod(reloadedRun, "Start");
+
+            Assert.AreEqual(275, Wallet.Gold, "Reloaded stage retry must restore exact stage-entry Gold without mid-stage or async-load farming.");
+            Assert.AreEqual(9, Wallet.Gems, "Reloaded stage retry must restore exact stage-entry Gems.");
+            Assert.AreEqual(stageEntryMaxHealth, reloadedHealth.Max);
+            Assert.AreEqual(stageEntryMaxHealth, reloadedHealth.Current, "Stage retry must restore full HP.");
+            Assert.AreEqual(PlayerFlaskInventory.UpgradedMaxFlasks, reloadedPlayer.Flasks.MaxFlasks,
+                "Stage retry must preserve Room S 3/3 Flask upgrade.");
+            Assert.AreEqual(PlayerFlaskInventory.UpgradedMaxFlasks, reloadedPlayer.Flasks.CurrentFlasks,
+                "Stage retry must refill Flasks to full upgraded capacity.");
+            Assert.AreEqual(4, reloadedPlayer.RunStats.Level(CombatStat.Brutality));
+            Assert.AreEqual(3, reloadedPlayer.RunStats.Level(CombatStat.Tactics));
+            Assert.AreEqual(2, reloadedPlayer.RunStats.Level(CombatStat.Survival));
+            Assert.IsTrue(reloadedPlayer.Weapons.Owns(PlayerWeaponSlot.Sword));
+            Assert.IsTrue(reloadedPlayer.Weapons.Owns(PlayerWeaponSlot.Bow));
+            Assert.AreEqual(PlayerWeaponSlot.Bow, reloadedPlayer.Weapons.Equipped);
+            Assert.AreEqual(RunSession.FirstStagePath, reloadedRun.RunOriginScenePath);
+            Assert.IsTrue(reloadedRun.ContinuedFromFirstStage);
+            Assert.IsNull(reloadedRun.IncomingArrivalCinematicId,
+                "Stage retry should skip the prior-stage arrival drop-in cinematic.");
+            Assert.IsTrue(reloadedRun.HasStageEntryContinuation,
+                "Repeated stage retries must keep stage-entry continuation available.");
+
+            // 4. Failed scene load while paused must keep pause menu open, input disabled, wallet intact, and clear pending continuation.
+            Wallet.AddGold(120);
+            var reloadedMenu = Track(new GameObject("PauseMenu_Reloaded")).AddComponent<PauseMenuController>();
+            reloadedMenu.ConfigureForRunSession(reloadedRun, reloadedPlayer, reloadedInput, hitStop);
+            Assert.IsTrue(reloadedMenu.OpenPause());
+            reloadedMenu.SceneLoader = _ => false;
+            Assert.IsFalse(reloadedMenu.RestartRun());
+            Assert.IsTrue(reloadedMenu.IsPaused, "Failed RestartRun load must keep the pause menu open.");
+            Assert.IsFalse(reloadedInput.enabled, "Failed RestartRun load must keep PlayerInputReader disabled while paused.");
+            Assert.IsNull(RunSession.TakeContinuationPayload(RunSession.ThirdStagePath),
+                "Failed RestartRun load must not leave a stale pending continuation.");
+            Assert.AreEqual(275 + 120, Wallet.Gold, "Failed RestartRun load must preserve current Wallet.");
+            Assert.IsTrue(reloadedMenu.CanPause, "Failed RestartRun load must not leave _isReloadingScene stuck.");
+            Assert.IsTrue(reloadedMenu.Resume());
+
+            // 5. "Chơi lại từ đầu" (RestartFullRun) MUST clear continuation and target Stage 1 build index.
+            int fullRestartTarget = int.MinValue;
+            reloadedMenu.SceneLoader = idx =>
+            {
+                fullRestartTarget = idx;
+                return true;
+            };
+            Assert.IsTrue(reloadedMenu.RestartFullRun());
+            Assert.AreEqual(SceneUtility.GetBuildIndexByScenePath(RunSession.FirstStagePath), fullRestartTarget);
+            Assert.IsNull(RunSession.TakeContinuationPayload(RunSession.ThirdStagePath),
+                "RestartFullRun must clear continuation so Stage 1 starts fresh.");
+            Assert.IsNull(RunSession.TakeContinuationPayload(RunSession.FirstStagePath));
+
+            // 6. Direct-launch stage without incoming continuation clears continuation cleanly on RestartRun.
+            var directPlayer = CreateInitializedPlayerForRunSession(out var directHealth, out var directInput);
+            var directRun = Track(new GameObject("RunSession_Direct")).AddComponent<RunSession>();
+            SetPrivateField(directRun, "_playerHealth", directHealth);
+            directRun.InitializeForScene(RunSession.SecondStagePath);
+            InvokeMethod(directRun, "Start");
+            Assert.IsFalse(directRun.HasStageEntryContinuation);
+
+            var directMenu = Track(new GameObject("PauseMenu_Direct")).AddComponent<PauseMenuController>();
+            directMenu.ConfigureForRunSession(directRun, directPlayer, directInput, hitStop);
+            int directLoaded = int.MinValue;
+            directMenu.SceneLoader = idx =>
+            {
+                directLoaded = idx;
+                return true;
+            };
+            Assert.IsTrue(directMenu.RestartRun());
+            Assert.AreEqual(directMenu.gameObject.scene.buildIndex, directLoaded);
+            Assert.IsNull(RunSession.TakeContinuationPayload(RunSession.SecondStagePath));
+        }
+
+        [Test]
+        public void PauseMenu_NullHitStopAndConfigureReset_MaintainsMenuPauseState_AndBlocksDeadOrLockedResumeInput()
+        {
+            var player = CreateInitializedPlayerForRunSession(out var health, out var input);
+            var runSession = Track(new GameObject("RunSession_Em03")).AddComponent<RunSession>();
+            SetPrivateField(runSession, "_playerHealth", health);
+            runSession.InitializeForScene(RunSession.ThirdStagePath);
+            InvokeMethod(runSession, "Start");
+
+            var menu = Track(new GameObject("PauseMenu_Em03")).AddComponent<PauseMenuController>();
+            // Configure with hitStop == null to prove MenuPauseState is the authoritative lease counter
+            menu.ConfigureForRunSession(runSession, player, input, hitStop: null);
+
+            Assert.AreEqual(0, MenuPauseState.LeaseCount);
+            Assert.IsFalse(MenuPauseState.IsPaused);
+            Assert.IsTrue(menu.CanPause);
+
+            // 1. OpenPause / Resume with null HitStop acquires & releases MenuPauseState cleanly
+            Assert.IsTrue(menu.OpenPause());
+            Assert.IsTrue(menu.IsPaused);
+            Assert.IsTrue(MenuPauseState.IsPaused);
+            Assert.AreEqual(1, MenuPauseState.LeaseCount);
+            Assert.AreEqual(0f, Time.timeScale, 1e-4f);
+            Assert.IsFalse(input.enabled);
+
+            Assert.IsTrue(menu.Resume());
+            Assert.IsFalse(menu.IsPaused);
+            Assert.IsFalse(MenuPauseState.IsPaused);
+            Assert.AreEqual(0, MenuPauseState.LeaseCount);
+            Assert.AreEqual(1f, Time.timeScale, 1e-4f);
+            Assert.IsTrue(input.enabled);
+
+            // 2. Calling ConfigureForRunSession() while paused releases lease cleanly (LeaseCount == 0, Time.timeScale == 1f)
+            Assert.IsTrue(menu.OpenPause());
+            Assert.AreEqual(1, MenuPauseState.LeaseCount);
+            Assert.AreEqual(0f, Time.timeScale, 1e-4f);
+            menu.ConfigureForRunSession(runSession, player, input, hitStop: null);
+            Assert.IsFalse(menu.IsPaused);
+            Assert.IsFalse(MenuPauseState.IsPaused);
+            Assert.AreEqual(0, MenuPauseState.LeaseCount, "ConfigureForRunSession() must release prior pause lease.");
+            Assert.AreEqual(1f, Time.timeScale, 1e-4f);
+
+            // 3. Resume() while player is in forced lock or scripted sequence keeps input disabled
+            input.enabled = true;
+            Assert.IsTrue(menu.OpenPause());
+            Assert.IsFalse(input.enabled);
+            player.EnterTransitionLock();
+            Assert.IsTrue(player.IsInScriptedSequence);
+            Assert.IsTrue(menu.Resume());
+            Assert.AreEqual(0, MenuPauseState.LeaseCount);
+            Assert.IsFalse(input.enabled, "Resume() while player is in scripted sequence must keep PlayerInputReader disabled.");
+
+            player.RestorePlayerControlAndPhysics();
+            Assert.IsFalse(player.IsInScriptedSequence);
+            Assert.IsTrue(input.enabled);
+
+            Assert.IsTrue(menu.OpenPause());
+            player.BeginChokeLock(new Vector2(0f, 2f), 1);
+            Assert.IsTrue(player.IsInForcedLock);
+            Assert.IsTrue(menu.Resume());
+            Assert.AreEqual(0, MenuPauseState.LeaseCount);
+            Assert.IsFalse(input.enabled, "Resume() while player is in forced lock must keep PlayerInputReader disabled.");
+            player.RestorePlayerControlAndPhysics();
+
+            // 4. Dead player: CanPause == false AND Resume() while dead keeps PlayerInputReader disabled
+            Assert.IsTrue(menu.OpenPause());
+            Assert.IsFalse(input.enabled);
+            Assert.IsTrue(health.TakeDamage(new DamageInfo(
+                999, -1, 0f, 0f, false, null, bypassDamageFilter: true, bypassInvulnerability: true)));
+            Assert.IsFalse(health.IsAlive);
+            Assert.IsFalse(menu.CanPause, "CanPause must be false when Player is dead.");
+
+            // If still paused at death, Resume() releases lease but must NOT re-enable input for a dead player
+            if (menu.IsPaused)
+            {
+                Assert.IsTrue(menu.Resume());
+            }
+            Assert.AreEqual(0, MenuPauseState.LeaseCount);
+            Assert.IsFalse(input.enabled, "Resume() while Player is dead must NEVER re-enable PlayerInputReader.");
+            Assert.IsFalse(menu.OpenPause(), "OpenPause() must reject pausing when Player is dead.");
+        }
+
+        private PlayerController CreateInitializedPlayerForRunSession(out Health health, out PlayerInputReader input)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Features/Player/Prefabs/Player.prefab");
+            Assert.IsNotNull(prefab, "Missing Player.prefab");
+            var playerGo = Track((GameObject)PrefabUtility.InstantiatePrefab(prefab));
+            var player = playerGo.GetComponent<PlayerController>();
+            health = playerGo.GetComponent<Health>();
+            input = playerGo.GetComponent<PlayerInputReader>();
+            var animBridge = playerGo.GetComponentInChildren<PlayerAnimatorBridge>(true);
+
+            InvokeMethod(health, "Awake");
+            if (animBridge != null)
+                InvokeMethod(animBridge, "Awake");
+            InvokeMethod(input, "Awake");
+            InvokeMethod(player, "Awake");
+            InvokeMethod(player, "Start");
+            return player;
         }
 
         private GameObject Track(GameObject go)

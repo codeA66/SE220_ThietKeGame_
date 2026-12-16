@@ -29,7 +29,8 @@ namespace DeadCells.Enemies.States
             float push = hit.Knockback * (1f - Ctx.Data.KnockbackResistance);
             if (hit.Direction != 0)
             {
-                Ctx.Face(-hit.Direction);
+                if (Ctx.Data.TurnDelay <= 0f)
+                    Ctx.Face(-hit.Direction);
                 if (Ctx.IsGrounded && push >= PopPushThreshold)
                 {
                     // The pop is a floor on the vertical arc: a body already rising keeps its momentum.

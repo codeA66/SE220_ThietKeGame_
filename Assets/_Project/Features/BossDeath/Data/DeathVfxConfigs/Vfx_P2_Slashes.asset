@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 849777d5e4a0ac44b813409b626d866a, type: 3}
+  m_Name: Vfx_P2_Slashes
+  m_EditorClassIdentifier: VFX::DeadCells.VFX.VfxDefinition
+  _frames:
+  - {fileID: 21300000, guid: c161a3348a88bb647be8d70b17476fa4, type: 3}
+  - {fileID: 21300000, guid: 57185caa9b397e241906b8154cd3ff74, type: 3}
+  - {fileID: 21300000, guid: 3297f19ca09e13142a81d5ad4fa0528f, type: 3}
+  - {fileID: 21300000, guid: d9ef04017a89a764980675150e4a3341, type: 3}
+  - {fileID: 21300000, guid: 9c89084f2ac5e0a4281dfe5322863cfa, type: 3}
+  - {fileID: 21300000, guid: 4044def58504c2447b271d3c2e2275e9, type: 3}
+  - {fileID: 21300000, guid: fdaf55a1188423f4eb0cbce0c3053e14, type: 3}
+  - {fileID: 21300000, guid: 307cf3d21a2fe1145a9b1a172eed769b, type: 3}
+  - {fileID: 21300000, guid: 352b1519fdd341d4dbd3c3945eef69ac, type: 3}
+  - {fileID: 21300000, guid: bb66839f700c2e24ca85f63d00d184c5, type: 3}
+  _fps: 24
+  _tint: {r: 1, g: 1, b: 1, a: 1}
+  _scale: 1
+  _sortingOrder: 12
+  _prewarmCount: 3
+  _unlit: 1
+  _materialOverride: {fileID: 2100000, guid: 042dd3b8c23560645a3cd787df50c82e, type: 2}

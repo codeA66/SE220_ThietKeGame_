@@ -1,6 +1,7 @@
 // Grayscale-to-4-stop-gradient mapper for Dead Cells-style parallax background layers.
 // Samples _MainTex luminance, evaluates a piecewise-linear 4-stop ramp (_ColorDeep ->
 // _ColorMidDark -> _ColorMidLight -> _ColorHighlight), and optionally blends URP 2D lighting.
+// PSO warmup: prewarmed via Assets/_Project/Settings/PrewarmShaders.shadervariants and GraphicsSettings.
 Shader "DeadCells/ParallaxGradientMap2D"
 {
     Properties
@@ -25,7 +26,7 @@ Shader "DeadCells/ParallaxGradientMap2D"
             "RenderPipeline" = "UniversalPipeline"
             "IgnoreProjector" = "True"
             "PreviewType" = "Plane"
-            "CanUseSpriteAtlas" = "True"
+            "CanUseSpriteAtlas" = "False"
         }
 
         Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha

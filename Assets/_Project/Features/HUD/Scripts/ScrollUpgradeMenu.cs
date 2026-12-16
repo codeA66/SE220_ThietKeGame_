@@ -21,6 +21,7 @@ namespace DeadCells.HUD
         private PlayerInputReader _playerInput;
         private Coroutine _reveal;
         private bool _hasPause;
+        private bool _hasHitStopPause;
         private bool _disabledPlayerInput;
         private bool _windowStyled;
         private int _pendingPrice;
@@ -40,14 +41,18 @@ namespace DeadCells.HUD
 
         private void OnDisable()
         {
-            if (_stats == null)
-                return;
-
-            _stats.ChoiceOpened -= Open;
-            _stats.Changed -= RefreshLevels;
-            _stats.CancelChoice();
-            _stats = null;
-            Close(false);
+            if (_stats != null)
+            {
+                _stats.ChoiceOpened -= Open;
+                _stats.Changed -= RefreshLevels;
+                _stats.CancelChoice();
+                _stats = null;
+                Close(false);
+            }
+            else if (_hasPause || _disabledPlayerInput || _reveal != null)
+            {
+                Close(false);
+            }
         }
 
         public void ChooseBrutality() => Choose(CombatStat.Brutality);
@@ -97,10 +102,19 @@ namespace DeadCells.HUD
                 _playerInput.enabled = false;
                 _disabledPlayerInput = true;
             }
-            if (_gameplayTime != null)
+            if (!_hasPause)
             {
-                _gameplayTime.SetMenuPaused(true);
+                MenuPauseState.Acquire();
                 _hasPause = true;
+                if (_gameplayTime != null && _gameplayTime.isActiveAndEnabled)
+                {
+                    _gameplayTime.SetMenuPaused(true);
+                    _hasHitStopPause = true;
+                }
+                else
+                {
+                    Time.timeScale = 0f;
+                }
             }
             if (_pendingPrice > 0)
                 ShowPanel();
@@ -135,15 +149,34 @@ namespace DeadCells.HUD
             _pendingPrice = 0;
             if (_presentation != null)
                 _presentation.Finish(completed);
-            if (_hasPause && _gameplayTime != null)
-                _gameplayTime.SetMenuPaused(false);
-            _hasPause = false;
+            if (_hasPause)
+            {
+                _hasPause = false;
+                MenuPauseState.Release();
+                if (_hasHitStopPause)
+                {
+                    _hasHitStopPause = false;
+                    if (_gameplayTime != null && _gameplayTime.isActiveAndEnabled)
+                        _gameplayTime.SetMenuPaused(false);
+                    else if (!MenuPauseState.IsPaused)
+                        Time.timeScale = 1f;
+                }
+                else if (!MenuPauseState.IsPaused)
+                {
+                    Time.timeScale = 1f;
+                }
+            }
             if (_disabledPlayerInput)
             {
                 _disabledPlayerInput = false;
+                bool isAlive = _player != null && (_player.Health == null || _player.Health.IsAlive);
                 if (_playerInput != null &&
                     _player != null &&
                     _player.enabled &&
+                    isAlive &&
+                    !_player.IsInScriptedSequence &&
+                    !_player.IsInForcedLock &&
+                    !MenuPauseState.IsPaused &&
                     (_gameplayTime == null || !_gameplayTime.IsMenuPaused))
                 {
                     _playerInput.enabled = true;
@@ -234,14 +267,28 @@ namespace DeadCells.HUD
             }
         }
 
+        private static readonly string[] AllowedHeaderSerifFonts = { "Georgia", "Palatino Linotype", "Cambria" };
+
+        private static Font ResolveHeaderFont(int size)
+        {
+            Font font = size >= 26
+                ? HudFontCatalog.LoadDisplayFont() ?? HudFontCatalog.LoadBodyFont()
+                : HudFontCatalog.LoadBodyFont() ?? HudFontCatalog.LoadDisplayFont();
+#if !UNITY_WEBGL
+            if (font == null)
+                font = Font.CreateDynamicFontFromOSFont(AllowedHeaderSerifFonts, size);
+#endif
+            return font;
+        }
+
         private static void StyleHeaderText(Text text, int size, Color color)
         {
             if (text == null)
                 return;
 
-            text.font = Font.CreateDynamicFontFromOSFont(
-                new[] { "Georgia", "Palatino Linotype", "Cambria", "Times New Roman" }, size) ??
-                Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font headerFont = ResolveHeaderFont(size);
+            if (headerFont != null)
+                text.font = headerFont;
             text.fontSize = size;
             text.fontStyle = FontStyle.Bold;
             text.color = color;

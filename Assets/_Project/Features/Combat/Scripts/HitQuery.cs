@@ -11,17 +11,22 @@ namespace DeadCells.Combat
     public class HitQuery
     {
         private const int MaxResults = 16;
+        private const int MaxObstructionHits = 4;
 
         private readonly Collider2D[] _results = new Collider2D[MaxResults];
+        private readonly RaycastHit2D[] _obstructionHits = new RaycastHit2D[MaxObstructionHits];
         private readonly HashSet<IDamageable> _alreadyHit = new();
         private readonly LayerMask _solidObstructionMask;
         private ContactFilter2D _filter;
+        private ContactFilter2D _obstructionFilter;
 
         public HitQuery(LayerMask targets, LayerMask solidObstructionMask = default)
         {
             _filter = new ContactFilter2D { useTriggers = true };
             _filter.SetLayerMask(targets);
             _solidObstructionMask = solidObstructionMask;
+            _obstructionFilter = new ContactFilter2D { useTriggers = false };
+            _obstructionFilter.SetLayerMask(solidObstructionMask);
         }
 
         /// <summary>Call at the start of each swing so targets can be hit again.</summary>
@@ -41,8 +46,7 @@ namespace DeadCells.Combat
                     continue;
                 if (lineOfSightOrigin.HasValue && _solidObstructionMask.value != 0)
                 {
-                    var obstruction = Physics2D.Linecast(lineOfSightOrigin.Value, _results[i].bounds.center, _solidObstructionMask);
-                    if (obstruction.collider != null && obstruction.collider != _results[i])
+                    if (IsObstructed(lineOfSightOrigin.Value, _results[i].bounds.center, _results[i]))
                         continue;
                 }
                 _alreadyHit.Add(target);
@@ -53,6 +57,18 @@ namespace DeadCells.Combat
                 }
             }
             return hits;
+        }
+
+        private bool IsObstructed(Vector2 from, Vector2 to, Collider2D targetCollider)
+        {
+            int hitCount = Physics2D.Linecast(from, to, _obstructionFilter, _obstructionHits);
+            for (int j = 0; j < hitCount; j++)
+            {
+                var col = _obstructionHits[j].collider;
+                if (col != null && col != targetCollider)
+                    return true;
+            }
+            return false;
         }
     }
 }

@@ -10,6 +10,7 @@ namespace DeadCells.Enemies.States
     public class EnemyLungeAttackState : EnemyAttackStateBase
     {
         private const float MaxGroundedWait = 1.0f;
+        private const float AirborneGroundProbeDepth = 2.5f;
 
         private float _speedX;
 
@@ -33,10 +34,13 @@ namespace DeadCells.Enemies.States
 
         protected override void ExecuteFixedTick()
         {
+            bool hasLanding = Ctx.IsGrounded
+                ? Ctx.IsGroundAhead(Ctx.Facing)
+                : (Ctx.HasGroundAheadWithin(Ctx.Facing, AirborneGroundProbeDepth)
+                    || (Ctx.Velocity.y > 0.5f && Ctx.CanStandAt(Ctx.Position + new Vector2(Ctx.Facing * 0.6f, 0f))));
             bool canAdvance = ExecuteTime < Skill.TravelDuration
                 && !Ctx.IsWallAhead(Ctx.Facing)
-                && (Ctx.IsGroundAhead(Ctx.Facing)
-                    || (!Ctx.IsGrounded && Ctx.Velocity.y > 0.5f && Ctx.CanStandAt(Ctx.Position + new Vector2(Ctx.Facing * 0.6f, 0f))));
+                && hasLanding;
             Ctx.SetHorizontalVelocity(canAdvance ? _speedX : 0f);
         }
     }

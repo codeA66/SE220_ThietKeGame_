@@ -8,7 +8,16 @@ namespace DeadCells.HUD
     public sealed class StatUpgradeOption : MonoBehaviour
     {
         private static readonly Color Bone = new Color32(226, 212, 184, 255);
+        private static readonly string[] AllowedSerifFonts = { "Georgia", "Palatino Linotype", "Cambria" };
         private static Font s_serifFont;
+        private static Font s_bodyFont;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            s_serifFont = null;
+            s_bodyFont = null;
+        }
 
         [SerializeField] private CombatStat _stat;
         [SerializeField] private Button _button;
@@ -79,7 +88,9 @@ namespace DeadCells.HUD
             Transform titleTransform = transform.Find("Stat");
             if (titleTransform != null && titleTransform.TryGetComponent(out Text title))
             {
-                title.font = SerifFont();
+                Font displayFont = SerifFont();
+                if (displayFont != null)
+                    title.font = displayFont;
                 title.fontSize = 28;
                 title.fontStyle = FontStyle.Bold;
                 title.color = accent;
@@ -110,7 +121,9 @@ namespace DeadCells.HUD
                 previewRect.anchoredPosition = new Vector2(0f, -85f);
                 previewRect.sizeDelta = new Vector2(-40f, 132f);
             }
-            _preview.font = SerifFont();
+            Font bodyFont = BodyFont();
+            if (bodyFont != null)
+                _preview.font = bodyFont;
             _preview.fontSize = 20;
             _preview.fontStyle = FontStyle.Normal;
             _preview.color = Bone;
@@ -153,7 +166,9 @@ namespace DeadCells.HUD
             textRect.offsetMin = new Vector2(12f, 8f);
             textRect.offsetMax = new Vector2(-12f, -8f);
             _currentStats = textGo.GetComponent<Text>();
-            _currentStats.font = SerifFont();
+            Font bodyFont = BodyFont();
+            if (bodyFont != null)
+                _currentStats.font = bodyFont;
             _currentStats.fontSize = 16;
             _currentStats.fontStyle = FontStyle.Normal;
             _currentStats.color = Bone;
@@ -187,7 +202,9 @@ namespace DeadCells.HUD
             var rect = (RectTransform)iconGo.transform;
             Place(rect, new Vector2(-118f, 123f), new Vector2(44f, 44f));
             var icon = iconGo.GetComponent<Text>();
-            icon.font = SerifFont();
+            Font displayFont = SerifFont();
+            if (displayFont != null)
+                icon.font = displayFont;
             icon.fontSize = 34;
             icon.fontStyle = FontStyle.Bold;
             icon.alignment = TextAnchor.MiddleCenter;
@@ -212,14 +229,32 @@ namespace DeadCells.HUD
 
         private static Font SerifFont()
         {
+            Font catalogFont = HudFontCatalog.LoadDisplayFont() ?? HudFontCatalog.LoadBodyFont();
+            if (catalogFont != null)
+                return catalogFont;
+
             if (s_serifFont == null)
             {
-                s_serifFont = Font.CreateDynamicFontFromOSFont(
-                    new[] { "Georgia", "Palatino Linotype", "Cambria", "Times New Roman", "Segoe UI Symbol" }, 16);
-                if (s_serifFont == null)
-                    s_serifFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+#if !UNITY_WEBGL
+                s_serifFont = Font.CreateDynamicFontFromOSFont(AllowedSerifFonts, 16);
+#endif
             }
             return s_serifFont;
+        }
+
+        private static Font BodyFont()
+        {
+            Font catalogFont = HudFontCatalog.LoadBodyFont() ?? HudFontCatalog.LoadDisplayFont();
+            if (catalogFont != null)
+                return catalogFont;
+
+            if (s_bodyFont == null)
+            {
+#if !UNITY_WEBGL
+                s_bodyFont = Font.CreateDynamicFontFromOSFont(AllowedSerifFonts, 16);
+#endif
+            }
+            return s_bodyFont;
         }
 
         private static void Place(RectTransform rect, Vector2 position, Vector2 size)

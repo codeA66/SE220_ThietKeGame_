@@ -1,0 +1,587 @@
+fileFormatVersion: 2
+guid: 5f2f9a9be2cb1ac4d829ac82ea9c6c2b
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 7877868827397622342
+    second: spr_bossdeath_p1_corpse_dust_07_0
+  - first:
+      213: 6536361994702332830
+    second: spr_bossdeath_p1_corpse_dust_07_1
+  - first:
+      213: 2733413600528811928
+    second: spr_bossdeath_p1_corpse_dust_07_2
+  - first:
+      213: -7693732522518764191
+    second: spr_bossdeath_p1_corpse_dust_07_3
+  - first:
+      213: 1845413243508771632
+    second: spr_bossdeath_p1_corpse_dust_07_4
+  - first:
+      213: 7607617672580631217
+    second: spr_bossdeath_p1_corpse_dust_07_5
+  - first:
+      213: -3145909380220100008
+    second: spr_bossdeath_p1_corpse_dust_07_6
+  - first:
+      213: 369277698989563780
+    second: spr_bossdeath_p1_corpse_dust_07_7
+  - first:
+      213: 3995898193343559736
+    second: spr_bossdeath_p1_corpse_dust_07_8
+  - first:
+      213: 6676153524283186400
+    second: spr_bossdeath_p1_corpse_dust_07_9
+  - first:
+      213: -1015498392309905367
+    second: spr_bossdeath_p1_corpse_dust_07_10
+  - first:
+      213: -7135595496749059910
+    second: spr_bossdeath_p1_corpse_dust_07_11
+  - first:
+      213: -306191443134017369
+    second: spr_bossdeath_p1_corpse_dust_07_12
+  - first:
+      213: -3133000604836360710
+    second: spr_bossdeath_p1_corpse_dust_07_13
+  - first:
+      213: -8459145798750171648
+    second: spr_bossdeath_p1_corpse_dust_07_14
+  - first:
+      213: 5917043294421147484
+    second: spr_bossdeath_p1_corpse_dust_07_15
+  - first:
+      213: 1056393582304417956
+    second: spr_bossdeath_p1_corpse_dust_07_16
+  - first:
+      213: -865053213758950038
+    second: spr_bossdeath_p1_corpse_dust_07_17
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 7
+  spritePivot: {x: 0.5, y: 0}
+  spritePixelsToUnits: 32
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_0
+      rect:
+        serializedVersion: 2
+        x: 38
+        y: 34
+        width: 11
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 64a8824b5ffc35d60800000000000000
+      internalID: 7877868827397622342
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_1
+      rect:
+        serializedVersion: 2
+        x: 144
+        y: 40
+        width: 7
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e93a8916a92d5ba50800000000000000
+      internalID: 6536361994702332830
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_2
+      rect:
+        serializedVersion: 2
+        x: 8
+        y: 27
+        width: 15
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 897cdbbff290fe520800000000000000
+      internalID: 2733413600528811928
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_3
+      rect:
+        serializedVersion: 2
+        x: 30
+        y: 19
+        width: 11
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 165266ea80f5a3590800000000000000
+      internalID: -7693732522518764191
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_4
+      rect:
+        serializedVersion: 2
+        x: 146
+        y: 20
+        width: 27
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 03b442b41993c9910800000000000000
+      internalID: 1845413243508771632
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_5
+      rect:
+        serializedVersion: 2
+        x: 3
+        y: 14
+        width: 10
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1ba072167ffa39960800000000000000
+      internalID: 7607617672580631217
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_6
+      rect:
+        serializedVersion: 2
+        x: 50
+        y: 7
+        width: 7
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8526960261c7754d0800000000000000
+      internalID: -3145909380220100008
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_7
+      rect:
+        serializedVersion: 2
+        x: 56
+        y: 9
+        width: 7
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 48f1fb75c10ff1500800000000000000
+      internalID: 369277698989563780
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_8
+      rect:
+        serializedVersion: 2
+        x: 125
+        y: 7
+        width: 13
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8383ed45c38447730800000000000000
+      internalID: 3995898193343559736
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_9
+      rect:
+        serializedVersion: 2
+        x: 14
+        y: 1
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0ec1fd0324676ac50800000000000000
+      internalID: 6676153524283186400
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_10
+      rect:
+        serializedVersion: 2
+        x: 24
+        y: 4
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9284360b79938e1f0800000000000000
+      internalID: -1015498392309905367
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_11
+      rect:
+        serializedVersion: 2
+        x: 34
+        y: 0
+        width: 7
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ab03563a3b549fc90800000000000000
+      internalID: -7135595496749059910
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_12
+      rect:
+        serializedVersion: 2
+        x: 60
+        y: 1
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7a09bb6318030cbf0800000000000000
+      internalID: -306191443134017369
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_13
+      rect:
+        serializedVersion: 2
+        x: 130
+        y: 1
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: afd05ab9c885584d0800000000000000
+      internalID: -3133000604836360710
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_14
+      rect:
+        serializedVersion: 2
+        x: 140
+        y: 5
+        width: 7
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 00e024ae6b31b9a80800000000000000
+      internalID: -8459145798750171648
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_15
+      rect:
+        serializedVersion: 2
+        x: 155
+        y: 2
+        width: 7
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c5f5494c68f8d1250800000000000000
+      internalID: 5917043294421147484
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_16
+      rect:
+        serializedVersion: 2
+        x: 163
+        y: 1
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4a8d148bd5019ae00800000000000000
+      internalID: 1056393582304417956
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: spr_bossdeath_p1_corpse_dust_07_17
+      rect:
+        serializedVersion: 2
+        x: 176
+        y: 1
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a6576127fa6bef3f0800000000000000
+      internalID: -865053213758950038
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      spr_bossdeath_p1_corpse_dust_07_0: 7877868827397622342
+      spr_bossdeath_p1_corpse_dust_07_1: 6536361994702332830
+      spr_bossdeath_p1_corpse_dust_07_10: -1015498392309905367
+      spr_bossdeath_p1_corpse_dust_07_11: -7135595496749059910
+      spr_bossdeath_p1_corpse_dust_07_12: -306191443134017369
+      spr_bossdeath_p1_corpse_dust_07_13: -3133000604836360710
+      spr_bossdeath_p1_corpse_dust_07_14: -8459145798750171648
+      spr_bossdeath_p1_corpse_dust_07_15: 5917043294421147484
+      spr_bossdeath_p1_corpse_dust_07_16: 1056393582304417956
+      spr_bossdeath_p1_corpse_dust_07_17: -865053213758950038
+      spr_bossdeath_p1_corpse_dust_07_2: 2733413600528811928
+      spr_bossdeath_p1_corpse_dust_07_3: -7693732522518764191
+      spr_bossdeath_p1_corpse_dust_07_4: 1845413243508771632
+      spr_bossdeath_p1_corpse_dust_07_5: 7607617672580631217
+      spr_bossdeath_p1_corpse_dust_07_6: -3145909380220100008
+      spr_bossdeath_p1_corpse_dust_07_7: 369277698989563780
+      spr_bossdeath_p1_corpse_dust_07_8: 3995898193343559736
+      spr_bossdeath_p1_corpse_dust_07_9: 6676153524283186400
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

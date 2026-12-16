@@ -55,5 +55,12 @@ namespace DeadCells.Core
             Gems = 0;
             Changed?.Invoke(Gold, Gems);
         }
+
+        public static void Restore(int gold, int gems)
+        {
+            Gold = Math.Max(0, gold);
+            Gems = Math.Max(0, gems);
+            Changed?.Invoke(Gold, Gems);
+        }
     }
 }

@@ -33,6 +33,8 @@ namespace DeadCells.Player.StateMachine
             Dead = new PlayerDeadState(context, this);
             Spawn = new PlayerSpawnState(context, this);
             ScriptedWalk = new PlayerScriptedWalkState(context, this);
+            Choke = new PlayerChokeState(context, this);
+            ForcedDive = new PlayerForcedDiveState(context, this);
         }
 
         public IPlayerState Current => (IPlayerState)_core.Current;
@@ -55,6 +57,8 @@ namespace DeadCells.Player.StateMachine
         public IPlayerState Dead { get; }
         public IPlayerState Spawn { get; }
         public PlayerScriptedWalkState ScriptedWalk { get; }
+        public PlayerChokeState Choke { get; }
+        public PlayerForcedDiveState ForcedDive { get; }
 
         /// <summary>
         /// Switches state. Only one transition is accepted per Tick.

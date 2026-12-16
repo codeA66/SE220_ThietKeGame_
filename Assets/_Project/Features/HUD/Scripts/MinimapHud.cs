@@ -63,11 +63,20 @@ namespace DeadCells.HUD
         private readonly List<MinimapMarker> _markers = new(64);
         private float _nextRefresh;
         private bool _ownsPause;
+        private bool _ownsHitStopPause;
         private bool _disabledPlayerInput;
 
         public static MinimapHud Active => s_active;
         public static bool IsAnyFullMapOpen => s_active != null && s_active.IsFullMapOpen;
+        public static bool IsSequenceBlocked { get; private set; }
         public static int LastEscapeCloseFrame { get; private set; } = -1;
+
+        public static void SetSequenceBlocked(bool blocked)
+        {
+            IsSequenceBlocked = blocked;
+            if (blocked && s_active != null && s_active.IsFullMapOpen)
+                s_active.SetFullMapOpen(false);
+        }
 
         public static bool CloseAnyFullMap()
         {
@@ -101,6 +110,7 @@ namespace DeadCells.HUD
         private static void ResetStaticState()
         {
             s_active = null;
+            IsSequenceBlocked = false;
             LastEscapeCloseFrame = -1;
         }
 
@@ -115,6 +125,7 @@ namespace DeadCells.HUD
 
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
+            IsSequenceBlocked = false;
             EnsureInActiveScene();
         }
 
@@ -151,6 +162,12 @@ namespace DeadCells.HUD
             var healthHud = FindAnyObjectByType<PlayerHealthHud>();
             if (healthHud != null)
                 _gameplayHudCanvas = healthHud.GetComponentInParent<Canvas>();
+            if (_gameplayHudCanvas == null)
+            {
+                var healthBarView = FindFirstObjectByType<HealthBarView>();
+                if (healthBarView != null)
+                    _gameplayHudCanvas = healthBarView.GetComponentInParent<Canvas>();
+            }
 
             _mapData = new MinimapMapData(_cellSize);
             _scanner = new MinimapWorldScanner(_cellSize);
@@ -396,13 +413,15 @@ namespace DeadCells.HUD
                 return true;
             if (_player.Health != null && !_player.Health.IsAlive)
                 return true;
-            if (_player.IsInScriptedSequence)
+            if (_player.IsInScriptedSequence || _player.IsInForcedLock)
+                return true;
+            if (IsSequenceBlocked || !DarkFantasyHud.IsVisible)
                 return true;
             if (_player.RunStats != null && _player.RunStats.IsChoosing)
                 return true;
             if (_gameplayHudCanvas != null && !_gameplayHudCanvas.enabled)
                 return true;
-            if (_hitStop != null && _hitStop.IsMenuPaused && !_ownsPause)
+            if ((MenuPauseState.IsPaused || (_hitStop != null && _hitStop.IsMenuPaused)) && !_ownsPause)
                 return true;
             return false;
         }
@@ -411,11 +430,17 @@ namespace DeadCells.HUD
         {
             if (!_ownsPause)
             {
-                if (_hitStop != null)
-                    _hitStop.SetMenuPaused(true);
-                else
-                    Time.timeScale = 0f;
+                MenuPauseState.Acquire();
                 _ownsPause = true;
+                if (_hitStop != null && _hitStop.isActiveAndEnabled)
+                {
+                    _hitStop.SetMenuPaused(true);
+                    _ownsHitStopPause = true;
+                }
+                else
+                {
+                    Time.timeScale = 0f;
+                }
             }
 
             if (!_disabledPlayerInput && _playerInput != null && _playerInput.enabled)
@@ -430,18 +455,32 @@ namespace DeadCells.HUD
             if (_ownsPause)
             {
                 _ownsPause = false;
-                if (_hitStop != null)
-                    _hitStop.SetMenuPaused(false);
-                else
+                MenuPauseState.Release();
+                if (_ownsHitStopPause)
+                {
+                    _ownsHitStopPause = false;
+                    if (_hitStop != null && _hitStop.isActiveAndEnabled)
+                        _hitStop.SetMenuPaused(false);
+                    else if (!MenuPauseState.IsPaused)
+                        Time.timeScale = 1f;
+                }
+                else if (!MenuPauseState.IsPaused)
+                {
                     Time.timeScale = 1f;
+                }
             }
 
             if (_disabledPlayerInput)
             {
                 _disabledPlayerInput = false;
+                bool isAlive = _player != null && (_player.Health == null || _player.Health.IsAlive);
                 if (_playerInput != null &&
                     _player != null &&
                     _player.enabled &&
+                    isAlive &&
+                    !_player.IsInScriptedSequence &&
+                    !_player.IsInForcedLock &&
+                    !MenuPauseState.IsPaused &&
                     (_player.RunStats == null || !_player.RunStats.BlocksGameplayInput) &&
                     (_hitStop == null || !_hitStop.IsMenuPaused))
                 {

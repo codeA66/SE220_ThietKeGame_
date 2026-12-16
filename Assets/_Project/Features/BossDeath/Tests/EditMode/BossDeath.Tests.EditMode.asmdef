@@ -1,0 +1,31 @@
+{
+    "name": "BossDeath.Tests.EditMode",
+    "rootNamespace": "DeadCells.BossDeath.Tests",
+    "references": [
+        "BossDeath",
+        "RunFlow",
+        "Combat",
+        "Player",
+        "Core",
+        "HUD",
+        "CameraSystem",
+        "VFX",
+        "UnityEngine.UI",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Universal.2D.Runtime",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ]
+}

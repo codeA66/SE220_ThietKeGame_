@@ -1,5 +1,7 @@
-// Lit-hybrid enemy sprite shader: replaces pure magenta (255,0,255) with _FleshColor,
+// Lit-hybrid enemy sprite shader: replaces pure magenta (255,0,255) with _FleshColor or Dead Cells GlowKey
+// (_GlowInnerColor core + 8-tap _GlowOuterColor electric halo when _GlowIntensity > 0),
 // blends URP 2D lighting with a self-lit floor (_SelfLitWeight), and applies _Flash after lighting.
+// PSO warmup: prewarmed via Assets/_Project/Settings/PrewarmShaders.shadervariants and GraphicsSettings.
 Shader "DeadCells/MobFleshSwapLit2D"
 {
     Properties
@@ -9,6 +11,10 @@ Shader "DeadCells/MobFleshSwapLit2D"
         _SelfLitWeight ("Self-Lit Weight", Range(0, 1)) = 0.45
         _Flash ("Flash (0-1, set per renderer)", Range(0, 1)) = 0
         _FlashColor ("Flash Color (set per renderer)", Color) = (1, 1, 1, 1)
+        [HDR] _GlowInnerColor ("GlowKey Inner Color (#FF00FF core)", Color) = (1.35, 1.35, 1.45, 1)
+        [HDR] _GlowOuterColor ("GlowKey Outer Halo Color", Color) = (0.20, 0.05, 1.85, 1)
+        _GlowIntensity ("GlowKey Intensity (0 = flat flesh swap)", Range(0, 3)) = 0
+        _GlowSpread ("GlowKey Spread (texels)", Range(0.5, 4)) = 1.5
         [NoScaleOffset] _MaskTex ("Mask", 2D) = "white" {}
         [NoScaleOffset] _NormalMap ("Normal Map", 2D) = "bump" {}
     }
@@ -22,7 +28,7 @@ Shader "DeadCells/MobFleshSwapLit2D"
             "RenderPipeline" = "UniversalPipeline"
             "IgnoreProjector" = "True"
             "PreviewType" = "Plane"
-            "CanUseSpriteAtlas" = "True"
+            "CanUseSpriteAtlas" = "False"
         }
 
         Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
@@ -34,6 +40,7 @@ Shader "DeadCells/MobFleshSwapLit2D"
             Tags { "LightMode" = "Universal2D" }
 
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
@@ -60,19 +67,52 @@ Shader "DeadCells/MobFleshSwapLit2D"
             };
 
             TEXTURE2D(_MainTex);
-            SAMPLER(sampler_point_clamp);
+            SAMPLER(sampler_MainTex);
             TEXTURE2D(_MaskTex);
             SAMPLER(sampler_MaskTex);
             TEXTURE2D(_NormalMap);
             SAMPLER(sampler_NormalMap);
 
-            // Identical layout across passes for 2D SRP Batcher compatibility; no _ST properties.
+            // Identical layout across passes for 2D SRP Batcher compatibility; no _ST or _TexelSize properties.
             CBUFFER_START(UnityPerMaterial)
                 half4 _FleshColor;
                 half _SelfLitWeight;
                 half _Flash;
                 half4 _FlashColor;
+                half4 _GlowInnerColor;
+                half4 _GlowOuterColor;
+                half _GlowIntensity;
+                float _GlowSpread;
             CBUFFER_END
+
+            half IsMagentaKey(half4 s)
+            {
+                // Exact #FF00FF survives sRGB->linear as (1, 0, 1).
+                half3 diff = s.rgb - half3(1.0h, 0.0h, 1.0h);
+                return step(dot(diff, diff), 0.008h) * step(0.05h, s.a);
+            }
+
+            half SampleGlowKeyHalo(float2 uv, float spreadTexels)
+            {
+                // Derive texel size via GetDimensions to preserve URP 2D SRP Batcher compatibility.
+                uint texW = 1u;
+                uint texH = 1u;
+                _MainTex.GetDimensions(texW, texH);
+                float2 texel = 1.0 / max(float2(texW, texH), float2(1.0, 1.0));
+                float2 stepCardinal = texel * max(spreadTexels, 0.5);
+                float2 stepDiag = stepCardinal * 0.70710678;
+
+                half sum = 0.0h;
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2( stepCardinal.x, 0.0)));
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2(-stepCardinal.x, 0.0)));
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2(0.0,  stepCardinal.y)));
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2(0.0, -stepCardinal.y)));
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2( stepDiag.x,  stepDiag.y))) * 0.7071h;
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2(-stepDiag.x,  stepDiag.y))) * 0.7071h;
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2( stepDiag.x, -stepDiag.y))) * 0.7071h;
+                sum += IsMagentaKey(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + float2(-stepDiag.x, -stepDiag.y))) * 0.7071h;
+                return saturate((sum / 6.8284h) * 2.2h);
+            }
 
             Varyings Vert(Attributes input)
             {
@@ -84,19 +124,38 @@ Shader "DeadCells/MobFleshSwapLit2D"
 
                 output.positionCS = TransformObjectToHClip(input.positionOS);
                 output.uv = input.uv;
-                output.lightingUV = half2(ComputeScreenPos(output.positionCS / output.positionCS.w).xy);
+                output.lightingUV = half2(ComputeScreenPos(output.positionCS / max(output.positionCS.w, 1e-5)).xy);
                 output.color = input.color * unity_SpriteColor;
                 return output;
             }
 
             half4 Frag(Varyings input) : SV_Target
             {
-                half4 albedo = SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, input.uv);
-                clip(albedo.a - 0.001h);
+                half4 albedo = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
+                half glowActive = step(0.001h, _GlowIntensity);
+                half haloWeight = 0.0h;
+                half safeFlash = saturate(_Flash);
 
-                // Exact magenta survives sRGB->linear as (1, 0, 1).
-                half isFlesh = step(0.99h, albedo.r) * step(albedo.g, 0.01h) * step(0.99h, albedo.b);
-                albedo.rgb = lerp(albedo.rgb, _FleshColor.rgb, isFlesh);
+                if (glowActive > 0.5h)
+                {
+                    haloWeight = SampleGlowKeyHalo(input.uv, _GlowSpread);
+                    if (albedo.a < 0.001h)
+                    {
+                        clip(haloWeight - 0.001h);
+                        half3 outerRgb = _GlowOuterColor.rgb * _GlowIntensity * input.color.rgb;
+                        outerRgb = lerp(outerRgb, _FlashColor.rgb, safeFlash);
+                        half outerAlpha = saturate(haloWeight * 0.65h * _GlowIntensity) * input.color.a;
+                        return half4(outerRgb, outerAlpha);
+                    }
+                }
+                else
+                {
+                    clip(albedo.a - 0.001h);
+                }
+
+                half isMagenta = IsMagentaKey(albedo);
+                half3 flatSwapped = lerp(albedo.rgb, _FleshColor.rgb, isMagenta);
+                albedo.rgb = lerp(flatSwapped, lerp(albedo.rgb, _GlowInnerColor.rgb, isMagenta), glowActive);
                 albedo *= input.color;
 
                 half4 mask = SAMPLE_TEXTURE2D(_MaskTex, sampler_MaskTex, input.uv);
@@ -108,8 +167,16 @@ Shader "DeadCells/MobFleshSwapLit2D"
                 InitializeInputData(input.uv, input.lightingUV, inputData);
 
                 half4 lit = CombinedShapeLightShared(surfaceData, inputData);
-                half3 finalRgb = lerp(lit.rgb, albedo.rgb, _SelfLitWeight);
-                finalRgb = lerp(finalRgb, _FlashColor.rgb, _Flash);
+                half selfLit = lerp(_SelfLitWeight, 1.0h, isMagenta * glowActive);
+                half3 finalRgb = lerp(lit.rgb, albedo.rgb, selfLit);
+
+                if (glowActive > 0.5h)
+                {
+                    half haloContrib = lerp(haloWeight * 0.48h, 0.22h, isMagenta) * _GlowIntensity;
+                    finalRgb += _GlowOuterColor.rgb * haloContrib * input.color.rgb;
+                }
+
+                finalRgb = lerp(finalRgb, _FlashColor.rgb, safeFlash);
                 return half4(finalRgb, albedo.a);
             }
             ENDHLSL
@@ -141,13 +208,15 @@ Shader "DeadCells/MobFleshSwapLit2D"
             // Normals2DCommon.hlsl declares _MainTex, sampler_MainTex, _NormalMap, sampler_NormalMap.
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Normals2DCommon.hlsl"
 
-            SAMPLER(sampler_point_clamp);
-
             CBUFFER_START(UnityPerMaterial)
                 half4 _FleshColor;
                 half _SelfLitWeight;
                 half _Flash;
                 half4 _FlashColor;
+                half4 _GlowInnerColor;
+                half4 _GlowOuterColor;
+                half _GlowIntensity;
+                float _GlowSpread;
             CBUFFER_END
 
             Varyings NormalsRenderingVertex(Attributes input)
@@ -165,7 +234,7 @@ Shader "DeadCells/MobFleshSwapLit2D"
             {
                 SetUpSpriteInstanceProperties();
 
-                half4 mainTex = input.color * SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, input.uv);
+                half4 mainTex = input.color * SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
                 clip(mainTex.a - 0.001h);
 
                 half3 normalTS = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, input.uv));

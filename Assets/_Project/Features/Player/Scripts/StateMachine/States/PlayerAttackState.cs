@@ -46,6 +46,12 @@ namespace DeadCells.Player.StateMachine.States
 
         public bool CanWeaponSwapCancel => _hitDone;
 
+        /// <summary>True until the swing finishes its active hit window and reaches the chain/cancel threshold.</summary>
+        public bool IsInRecoveryOrActiveLock =>
+            !_hitDone
+            || _timer < _hitTime + ActiveHitWindow
+            || (_duration > 0f && _timer / _duration < Ctx.Config.ComboChainNormalizedTime);
+
         private WeaponData Weapon => Ctx.Combat.MeleeWeapon;
 
         public override void Enter()
@@ -80,10 +86,10 @@ namespace DeadCells.Player.StateMachine.States
 
         public void Tick(float deltaTime)
         {
-            // Rolling out of a swing keeps the combo: the next attack continues from the following hit.
+            // Rolling out of a swing only advances the combo after the hit frame; pre-hit cancels keep the current index.
             if (Ctx.Input.RollPressed && Ctx.CanRoll)
             {
-                Ctx.StoreComboCarry((_comboIndex % Weapon.ComboLength) + 1);
+                Ctx.StoreComboCarry(_hitDone ? (_comboIndex % Weapon.ComboLength) + 1 : _comboIndex);
                 Machine.ChangeState(Machine.Roll);
                 return;
             }

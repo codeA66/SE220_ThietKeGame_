@@ -24,18 +24,33 @@ namespace DeadCells.HUD
         private static readonly Color Blood = new Color32(200, 70, 64, 255);
 
         private const float LowHealth = 0.3f;
+        private static readonly string[] AllowedSerifFonts = { "Georgia", "Palatino Linotype", "Cambria" };
 
         private static bool s_sceneHookRegistered;
         private static Font s_font;
+        private static Font s_customFont;
+        private static DarkFantasyHud s_instance;
+
+        public static bool IsVisible { get; private set; } = true;
+
+        [SerializeField] private Font _customSerifFont;
 
         private HealthBarView _health;
+        private PlayerFlaskHud _flaskHud;
+        private CanvasGroup _rootCanvasGroup;
         private RectTransform _fill;
         private Image _fillImage;
         private PlayerRunStats _runStats;
         private readonly Text[] _runStatLevels = new Text[3];
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => s_font = null;
+        private static void ResetStatics()
+        {
+            s_font = null;
+            s_customFont = null;
+            s_instance = null;
+            IsVisible = true;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void RegisterSceneHook()
@@ -56,25 +71,96 @@ namespace DeadCells.HUD
             new GameObject("DarkFantasyHud").AddComponent<DarkFantasyHud>();
         }
 
-        // Georgia or a similar serif if the machine has one, otherwise the built-in font.
+        public static void SetCustomFont(Font font)
+        {
+            s_customFont = font;
+            if (s_instance != null)
+                s_instance.RefreshActiveFonts();
+        }
+
+        public static void SetVisible(bool visible)
+        {
+            IsVisible = visible;
+            if (!visible && MinimapHud.IsAnyFullMapOpen)
+                MinimapHud.CloseAnyFullMap();
+
+            CanvasGroup group = ResolveHudCanvasGroup();
+            if (group == null)
+                return;
+
+            group.alpha = visible ? 1f : 0f;
+            group.blocksRaycasts = visible;
+            group.interactable = visible;
+        }
+
+        private static CanvasGroup ResolveHudCanvasGroup()
+        {
+            if (s_instance != null && s_instance._health != null && s_instance._rootCanvasGroup != null)
+                return s_instance._rootCanvasGroup;
+
+            HealthBarView health = s_instance != null ? s_instance._health : null;
+            if (health == null)
+                health = FindFirstObjectByType<HealthBarView>();
+            if (health == null)
+                health = FindFirstObjectByType<HealthBarView>(FindObjectsInactive.Include);
+            if (health == null)
+                return null;
+
+            Canvas canvas = health.GetComponentInParent<Canvas>(true);
+            if (canvas == null)
+                return null;
+
+            Canvas rootCanvas = canvas.rootCanvas != null ? canvas.rootCanvas : canvas;
+            if (!rootCanvas.TryGetComponent(out CanvasGroup group))
+                group = rootCanvas.gameObject.AddComponent<CanvasGroup>();
+
+            if (s_instance != null)
+            {
+                s_instance._health = health;
+                s_instance._rootCanvasGroup = group;
+            }
+
+            return group;
+        }
+
+        // Curated custom font if supplied or bootstrapped via Resources, otherwise an allowed serif from style-bible.yaml.
         private static Font Serif
         {
             get
             {
+                if (s_customFont != null)
+                    return s_customFont;
+
+                Font catalogFont = HudFontCatalog.LoadDisplayFont();
+                if (catalogFont != null)
+                {
+                    s_customFont = catalogFont;
+                    return s_customFont;
+                }
+
                 if (s_font == null)
                 {
 #if !UNITY_WEBGL
-                    s_font = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Palatino Linotype", "Cambria", "Times New Roman" }, 16);
+                    s_font = Font.CreateDynamicFontFromOSFont(AllowedSerifFonts, 16);
 #endif
                     if (s_font == null)
-                        s_font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                        s_font = new Font("Georgia");
                 }
                 return s_font;
             }
         }
 
+        private void Awake()
+        {
+            s_instance = this;
+        }
+
         private void Start()
         {
+            s_instance = this;
+            if (_customSerifFont != null && s_customFont == null)
+                s_customFont = _customSerifFont;
+
             _health = FindAnyObjectByType<HealthBarView>();
             if (_health != null)
                 StyleHealth();
@@ -85,12 +171,70 @@ namespace DeadCells.HUD
             var gold = FindAnyObjectByType<GoldHud>();
             if (gold != null && gold.Amount != null)
                 StyleGold(gold.Amount);
+            _flaskHud = FindAnyObjectByType<PlayerFlaskHud>(FindObjectsInactive.Include);
+            if (_flaskHud != null)
+                StyleFlaskHud(_flaskHud);
+
             StyleRunStats(FindAnyObjectByType<PlayerController>());
             StyleControlsHint();
+            SetVisible(true);
+        }
+
+        private void RefreshActiveFonts()
+        {
+            Font activeFont = Serif;
+            if (activeFont == null)
+                return;
+
+            if (_health == null)
+                _health = FindAnyObjectByType<HealthBarView>();
+            if (_health != null && _health.Value != null)
+                _health.Value.font = activeFont;
+
+            foreach (WeaponSlotView slot in FindObjectsByType<WeaponSlotView>())
+            {
+                foreach (Text label in slot.GetComponentsInChildren<Text>(true))
+                    label.font = activeFont;
+            }
+
+            var gold = FindAnyObjectByType<GoldHud>();
+            if (gold != null && gold.Amount != null)
+                gold.Amount.font = activeFont;
+
+            if (_flaskHud == null)
+                _flaskHud = FindAnyObjectByType<PlayerFlaskHud>(FindObjectsInactive.Include);
+            if (_flaskHud != null)
+                _flaskHud.ApplyStyle(activeFont, ResolveMonoFont(activeFont));
+
+            for (int i = 0; i < _runStatLevels.Length; i++)
+            {
+                if (_runStatLevels[i] != null)
+                    _runStatLevels[i].font = activeFont;
+            }
+
+            GameObject runStatsRoot = GameObject.Find("Run stats");
+            if (runStatsRoot != null)
+            {
+                foreach (Text label in runStatsRoot.GetComponentsInChildren<Text>(true))
+                {
+                    if (label != null && label.gameObject.name == "StatName")
+                        label.font = activeFont;
+                }
+            }
+
+            GameObject controlsHint = GameObject.Find("ControlsHintBadge");
+            if (controlsHint != null)
+            {
+                var hintText = controlsHint.GetComponentInChildren<Text>(true);
+                if (hintText != null)
+                    hintText.font = activeFont;
+            }
         }
 
         private void OnDestroy()
         {
+            if (s_instance == this)
+                s_instance = null;
             if (_runStats != null)
                 _runStats.Changed -= RenderRunStats;
         }
@@ -212,9 +356,43 @@ namespace DeadCells.HUD
                 AddDiamond(rect, new Vector2(0f, 0.5f), 14f, new Vector2(-12f, 0f));
         }
 
+        private static void StyleFlaskHud(PlayerFlaskHud flaskHud)
+        {
+            if (flaskHud.BoundInventory == null)
+            {
+                var player = FindAnyObjectByType<PlayerController>();
+                if (player != null && player.Flasks != null)
+                    flaskHud.Bind(player.Flasks);
+            }
+
+            Font monoFont = ResolveMonoFont(Serif);
+            flaskHud.ApplyStyle(Serif, monoFont);
+            if (flaskHud.CountText != null)
+            {
+                StyleText(flaskHud.CountText, Bone);
+                flaskHud.CountText.font = monoFont;
+            }
+            if (flaskHud.KeycapText != null)
+            {
+                StyleText(flaskHud.KeycapText, BrightGold);
+                flaskHud.KeycapText.font = monoFont;
+            }
+            if (flaskHud.FeedbackText != null)
+                StyleText(flaskHud.FeedbackText, Ember);
+        }
+
+        private static Font ResolveMonoFont(Font fallback)
+        {
+            Font catalogMono = HudFontCatalog.LoadMonoFont();
+            return catalogMono != null ? catalogMono : fallback;
+        }
+
         // Makes the three run bonuses legible as stat levels and aligns their shared edge with the minimap.
         private void StyleRunStats(PlayerController player)
         {
+            if (_runStats != null)
+                _runStats.Changed -= RenderRunStats;
+
             GameObject root = GameObject.Find("Run stats");
             if (root == null || !root.TryGetComponent(out RectTransform rootRect))
                 return;
@@ -265,13 +443,21 @@ namespace DeadCells.HUD
                     innerImage.raycastTarget = false;
                 }
 
-                if (counterRect.Find("StatInner") != null)
+                if (counterRect.Find("StatInner") != null && counterRect.Find("Ornament") == null)
                 {
                     AddDiamond(counterRect, new Vector2(0f, 1f), 7f);
                     AddDiamond(counterRect, new Vector2(1f, 0f), 7f);
                 }
 
-                Text level = counter.GetComponentInChildren<Text>(true);
+                Text level = null;
+                foreach (Text candidate in counter.GetComponentsInChildren<Text>(true))
+                {
+                    if (candidate != null && candidate.gameObject.name != "StatName")
+                    {
+                        level = candidate;
+                        break;
+                    }
+                }
                 if (level != null)
                 {
                     _runStatLevels[i] = level;
@@ -286,8 +472,12 @@ namespace DeadCells.HUD
                     }
                 }
 
-                var labelGo = new GameObject("StatName", typeof(RectTransform), typeof(Text));
-                labelGo.transform.SetParent(counter, false);
+                Transform existingLabel = counter.Find("StatName");
+                GameObject labelGo = existingLabel != null
+                    ? existingLabel.gameObject
+                    : new GameObject("StatName", typeof(RectTransform), typeof(Text));
+                if (existingLabel == null)
+                    labelGo.transform.SetParent(counter, false);
                 var labelRect = (RectTransform)labelGo.transform;
                 labelRect.anchorMin = new Vector2(0f, 1f);
                 labelRect.anchorMax = new Vector2(1f, 1f);
@@ -295,19 +485,26 @@ namespace DeadCells.HUD
                 labelRect.anchoredPosition = new Vector2(0f, -3f);
                 labelRect.sizeDelta = new Vector2(-8f, 13f);
                 var label = labelGo.GetComponent<Text>();
-                label.font = Serif;
-                label.fontSize = 10;
-                label.fontStyle = FontStyle.Bold;
-                label.resizeTextForBestFit = true;
-                label.resizeTextMinSize = 8;
-                label.resizeTextMaxSize = 10;
-                label.alignment = TextAnchor.MiddleCenter;
-                label.color = entry.Item3;
-                label.text = entry.Item2;
-                label.raycastTarget = false;
+                if (label != null)
+                {
+                    label.font = Serif;
+                    label.fontSize = 10;
+                    label.fontStyle = FontStyle.Bold;
+                    label.resizeTextForBestFit = true;
+                    label.resizeTextMinSize = 8;
+                    label.resizeTextMaxSize = 10;
+                    label.alignment = TextAnchor.MiddleCenter;
+                    label.color = entry.Item3;
+                    label.text = entry.Item2;
+                    label.raycastTarget = false;
+                }
 
-                var accentGo = new GameObject("StatAccent", typeof(RectTransform), typeof(Image));
-                accentGo.transform.SetParent(counter, false);
+                Transform existingAccent = counter.Find("StatAccent");
+                GameObject accentGo = existingAccent != null
+                    ? existingAccent.gameObject
+                    : new GameObject("StatAccent", typeof(RectTransform), typeof(Image));
+                if (existingAccent == null)
+                    accentGo.transform.SetParent(counter, false);
                 var accentRect = (RectTransform)accentGo.transform;
                 accentRect.anchorMin = new Vector2(0f, 1f);
                 accentRect.anchorMax = new Vector2(1f, 1f);
@@ -315,8 +512,11 @@ namespace DeadCells.HUD
                 accentRect.anchoredPosition = Vector2.zero;
                 accentRect.sizeDelta = new Vector2(0f, 2f);
                 var accent = accentGo.GetComponent<Image>();
-                accent.color = entry.Item3;
-                accent.raycastTarget = false;
+                if (accent != null)
+                {
+                    accent.color = entry.Item3;
+                    accent.raycastTarget = false;
+                }
             }
 
             _runStats = player != null ? player.RunStats : null;

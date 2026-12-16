@@ -1,4 +1,5 @@
 using DeadCells.Core;
+using DeadCells.HUD;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
@@ -21,6 +22,8 @@ namespace DeadCells.MainMenu
         private static readonly Color Crimson = new Color32(150, 16, 26, 255);
         private static readonly Color Plate = new Color32(24, 18, 24, 255);
 
+        private static readonly string[] AllowedSerifFonts = { "Georgia", "Palatino Linotype", "Cambria" };
+
         private bool _loading;
         private Font _font;
         private Texture2D _glow;
@@ -28,9 +31,11 @@ namespace DeadCells.MainMenu
         private void Start()
         {
             Time.timeScale = 1f;
-            _font = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Palatino Linotype", "Cambria", "Times New Roman" }, 16);
+            _font = HudFontCatalog.LoadDisplayFont() ?? HudFontCatalog.LoadBodyFont();
+#if !UNITY_WEBGL
             if (_font == null)
-                _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                _font = Font.CreateDynamicFontFromOSFont(AllowedSerifFonts, 16);
+#endif
             BuildUi();
         }
 
@@ -212,7 +217,8 @@ namespace DeadCells.MainMenu
             go.transform.SetParent(parent, false);
             var text = go.GetComponent<Text>();
             text.text = content;
-            text.font = _font;
+            if (_font != null)
+                text.font = _font;
             text.fontSize = size;
             text.fontStyle = FontStyle.Bold;
             text.alignment = TextAnchor.MiddleCenter;

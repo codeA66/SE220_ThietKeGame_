@@ -1,16 +1,47 @@
-# Nhà Giam Giếng Chuông · Thiết kế màn v7
+# Nhà Giam Giếng Chuông · Thiết kế màn v8 (337 × 80 u · 10 Room Prefabs · 34 Quái)
 
-> **Trạng thái bản dựng thực tế (đối chiếu 26/11/2026):** Unity `6000.6.9f1`, target `[Windows, WebGL]`. `ProjectSettings/EditorBuildSettings.asset` đặt `Assets/_Project/Scenes/NhaGiamGiengChuong.unity` ở build index `0` và `Assets/_Project/Scenes/Main_Level.unity` ở build index `1`. Builder hiện tại (`NhaGiamGiengChuongBuilder` v8) tạo **10 room prefab** trong `Assets/_Project/Features/NhaGiamGiengChuong/Rooms/` (`AB`, `CD`, `ELF`, `G`, `HJK`, `W1_EastCourtyard`, `W2_SewerCistern`, `W3_WestBastion`, `U1_UpperPromenade`, `VaultA`) và scene `NhaGiamGiengChuong.unity` chứa **34 quái** (`Enemy_*`). Các mục bên dưới giữ nguyên đặc tả gốc v7 (5 tầng, 11 khu, 5 quái tuyến chính ban đầu).
+> **Trạng thái bản dựng thực tế (đồng bộ v8):** Unity `6000.6.9f1`, target `[Windows, WebGL]`. `ProjectSettings/EditorBuildSettings.asset` đặt `Assets/_Project/Scenes/NhaGiamGiengChuong.unity` ở build index `0`, `Assets/_Project/Scenes/Main_Level.unity` ở build index `1`, và `Assets/_Project/Scenes/DeathArena.unity` ở build index `2`.
+> `NhaGiamGiengChuongBuilder` v8 lắp ghép **10 room prefab** trong `Assets/_Project/Features/NhaGiamGiengChuong/Rooms/` trên không gian tổng **337 × 80 u** (`X ∈ [-102.5, 234.5]`, `Y ∈ [-17, 63]`, camera bounds `Rect(-104, -20, 340, 86)`), chứa **34 quái** (`Enemy_*`: `Zombie`, `Rat`, `Shield`, `Archer`, `Grenadier`), tuyến cốt lõi 5 tầng A–F + G, 4 cánh mở rộng (`W1_EastCourtyard`, `W2_SewerCistern`, `W3_WestBastion`, `U1_UpperPromenade`), và mật thất ngập nắng **`Room_VaultA`** tách biệt bằng chuyển cảnh mờ + chuỗi khung hình có thể bỏ qua (`0.6s Hold-to-Skip`, `ChamberFramingSequence`).
 
-Màn mở đầu SE220 đưa người chơi từ buồng giam ở tầng 1 lên cửa thoát ở tầng 5. Tuyến cố định uốn qua hai giếng đứng, một cầu thang đá và một tháp bệ gỗ. Người chơi tự chọn tốc độ ở nửa đầu màn, đánh đổi thời gian và rủi ro để lấy hồi máu ở kho, rồi giải quyết một trận phối hợp cận chiến và tầm xa để mở đường ra mái.
+Màn mở đầu SE220 mở rộng từ khung 5 tầng nguyên bản thành một nhà ngục liên thông theo phong cách *Prisoners' Quarters*: người chơi vẫn đi qua buồng giam A, giếng chuông C, cầu thang đá H, dãy tuần tra J, phòng quản ngục E và lối thoát mái F (cánh cốt lõi), đồng thời có thể rẽ nhánh sang sân đông `W1`, cống ngầm `W2` (lối thoát phụ cống ngầm tại `x = 224, y = -16`), pháo đài tây `W3`, hành lang thượng `U1` và mật thất ẩn `Room_VaultA` sau vách nứt.
 
-| Hạng mục | Phạm vi |
+| Hạng mục | Bản dựng v8 thực tế | Cánh cốt lõi (v7 gốc) |
+| --- | --- | --- |
+| **Khung không gian** | **337 × 80 u** (`X: -102.5..234.5`, `Y: -17..63`, camera bounds `Rect(-104, -20, 340, 86)`) | `106 × 38.5 u` (`X: -30..76`, `Y: 0..38.5`) |
+| **Room Prefabs** | **10 prefab:** `AB`, `CD`, `ELF`, `G`, `HJK`, `W1_EastCourtyard`, `W2_SewerCistern`, `W3_WestBastion`, `U1_UpperPromenade`, `VaultA` | 5 prefab cốt lõi (`AB`, `CD`, `ELF`, `G`, `HJK`) |
+| **Số lượng địch** | **34 instance** (`Enemy_Zombie`, `Enemy_Rat`, `Enemy_Shield`, `Enemy_Archer`, `Enemy_Grenadier`) | 5 địch tuyến chính ban đầu |
+| **Tương tác & Mật thất** | Xích `I1, I2, I6, I7, I8, I9, I10`, rương/cuộn sức mạnh, cổng `I4`, đích mái `I5`, cửa cống ngầm phòng `P`, bia chữ `I19`, lối vào/ra mật thất `I22/I23`, bia tranh `I24` (`Room_VaultA`) | 6 điểm tương tác cơ bản (`I1`–`I6`) |
+| **Camera & Cutscene** | `CameraFollow2D` (`orthoSize = 7.0`, bật **Ground-Latch Y** chống giật dọc khi nhảy đơn, `ScreenShakeScale`) + `VaultA` `ChamberFramingSequence` (Cutscene Sandbox Contract: `0.6s` Hold-to-Skip, `try/finally`, ẩn Minimap, `0.5s` grace) | `orthoSize = 7.0`, bounds `(-32..78, -4..43)` |
+| **Typography & Lighting** | 100% font OFL (`crimson_pro_bold.ttf`, `crimson_pro_regular.ttf`, `jetbrains_mono_regular.ttf`, không còn `LegacyRuntime.ttf`); đèn trang trí tắt `m_ShadowsEnabled`, `TorchFlicker2D` tiết lưu cập nhật bán kính `12 Hz` (tắt rebuild radius trên WebGL) | Bộ GothicDungeon + đèn tiêu chuẩn |
+
+## Cấu trúc 10 Room Prefab trong bản v8
+
+| Room Prefab | Các phòng con | Phạm vi tọa độ (`X`, `Y`) | Kết nối & Điểm nhấn v8 |
+| :--- | :--- | :--- | :--- |
+| **`AB.prefab`** | A (Buồng giam), B (Sân áp giải) | `X: 0..42`, `Y: 0..6` | Spawn `(3; 0)`, bục tập A, vách nứt dẫn vào `I22_VaultA_Entry`, trận mở màn Zombie B |
+| **`CD.prefab`** | C (Giếng chuông), D (Hành lang kính) | `X: 22..56`, `Y: 0..18.5` | Xích giếng chuông `I1 (x=46)`, lối rẽ sang kho G và cánh đông `W1` |
+| **`G.prefab`** | G (Kho đối trọng) | `X: 56..76`, `Y: 0..14.5` | Xích kho `I2 (x=68)`, rương hồi máu `I3 (72; 0)`, cửa thông sang phòng M/N của `W1` tại `x = 76` |
+| **`HJK.prefab`** | H (Bậc đá), J (Dãy tuần tra), K (Giếng canh) | `X: -30..22`, `Y: 8..30.5` | Cầu thang 4 nhịp H, Shield J, xích `I6 (x=-24)`, lối rẽ sang cánh tây `W3` tại `x = -30` |
+| **`ELF.prefab`** | E (Phòng quản ngục), L (Tháp gỗ), F (Lối thoát mái) | `X: -16..38`, `Y: 24..38.5` | Cổng `I4 (x=22)` khóa theo trận phòng E, tháp 4 bệ L, vòm đích `I5 (5; 33)`, thông sang `U1` tại `x = 38` |
+| **`W1_EastCourtyard.prefab`** | M (Sân đông dưới), N (Hành lang đông trên) | `X: 76..164`, `Y: 0..22.5` | Xích `I7 (x=104)`, cửa sổ god-ray, bia lore `I19 (152.5; 8)`, hố thông xuống cống `W2` (`x = 115..121`) |
+| **`W2_SewerCistern.prefab`** | O (Hầm cống tây), P (Cửa xả cống đông) | `X: 76..234`, `Y: -16..-1` | Xích `I8 (x=118)` nối lên M, cửa cống thoát phụ tại `(224; -16)`, cột đá & rêu ẩm |
+| **`W3_WestBastion.prefab`** | Q (Pháo đài dưới), R (Kho vũ khí tây trên) | `X: -102..-30`, `Y: 16..38.5` | Xích `I9 (x=-66)`, nhánh chiến đấu mật độ cao nối từ J/K |
+| **`U1_UpperPromenade.prefab`** | S (Hành lang thượng), T (Gác mái đông) | `X: 38..140`, `Y: 24..62.5` | Xích `I10 (x=80)`, tầng cao nhất toàn màn (`Y = 40..62.5`), nhịp platforming mở rộng |
+| **`VaultA.prefab`** | `Room_VaultA` (Thánh điện ánh nắng) | `X: 176..204`, `Y: 29..49` | Mật thất khép kín (`VaultABounds = Rect(176, 27, 28, 24)`), tranh trung tâm `WallTapestry_04` (BC7), piano dịu, `ChamberFramingSequence` (`0.6s` Hold-to-Skip) và bia `I24` |
+
+---
+
+## Đặc tả chi tiết cánh cốt lõi (5 tầng nguyên bản A–F & G)
+
+Các mục dưới đây giữ nguyên bảng tọa độ, nhịp độ và quy tắc nghiệm thu chi tiết của cánh cốt lõi (v7) đã được nhúng trực tiếp vào 5 room prefab cốt lõi (`AB`, `CD`, `ELF`, `G`, `HJK`) trong bản dựng v8.
+
+| Hạng mục (Cánh cốt lõi) | Phạm vi |
 | --- | --- |
-| 5 tầng chính | Mặt sàn tại **y = 0, 8, 16, 24 và 32 u**. Tuyến chính đi qua cả năm tầng. |
-| 11 khu | **10 khu tuyến chính** A, B, C, D, H, J, K, E, L, F và **1 khu tùy chọn** G. C, G, H, K và L nối hai tầng kề nhau. |
-| Khung không gian | **106 × 38,5 u**. X từ −30 đến 76. Y từ sàn thấp nhất 0 đến đáy trần cao nhất 38,5. |
-| 5 quái | 2 Zombie, 1 Shield, 1 Archer, 1 Rat. Tuyến chính có 4 quái. Cổng cuối chỉ đếm 2 quái ở E. |
-| 6 điểm tương tác | 3 xích và 1 rương dùng chủ động. Cổng và đích phản hồi tự động. Có thêm 4 vùng kích hoạt giao tranh. |
+| 5 tầng cốt lõi | Mặt sàn tại **y = 0, 8, 16, 24 và 32 u**. Tuyến chính đi qua cả năm tầng. |
+| 11 khu cốt lõi | **10 khu tuyến chính** A, B, C, D, H, J, K, E, L, F và **1 khu tùy chọn** G. C, G, H, K và L nối hai tầng kề nhau. |
+| Khung cánh cốt lõi | **106 × 38,5 u**. X từ −30 đến 76. Y từ sàn thấp nhất 0 đến đáy trần cao nhất 38,5. |
+| 5 quái cốt lõi | 2 Zombie, 1 Shield, 1 Archer, 1 Rat (trong tổng số 34 quái của v8). Cổng `I4` đếm 2 quái phòng E. |
+| 6 điểm tương tác cốt lõi | 3 xích (`I1`, `I2`, `I6`) và 1 rương (`I3`) dùng chủ động; cổng `I4` và đích `I5` phản hồi tự động. |
 
 ## Bài học từ Prisoners’ Quarters
 

@@ -62,6 +62,9 @@ namespace DeadCells.Player
         private bool _wasOnSlope;
         private Collider2D _lastEffectorCollider;
         private PlatformEffector2D _lastEffector;
+        private float _externalPushVelX;
+        private float _externalPushRemaining;
+        private float _externalPushDuration;
 
         public PlayerContext(
             Rigidbody2D body,
@@ -161,13 +164,17 @@ namespace DeadCells.Player
 
         public Vector2 Velocity => _body.linearVelocity;
         public Vector2 Position => _body.position;
+        public float ExternalPushVelocityX =>
+            _externalPushRemaining > 0f && _externalPushDuration > 0f
+                ? _externalPushVelX * Mathf.Clamp01(_externalPushRemaining / _externalPushDuration)
+                : 0f;
 
         public bool JumpBuffered => Time.time - _lastJumpPressedTime <= Config.JumpBufferTime;
         public bool WithinCoyoteTime => Time.time - _lastGroundedTime <= Config.CoyoteTime;
-        public bool HasMoveInput => Mathf.Abs(Input.MoveX) > 0.01f;
-        public bool IsDownHeld => Input.MoveY < -Config.DownInputThreshold;
-        public bool IsCrouchHeld => IsDownHeld || Input.CrouchHeld;
-        public bool IsUpHeld => Input.MoveY > Config.DownInputThreshold;
+        public bool HasMoveInput => Input != null && Mathf.Abs(Input.MoveX) > 0.01f;
+        public bool IsDownHeld => Input != null && Input.MoveY < -Config.DownInputThreshold;
+        public bool IsCrouchHeld => IsDownHeld || (Input != null && Input.CrouchHeld);
+        public bool IsUpHeld => Input != null && Input.MoveY > Config.DownInputThreshold;
         public Collider2D ClimbTarget { get; private set; }
         /// <summary>Collision with the platform under the feet is currently suspended (drop-through or chain descend).</summary>
         public bool IsDroppingThrough => _droppedPlatform != null;
@@ -175,7 +182,7 @@ namespace DeadCells.Player
         public bool IsPerfectDodgeWindowOpen => Time.time <= _perfectDodgeUntil;
 
         public bool CanAirJump =>
-            Config.AirJumpEnabled && AirJumpsRemaining > 0 && Input.JumpPressed && !IsDownHeld && !WithinCoyoteTime;
+            Config.AirJumpEnabled && AirJumpsRemaining > 0 && Input != null && Input.JumpPressed && !IsDownHeld && !WithinCoyoteTime;
 
         public bool CanRoll =>
             Time.time >= _rollReadyTime &&
@@ -233,7 +240,7 @@ namespace DeadCells.Player
             {
                 _lastAirborneVelocityY = _body.linearVelocity.y;
             }
-            if (Input.JumpPressed)
+            if (Input != null && Input.JumpPressed)
                 _lastJumpPressedTime = Time.time;
         }
 
@@ -296,6 +303,38 @@ namespace DeadCells.Player
 
         public void SetGravityScale(float scale) => _body.gravityScale = scale;
 
+        public void ApplyExternalHorizontalPush(float initialVelocityX, float durationSeconds)
+        {
+            if (float.IsNaN(initialVelocityX) || float.IsNaN(durationSeconds) ||
+                Mathf.Abs(initialVelocityX) < 0.0001f || durationSeconds <= 0f)
+                return;
+
+            _externalPushVelX = initialVelocityX;
+            _externalPushDuration = durationSeconds;
+            _externalPushRemaining = durationSeconds;
+        }
+
+        public void TickExternalPush(float fixedDeltaTime)
+        {
+            if (_externalPushRemaining <= 0f)
+                return;
+
+            float dt = Mathf.Max(0f, fixedDeltaTime);
+            _externalPushRemaining = Mathf.Max(0f, _externalPushRemaining - dt);
+            if (_externalPushRemaining <= 0f)
+            {
+                _externalPushVelX = 0f;
+                _externalPushDuration = 0f;
+            }
+        }
+
+        public void ClearExternalPush()
+        {
+            _externalPushVelX = 0f;
+            _externalPushRemaining = 0f;
+            _externalPushDuration = 0f;
+        }
+
         /// <summary>
         /// Ground locomotion. Flat floors move horizontally as before; a slope moves along its tangent
         /// at the same speed (so the player climbs and descends stairs smoothly) and stands perfectly
@@ -303,9 +342,10 @@ namespace DeadCells.Player
         /// </summary>
         public void ApplyGroundedMove(float speedX)
         {
+            float combinedX = speedX + ExternalPushVelocityX;
             if (IsOnSlope)
             {
-                if (Mathf.Abs(speedX) < MinSlopeMoveSpeed)
+                if (Mathf.Abs(combinedX) < MinSlopeMoveSpeed)
                 {
                     _body.gravityScale = 0f;
                     _body.linearVelocity = Vector2.zero;
@@ -314,12 +354,12 @@ namespace DeadCells.Player
 
                 _body.gravityScale = Config.GravityScale;
                 var tangent = new Vector2(GroundNormal.y, -GroundNormal.x).normalized;
-                _body.linearVelocity = tangent * speedX;
+                _body.linearVelocity = tangent * combinedX;
                 return;
             }
 
             _body.gravityScale = Config.GravityScale;
-            SetHorizontalVelocity(speedX);
+            SetHorizontalVelocity(combinedX);
         }
 
         public void ClampFallSpeed()
@@ -330,11 +370,51 @@ namespace DeadCells.Player
 
         public void SetKinematic(bool kinematic)
         {
+            if (_body == null)
+                return;
             _body.linearVelocity = Vector2.zero;
             _body.bodyType = kinematic ? RigidbodyType2D.Kinematic : RigidbodyType2D.Dynamic;
         }
 
-        public void MovePosition(Vector2 position) => _body.MovePosition(position);
+        public void SetExcludeGround(bool exclude)
+        {
+            if (_body == null)
+                return;
+            _body.excludeLayers = exclude ? (_defaultExcludeLayers | _groundMask) : _defaultExcludeLayers;
+        }
+
+        public void RestoreDefaultPhysics()
+        {
+            if (_body != null)
+            {
+                _body.bodyType = RigidbodyType2D.Dynamic;
+                _body.gravityScale = Config != null ? Config.GravityScale : 3.5f;
+                _body.linearVelocity = Vector2.zero;
+                _body.excludeLayers = _defaultExcludeLayers;
+            }
+
+            IsInvulnerable = false;
+            _perfectDodgeUntil = float.NegativeInfinity;
+            ClearExternalPush();
+            ClearJumpBuffer();
+
+            if (_collider != null)
+            {
+                SetCrouchCollider(false);
+                if (_droppedPlatform != null)
+                    Physics2D.IgnoreCollision(_collider, _droppedPlatform, false);
+            }
+
+            _droppedPlatform = null;
+            _ledgeIgnoredPlatform = null;
+            Animator?.HideBow();
+        }
+
+        public void MovePosition(Vector2 position)
+        {
+            if (_body != null)
+                _body.MovePosition(position);
+        }
 
         // ---------- Jumps ----------
 
@@ -379,6 +459,7 @@ namespace DeadCells.Player
         /// </summary>
         public void BeginRoll()
         {
+            ClearExternalPush();
             if (!IsGrounded)
                 AirRollsRemaining--;
             IsInvulnerable = true;
@@ -404,6 +485,7 @@ namespace DeadCells.Player
         public void EndRoll()
         {
             IsInvulnerable = false;
+            _perfectDodgeUntil = float.NegativeInfinity;
             _body.excludeLayers = _defaultExcludeLayers;
             _rollReadyTime = Time.time + Config.RollCooldown;
         }
