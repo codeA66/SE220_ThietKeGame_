@@ -9,6 +9,16 @@
             "command": "cat docs/ProjectConfig.yaml 2>/dev/null | head -20 || echo 'No ProjectConfig.yaml found — run /uw-cmd-setup-project to create one.'"
           }
         ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -c \"import os,runpy,sys;from pathlib import Path;r=os.environ.get('CLAUDE_PROJECT_DIR');cands=([Path(r)] if r else [])+[Path.cwd(),*Path.cwd().parents];p=next((d/'.ags/cli.py' for d in cands if (d/'.ags/cli.py').is_file()),None);p and (setattr(sys,'argv',[str(p),'hook','--harness','claude','--root',str(p.parent.parent),'UserPromptSubmit']),runpy.run_path(str(p),run_name='__main__'))\"",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SessionStart": [
