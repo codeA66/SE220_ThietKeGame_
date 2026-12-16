@@ -125,19 +125,22 @@ namespace DeadCells.BossDeath.Tests
         {
             EditorBuildSettingsScene[] scenes = EditorBuildSettings.scenes;
             Assert.IsNotNull(scenes);
-            Assert.GreaterOrEqual(scenes.Length, 3, "EditorBuildSettings must register at least 3 scenes (Stage 1 -> Stage 2 -> DeathArena).");
+            Assert.GreaterOrEqual(scenes.Length, 4, "EditorBuildSettings must register at least 4 scenes (MainMenu -> Stage 1 -> Stage 2 -> DeathArena).");
 
-            Assert.AreEqual(RunSession.FirstStagePath, scenes[0].path);
-            Assert.IsTrue(scenes[0].enabled, "Stage 1 (NhaGiamGiengChuong) must be enabled at index 0.");
+            Assert.AreEqual("Assets/_Project/Scenes/MainMenu.unity", scenes[0].path);
+            Assert.IsTrue(scenes[0].enabled, "MainMenu must be enabled at index 0.");
 
-            Assert.AreEqual(RunSession.SecondStagePath, scenes[1].path);
-            Assert.IsTrue(scenes[1].enabled, "Stage 2 (Main_Level) must be enabled at index 1.");
+            Assert.AreEqual(RunSession.FirstStagePath, scenes[1].path);
+            Assert.IsTrue(scenes[1].enabled, "Stage 1 (NhaGiamGiengChuong) must be enabled at index 1.");
 
-            Assert.AreEqual(RunSession.ThirdStagePath, scenes[2].path);
-            Assert.IsTrue(scenes[2].enabled, "Stage 3 (DeathArena) must be enabled at index 2.");
+            Assert.AreEqual(RunSession.SecondStagePath, scenes[2].path);
+            Assert.IsTrue(scenes[2].enabled, "Stage 2 (Main_Level) must be enabled at index 2.");
 
-            Assert.AreEqual(2, SceneUtility.GetBuildIndexByScenePath(RunSession.ThirdStagePath),
-                "SceneUtility.GetBuildIndexByScenePath(RunSession.ThirdStagePath) must resolve to index 2.");
+            Assert.AreEqual(RunSession.ThirdStagePath, scenes[3].path);
+            Assert.IsTrue(scenes[3].enabled, "Stage 3 (DeathArena) must be enabled at index 3.");
+
+            Assert.AreEqual(3, SceneUtility.GetBuildIndexByScenePath(RunSession.ThirdStagePath),
+                "SceneUtility.GetBuildIndexByScenePath(RunSession.ThirdStagePath) must resolve to index 3.");
         }
 
         [Test]
@@ -546,7 +549,7 @@ namespace DeadCells.BossDeath.Tests
             Assert.IsNotNull(so.FindProperty("_chainGrabVfx").objectReferenceValue);
             Assert.IsNotNull(so.FindProperty("_chainGrabSfx").objectReferenceValue);
             Assert.IsNotNull(so.FindProperty("_sfxSource").objectReferenceValue);
-            Assert.AreEqual(2, so.FindProperty("_deathArenaBuildIndex").intValue);
+            Assert.AreEqual(3, so.FindProperty("_deathArenaBuildIndex").intValue);
 
             var fadeOverlay = so.FindProperty("_fadeOverlay").objectReferenceValue as BossScreenFadeOverlay;
             Assert.IsNotNull(fadeOverlay);
