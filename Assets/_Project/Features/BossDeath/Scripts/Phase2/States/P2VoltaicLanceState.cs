@@ -62,7 +62,7 @@ namespace DeadCells.BossDeath
             if (_ctx.Data != null)
             {
                 _ctx.PlayCombatSfx(
-                    _ctx.Data.Audio.BlinkChargeSfx,
+                    _ctx.ResolveSkillWarn(cfg, _ctx.Data.Audio.LightningWarnSfx),
                     _ctx.CenterPosition,
                     AudioPriority.Critical,
                     "sfx_boss2_lance_charge",
@@ -178,7 +178,11 @@ namespace DeadCells.BossDeath
 
             if (_ctx.Data != null)
             {
-                _ctx.PlayCombatSfx(_ctx.Data.Audio.BlinkSlashSfx, _ctx.CenterPosition, AudioPriority.High);
+                _ctx.PlayCombatSfx(
+                    _ctx.ResolveSkillRelease(cfg, _ctx.Data.Audio.BlinkSlashSfx),
+                    _ctx.CenterPosition,
+                    AudioPriority.High,
+                    pitchBase: 0.80f);
             }
         }
 
@@ -191,9 +195,11 @@ namespace DeadCells.BossDeath
                 EclipseAfterimageEntity ghost = _ctx.Pools?.RentAfterimage();
                 if (ghost != null)
                 {
-                    Sprite spr = _ctx.Animator?.SpriteRenderer != null ? _ctx.Animator.SpriteRenderer.sprite : null;
+                    SpriteRenderer body = _ctx.Animator?.SpriteRenderer;
+                    Vector3 anchorPos = body != null ? body.transform.position : (Vector3)_ctx.CenterPosition;
+                    Sprite spr = body != null ? body.sprite : null;
                     bool flipX = _ctx.Motor != null && _ctx.Motor.FacingDirection < 0;
-                    ghost.Activate(_ctx.CenterPosition, spr, flipX, AfterimageTint, 0.22f);
+                    ghost.Activate(anchorPos, spr, flipX, AfterimageTint, 0.22f);
                 }
             }
 
@@ -207,6 +213,7 @@ namespace DeadCells.BossDeath
                 if (_ctx.TryDealBoxDamage(_ctx.CenterPosition, boxSize, angleDeg, dmg, isProjectile: false))
                 {
                     _dashHitDealt = true;
+                    _ctx.TriggerCombatHitStop(0.065f);
                 }
             }
 
@@ -227,6 +234,17 @@ namespace DeadCells.BossDeath
             _ctx.Motor?.StopImmediate();
             _ctx.Pools?.LanceVfx?.Hide();
             _ctx.Pools?.BurstVfx?.PlayWallImpactBurst(_ctx.CenterPosition, -_lockedDir);
+            _ctx.TriggerCombatHitStop(0.035f);
+            if (_ctx.Data != null)
+            {
+                BossDeathPhase2Data.Phase2SkillConfig lanceCfg = _ctx.Data.VoltaicLance;
+                _ctx.PlayCombatSfx(
+                    _ctx.ResolveSkillHit(lanceCfg, _ctx.Data.Audio.PlungeSlamSfx),
+                    _ctx.CenterPosition,
+                    AudioPriority.High,
+                    volume: 0.68f);
+            }
+
             _ctx.CameraFollow?.Punch(_lockedDir, 0.26f, 0.18f);
             _ctx.CameraFollow?.Shake(0.18f, 0.18f);
 
@@ -242,6 +260,16 @@ namespace DeadCells.BossDeath
                     ringColor: new Color(0.95f, 0.28f, 0.28f, 0.85f),
                     showDangerFill: true);
                 _activeSkidRing?.SetGroundY(_ctx.FloorY);
+
+                if (_ctx.Data != null)
+                {
+                    _ctx.PlayCombatSfx(
+                        _ctx.Data.Audio.LightningWarnSfx,
+                        _ctx.CenterPosition,
+                        AudioPriority.High,
+                        volume: 0.72f,
+                        pitchBase: 1.15f);
+                }
 
                 _phase = Phase.SkidRing2B;
                 _timer = Stage2BRingDelay;
