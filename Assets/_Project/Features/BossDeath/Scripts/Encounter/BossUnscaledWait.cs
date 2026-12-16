@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using DeadCells.Combat;
+using DeadCells.Core;
 using UnityEngine;
 
 namespace DeadCells.BossDeath
@@ -27,6 +28,11 @@ namespace DeadCells.BossDeath
 
         public static bool IsMenuPaused(HitStop hitStop = null, Func<bool> isMenuPaused = null)
         {
+            if (MenuPauseState.IsPaused)
+            {
+                return true;
+            }
+
             if (isMenuPaused != null && isMenuPaused())
             {
                 return true;
