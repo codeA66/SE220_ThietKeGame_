@@ -226,8 +226,21 @@ namespace DeadCells.BossDeath.Editor
         private const string BossPhase2AddMatPath = BossFeatureRoot + "/Data/Mat_BossDeathP2_Additive.mat";
         private const string BossPhase2FxAlphaMatPath = BossDeathAssetImporter.Phase2FxAlphaMatPath;
         private const string BossPhase2ShardsLutMatPath = BossFeatureRoot + "/Data/Mat_BossDeathP2_ShardsLut2D.mat";
+        private const string PrewarmShadersPath = "Assets/_Project/Settings/PrewarmShaders.shadervariants";
+        private const string GraphicsSettingsAssetPath = "ProjectSettings/GraphicsSettings.asset";
         private const string FlaskHudFilledSpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/fioleBliquidGreen_00.png";
         private const string FlaskHudEmptySpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/fioleB_00.png";
+
+        private static readonly string[] RequiredPhase2PrewarmShaders =
+        {
+            "DeadCells/StormLightningArc2D",
+            "DeadCells/BossMetamorphosisDissolve2D",
+            "DeadCells/BossDeathFxAlpha2D",
+            "DeadCells/EmissiveHdr2D",
+            "DeadCells/GroundMist2D",
+            "DeadCells/PaletteSwapLit2D",
+            "DeadCells/AdditiveGodRay2D"
+        };
 
         [MenuItem("Tools/DeadCells/BossDeath/Wire Phase 2 Prefabs & DeathArena")]
         public static void WirePhase2PrefabsAndDeathArenaFromCli()
@@ -239,7 +252,9 @@ namespace DeadCells.BossDeath.Editor
 
             var built = default(BuiltPrefabs);
             BuildAllPhase2Prefabs(p2Data, ref built);
+            built.UiBossHealthBar = BuildUiBossHealthBarPrefab(displayFont, monoFont);
             UpdatePlayerHudPrefabWithFlaskHud(displayFont, monoFont);
+            EnsurePhase2PrewarmShaders();
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
@@ -1629,6 +1644,8 @@ namespace DeadCells.BossDeath.Editor
                 BuildAllPhase2Prefabs(p2Data, ref prefabs);
                 UpdatePlayerHudPrefabWithFlaskHud(displayFont, monoFont);
             }
+
+            EnsurePhase2PrewarmShaders();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
 
@@ -2601,6 +2618,140 @@ namespace DeadCells.BossDeath.Editor
             }
         }
 
+        public static void EnsurePhase2PrewarmShaders()
+        {
+            var resolvedShaders = new List<Shader>(RequiredPhase2PrewarmShaders.Length);
+            for (int i = 0; i < RequiredPhase2PrewarmShaders.Length; i++)
+            {
+                string shaderName = RequiredPhase2PrewarmShaders[i];
+                Shader shader = Shader.Find(shaderName);
+                if (shader != null)
+                {
+                    resolvedShaders.Add(shader);
+                }
+                else
+                {
+                    Debug.LogWarning($"[BossDeathSceneBuilder] Could not resolve shader '{shaderName}' for PSO prewarm.");
+                }
+            }
+
+            string settingsDir = Path.GetDirectoryName(PrewarmShadersPath)?.Replace('\\', '/');
+            if (!string.IsNullOrEmpty(settingsDir))
+            {
+                EnsureFolderHierarchy(settingsDir);
+            }
+
+            ShaderVariantCollection svc = AssetDatabase.LoadAssetAtPath<ShaderVariantCollection>(PrewarmShadersPath);
+            bool svcDirty = false;
+            if (svc == null)
+            {
+                svc = new ShaderVariantCollection();
+                AssetDatabase.CreateAsset(svc, PrewarmShadersPath);
+                svcDirty = true;
+            }
+
+            for (int i = 0; i < resolvedShaders.Count; i++)
+            {
+                Shader shader = resolvedShaders[i];
+                if (TryAddShaderVariant(svc, shader, PassType.ScriptableRenderPipeline))
+                    svcDirty = true;
+                if (TryAddShaderVariant(svc, shader, PassType.ScriptableRenderPipeline, "INSTANCING_ON"))
+                    svcDirty = true;
+                if (TryAddShaderVariant(svc, shader, PassType.ScriptableRenderPipeline, "USE_SHAPE_LIGHT_TYPE_0"))
+                    svcDirty = true;
+                if (TryAddShaderVariant(svc, shader, PassType.ScriptableRenderPipeline, "USE_SHAPE_LIGHT_TYPE_0", "INSTANCING_ON"))
+                    svcDirty = true;
+            }
+
+            if (svcDirty)
+            {
+                EditorUtility.SetDirty(svc);
+            }
+
+            UnityEngine.Object[] gfxAssets = AssetDatabase.LoadAllAssetsAtPath(GraphicsSettingsAssetPath);
+            if (gfxAssets == null || gfxAssets.Length == 0)
+            {
+                return;
+            }
+
+            var soGfx = new SerializedObject(gfxAssets[0]);
+            SerializedProperty alwaysIncluded = soGfx.FindProperty("m_AlwaysIncludedShaders");
+            if (alwaysIncluded != null && alwaysIncluded.isArray)
+            {
+                var existing = new HashSet<UnityEngine.Object>();
+                for (int i = 0; i < alwaysIncluded.arraySize; i++)
+                {
+                    UnityEngine.Object obj = alwaysIncluded.GetArrayElementAtIndex(i).objectReferenceValue;
+                    if (obj != null)
+                    {
+                        existing.Add(obj);
+                    }
+                }
+
+                for (int i = 0; i < resolvedShaders.Count; i++)
+                {
+                    Shader shader = resolvedShaders[i];
+                    if (existing.Contains(shader))
+                    {
+                        continue;
+                    }
+
+                    int idx = alwaysIncluded.arraySize;
+                    alwaysIncluded.InsertArrayElementAtIndex(idx);
+                    alwaysIncluded.GetArrayElementAtIndex(idx).objectReferenceValue = shader;
+                    existing.Add(shader);
+                }
+            }
+
+            SerializedProperty preloaded = soGfx.FindProperty("m_PreloadedShaders");
+            if (preloaded != null && preloaded.isArray && svc != null)
+            {
+                bool alreadyPreloaded = false;
+                for (int i = 0; i < preloaded.arraySize; i++)
+                {
+                    if (preloaded.GetArrayElementAtIndex(i).objectReferenceValue == svc)
+                    {
+                        alreadyPreloaded = true;
+                        break;
+                    }
+                }
+
+                if (!alreadyPreloaded)
+                {
+                    int idx = preloaded.arraySize;
+                    preloaded.InsertArrayElementAtIndex(idx);
+                    preloaded.GetArrayElementAtIndex(idx).objectReferenceValue = svc;
+                }
+            }
+
+            soGfx.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(gfxAssets[0]);
+        }
+
+        private static bool TryAddShaderVariant(
+            ShaderVariantCollection svc,
+            Shader shader,
+            PassType passType,
+            params string[] keywords)
+        {
+            try
+            {
+                var variant = keywords != null && keywords.Length > 0
+                    ? new ShaderVariantCollection.ShaderVariant(shader, passType, keywords)
+                    : new ShaderVariantCollection.ShaderVariant(shader, passType);
+                if (!svc.Contains(variant))
+                {
+                    return svc.Add(variant);
+                }
+            }
+            catch
+            {
+                // Ignore pass types or keywords not declared on a specific URP 2D shader.
+            }
+
+            return false;
+        }
+
         private static GameObject BuildUiBossHealthBarPrefab(Font displayFont, Font monoFont)
         {
             Sprite frameSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_BossBar_Frame.png");
@@ -2609,6 +2760,9 @@ namespace DeadCells.BossDeath.Editor
             Sprite notchSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_BossBar_Notch.png");
             Sprite titlePlateSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_BossBar_TitlePlate.png");
             Sprite sheenSprite = LoadRequired<Sprite>(BossUiArtRoot + "/UI_BossBar_Sheen.png");
+            Sprite pipFrameSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Phase2StormPipFramePath);
+            Sprite pipFillSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Phase2StormPipFillPath);
+            Sprite pipGlowSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Phase2StormPipGlowPath);
 
             var root = new GameObject("UI_BossHealthBar", typeof(RectTransform));
             try
@@ -2720,6 +2874,7 @@ namespace DeadCells.BossDeath.Editor
                 // Engraved diegetic gold stage escalation notch markers at 30%, 60%, and 80% HP (above Fill/Trail, Sliced!)
                 float[] notchThresholds = { 0.30f, 0.60f, 0.80f };
                 string[] notchNames = { "Notch_30", "Notch_60", "Notch_80" };
+                var phase1Notches = new GameObject[notchThresholds.Length];
                 for (int i = 0; i < notchThresholds.Length; i++)
                 {
                     float nx = notchThresholds[i];
@@ -2733,7 +2888,73 @@ namespace DeadCells.BossDeath.Editor
                     notchImg.pixelsPerUnitMultiplier = 1f;
                     notchImg.color = new Color(1f, 0.96f, 0.88f, 0.92f);
                     notchImg.raycastTarget = false;
+                    phase1Notches[i] = notchGo;
                 }
+
+                // Phase 2 Stage 2B Overdrive threshold notch at 45% HP (inactive by default until Phase 2 theme activates)
+                GameObject notch45Go = CreateUiChild(trackGo.transform, "Notch_45", new Vector2(0.45f, 0f), new Vector2(0.45f, 1f));
+                RectTransform notch45Rt = notch45Go.GetComponent<RectTransform>();
+                notch45Rt.sizeDelta = new Vector2(12f, 4f);
+                notch45Rt.anchoredPosition = Vector2.zero;
+                Image notch45Img = notch45Go.AddComponent<Image>();
+                notch45Img.sprite = notchSprite;
+                notch45Img.type = Image.Type.Sliced;
+                notch45Img.pixelsPerUnitMultiplier = 1f;
+                notch45Img.color = new Color(1f, 0.84f, 0.48f, 0.96f);
+                notch45Img.raycastTarget = false;
+                notch45Go.SetActive(false);
+
+                // Phase 2 5-pip Storm Charge Arc centered beneath BarFrame (anchorMin 0.37,0.006 -> anchorMax 0.63,0.038)
+                GameObject stormArcGo = CreateUiChild(
+                    safeArea.transform,
+                    "StormChargeArc",
+                    new Vector2(0.37f, 0.006f),
+                    new Vector2(0.63f, 0.038f));
+
+                float[] pipArcY = { 2f, -1f, -3f, -1f, 2f };
+                var pipFrames = new Image[pipArcY.Length];
+                var pipFills = new Image[pipArcY.Length];
+                var pipGlows = new Image[pipArcY.Length];
+                for (int i = 0; i < pipArcY.Length; i++)
+                {
+                    GameObject pipGo = CreateUiChild(
+                        stormArcGo.transform,
+                        $"StormPip_{i}",
+                        new Vector2(0.5f, 0.5f),
+                        new Vector2(0.5f, 0.5f));
+                    RectTransform pipRt = pipGo.GetComponent<RectTransform>();
+                    pipRt.sizeDelta = new Vector2(22f, 22f);
+                    pipRt.anchoredPosition = new Vector2((i - 2) * 32f, pipArcY[i]);
+
+                    Image pipFrameImg = pipGo.AddComponent<Image>();
+                    pipFrameImg.sprite = pipFrameSprite;
+                    pipFrameImg.preserveAspect = true;
+                    pipFrameImg.color = new Color32(94, 74, 54, 255);
+                    pipFrameImg.raycastTarget = false;
+                    pipFrames[i] = pipFrameImg;
+
+                    GameObject glowGo = CreateUiChild(pipGo.transform, "Glow", Vector2.zero, Vector2.one);
+                    RectTransform glowRt = glowGo.GetComponent<RectTransform>();
+                    glowRt.sizeDelta = new Vector2(6f, 6f);
+                    Image pipGlowImg = glowGo.AddComponent<Image>();
+                    pipGlowImg.sprite = pipGlowSprite;
+                    pipGlowImg.preserveAspect = true;
+                    pipGlowImg.color = new Color32(255, 224, 138, 200);
+                    pipGlowImg.enabled = false;
+                    pipGlowImg.raycastTarget = false;
+                    pipGlows[i] = pipGlowImg;
+
+                    GameObject pipFillGo = CreateUiChild(pipGo.transform, "Fill", Vector2.zero, Vector2.one);
+                    Image pipFillImg = pipFillGo.AddComponent<Image>();
+                    pipFillImg.sprite = pipFillSprite;
+                    pipFillImg.preserveAspect = true;
+                    pipFillImg.color = new Color32(217, 167, 74, 255);
+                    pipFillImg.enabled = false;
+                    pipFillImg.raycastTarget = false;
+                    pipFills[i] = pipFillImg;
+                }
+
+                stormArcGo.SetActive(false);
 
                 BossHealthBarHud hud = root.AddComponent<BossHealthBarHud>();
                 var so = new SerializedObject(hud);
@@ -2748,6 +2969,9 @@ namespace DeadCells.BossDeath.Editor
                 so.FindProperty("_valueFont").objectReferenceValue = monoFont != null ? monoFont : displayFont;
                 so.FindProperty("_fadeDuration").floatValue = BossHealthBarHud.DefaultFadeDuration;
                 so.ApplyModifiedPropertiesWithoutUndo();
+
+                hud.ConfigureStormCharge(phase1Notches, notch45Go, stormArcGo, pipFrames, pipFills, pipGlows);
+                EditorUtility.SetDirty(hud);
 
                 return SavePrefab(root, PrefabsRoot + "/UI_BossHealthBar.prefab");
             }
