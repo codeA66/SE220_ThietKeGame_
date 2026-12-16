@@ -56359,7 +56359,7 @@ MonoBehaviour:
   _chainGrabVfx: {fileID: 11400000, guid: 590855cf1c7130a4f9dbf6241404dfeb, type: 2}
   _chainGrabSfx: {fileID: 8300000, guid: 8d1db049f341d1042931dacf24afa512, type: 3}
   _sfxSource: {fileID: 1184096053}
-  _deathArenaBuildIndex: 2
+  _deathArenaBuildIndex: 3
   _diveSpeed: 14.5
 --- !u!82 &1184096053
 AudioSource:
