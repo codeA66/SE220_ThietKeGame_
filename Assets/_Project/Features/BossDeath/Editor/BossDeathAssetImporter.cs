@@ -152,11 +152,22 @@ namespace DeadCells.BossDeath.Editor
         };
 
         private const string Phase2ArtRoot = DeathArtRoot + "/Phase2";
+        private const string Phase2FramesRoot = Phase2ArtRoot + "/Frames";
+        private const string Phase2VfxArtRoot = Phase2ArtRoot + "/Vfx";
+        private const string Phase2UiArtRoot = Phase2ArtRoot + "/UI";
         private const string Phase2AudioRoot = BossAudioRoot + "/Phase2";
         private const string Phase2AnimRoot = BossAnimRoot + "/Phase2";
         private const string Phase2DataPath = BossDataRoot + "/BossDeathPhase2Data.asset";
+        private const string Phase2LutPath = BossDataRoot + "/Pal_BossDeathP2_LUT.png";
         private const string Phase2AtlasPath = Phase2ArtRoot + "/Atlas_BossDeath_Phase2.spriteatlasv2";
         private const string Phase2ControllerPath = Phase2AnimRoot + "/BossDeathP2.controller";
+        private const string Phase2SpriteManifestRelPath = "tools/phase2_sprite_manifest.json";
+        private const int OomUnloadBatchSize = 200;
+
+        public const string Phase2FxAlphaMatPath = BossDataRoot + "/Mat_BossDeathP2_FxAlpha.mat";
+        public const string Phase2DarkBackingMatPath = BossDataRoot + "/Mat_BossDeathP2_DarkBacking.mat";
+        public const string Phase2DashedRailMatPath = BossDataRoot + "/Mat_BossDeathP2_DashedRail.mat";
+        public const string Phase2CrownDissolveMatPath = BossDataRoot + "/Mat_BossDeathP2_CrownDissolveLit2D.mat";
 
         [MenuItem("Tools/DeadCells/BossDeath/Import Assets & Build Data")]
         public static void ImportAll()
@@ -181,11 +192,14 @@ namespace DeadCells.BossDeath.Editor
             Dictionary<string, VfxDefinition> vfxMap = BuildVfxDefinitions();
             BuildBossDeathDataAsset(cdbExtract, fleshColor, vfxMap);
             WireGlobalWebGlFonts();
+
+            DeleteLegacyPhase2AssetsFromManifest();
             BossDeathPhase2TextureConfig.ConfigurePhase2Textures();
             ImportPhase2AssetsInternal();
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            UnloadEditorMemory();
             GameDebug.Log("BossDeathAssetImporter.ImportAll completed cleanly.", LogTopic.Gameplay);
         }
 
@@ -196,13 +210,81 @@ namespace DeadCells.BossDeath.Editor
             EnsureFolderHierarchy(BossVfxDataRoot);
             EnsureFolderHierarchy(Phase2AnimRoot);
 
+            DeleteLegacyPhase2AssetsFromManifest();
             BossDeathPhase2TextureConfig.ConfigurePhase2Textures();
             ConfigureBossDeathAudioImporters();
             ImportPhase2AssetsInternal();
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            UnloadEditorMemory();
             GameDebug.Log("BossDeathAssetImporter.ImportPhase2AssetsFromCli completed cleanly.", LogTopic.Gameplay);
+        }
+
+        private static Dictionary<string, object> LoadPhase2SpriteManifest()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string manifestPath = Path.Combine(projectRoot, Phase2SpriteManifestRelPath);
+            if (!File.Exists(manifestPath))
+            {
+                throw new InvalidOperationException($"BossDeathAssetImporter: Missing Phase 2 sprite manifest at '{Phase2SpriteManifestRelPath}'.");
+            }
+
+            Dictionary<string, object> manifest = ParseJsonObject(File.ReadAllText(manifestPath));
+            if (manifest == null)
+            {
+                throw new InvalidOperationException($"BossDeathAssetImporter: Failed to parse '{Phase2SpriteManifestRelPath}'.");
+            }
+
+            return manifest;
+        }
+
+        private static void DeleteLegacyPhase2AssetsFromManifest()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string manifestPath = Path.Combine(projectRoot, Phase2SpriteManifestRelPath);
+            if (!File.Exists(manifestPath))
+            {
+                return;
+            }
+
+            Dictionary<string, object> manifest = ParseJsonObject(File.ReadAllText(manifestPath));
+            if (manifest == null ||
+                !manifest.TryGetValue("legacy_pngs_to_delete", out object listObj) ||
+                !(listObj is List<object> legacyList) ||
+                legacyList.Count == 0)
+            {
+                return;
+            }
+
+            int deletedCount = 0;
+            for (int i = 0; i < legacyList.Count; i++)
+            {
+                if (!(legacyList[i] is string rawPath) || string.IsNullOrEmpty(rawPath))
+                {
+                    continue;
+                }
+
+                string assetPath = rawPath.Replace('\\', '/');
+                bool exists = !string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(assetPath)) ||
+                              File.Exists(Path.Combine(projectRoot, assetPath));
+                if (!exists)
+                {
+                    continue;
+                }
+
+                if (AssetDatabase.DeleteAsset(assetPath))
+                {
+                    deletedCount++;
+                }
+            }
+
+            if (deletedCount > 0)
+            {
+                AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                UnloadEditorMemory();
+                GameDebug.Log($"BossDeathAssetImporter: deleted {deletedCount} legacy Phase 2 assets cleanly via AssetDatabase.", LogTopic.Gameplay);
+            }
         }
 
         private static void ImportPhase2AssetsInternal()
@@ -211,7 +293,9 @@ namespace DeadCells.BossDeath.Editor
             EnsureFolderHierarchy(BossVfxDataRoot);
             EnsureFolderHierarchy(Phase2AnimRoot);
 
-            // 1. Build 4 Phase 2 materials
+            Dictionary<string, object> manifest = LoadPhase2SpriteManifest();
+
+            // 1. Build Phase 2 materials (DissolveLit2D, CrownDissolveLit2D, LightningArc2D, Additive, FxAlpha, DarkBacking, DashedRail, ShardsLut2D)
             Shader dissolveShader = Shader.Find("DeadCells/BossMetamorphosisDissolve2D");
             if (dissolveShader == null)
             {
@@ -228,11 +312,29 @@ namespace DeadCells.BossDeath.Editor
             dissolveMat.SetFloat("_DissolveAmount", 0f);
             dissolveMat.SetFloat("_EdgeWidth", 0.12f);
             dissolveMat.SetFloat("_NoiseScale", 24f);
+            dissolveMat.SetFloat("_DissolveHeight", 5.5f);
             dissolveMat.SetFloat("_VerticalBias", 0.35f);
             dissolveMat.SetFloat("_SelfLitWeight", 0.48f);
             dissolveMat.SetFloat("_Flash", 0f);
             dissolveMat.SetColor("_FlashColor", Color.white);
             EditorUtility.SetDirty(dissolveMat);
+
+            Material crownDissolveMat = CreateOrUpdateMaterial(
+                Phase2CrownDissolveMatPath,
+                "Mat_BossDeathP2_CrownDissolveLit2D",
+                dissolveShader);
+            crownDissolveMat.SetColor("_FleshColor", new Color(0.851f, 0.655f, 0.290f, 1f));
+            crownDissolveMat.SetColor("_EdgeColorInner", new Color(2.10f, 1.48f, 0.42f, 1f));
+            crownDissolveMat.SetColor("_EdgeColorOuter", new Color(1.65f, 0.28f, 0.34f, 1f));
+            crownDissolveMat.SetFloat("_DissolveAmount", 0f);
+            crownDissolveMat.SetFloat("_EdgeWidth", 0.12f);
+            crownDissolveMat.SetFloat("_NoiseScale", 16.0f);
+            crownDissolveMat.SetFloat("_DissolveHeight", 1.5f);
+            crownDissolveMat.SetFloat("_VerticalBias", 0.35f);
+            crownDissolveMat.SetFloat("_SelfLitWeight", 0.48f);
+            crownDissolveMat.SetFloat("_Flash", 0f);
+            crownDissolveMat.SetColor("_FlashColor", Color.white);
+            EditorUtility.SetDirty(crownDissolveMat);
 
             Shader lightningArcShader = Shader.Find("DeadCells/StormLightningArc2D");
             if (lightningArcShader == null)
@@ -252,10 +354,11 @@ namespace DeadCells.BossDeath.Editor
             lightningArcMat.SetFloat("_CoronaWidth", 0.24f);
             lightningArcMat.SetFloat("_JitterHz", 2.5f);
             lightningArcMat.SetFloat("_Intensity", 1f);
+            lightningArcMat.SetFloat("_PixelSteps", 24f);
             EditorUtility.SetDirty(lightningArcMat);
 
-            Shader additiveShader = Shader.Find("DeadCells/EmissiveHdr2D");
-            if (additiveShader == null)
+            Shader emissiveShader = Shader.Find("DeadCells/EmissiveHdr2D");
+            if (emissiveShader == null)
             {
                 throw new InvalidOperationException("Missing required shader 'DeadCells/EmissiveHdr2D'.");
             }
@@ -263,12 +366,57 @@ namespace DeadCells.BossDeath.Editor
             Material addMatP2 = CreateOrUpdateMaterial(
                 BossDataRoot + "/Mat_BossDeathP2_Additive.mat",
                 "Mat_BossDeathP2_Additive",
-                additiveShader);
+                emissiveShader);
             addMatP2.SetColor("_EmissionColor", Color.white);
             addMatP2.SetFloat("_PulseSpeed", 0f);
             addMatP2.SetFloat("_PulseAmount", 0f);
             addMatP2.SetFloat("_DstBlend", (float)BlendMode.One);
             EditorUtility.SetDirty(addMatP2);
+
+            Material darkBackingMatP2 = CreateOrUpdateMaterial(
+                Phase2DarkBackingMatPath,
+                "Mat_BossDeathP2_DarkBacking",
+                emissiveShader);
+            darkBackingMatP2.SetColor("_EmissionColor", Color.white);
+            darkBackingMatP2.SetFloat("_PulseSpeed", 0f);
+            darkBackingMatP2.SetFloat("_PulseAmount", 0f);
+            darkBackingMatP2.SetFloat("_DstBlend", 10f); // BlendMode.OneMinusSrcAlpha
+            EditorUtility.SetDirty(darkBackingMatP2);
+
+            Texture2D dashedRailTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Phase2ArtRoot + "/tex_p2_dashed_rail_8x32.png");
+            if (dashedRailTex == null)
+            {
+                throw new InvalidOperationException($"Missing Phase 2 dashed rail texture at '{Phase2ArtRoot}/tex_p2_dashed_rail_8x32.png'.");
+            }
+
+            Material dashedRailMatP2 = CreateOrUpdateMaterial(
+                Phase2DashedRailMatPath,
+                "Mat_BossDeathP2_DashedRail",
+                emissiveShader);
+            dashedRailMatP2.SetTexture("_MainTex", dashedRailTex);
+            dashedRailMatP2.SetColor("_EmissionColor", Color.white);
+            dashedRailMatP2.SetFloat("_PulseSpeed", 0f);
+            dashedRailMatP2.SetFloat("_PulseAmount", 0f);
+            dashedRailMatP2.SetFloat("_DstBlend", 10f); // BlendMode.OneMinusSrcAlpha
+            EditorUtility.SetDirty(dashedRailMatP2);
+
+            Shader fxAlphaShader = Shader.Find("DeadCells/BossDeathFxAlpha2D");
+            if (fxAlphaShader == null)
+            {
+                throw new InvalidOperationException("Missing required shader 'DeadCells/BossDeathFxAlpha2D'.");
+            }
+
+            Material fxAlphaMatP2 = CreateOrUpdateMaterial(
+                Phase2FxAlphaMatPath,
+                "Mat_BossDeathP2_FxAlpha",
+                fxAlphaShader);
+            fxAlphaMatP2.SetColor("_GlowInnerColor", new Color(2.15f, 1.88f, 1.10f, 1f));
+            fxAlphaMatP2.SetColor("_GlowOuterColor", new Color(1.95f, 0.22f, 0.32f, 1f));
+            fxAlphaMatP2.SetFloat("_GlowIntensity", 1.15f);
+            fxAlphaMatP2.SetFloat("_GlowSpread", 1.5f);
+            fxAlphaMatP2.SetFloat("_WhiteHdrBoost", 1.45f);
+            fxAlphaMatP2.SetFloat("_WhiteThreshold", 0.85f);
+            EditorUtility.SetDirty(fxAlphaMatP2);
 
             Shader paletteLitShader = Shader.Find("DeadCells/PaletteSwapLit2D");
             if (paletteLitShader == null)
@@ -276,10 +424,10 @@ namespace DeadCells.BossDeath.Editor
                 throw new InvalidOperationException("Missing required shader 'DeadCells/PaletteSwapLit2D'.");
             }
 
-            Texture2D lutTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Phase2ArtRoot + "/Pal_BossDeathP2_LUT.png");
+            Texture2D lutTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Phase2LutPath);
             if (lutTex == null)
             {
-                throw new InvalidOperationException($"Missing Phase 2 LUT texture at '{Phase2ArtRoot}/Pal_BossDeathP2_LUT.png'.");
+                throw new InvalidOperationException($"Missing flipped Phase 2 LUT texture at '{Phase2LutPath}'.");
             }
 
             Material shardsLutMat = CreateOrUpdateMaterial(
@@ -287,106 +435,29 @@ namespace DeadCells.BossDeath.Editor
                 "Mat_BossDeathP2_ShardsLut2D",
                 paletteLitShader);
             shardsLutMat.SetTexture("_PaletteTex", lutTex);
-            shardsLutMat.SetFloat("_PaletteRow", 1f);
+            shardsLutMat.SetFloat("_PaletteRow", 2f); // Stage 2A in Unity UV row order [Dormant=0, Awakening=1, Stage2A=2, Stage2B=3]
             shardsLutMat.SetFloat("_PaletteRows", 4f);
             shardsLutMat.SetFloat("_SelfLitWeight", 0.58f);
             shardsLutMat.SetFloat("_Flash", 0f);
             EditorUtility.SetDirty(shardsLutMat);
 
-            // 2. Build 14 30-FPS Phase 2 animation clips + BossDeathP2.controller
-            var clipSpecs = new (string clipName, string sheetFile, int startIdx, int count, bool loop)[]
-            {
-                ("p2_idle", "spr_bossdeath_p2_idle_01.png", 0, 8, true),
-                ("p2_move", "spr_bossdeath_p2_move_01.png", 0, 18, true),
-                ("p2_awaken", "spr_bossdeath_p2_awaken_01.png", 0, 16, false),
-                ("p2_dive", "spr_bossdeath_p2_dive_01.png", 0, 14, false),
-                ("p2_spire", "spr_bossdeath_p2_spire_01.png", 0, 14, false),
-                ("p2_blink_reap", "spr_bossdeath_p2_blinkreap_01.png", 0, 16, false),
-                ("p2_cross_rend", "spr_bossdeath_p2_crossrend_01.png", 0, 14, false),
-                ("p2_lance_load", "spr_bossdeath_p2_lance_01.png", 0, 6, false),
-                ("p2_lance_strike", "spr_bossdeath_p2_lance_01.png", 6, 6, false),
-                ("p2_overdrive_scream", "spr_bossdeath_p2_ult_overdrive_01.png", 0, 6, false),
-                ("p2_ult_conduct", "spr_bossdeath_p2_ult_overdrive_01.png", 6, 6, true),
-                ("p2_ult_overheat", "spr_bossdeath_p2_ult_overdrive_01.png", 12, 4, true),
-                ("p2_stun", "spr_bossdeath_p2_stun_defeat_01.png", 0, 8, true),
-                ("p2_true_defeat", "spr_bossdeath_p2_stun_defeat_01.png", 8, 10, false),
-            };
+            // 2. Build all 24 non-uniform Sakurai-timed Phase 2 clips + BossDeathP2.controller with Exit transitions
+            BuildPhase2ClipsAndController(manifest);
+            UnloadEditorMemory();
 
-            var sheetCache = new Dictionary<string, List<Sprite>>(StringComparer.Ordinal);
-            List<Sprite> GetSheet(string fileName)
-            {
-                if (!sheetCache.TryGetValue(fileName, out List<Sprite> cached))
-                {
-                    cached = LoadSlicedSheetSprites(fileName);
-                    sheetCache[fileName] = cached;
-                }
+            // 3. Build all 8 pixel VfxDefinitions (un-atlased Vfx/* folders binding Mat_BossDeathP2_FxAlpha)
+            Dictionary<string, VfxDefinition> p2VfxMap = BuildPhase2VfxDefinitions(manifest, fxAlphaMatP2);
+            VfxDefinition vfxSlashes = RequirePhase2Vfx(p2VfxMap, "Vfx_P2_Slashes");
+            VfxDefinition vfxDiveSlam = RequirePhase2Vfx(p2VfxMap, "Vfx_P2_DiveSlam");
+            VfxDefinition vfxCrossSlash = RequirePhase2Vfx(p2VfxMap, "Vfx_P2_CrossSlash");
+            VfxDefinition vfxLightningSparks = RequirePhase2Vfx(p2VfxMap, "Vfx_P2_LightningSparks");
+            VfxDefinition vfxTelegraphs = RequirePhase2Vfx(p2VfxMap, "Vfx_P2_Telegraphs");
+            VfxDefinition vfxDissolveAsh = RequirePhase2Vfx(p2VfxMap, "Vfx_P2_DissolveAsh");
+            VfxDefinition vfxTrueShatter = RequirePhase2Vfx(p2VfxMap, "Vfx_P2_TrueShatter");
+            VfxDefinition vfxOverdriveWave = RequirePhase2Vfx(p2VfxMap, "Vfx_P2_OverdriveWave");
+            UnloadEditorMemory();
 
-                return cached;
-            }
-
-            AnimatorController p2Controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(Phase2ControllerPath);
-            if (p2Controller == null)
-            {
-                p2Controller = AnimatorController.CreateAnimatorControllerAtPath(Phase2ControllerPath);
-            }
-
-            AnimatorStateMachine sm = p2Controller.layers[0].stateMachine;
-            var existingStates = new Dictionary<string, AnimatorState>(StringComparer.Ordinal);
-            foreach (ChildAnimatorState child in sm.states)
-            {
-                existingStates[child.state.name] = child.state;
-            }
-
-            AnimatorState defaultIdleState = null;
-            for (int i = 0; i < clipSpecs.Length; i++)
-            {
-                var spec = clipSpecs[i];
-                List<Sprite> frames = SliceSpriteRange(GetSheet(spec.sheetFile), spec.startIdx, spec.count, spec.clipName);
-                AnimationClip clip = CreateOrUpdatePhase2Clip($"{Phase2AnimRoot}/{spec.clipName}.anim", frames, spec.loop);
-
-                if (!existingStates.TryGetValue(spec.clipName, out AnimatorState state))
-                {
-                    state = sm.AddState(spec.clipName, new Vector3(260f + (i % 4) * 220f, (i / 4) * 65f, 0f));
-                    existingStates[spec.clipName] = state;
-                }
-
-                state.motion = clip;
-                if (string.Equals(spec.clipName, "p2_idle", StringComparison.Ordinal))
-                {
-                    defaultIdleState = state;
-                }
-            }
-
-            if (defaultIdleState != null)
-            {
-                sm.defaultState = defaultIdleState;
-            }
-
-            EditorUtility.SetDirty(p2Controller);
-
-            // 3. Build 5 Phase 2 VfxDefinitions (all binding Mat_BossDeathP2_Additive)
-            VfxDefinition vfxSlashes = CreateOrUpdatePhase2Vfx(
-                "Vfx_P2_Slashes",
-                SliceSpriteRange(GetSheet("vfx_bossdeath_p2_slashes_01.png"), 0, 12, "Vfx_P2_Slashes"),
-                30f, 8, addMatP2);
-            VfxDefinition vfxTelegraphs = CreateOrUpdatePhase2Vfx(
-                "Vfx_P2_Telegraphs",
-                SliceSpriteRange(GetSheet("vfx_bossdeath_p2_telegraphs_01.png"), 0, 8, "Vfx_P2_Telegraphs"),
-                24f, 5, addMatP2);
-            VfxDefinition vfxLightningSparks = CreateOrUpdatePhase2Vfx(
-                "Vfx_P2_LightningSparks",
-                SliceSpriteRange(GetSheet("vfx_bossdeath_p2_judgement_01.png"), 0, 4, "Vfx_P2_LightningSparks"),
-                30f, 9, addMatP2);
-            VfxDefinition vfxDissolveAsh = CreateOrUpdatePhase2Vfx(
-                "Vfx_P2_DissolveAsh",
-                SliceSpriteRange(GetSheet("vfx_bossdeath_p2_judgement_01.png"), 4, 4, "Vfx_P2_DissolveAsh"),
-                24f, 8, addMatP2);
-            VfxDefinition vfxTrueShatter = CreateOrUpdatePhase2Vfx(
-                "Vfx_P2_TrueShatter",
-                SliceSpriteRange(GetSheet("vfx_bossdeath_p2_judgement_01.png"), 8, 4, "Vfx_P2_TrueShatter"),
-                24f, 10, addMatP2);
-
-            // 4. Populate BossDeathPhase2Data.asset (all 30 clips, 4 mats, 5 VFX, 6 skills)
+            // 4. Populate BossDeathPhase2Data.asset (all 30 clips, 8 mats, 8 VFX, sprites, timing knobs, Rhythm Pair floor, 6 skills)
             BossDeathPhase2Data data = AssetDatabase.LoadAssetAtPath<BossDeathPhase2Data>(Phase2DataPath);
             if (data == null)
             {
@@ -408,6 +479,7 @@ namespace DeadCells.BossDeath.Editor
             AudioClip supernovaRelease = LoadPhase2Audio("sfx_boss2_supernova_release_01.wav");
             AudioClip interruptStagger = LoadPhase2Audio("sfx_boss2_interrupt_stagger_01.wav");
 
+            data.Audio.SetEditorTimingKnobs(1.60f, 0.05f);
             data.Audio.SetEditorMusicAndVo(
                 eclipseIntroMusic: LoadPhase2Audio("mus_boss2_eclipse_intro_01.ogg"),
                 eclipseLoopMusic: LoadPhase2Audio("mus_boss2_eclipse_loop_01.ogg"),
@@ -453,16 +525,296 @@ namespace DeadCells.BossDeath.Editor
                 slashesVfx: vfxSlashes,
                 telegraphsVfx: vfxTelegraphs);
 
-            data.GuillotineDive.SetEditorAssets(plungeWarn, plungeSlam, shockwaveCrawl, vfxTelegraphs, vfxSlashes);
+            data.Vfx.SetEditorExtendedVfxAndMaterials(
+                diveSlamVfx: vfxDiveSlam,
+                crossSlashVfx: vfxCrossSlash,
+                overdriveWaveVfx: vfxOverdriveWave,
+                fxAlphaMaterial: fxAlphaMatP2,
+                darkBackingMaterial: darkBackingMatP2,
+                dashedRailMaterial: dashedRailMatP2,
+                crownDissolveMaterial: crownDissolveMat);
+
+            string telegraphsArtDir = Phase2VfxArtRoot + "/Telegraphs";
+            Sprite[] crownPropFrames = LoadSlicedSheetSprites("spr_bossdeath_p2_crown_prop_01.png").ToArray();
+            Sprite[] vitalityRemnantFrames = LoadSlicedSheetSprites("spr_bossdeath_vitality_remnant_01.png").ToArray();
+            Sprite[] plasmaCrescentFrames =
+            {
+                LoadRequiredPhase2Sprite($"{telegraphsArtDir}/vfx_p2_plasma_crescent_00.png"),
+                LoadRequiredPhase2Sprite($"{telegraphsArtDir}/vfx_p2_plasma_crescent_01.png"),
+                LoadRequiredPhase2Sprite($"{telegraphsArtDir}/vfx_p2_plasma_crescent_02.png"),
+                LoadRequiredPhase2Sprite($"{telegraphsArtDir}/vfx_p2_plasma_crescent_03.png"),
+            };
+            Sprite[] groundShockwaveFrames =
+            {
+                LoadRequiredPhase2Sprite($"{telegraphsArtDir}/vfx_p2_ground_shockwave_00.png"),
+                LoadRequiredPhase2Sprite($"{telegraphsArtDir}/vfx_p2_ground_shockwave_01.png"),
+                LoadRequiredPhase2Sprite($"{telegraphsArtDir}/vfx_p2_ground_shockwave_02.png"),
+                LoadRequiredPhase2Sprite($"{telegraphsArtDir}/vfx_p2_ground_shockwave_03.png"),
+            };
+
+            data.Vfx.SetEditorSprites(
+                crownPropFrames: crownPropFrames,
+                vitalityRemnantFrames: vitalityRemnantFrames,
+                plasmaCrescentFrames: plasmaCrescentFrames,
+                groundShockwaveFrames: groundShockwaveFrames,
+                telegraphChevronSprite: LoadRequiredPhase2Sprite($"{telegraphsArtDir}/vfx_p2_telegraph_chevron.png"),
+                telegraphStarburstSprite: LoadRequiredPhase2Sprite($"{telegraphsArtDir}/vfx_p2_telegraph_starburst.png"),
+                telegraphHatchedDiscSprite: LoadRequiredPhase2Sprite($"{telegraphsArtDir}/vfx_p2_telegraph_hatched_disc.png"),
+                telegraphSafeRingSprite: LoadRequiredPhase2Sprite($"{telegraphsArtDir}/vfx_p2_telegraph_safe_ring.png"),
+                stormPipFrameSprite: LoadRequiredPhase2Sprite($"{Phase2UiArtRoot}/UI_StormPip_Frame.png"),
+                stormPipFillSprite: LoadRequiredPhase2Sprite($"{Phase2UiArtRoot}/UI_StormPip_Fill.png"),
+                stormPipGlowSprite: LoadRequiredPhase2Sprite($"{Phase2UiArtRoot}/UI_StormPip_Glow.png"),
+                neutralFogBandSprite: LoadRequiredPhase2Sprite($"{Phase2ArtRoot}/tex_deatharena_fogband_neutral.png"));
+
+            data.GuillotineDive.SetEditorAssets(plungeWarn, plungeSlam, shockwaveCrawl, vfxTelegraphs, vfxDiveSlam);
             data.SpireLattice.SetEditorAssets(lightningWarn, lightningStrikeA, lightningStrikeB, vfxTelegraphs, vfxLightningSparks);
             data.BlinkReap.SetEditorAssets(blinkCharge, blinkSlash, blinkSlash, vfxTelegraphs, vfxSlashes);
-            data.CrossRend.SetEditorAssets(crossRendCast, blinkSlash, shardShatter, vfxTelegraphs, vfxSlashes);
-            data.VoltaicLance.SetEditorAssets(lightningWarn, lightningStrikeA, lightningStrikeB, vfxTelegraphs, vfxLightningSparks);
+            data.CrossRend.SetEditorAssets(lightningWarn, crossRendCast, crossRendCast, vfxTelegraphs, vfxCrossSlash);
+            data.VoltaicLance.SetEditorAssets(lightningWarn, blinkSlash, plungeSlam, vfxTelegraphs, vfxSlashes);
             data.EclipseJudgement.SetEditorAssets(supernovaCharge, supernovaRelease, lightningStrikeB, vfxTelegraphs, vfxLightningSparks);
+
+            // Enforce >= 0.38f breath gap across all 3 Rhythm Pairs (fixes legacy Pair #2 0.35f)
+            var soData = new SerializedObject(data);
+            SerializedProperty globalBreathProp = soData.FindProperty("_rhythmPairBreathGapSeconds");
+            if (globalBreathProp != null && globalBreathProp.floatValue < 0.38f)
+            {
+                globalBreathProp.floatValue = 0.38f;
+            }
+
+            SerializedProperty rhythmPairsProp = soData.FindProperty("_rhythmPairs");
+            if (rhythmPairsProp != null && rhythmPairsProp.isArray)
+            {
+                for (int i = 0; i < rhythmPairsProp.arraySize; i++)
+                {
+                    SerializedProperty entry = rhythmPairsProp.GetArrayElementAtIndex(i);
+                    SerializedProperty gapProp = entry.FindPropertyRelative("_breathGapSeconds");
+                    if (gapProp != null && gapProp.floatValue < 0.38f)
+                    {
+                        gapProp.floatValue = 0.38f;
+                    }
+                }
+            }
+
+            soData.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(data);
 
-            // 5. Tight SpriteAtlasV2 for non-dissolve Phase 2 VFX & shards ONLY (excludes dissolve body sheets)
+            // 5. Tight SpriteAtlasV2 for hero frames, sRGB props & UI ONLY (NEVER un-atlased Vfx/ or linear LUT shards!)
             BuildPhase2SpriteAtlas();
+        }
+
+        private static void BuildPhase2ClipsAndController(Dictionary<string, object> manifest)
+        {
+            if (!manifest.TryGetValue("clips", out object clipsObj) || !(clipsObj is List<object> clipEntries) || clipEntries.Count == 0)
+            {
+                throw new InvalidOperationException("BossDeathAssetImporter: Phase 2 sprite manifest missing 'clips' definitions.");
+            }
+
+            AnimatorController p2Controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(Phase2ControllerPath);
+            if (p2Controller == null)
+            {
+                p2Controller = AnimatorController.CreateAnimatorControllerAtPath(Phase2ControllerPath);
+            }
+
+            AnimatorStateMachine sm = p2Controller.layers[0].stateMachine;
+            var existingStates = new Dictionary<string, AnimatorState>(StringComparer.Ordinal);
+            foreach (ChildAnimatorState child in sm.states)
+            {
+                existingStates[child.state.name] = child.state;
+            }
+
+            AnimatorState defaultIdleState = null;
+            AnimationClip walkClip = null;
+            var manifestTransitions = new List<(string From, string To)>(clipEntries.Count);
+            int loadedFrameCounter = 0;
+
+            for (int i = 0; i < clipEntries.Count; i++)
+            {
+                if (!(clipEntries[i] is Dictionary<string, object> entry))
+                {
+                    continue;
+                }
+
+                string clipName = GetString(entry, "clipName");
+                if (string.IsNullOrEmpty(clipName))
+                {
+                    throw new InvalidOperationException($"BossDeathAssetImporter: Clip entry {i} missing 'clipName'.");
+                }
+
+                bool loop = entry.TryGetValue("loop", out object loopObj) && loopObj is bool b && b;
+                string nextState = GetString(entry, "nextState");
+                float duration = GetFloat(entry, "duration", 0f);
+                List<Sprite> frames = LoadSpritesFromManifestList(entry, "frames", clipName);
+                float[] frameTimes = ReadFloatArray(entry, "frameTimes");
+                float[] frameDurations = ReadFloatArray(entry, "frameDurations");
+
+                AnimationClip clip = CreateOrUpdatePhase2Clip(
+                    $"{Phase2AnimRoot}/{clipName}.anim",
+                    frames,
+                    loop,
+                    frameTimes,
+                    frameDurations,
+                    duration);
+
+                if (!existingStates.TryGetValue(clipName, out AnimatorState state))
+                {
+                    state = sm.AddState(clipName, new Vector3(260f + (i % 4) * 220f, (i / 4) * 65f, 0f));
+                    existingStates[clipName] = state;
+                }
+
+                state.motion = clip;
+                state.speed = 1.0f;
+
+                if (string.Equals(clipName, "p2_idle", StringComparison.Ordinal))
+                {
+                    defaultIdleState = state;
+                }
+                else if (string.Equals(clipName, "p2_walk", StringComparison.Ordinal))
+                {
+                    walkClip = clip;
+                }
+
+                if (!string.IsNullOrEmpty(nextState))
+                {
+                    manifestTransitions.Add((clipName, nextState));
+                }
+
+                loadedFrameCounter += frames.Count;
+                if (loadedFrameCounter >= OomUnloadBatchSize)
+                {
+                    loadedFrameCounter = 0;
+                    UnloadEditorMemory();
+                }
+            }
+
+            // Rebind legacy p2_move alias if already present so zero states point to deleted legacy sheets
+            if (walkClip != null && existingStates.TryGetValue("p2_move", out AnimatorState legacyMoveState))
+            {
+                legacyMoveState.motion = walkClip;
+                legacyMoveState.speed = 1.0f;
+            }
+
+            string legacyMoveClipPath = $"{Phase2AnimRoot}/p2_move.anim";
+            if (!string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(legacyMoveClipPath)))
+            {
+                AssetDatabase.DeleteAsset(legacyMoveClipPath);
+            }
+
+            if (defaultIdleState != null)
+            {
+                sm.defaultState = defaultIdleState;
+            }
+
+            // Canonical Phase 1-style Exit-Time transitions (exitTime = 1f, duration = 0f)
+            EnsureExitTransition(existingStates, "p2_dive_load", "p2_dive_charge");
+            EnsureExitTransition(existingStates, "p2_spire_load", "p2_spire_charge");
+            EnsureExitTransition(existingStates, "p2_blink_load", "p2_blink_charge");
+            EnsureExitTransition(existingStates, "p2_cross_load", "p2_cross_charge");
+            EnsureExitTransition(existingStates, "p2_lance_load", "p2_lance_charge");
+            EnsureExitTransition(existingStates, "p2_dive", "p2_idle");
+            EnsureExitTransition(existingStates, "p2_spire", "p2_idle");
+            EnsureExitTransition(existingStates, "p2_blink_reap", "p2_idle");
+            EnsureExitTransition(existingStates, "p2_cross_rend", "p2_idle");
+            EnsureExitTransition(existingStates, "p2_lance_strike", "p2_idle");
+            EnsureExitTransition(existingStates, "p2_overdrive_scream", "p2_idle");
+            EnsureExitTransition(existingStates, "p2_awaken", "p2_idle");
+
+            for (int i = 0; i < manifestTransitions.Count; i++)
+            {
+                EnsureExitTransition(existingStates, manifestTransitions[i].From, manifestTransitions[i].To);
+            }
+
+            EditorUtility.SetDirty(p2Controller);
+        }
+
+        private static Dictionary<string, VfxDefinition> BuildPhase2VfxDefinitions(
+            Dictionary<string, object> manifest,
+            Material fxAlphaMatP2)
+        {
+            if (!manifest.TryGetValue("vfxPacks", out object packsObj) || !(packsObj is List<object> packs) || packs.Count == 0)
+            {
+                throw new InvalidOperationException("BossDeathAssetImporter: Phase 2 sprite manifest missing 'vfxPacks'.");
+            }
+
+            var map = new Dictionary<string, VfxDefinition>(packs.Count, StringComparer.Ordinal);
+            for (int i = 0; i < packs.Count; i++)
+            {
+                if (!(packs[i] is Dictionary<string, object> pack))
+                {
+                    continue;
+                }
+
+                string assetName = GetString(pack, "assetName");
+                if (string.IsNullOrEmpty(assetName))
+                {
+                    throw new InvalidOperationException($"BossDeathAssetImporter: VFX pack entry {i} missing 'assetName'.");
+                }
+
+                float fps = GetFloat(pack, "fps", 24f);
+                int sortingOrder = GetInt(pack, "sortingOrder", 12);
+                List<Sprite> frames = LoadSpritesFromManifestList(pack, "frames", assetName);
+                map[assetName] = CreateOrUpdatePhase2Vfx(assetName, frames, fps, sortingOrder, fxAlphaMatP2);
+            }
+
+            return map;
+        }
+
+        private static VfxDefinition RequirePhase2Vfx(Dictionary<string, VfxDefinition> map, string assetName)
+        {
+            if (!map.TryGetValue(assetName, out VfxDefinition def) || def == null)
+            {
+                throw new InvalidOperationException($"BossDeathAssetImporter: Missing required Phase 2 VFX '{assetName}' in manifest.");
+            }
+
+            return def;
+        }
+
+        private static List<Sprite> LoadSpritesFromManifestList(Dictionary<string, object> entry, string listKey, string label)
+        {
+            if (!entry.TryGetValue(listKey, out object listObj) || !(listObj is List<object> rawPaths) || rawPaths.Count == 0)
+            {
+                throw new InvalidOperationException($"BossDeathAssetImporter: Manifest entry '{label}' missing '{listKey}'.");
+            }
+
+            var sprites = new List<Sprite>(rawPaths.Count);
+            for (int i = 0; i < rawPaths.Count; i++)
+            {
+                string path = rawPaths[i] as string;
+                if (string.IsNullOrEmpty(path))
+                {
+                    throw new InvalidOperationException($"BossDeathAssetImporter: Empty frame path at index {i} for '{label}'.");
+                }
+
+                sprites.Add(LoadRequiredPhase2Sprite(path.Replace('\\', '/')));
+            }
+
+            return sprites;
+        }
+
+        private static Sprite LoadRequiredPhase2Sprite(string assetPath)
+        {
+            Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+            if (sprite == null)
+            {
+                throw new InvalidOperationException($"BossDeathAssetImporter: Missing required Phase 2 Sprite at '{assetPath}'.");
+            }
+
+            return sprite;
+        }
+
+        private static float[] ReadFloatArray(Dictionary<string, object> dict, string key)
+        {
+            if (dict == null || !dict.TryGetValue(key, out object val) || !(val is List<object> list) || list.Count == 0)
+            {
+                return Array.Empty<float>();
+            }
+
+            var result = new float[list.Count];
+            for (int i = 0; i < list.Count; i++)
+            {
+                result[i] = list[i] != null ? Convert.ToSingle(list[i], CultureInfo.InvariantCulture) : 0f;
+            }
+
+            return result;
         }
 
         private static List<Sprite> LoadSlicedSheetSprites(string sheetFileName)
@@ -496,48 +848,74 @@ namespace DeadCells.BossDeath.Editor
                 : 0;
         }
 
-        private static List<Sprite> SliceSpriteRange(List<Sprite> source, int startIdx, int count, string label)
+        private static AnimationClip CreateOrUpdatePhase2Clip(
+            string clipPath,
+            List<Sprite> frames,
+            bool loop,
+            float[] frameTimes,
+            float[] frameDurations,
+            float totalDuration)
         {
-            if (source == null || startIdx < 0 || count <= 0 || startIdx + count > source.Count)
+            if (frames == null || frames.Count == 0)
             {
-                throw new InvalidOperationException(
-                    $"BossDeathAssetImporter: Invalid sprite slice [{startIdx}, +{count}] for '{label}' (sheet has {source?.Count ?? 0} frames).");
+                throw new InvalidOperationException($"BossDeathAssetImporter: Clip '{clipPath}' has 0 sprite frames.");
             }
 
-            var slice = new List<Sprite>(count);
-            for (int i = 0; i < count; i++)
-            {
-                slice.Add(source[startIdx + i]);
-            }
-
-            return slice;
-        }
-
-        private static AnimationClip CreateOrUpdatePhase2Clip(string clipPath, List<Sprite> frames, bool loop)
-        {
             AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(clipPath);
             if (clip == null)
             {
-                clip = new AnimationClip();
+                clip = new AnimationClip { name = Path.GetFileNameWithoutExtension(clipPath) };
                 AssetDatabase.CreateAsset(clip, clipPath);
             }
 
-            clip.frameRate = 30f;
+            clip.frameRate = 60f;
             AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(clip);
             settings.loopTime = loop;
             AnimationUtility.SetAnimationClipSettings(clip, settings);
 
-            EditorCurveBinding binding = EditorCurveBinding.PPtrCurve(string.Empty, typeof(SpriteRenderer), "m_Sprite");
-            var keyframes = new ObjectReferenceKeyframe[frames.Count];
+            bool hasTimes = frameTimes != null && frameTimes.Length == frames.Count;
+            bool hasDurations = frameDurations != null && frameDurations.Length == frames.Count;
+            var resolvedTimes = new float[frames.Count];
+            float runningTime = 0f;
+            for (int i = 0; i < frames.Count; i++)
+            {
+                if (hasTimes)
+                {
+                    resolvedTimes[i] = Mathf.Max(0f, frameTimes[i]);
+                }
+                else
+                {
+                    resolvedTimes[i] = runningTime;
+                    runningTime += hasDurations ? Mathf.Max(0.01f, frameDurations[i]) : (1f / 30f);
+                }
+            }
+
+            float computedEnd = resolvedTimes[frames.Count - 1] +
+                (hasDurations ? Mathf.Max(0.01f, frameDurations[frames.Count - 1]) : (1f / 30f));
+            float targetEnd = totalDuration > resolvedTimes[frames.Count - 1] + 1e-4f ? totalDuration : computedEnd;
+            bool addHoldKey = targetEnd > resolvedTimes[frames.Count - 1] + 1e-4f;
+
+            var keyframes = new ObjectReferenceKeyframe[addHoldKey ? frames.Count + 1 : frames.Count];
             for (int i = 0; i < frames.Count; i++)
             {
                 keyframes[i] = new ObjectReferenceKeyframe
                 {
-                    time = i / 30f,
+                    time = resolvedTimes[i],
                     value = frames[i]
                 };
             }
 
+            if (addHoldKey)
+            {
+                // Terminal hold key guarantees clip.length equals exact Sakurai duration (e.g. 1.15s / 0.95s / 0.80s)
+                keyframes[frames.Count] = new ObjectReferenceKeyframe
+                {
+                    time = targetEnd,
+                    value = frames[frames.Count - 1]
+                };
+            }
+
+            EditorCurveBinding binding = EditorCurveBinding.PPtrCurve(string.Empty, typeof(SpriteRenderer), "m_Sprite");
             AnimationUtility.SetObjectReferenceCurve(clip, binding, keyframes);
             EditorUtility.SetDirty(clip);
             return clip;
@@ -569,25 +947,35 @@ namespace DeadCells.BossDeath.Editor
 
         private static void BuildPhase2SpriteAtlas()
         {
-            // Strictly sRGB VFX sprite sheets ONLY: never pack Linear LUT-index spr_bossdeath_p2_shards_01.png
-            // into an sRGB SpriteAtlas (sRGB->Linear conversion would scramble 256-entry palette indices).
-            string[] atlasSafeSheets =
+            // Pack ONLY hero albedo frames, sRGB props, and Storm Charge UI sprites.
+            // NEVER pack un-atlased Vfx/ folders (BossDeathFxAlpha2D uses GetDimensions + CanUseSpriteAtlas=False),
+            // NEVER pack *_normal.png, NEVER pack Linear LUT spr_bossdeath_p2_shards_01.png, and NEVER pack Repeat rails.
+            var packPaths = new List<string>(200);
+            List<string> framePngs = CollectAssetPngs(Phase2FramesRoot);
+            for (int i = 0; i < framePngs.Count; i++)
             {
-                $"{Phase2ArtRoot}/vfx_bossdeath_p2_slashes_01.png",
-                $"{Phase2ArtRoot}/vfx_bossdeath_p2_telegraphs_01.png",
-                $"{Phase2ArtRoot}/vfx_bossdeath_p2_judgement_01.png",
-            };
+                if (!framePngs[i].EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    packPaths.Add(framePngs[i]);
+                }
+            }
 
-            var packTargets = new UnityEngine.Object[atlasSafeSheets.Length];
-            for (int i = 0; i < atlasSafeSheets.Length; i++)
+            packPaths.Add($"{Phase2ArtRoot}/spr_bossdeath_p2_crown_prop_01.png");
+            packPaths.Add($"{Phase2ArtRoot}/spr_bossdeath_vitality_remnant_01.png");
+            packPaths.Add($"{Phase2UiArtRoot}/UI_StormPip_Frame.png");
+            packPaths.Add($"{Phase2UiArtRoot}/UI_StormPip_Fill.png");
+            packPaths.Add($"{Phase2UiArtRoot}/UI_StormPip_Glow.png");
+
+            var packTargets = new List<UnityEngine.Object>(packPaths.Count);
+            for (int i = 0; i < packPaths.Count; i++)
             {
-                Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(atlasSafeSheets[i]);
+                Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(packPaths[i]);
                 if (tex == null)
                 {
-                    throw new InvalidOperationException($"BossDeathAssetImporter: Missing atlas texture '{atlasSafeSheets[i]}'.");
+                    throw new InvalidOperationException($"BossDeathAssetImporter: Missing Phase 2 atlas texture '{packPaths[i]}'.");
                 }
 
-                packTargets[i] = tex;
+                packTargets.Add(tex);
             }
 
             var packing = new SpriteAtlasPackingSettings
@@ -615,7 +1003,7 @@ namespace DeadCells.BossDeath.Editor
             defaultPlatform.textureCompression = TextureImporterCompression.Uncompressed;
             atlas.SetPlatformSettings(defaultPlatform);
 
-            atlas.Add(packTargets);
+            atlas.Add(packTargets.ToArray());
             SpriteAtlasAsset.Save(atlas, Phase2AtlasPath);
             AssetDatabase.ImportAsset(Phase2AtlasPath, ImportAssetOptions.ForceSynchronousImport);
 
@@ -788,6 +1176,7 @@ namespace DeadCells.BossDeath.Editor
 
         private static void UnloadEditorMemory()
         {
+            Resources.UnloadUnusedAssets();
             EditorUtility.UnloadUnusedAssetsImmediate(true);
             GC.Collect();
         }
@@ -1359,7 +1748,8 @@ namespace DeadCells.BossDeath.Editor
                     mistMat.shader = mistShader;
                 }
 
-                mistMat.SetColor("_MistColor", new Color(0.65f, 0.85f, 0.14f, 0.46f));
+                // Neutral white mist color so Phase 1 Mist_ArenaFloor tint supplies chartreuse and Phase 2 stays pure neutral
+                mistMat.SetColor("_MistColor", new Color(1f, 1f, 1f, 0.46f));
                 mistMat.SetFloat("_ScrollSpeed", 0.035f);
                 mistMat.SetFloat("_NoiseScale", 3.2f);
                 mistMat.SetFloat("_PixelSnap", 24f);
