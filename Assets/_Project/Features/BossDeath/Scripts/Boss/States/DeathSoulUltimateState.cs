@@ -565,10 +565,13 @@ namespace DeadCells.BossDeath
 
                 if (_hudHiddenByUltimate)
                 {
-                    DarkFantasyHud.SetVisible(true);
-                    if (_ctx.BossHealthBarHud != null)
+                    if (IsPlayerAliveForHudRestore())
                     {
-                        _ctx.BossHealthBarHud.SetVisible(true);
+                        DarkFantasyHud.SetVisible(true);
+                        if (_ctx.BossHealthBarHud != null)
+                        {
+                            _ctx.BossHealthBarHud.SetVisible(true);
+                        }
                     }
 
                     _hudHiddenByUltimate = false;
@@ -622,10 +625,13 @@ namespace DeadCells.BossDeath
 
                 if (_hudHiddenByUltimate)
                 {
-                    DarkFantasyHud.SetVisible(true);
-                    if (_ctx.BossHealthBarHud != null)
+                    if (IsPlayerAliveForHudRestore())
                     {
-                        _ctx.BossHealthBarHud.SetVisible(true);
+                        DarkFantasyHud.SetVisible(true);
+                        if (_ctx.BossHealthBarHud != null)
+                        {
+                            _ctx.BossHealthBarHud.SetVisible(true);
+                        }
                     }
 
                     _hudHiddenByUltimate = false;
@@ -667,14 +673,24 @@ namespace DeadCells.BossDeath
 
             if (_hudHiddenByUltimate)
             {
-                DarkFantasyHud.SetVisible(true);
-                if (_ctx.BossHealthBarHud != null)
+                if (IsPlayerAliveForHudRestore())
                 {
-                    _ctx.BossHealthBarHud.SetVisible(true, immediate: true);
+                    DarkFantasyHud.SetVisible(true);
+                    if (_ctx.BossHealthBarHud != null)
+                    {
+                        _ctx.BossHealthBarHud.SetVisible(true, immediate: true);
+                    }
                 }
 
                 _hudHiddenByUltimate = false;
             }
+        }
+
+        private bool IsPlayerAliveForHudRestore()
+        {
+            bool playerAlive = _ctx.Player == null || _ctx.Player.Health == null || _ctx.Player.Health.IsAlive;
+            bool runDefeated = _ctx.RunSession != null && _ctx.RunSession.IsDefeated;
+            return playerAlive && !runDefeated;
         }
 
         private void ReleaseAllActiveVfx()
