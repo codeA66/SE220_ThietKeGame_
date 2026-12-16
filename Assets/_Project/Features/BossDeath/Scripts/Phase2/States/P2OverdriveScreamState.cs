@@ -10,8 +10,14 @@ namespace DeadCells.BossDeath
     /// </summary>
     public sealed class P2OverdriveScreamState : IDeathPhase2State
     {
+        private const float Ring2DelaySeconds = 0.22f;
+        private const float ZoomRestoreDelaySeconds = 0.45f;
+
         private readonly DeathPhase2Context _ctx;
         private float _remaining;
+        private float _elapsed;
+        private bool _ring2Spawned;
+        private bool _zoomRestored;
 
         public DeathPhase2Action ActionId => DeathPhase2Action.None;
         public bool GrantsSuperArmor => true;
@@ -24,6 +30,9 @@ namespace DeadCells.BossDeath
         public void Enter()
         {
             _remaining = _ctx.Data != null ? _ctx.Data.OverdriveScreamSeconds : 0.95f;
+            _elapsed = 0f;
+            _ring2Spawned = false;
+            _zoomRestored = false;
             _ctx.IsChargingSkill = false;
             _ctx.IsOverdriveScreamActive = true;
             _ctx.HasSuperArmor = true;
@@ -39,6 +48,11 @@ namespace DeadCells.BossDeath
                     _ctx.Data.Audio.OverdriveShiftSfx,
                     _ctx.CenterPosition,
                     AudioPriority.Critical);
+
+                if (_ctx.Data.Vfx.OverdriveWaveVfx != null)
+                {
+                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.OverdriveWaveVfx, _ctx.CenterPosition);
+                }
 
                 AudioClip overdriveVo = _ctx.Data.Audio.OverdriveScreamVo;
                 const string captionKey = "vo_boss2_overdrive_scream";
@@ -62,22 +76,43 @@ namespace DeadCells.BossDeath
                 }
             }
 
+            _ctx.CameraFollow?.SetCombatOrthoMultiplier(0.90f, 0.12f);
             _ctx.CameraFollow?.Shake(0.40f, 0.36f);
+            _ctx.TriggerCombatHitStop(0.075f);
             _ctx.HitStop?.Slow(0.22f, 0.45f);
             _ctx.NotifyOverdriveEntered();
         }
 
         public void Exit()
         {
+            RestoreCameraZoomIfNeeded();
             _ctx.IsOverdriveScreamActive = false;
             _ctx.HasSuperArmor = false;
         }
 
         public void Tick()
         {
-            _remaining -= _ctx.Controller.CurrentTickDt;
+            float dt = _ctx.Controller.CurrentTickDt;
+            _elapsed += dt;
+            _remaining -= dt;
+
+            if (!_ring2Spawned && _elapsed >= Ring2DelaySeconds)
+            {
+                _ring2Spawned = true;
+                if (_ctx.Data != null && _ctx.Data.Vfx.OverdriveWaveVfx != null)
+                {
+                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.OverdriveWaveVfx, _ctx.CenterPosition, scale: 1.35f);
+                }
+            }
+
+            if (!_zoomRestored && _elapsed >= ZoomRestoreDelaySeconds)
+            {
+                RestoreCameraZoomIfNeeded();
+            }
+
             if (_remaining <= 0f)
             {
+                RestoreCameraZoomIfNeeded();
                 _ctx.Controller.CompleteNonSkillState(0.15f);
             }
         }
@@ -86,8 +121,20 @@ namespace DeadCells.BossDeath
 
         public void OnInterrupted()
         {
+            RestoreCameraZoomIfNeeded();
             _ctx.IsOverdriveScreamActive = false;
             _ctx.HasSuperArmor = false;
+        }
+
+        private void RestoreCameraZoomIfNeeded()
+        {
+            if (_zoomRestored)
+            {
+                return;
+            }
+
+            _zoomRestored = true;
+            _ctx.CameraFollow?.SetCombatOrthoMultiplier(1.00f, 0.35f);
         }
     }
 }
