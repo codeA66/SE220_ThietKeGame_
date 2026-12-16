@@ -381,6 +381,86 @@ namespace DeadCells.VFX
             return frames;
         }
 
+        private static VfxDefinition s_healBurst;
+
+        private static readonly Color32 HealHot = new Color32(225, 255, 220, 255);
+        private static readonly Color32 HealGreen = new Color32(90, 230, 120, 255);
+        private static readonly Color32 HealDeep = new Color32(30, 150, 70, 255);
+
+        // Healing: a green ring blows out from the chest while plus-shaped motes float up and fade.
+        // No ResetCache entry needed: IsUsable rejects the destroyed definition of an earlier session.
+        public static VfxDefinition HealBurst
+        {
+            get
+            {
+                if (!IsUsable(s_healBurst))
+                    s_healBurst = Register(VfxDefinition.Create("Vfx_HealBurst", BuildHealBurst(), Fps, 1f, 6, 1).AsUnlit());
+                return s_healBurst;
+            }
+        }
+
+        private static Sprite[] BuildHealBurst()
+        {
+            const int width = 96;
+            const int height = 128;
+            const int frameCount = 20;
+            const int moteCount = 9;
+            var random = new Random(77);
+            float[] moteX = new float[moteCount];
+            float[] moteY = new float[moteCount];
+            float[] moteRise = new float[moteCount];
+            float[] moteDelay = new float[moteCount];
+            for (int i = 0; i < moteCount; i++)
+            {
+                moteX[i] = 20f + (float)random.NextDouble() * (width - 40f);
+                moteY[i] = 30f + (float)random.NextDouble() * 30f;
+                moteRise[i] = 40f + (float)random.NextDouble() * 40f;
+                moteDelay[i] = (float)random.NextDouble() * 0.3f;
+            }
+
+            var frames = new Sprite[frameCount];
+            float cx = (width - 1) * 0.5f;
+            const float cy = 48f;
+            for (int f = 0; f < frameCount; f++)
+            {
+                float t = f / (float)(frameCount - 1);
+                var pixels = new Pixels(width, height, HealHot);
+
+                // The ring: thick and bright at first, widening and thinning out.
+                if (t < 0.45f)
+                {
+                    float k = t / 0.45f;
+                    float radius = 6f + k * 38f;
+                    float thickness = Mathf.Lerp(3f, 0.6f, k);
+                    for (int a = 0; a < 72; a++)
+                    {
+                        float angle = a / 72f * Mathf.PI * 2f;
+                        pixels.Disc(cx + Mathf.Cos(angle) * radius, cy + Mathf.Sin(angle) * radius * 0.55f, thickness, k < 0.3f ? HealHot : HealGreen);
+                    }
+                }
+                if (f < 3)
+                    pixels.Disc(cx, cy, 10f - f * 3f, HealHot);
+
+                for (int i = 0; i < moteCount; i++)
+                {
+                    float local = Mathf.Clamp01((t - moteDelay[i]) / (1f - moteDelay[i]));
+                    if (t < moteDelay[i] || local >= 0.95f)
+                        continue;
+                    float rise = 1f - (1f - local) * (1f - local);
+                    float x = moteX[i] + Mathf.Sin(local * 9f + i) * 2f;
+                    float y = moteY[i] + rise * moteRise[i];
+                    float arm = local < 0.6f ? 3f : 2f;
+                    Color32 color = local < 0.3f ? HealHot : local < 0.7f ? HealGreen : HealDeep;
+                    pixels.Line(x - arm, y, x + arm, y, color, 0.6f);
+                    pixels.Line(x, y - arm, x, y + arm, color, 0.6f);
+                }
+
+                pixels.Dissolve(Mathf.Clamp01((t - 0.65f) / 0.35f));
+                frames[f] = pixels.ToSprite(new Vector2(cx / width, cy / height));
+            }
+            return frames;
+        }
+
         // Directional impact flare, drawn for a blow pushing to the right (flip it for the left):
         // a sharp lens of light along the blow, with a short cross glint (and a
         // diagonal one for crits), a flash at the contact point, and sparks sprayed forward in a cone.
