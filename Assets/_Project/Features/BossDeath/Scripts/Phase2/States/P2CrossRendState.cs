@@ -1,4 +1,5 @@
 using System;
+using DeadCells.Combat;
 using DeadCells.Core.Audio;
 using UnityEngine;
 
@@ -23,6 +24,7 @@ namespace DeadCells.BossDeath
 
         private readonly DeathPhase2Context _ctx;
         private readonly Action<EclipseBladeProjectile, Vector2> _cachedWallHitHandler;
+        private readonly Action<Health, DamageInfo> _cachedBladeHitHandler;
 
         private Phase _phase;
         private float _timer;
@@ -40,6 +42,7 @@ namespace DeadCells.BossDeath
         {
             _ctx = ctx;
             _cachedWallHitHandler = OnBladeHitWall;
+            _cachedBladeHitHandler = OnBladeHitTarget;
             if (ctx.Pools != null) ctx.Pools.RecallingAll += CancelReturnRibbon;
         }
 
@@ -57,12 +60,12 @@ namespace DeadCells.BossDeath
                 new Vector2(_ctx.CenterPosition.x, _ctx.FloorY + AnchorOffsetY),
                 5.5f,
                 _ctx.SpeedMultiplier);
-            _ctx.Animator?.PlayState("p2_cross_rend", _ctx.SpeedMultiplier);
+            _ctx.Animator?.PlayState("p2_cross_load", _ctx.SpeedMultiplier);
 
             if (_ctx.Data != null)
             {
                 _ctx.PlayCombatSfx(
-                    _ctx.Data.Audio.CrossRendCastSfx,
+                    _ctx.ResolveSkillWarn(cfg, _ctx.Data.Audio.LightningWarnSfx),
                     _ctx.CenterPosition,
                     AudioPriority.High,
                     "sfx_boss2_crossrend_cast",
@@ -190,6 +193,7 @@ namespace DeadCells.BossDeath
             Vector2 origin = _ctx.CenterPosition;
             int dir = _ctx.HeroCenterPosition.x >= origin.x ? 1 : -1;
             _ctx.Motor?.SetFacing(dir);
+            _ctx.Animator?.PlayState("p2_cross_rend", _ctx.SpeedMultiplier);
 
             if (_ctx.Pools != null)
             {
@@ -207,6 +211,7 @@ namespace DeadCells.BossDeath
                     lifetimeSeconds: 1.8f,
                     damage: primaryDmg,
                     targetMask: _ctx.PlayerTargetMask,
+                    onHitTarget: _cachedBladeHitHandler,
                     clampToArenaXBounds: true,
                     arenaLeftX: _ctx.ArenaLeftX,
                     arenaRightX: _ctx.ArenaRightX);
@@ -221,6 +226,7 @@ namespace DeadCells.BossDeath
                     lifetimeSeconds: 2.0f,
                     damage: primaryDmg,
                     targetMask: _ctx.PlayerTargetMask,
+                    onHitTarget: _cachedBladeHitHandler,
                     clampToArenaXBounds: true,
                     arenaLeftX: _ctx.ArenaLeftX,
                     arenaRightX: _ctx.ArenaRightX,
@@ -234,8 +240,13 @@ namespace DeadCells.BossDeath
 
             if (_ctx.Data != null)
             {
+                if (_ctx.Data.Vfx.CrossSlashVfx != null)
+                {
+                    _ctx.Vfx?.PlayHandle(_ctx.Data.Vfx.CrossSlashVfx, origin + new Vector2(dir * 1.1f, 0f), flipX: dir < 0);
+                }
+
                 _ctx.IgniteNearbyStormShards(origin, _ctx.Data.StormShardArcDamage);
-                _ctx.PlayCombatSfx(_ctx.Data.Audio.BlinkSlashSfx, origin, AudioPriority.High);
+                _ctx.PlayCombatSfx(_ctx.ResolveSkillRelease(cfg, _ctx.Data.Audio.CrossRendCastSfx), origin, AudioPriority.High);
             }
 
             _ctx.CameraFollow?.Shake(0.10f, 0.10f);
@@ -255,6 +266,11 @@ namespace DeadCells.BossDeath
             _ribbonTimer = ReturnRibbonDelayAfterWallHit;
             _ribbonOriginX = wallPos.x;
             _ribbonDir = wallPos.x >= _ctx.ArenaCenterX ? -1 : 1;
+
+            if (_ctx.Data != null)
+            {
+                _ctx.PlayCombatSfx(_ctx.Data.Audio.BlinkChargeSfx, wallPos, AudioPriority.High, volume: 0.72f);
+            }
         }
 
         private void FireStage2BReturnRibbon()
@@ -276,6 +292,7 @@ namespace DeadCells.BossDeath
                 lifetimeSeconds: 1.8f,
                 damage: ribbonDmg,
                 targetMask: _ctx.PlayerTargetMask,
+                onHitTarget: _cachedBladeHitHandler,
                 clampToArenaXBounds: true,
                 arenaLeftX: _ctx.ArenaLeftX,
                 arenaRightX: _ctx.ArenaRightX);
@@ -284,8 +301,17 @@ namespace DeadCells.BossDeath
 
             if (_ctx.Data != null)
             {
-                _ctx.PlayCombatSfx(_ctx.Data.Audio.CrossRendCastSfx, new Vector2(_ribbonOriginX, _ctx.FloorY + ReturnRibbonOffsetY), AudioPriority.High);
+                _ctx.PlayCombatSfx(
+                    _ctx.ResolveSkillHit(cfg, _ctx.Data.Audio.CrossRendCastSfx),
+                    new Vector2(_ribbonOriginX, _ctx.FloorY + ReturnRibbonOffsetY),
+                    AudioPriority.High,
+                    pitchBase: 1.12f);
             }
+        }
+
+        private void OnBladeHitTarget(Health target, DamageInfo info)
+        {
+            _ctx.TriggerCombatHitStop(0.040f);
         }
     }
 }
