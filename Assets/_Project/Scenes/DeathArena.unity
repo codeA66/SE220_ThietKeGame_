@@ -49142,7 +49142,7 @@ MonoBehaviour:
   _retry: {fileID: 1120960558}
   _heading: {fileID: 677316214}
   _description: {fileID: 1264292330}
-  _revealDelay: 1.7
+  _revealDelay: 2.5
   _victoryHeadingOverride: "T\u1EED Th\u1EA7n g\u1EE5c ng\xE3!"
   _victoryDescriptionOverride: "T\u1EED Th\u1EA7n \u0111\xE3 b\u1ECB \u0111\xE1nh b\u1EA1i. Ch\u1ECDn Ch\u01A1i l\u1EA1i \u0111\u1EC3 b\u1EAFt \u0111\u1EA7u l\u01B0\u1EE3t m\u1EDBi."
   _hidePlayerHudWhenShown: 1
