@@ -400,6 +400,7 @@ namespace DeadCells.BossDeath
             [SerializeField] private VfxDefinition _bigScythePreshotGradientVfx = null;
             [SerializeField] private VfxDefinition _soulDrainLoopVfx = null;
             [SerializeField] private VfxDefinition _scytheBackingAuraVfx = null;
+            [SerializeField] private VfxDefinition _corpseImpactDustVfx = null;
 
             public VfxDefinition ScytheSummoningVfx => _scytheSummoningVfx;
             public VfxDefinition ScytheComboSwingVfx => _scytheComboSwingVfx;
@@ -424,6 +425,7 @@ namespace DeadCells.BossDeath
             public VfxDefinition BigScythePreshotGradientVfx => _bigScythePreshotGradientVfx != null ? _bigScythePreshotGradientVfx : _bigScythePreshotBeamVfx;
             public VfxDefinition SoulDrainLoopVfx => _soulDrainLoopVfx != null ? _soulDrainLoopVfx : _soulDrainVfx;
             public VfxDefinition ScytheBackingAuraVfx => _scytheBackingAuraVfx != null ? _scytheBackingAuraVfx : _interphaseScreamVfx;
+            public VfxDefinition CorpseImpactDustVfx => _corpseImpactDustVfx;
 
 #if UNITY_EDITOR
             public void SetEditorDefinitions(
@@ -449,7 +451,8 @@ namespace DeadCells.BossDeath
                 VfxDefinition bigScytheDeleteUpVfx = null,
                 VfxDefinition bigScythePreshotGradientVfx = null,
                 VfxDefinition soulDrainLoopVfx = null,
-                VfxDefinition scytheBackingAuraVfx = null)
+                VfxDefinition scytheBackingAuraVfx = null,
+                VfxDefinition corpseImpactDustVfx = null)
             {
                 _scytheSummoningVfx = scytheSummoningVfx;
                 _scytheComboSwingVfx = scytheComboSwingVfx;
@@ -474,6 +477,7 @@ namespace DeadCells.BossDeath
                 if (bigScythePreshotGradientVfx != null) _bigScythePreshotGradientVfx = bigScythePreshotGradientVfx;
                 if (soulDrainLoopVfx != null) _soulDrainLoopVfx = soulDrainLoopVfx;
                 if (scytheBackingAuraVfx != null) _scytheBackingAuraVfx = scytheBackingAuraVfx;
+                if (corpseImpactDustVfx != null) _corpseImpactDustVfx = corpseImpactDustVfx;
             }
 #endif
         }
