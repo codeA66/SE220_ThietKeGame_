@@ -41,6 +41,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
         {
             _previousScene = Assets.GeometryAuditHelper.CaptureCurrentScenePath();
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            MenuPauseState.ResetForDomainReload();
             ResetMinimapStaticState();
             _inputFixture.Setup();
             _inputFixtureActive = true;
@@ -55,6 +56,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                     Object.DestroyImmediate(_created[i]);
             }
             _created.Clear();
+            MenuPauseState.ResetForDomainReload();
             ResetMinimapStaticState();
             RunSession.ClearContinuation();
             Wallet.Reset();
@@ -755,6 +757,88 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
             Assert.IsTrue(directMenu.RestartRun());
             Assert.AreEqual(directMenu.gameObject.scene.buildIndex, directLoaded);
             Assert.IsNull(RunSession.TakeContinuationPayload(RunSession.SecondStagePath));
+        }
+
+        [Test]
+        public void PauseMenu_NullHitStopAndConfigureReset_MaintainsMenuPauseState_AndBlocksDeadOrLockedResumeInput()
+        {
+            var player = CreateInitializedPlayerForRunSession(out var health, out var input);
+            var runSession = Track(new GameObject("RunSession_Em03")).AddComponent<RunSession>();
+            SetPrivateField(runSession, "_playerHealth", health);
+            runSession.InitializeForScene(RunSession.ThirdStagePath);
+            InvokeMethod(runSession, "Start");
+
+            var menu = Track(new GameObject("PauseMenu_Em03")).AddComponent<PauseMenuController>();
+            // Configure with hitStop == null to prove MenuPauseState is the authoritative lease counter
+            menu.ConfigureForRunSession(runSession, player, input, hitStop: null);
+
+            Assert.AreEqual(0, MenuPauseState.LeaseCount);
+            Assert.IsFalse(MenuPauseState.IsPaused);
+            Assert.IsTrue(menu.CanPause);
+
+            // 1. OpenPause / Resume with null HitStop acquires & releases MenuPauseState cleanly
+            Assert.IsTrue(menu.OpenPause());
+            Assert.IsTrue(menu.IsPaused);
+            Assert.IsTrue(MenuPauseState.IsPaused);
+            Assert.AreEqual(1, MenuPauseState.LeaseCount);
+            Assert.AreEqual(0f, Time.timeScale, 1e-4f);
+            Assert.IsFalse(input.enabled);
+
+            Assert.IsTrue(menu.Resume());
+            Assert.IsFalse(menu.IsPaused);
+            Assert.IsFalse(MenuPauseState.IsPaused);
+            Assert.AreEqual(0, MenuPauseState.LeaseCount);
+            Assert.AreEqual(1f, Time.timeScale, 1e-4f);
+            Assert.IsTrue(input.enabled);
+
+            // 2. Calling ConfigureForRunSession() while paused releases lease cleanly (LeaseCount == 0, Time.timeScale == 1f)
+            Assert.IsTrue(menu.OpenPause());
+            Assert.AreEqual(1, MenuPauseState.LeaseCount);
+            Assert.AreEqual(0f, Time.timeScale, 1e-4f);
+            menu.ConfigureForRunSession(runSession, player, input, hitStop: null);
+            Assert.IsFalse(menu.IsPaused);
+            Assert.IsFalse(MenuPauseState.IsPaused);
+            Assert.AreEqual(0, MenuPauseState.LeaseCount, "ConfigureForRunSession() must release prior pause lease.");
+            Assert.AreEqual(1f, Time.timeScale, 1e-4f);
+
+            // 3. Resume() while player is in forced lock or scripted sequence keeps input disabled
+            input.enabled = true;
+            Assert.IsTrue(menu.OpenPause());
+            Assert.IsFalse(input.enabled);
+            player.EnterTransitionLock();
+            Assert.IsTrue(player.IsInScriptedSequence);
+            Assert.IsTrue(menu.Resume());
+            Assert.AreEqual(0, MenuPauseState.LeaseCount);
+            Assert.IsFalse(input.enabled, "Resume() while player is in scripted sequence must keep PlayerInputReader disabled.");
+
+            player.RestorePlayerControlAndPhysics();
+            Assert.IsFalse(player.IsInScriptedSequence);
+            Assert.IsTrue(input.enabled);
+
+            Assert.IsTrue(menu.OpenPause());
+            player.BeginChokeLock(new Vector2(0f, 2f), 1);
+            Assert.IsTrue(player.IsInForcedLock);
+            Assert.IsTrue(menu.Resume());
+            Assert.AreEqual(0, MenuPauseState.LeaseCount);
+            Assert.IsFalse(input.enabled, "Resume() while player is in forced lock must keep PlayerInputReader disabled.");
+            player.RestorePlayerControlAndPhysics();
+
+            // 4. Dead player: CanPause == false AND Resume() while dead keeps PlayerInputReader disabled
+            Assert.IsTrue(menu.OpenPause());
+            Assert.IsFalse(input.enabled);
+            Assert.IsTrue(health.TakeDamage(new DamageInfo(
+                999, -1, 0f, 0f, false, null, bypassDamageFilter: true, bypassInvulnerability: true)));
+            Assert.IsFalse(health.IsAlive);
+            Assert.IsFalse(menu.CanPause, "CanPause must be false when Player is dead.");
+
+            // If still paused at death, Resume() releases lease but must NOT re-enable input for a dead player
+            if (menu.IsPaused)
+            {
+                Assert.IsTrue(menu.Resume());
+            }
+            Assert.AreEqual(0, MenuPauseState.LeaseCount);
+            Assert.IsFalse(input.enabled, "Resume() while Player is dead must NEVER re-enable PlayerInputReader.");
+            Assert.IsFalse(menu.OpenPause(), "OpenPause() must reject pausing when Player is dead.");
         }
 
         private PlayerController CreateInitializedPlayerForRunSession(out Health health, out PlayerInputReader input)
