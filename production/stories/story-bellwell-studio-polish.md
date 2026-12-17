@@ -2,20 +2,30 @@
 
 - **Status:** In Progress
 - **Branch:** `feat/bellwell-studio-polish` (branched from `origin/main` @ `327edc17`; immutable backup at `backup/main-pre-bellwell-327edc17`)
-- **Contract:** `.stackpowers/contract.json` (`bellwell-studio-polish`, rev 1)
-- **Task Graph:** `.stackpowers/task-graph.json` (`bellwell-studio-polish-wave0-dag`)
-- **Authorization:** User explicitly approved Checkpoint #1 (Title: `Bellwell`, Keep `WallTapestry_04.png`, Execute Wave 0 via `/swarm` using `D:\decompile\DeadCellsDecomp\deadcells\src` as trusted reference, branched from latest `origin/main`).
+- **Contract:** `.stackpowers/contract.json` (`bellwell-studio-polish`, rev 2)
+- **Task Graph:** `.stackpowers/task-graph.json` (`bellwell-studio-polish-wave1-dag`)
+- **Authorization:** User explicitly approved Checkpoint #1 (Title: `Bellwell`, Keep `WallTapestry_04.png`, Execute Wave 0 & Wave 1 via `/swarm` using `D:\decompile\DeadCellsDecomp\deadcells\src` as trusted reference, branched from latest `origin/main`).
 - **Hard Exclusion:** Boss Death (`Assets/_Project/Features/BossDeath/**`, `DeathArena.unity`, `Assets/_Project/Art/Characters/Bosses/Death/**`) is strictly excluded.
 
 ## Program Waves
-- **Wave 0 (Active — Prep, Governance, Decomp Blueprint & VRAM Ratchet):**
-  - `W0-T01` (`decomp-scout`): Trusted Dead Cells Haxe decomp-to-Bellwell blueprint (`design/reference/deadcells-decomp-blueprint.md`) for Waves 1-3.
-  - `W0-T02` (`governance-docs`): `THIRD_PARTY_NOTICES.md`, `design/assets/asset-manifest.md`, `design/art/art-bible.md`, Windows-only `docs/ProjectConfig.yaml` & `.github/workflows/cd-release.yml`, stale BossDeath Phase 1 story sync & `production/session-state/active.md`.
-  - `W0-T03` (`settings-vram-guard`): `ProjectSettings/ProjectSettings.asset` (`Bellwell`, `SE220 Studio`, `com.se220.bellwell`, `submitAnalytics: 0`, safe Sentis handling, preserve D3D11 + Low stripping) & `VramAndShippingBudgetTests.cs` repo-wide non-mult-4 BC7 regression ratchet.
-  - `W0-T04` (`coordinator` + `wave0-verifier`): Root serial merge, Unity CLI `AssetDatabase.DeleteAsset` for `Assets/Scenes/SampleScene.unity`, full EditMode suite, `verify_guardrails.py`, `sp gate evaluate`, and `ags verify`.
-- **Wave 1 (Planned):** Menu, MainMenu & In-Game GUI Nuclear Rebuild.
+- **Wave 0 (MERGED @ `327a25ea` — Prep, Governance, Decomp Blueprint & VRAM Ratchet):**
+  - `W0-T01..W0-T04` all `MERGED` and independently verified (`489/489` EditMode, `verify_guardrails.py` 0 errors, `sp gate evaluate` PASS, `media check` 0 FAIL).
+- **Wave 1 (Active — Menus, MainMenu & In-Game GUI Nuclear Rebuild):**
+  - `W1-T00` (`ui-chrome-core`): Shared `HudFontCatalog.LoadUiFrame9Slice()`, `GothicUiChrome` (zero double-tint + `AudioSettingsService` UI pane), `InputPromptGlyphProvider` (dynamic KBM/Gamepad + `LastUiCancelFrame`), `MenuFocusGuard`, and `RunFlow -> HUD` asmdef.
+  - `W1-T01` (`menu-builder`): Bellwell `MainMenu` + `MainMenuSceneBuilder`, unified Stage 1/2 `PauseMenuController` (Controls + Audio/Accessibility tabs), unified `ResultPanel` & `DefeatScreen`.
+  - `W1-T02` (`hud-minimap`): `1920×1080` `DarkFantasyHud`, `HealthBarView` (Rally + WCAG-safe low-HP rim), `PlayerFlaskHud` (dynamic width + backlit empty bottles), `PlayerEquipmentHud`/`WeaponSlotView`/`BowAmmoView`, `GoldHud`, lag-free localized `MinimapHud`/`MinimapOverlayView`/`MinimapWorldScanner`, `ScrollUpgradeMenu`/`StatUpgradeOption`/`ScrollPickupPresentation`, and crisp outlined `DamagePopup`/`EnemyDamageNumbers`.
+  - `W1-T03` (`world-ux-tests`): VaultA 9-slice world prompts & `LoreTablet` banners, `Wave1UiRemediator.cs`, `Wave1UiStudioTests.cs`, and extended `Stage1And2VisualQaTests.cs` (`16:9` + `4:3` GPU captures for all 5 menus + HUD).
+  - `W1-T04` (`coordinator` + `wave1-verifier` + read-only `visual-critic`): Serial Unity CLI asset/meta/prefab/scene remediation on root, full EditMode suite, GPU PlayMode captures, `visual-critic` `UX-FLOW` + `VC-VISUAL-QA` gate, and 4-step dual hash lock.
 - **Wave 2 (Planned):** Visuals, Look-Dev, Hero Flame-Head, Stage 1 Cleanup & Stage 2 GothicDungeon Overhaul.
 - **Wave 3 (Planned):** Combat/Economy Rebalance, Audio Polish, Final QA & Windows x64 D3D11 Release Verification.
+
+## Wave 1 Acceptance Criteria
+1. Shared Gothic UI chrome (`VaultA_UiFrame9Slice.png`) and zero double-tint rule (`targetGraphic.color = Color.white`, contrast `>= 3.0:1` UI / `>= 4.5:1` text) enforced across all 5 menus and HUD.
+2. `MainMenu` shows Bellwell title over live atmospheric backdrop with Play + Settings (Audio/Captions/Mono) + Quit, `AudioListener`, and `InputSystem_Actions`.
+3. Stage 1 & Stage 2 `PauseMenu`, `ResultPanel`, and `DefeatScreen` share cohesive gothic chrome, real run stats, working Settings (`AudioSettingsService`), Main Menu navigation, and `MenuFocusGuard`.
+4. `PlayerHUD` runs at `1920×1080` matching `MinimapCanvas`, fixing Gold icon overlap, Stage 2 empty weapon slots, empty flask readability, Rally recover visual, `4:3`-safe `ControlsHintBadge` in both stages, localized lag-free Minimap (`%` + 2-row legend), `ScrollUpgradeMenu` (`1.15^n` cumulative, valid glyphs, `Esc` guard, skippable presentation), and crisp outlined `#FFBE00` `DamagePopup`.
+5. Non-VaultA world prompts and `LoreTablet` use VaultA 9-slice framing with `[E]` keycap plate and dynamic KBM/Gamepad prompts.
+6. Full EditMode suite (`Wave1UiStudioTests` + all existing 489 tests) passes `0` fail, GPU PlayMode captures (`16:9` + `4:3`) pass read-only `visual-critic` `UX-FLOW` + `VC-VISUAL-QA`, and independent `wave1-verifier` passes `sp gate evaluate` + `ags verify` + `media check` (`0 FAIL`).
 
 ## Wave 0 Acceptance Criteria
 1. `backup/main-pre-bellwell-327edc17` immutable at `327edc17`; active work on `feat/bellwell-studio-polish`.
