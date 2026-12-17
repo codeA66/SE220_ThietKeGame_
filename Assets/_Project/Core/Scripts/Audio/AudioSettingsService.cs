@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Audio;
+using UnityEngine.SceneManagement;
 
 namespace DeadCells.Core
 {
@@ -12,6 +13,7 @@ namespace DeadCells.Core
     public static class MenuPauseState
     {
         private static int s_leaseCount;
+        private static bool s_sceneHookRegistered;
 
         public static int LeaseCount => s_leaseCount;
         public static bool IsPaused => s_leaseCount > 0;
@@ -25,6 +27,32 @@ namespace DeadCells.Core
         {
             if (s_leaseCount > 0)
                 s_leaseCount--;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void RegisterSceneResetHook()
+        {
+            if (s_sceneHookRegistered)
+                return;
+            s_sceneHookRegistered = true;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (mode == LoadSceneMode.Single)
+                ResetOnSingleSceneLoad();
+        }
+
+        public static void ResetOnSingleSceneLoad()
+        {
+            if (s_leaseCount > 0 || Audio.AudioSettingsService.IsPauseDucked)
+            {
+                s_leaseCount = 0;
+                Audio.AudioSettingsService.SetPauseDucked(false);
+                if (Time.timeScale == 0f)
+                    Time.timeScale = 1f;
+            }
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
