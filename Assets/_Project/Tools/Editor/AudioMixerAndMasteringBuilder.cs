@@ -52,6 +52,8 @@ namespace DeadCells.Tools.Editor
         private const string BossDeathPrefabsRoot = "Assets/_Project/Features/BossDeath/Prefabs";
         private const string VaultAPrefabPath = "Assets/_Project/Features/NhaGiamGiengChuong/Rooms/VaultA.prefab";
         private const string ReferenceFeedbackFolder = "Assets/_Project/Audio/ReferenceFeedback";
+        private const string EnemyResourcesAudioFolder = "Assets/_Project/Audio/Resources/Enemies";
+        private const string MusicResourcesAudioFolder = "Assets/_Project/Audio/Resources/Music";
         private const string BossDeathAudioFolder = "Assets/_Project/Features/BossDeath/Audio";
         private const string VaultAAudioFolder = "Assets/_Project/Features/NhaGiamGiengChuong/Audio";
         private const string VaultAAmbientPath = "Assets/_Project/Features/NhaGiamGiengChuong/Audio/RoomAmbient_VaultA.wav";
@@ -124,6 +126,24 @@ namespace DeadCells.Tools.Editor
                     EditorSceneManager.OpenScene(previousScenePath, OpenSceneMode.Single);
                 }
             }
+        }
+
+        /// <summary>
+        /// Wave 3 non-BossDeath CLI entrypoint: ensures MasterAudioMixer and configures strictly
+        /// non-BossDeath audio importers (Enemies, Music, ReferenceFeedback, VaultA) without
+        /// opening DeathArena.unity or touching any BossDeath asset or prefab.
+        /// </summary>
+        public static void RunWave3NonBossDeathAudioFromCli()
+        {
+            EnsureMasterAudioMixer();
+            int importerUpdates = ConfigureNonBossDeathAudioImporters();
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            Debug.Log(
+                $"[AudioMixerAndMasteringBuilder] Wave 3 non-BossDeath audio completed: " +
+                $"mixer='{MixerAssetPath}', nonBossDeathImportersUpdated={importerUpdates}.");
         }
 
         public static AudioMixer EnsureMasterAudioMixer()
@@ -286,31 +306,11 @@ namespace DeadCells.Tools.Editor
 
         public static int ConfigureProjectAudioImporters()
         {
-            int updated = 0;
+            int updated = ConfigureNonBossDeathAudioImporters();
 
-            // 1. RoomAmbient_VaultA.wav (30s stereo loop) -> Standalone: Streaming, WebGL: CompressedInMemory
-            if (File.Exists(VaultAAmbientPath))
-            {
-                if (ConfigureLongStreamImporter(VaultAAmbientPath))
-                    updated++;
-            }
-
-            // 2. ReferenceFeedback/*.wav -> latency-critical short SFX with preloadAudioData = true
-            if (Directory.Exists(ReferenceFeedbackFolder))
-            {
-                string[] refWavs = Directory.GetFiles(ReferenceFeedbackFolder, "*.wav", SearchOption.TopDirectoryOnly);
-                Array.Sort(refWavs, StringComparer.OrdinalIgnoreCase);
-                foreach (string file in refWavs)
-                {
-                    string assetPath = file.Replace('\\', '/');
-                    if (ConfigureShortSfxImporter(assetPath))
-                        updated++;
-                }
-            }
-
-            // 3. BossDeath/Audio/* -> aligned with BossDeathAssetImporter & BossDeathSceneWiringTests:
+            // 5. BossDeath/Audio/* -> aligned with BossDeathAssetImporter & BossDeathSceneWiringTests:
             //    Long loops (DeathArena_loop.ogg, death_arena_amb.ogg) -> Standalone Streaming + WebGL CompressedInMemory;
-            //    Short combat SFX (7 latency-critical clips) -> DecompressOnLoad + ADPCM + preloadAudioData = true;
+            //    Short combat SFX (latency-critical clips) -> DecompressOnLoad + ADPCM + preloadAudioData = true;
             //    Remaining stingers/intro/loops -> CompressedInMemory + Vorbis + loadInBackground = false + preloadAudioData = true.
             if (Directory.Exists(BossDeathAudioFolder))
             {
@@ -333,6 +333,59 @@ namespace DeadCells.Tools.Editor
                         changed = ConfigureMediumSfxImporter(assetPath);
 
                     if (changed)
+                        updated++;
+                }
+            }
+
+            return updated;
+        }
+
+        public static int ConfigureNonBossDeathAudioImporters()
+        {
+            int updated = 0;
+
+            // 1. RoomAmbient_VaultA.wav (stereo loop) -> Standalone: Streaming, WebGL: CompressedInMemory
+            if (File.Exists(VaultAAmbientPath))
+            {
+                if (ConfigureLongStreamImporter(VaultAAmbientPath))
+                    updated++;
+            }
+
+            // 2. ReferenceFeedback/*.wav -> latency-critical short SFX with preloadAudioData = true
+            if (Directory.Exists(ReferenceFeedbackFolder))
+            {
+                string[] refWavs = Directory.GetFiles(ReferenceFeedbackFolder, "*.wav", SearchOption.TopDirectoryOnly);
+                Array.Sort(refWavs, StringComparer.OrdinalIgnoreCase);
+                foreach (string file in refWavs)
+                {
+                    string assetPath = file.Replace('\\', '/');
+                    if (ConfigureShortSfxImporter(assetPath))
+                        updated++;
+                }
+            }
+
+            // 3. Assets/_Project/Audio/Resources/Enemies/*.wav -> Standalone DecompressOnLoad PCM, WebGL DecompressOnLoad ADPCM
+            if (Directory.Exists(EnemyResourcesAudioFolder))
+            {
+                string[] enemyWavs = Directory.GetFiles(EnemyResourcesAudioFolder, "*.wav", SearchOption.TopDirectoryOnly);
+                Array.Sort(enemyWavs, StringComparer.OrdinalIgnoreCase);
+                foreach (string file in enemyWavs)
+                {
+                    string assetPath = file.Replace('\\', '/');
+                    if (ConfigureWave3EnemySfxImporter(assetPath))
+                        updated++;
+                }
+            }
+
+            // 4. Assets/_Project/Audio/Resources/Music/*.ogg -> Standalone Streaming Vorbis 0.7f, WebGL CompressedInMemory Vorbis 0.7f
+            if (Directory.Exists(MusicResourcesAudioFolder))
+            {
+                string[] musicOggs = Directory.GetFiles(MusicResourcesAudioFolder, "*.ogg", SearchOption.TopDirectoryOnly);
+                Array.Sort(musicOggs, StringComparer.OrdinalIgnoreCase);
+                foreach (string file in musicOggs)
+                {
+                    string assetPath = file.Replace('\\', '/');
+                    if (ConfigureLongStreamImporter(assetPath))
                         updated++;
                 }
             }
@@ -387,6 +440,68 @@ namespace DeadCells.Tools.Editor
                 loadType = AudioClipLoadType.CompressedInMemory,
                 compressionFormat = AudioCompressionFormat.Vorbis,
                 quality = 0.7f,
+                sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate,
+                preloadAudioData = true
+            };
+            if (!importer.ContainsSampleSettingsOverride("WebGL") ||
+                !SampleSettingsEqual(importer.GetOverrideSampleSettings("WebGL"), webglSettings))
+            {
+                importer.SetOverrideSampleSettings("WebGL", webglSettings);
+                dirty = true;
+            }
+
+            if (dirty)
+                importer.SaveAndReimport();
+            return dirty;
+        }
+
+        private static bool ConfigureWave3EnemySfxImporter(string assetPath)
+        {
+            var importer = AssetImporter.GetAtPath(assetPath) as AudioImporter;
+            if (importer == null)
+                return false;
+
+            bool dirty = false;
+            if (importer.loadInBackground)
+            {
+                importer.loadInBackground = false;
+                dirty = true;
+            }
+
+            var defaultSettings = new AudioImporterSampleSettings
+            {
+                loadType = AudioClipLoadType.DecompressOnLoad,
+                compressionFormat = AudioCompressionFormat.PCM,
+                quality = 1f,
+                sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate,
+                preloadAudioData = true
+            };
+            if (!SampleSettingsEqual(importer.defaultSampleSettings, defaultSettings))
+            {
+                importer.defaultSampleSettings = defaultSettings;
+                dirty = true;
+            }
+
+            var standaloneSettings = new AudioImporterSampleSettings
+            {
+                loadType = AudioClipLoadType.DecompressOnLoad,
+                compressionFormat = AudioCompressionFormat.PCM,
+                quality = 1f,
+                sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate,
+                preloadAudioData = true
+            };
+            if (!importer.ContainsSampleSettingsOverride("Standalone") ||
+                !SampleSettingsEqual(importer.GetOverrideSampleSettings("Standalone"), standaloneSettings))
+            {
+                importer.SetOverrideSampleSettings("Standalone", standaloneSettings);
+                dirty = true;
+            }
+
+            var webglSettings = new AudioImporterSampleSettings
+            {
+                loadType = AudioClipLoadType.DecompressOnLoad,
+                compressionFormat = AudioCompressionFormat.ADPCM,
+                quality = 1f,
                 sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate,
                 preloadAudioData = true
             };
