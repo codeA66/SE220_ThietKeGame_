@@ -732,7 +732,9 @@ namespace DeadCells.Tools.Editor
             }
 
             // 12. R3 P1 cleanup + arch-bay framing + swaying banners + HDR emissive dressing + live shader God-rays
+            //     + Wave 2 Lit & Normal-Mapped GothicDungeon cathedral architecture + 7600K moonlight accents
             BuildPrisonDressing(litMat, bgLayerId, groundLayerId, vfxLayerId);
+            BuildGothicCathedralDressingW2(litMat, bgLayerId);
 
             // 13. 4-tier Parallax, Ground Mist, Sorting-Layer-Isolated Volumetric/Flickering Lighting, ShadowCasters & PostFX
             var mainCam = Camera.main ?? UnityEngine.Object.FindAnyObjectByType<Camera>();
@@ -1112,6 +1114,141 @@ namespace DeadCells.Tools.Editor
             }
 
             EditorUtility.SetDirty(rootGo);
+        }
+
+        private static void BuildGothicCathedralDressingW2(Material litMat, int bgLayerId)
+        {
+            var prisonGo = GameObject.Find("Prison");
+            Transform decorationParent = prisonGo != null ? prisonGo.transform.Find("Decoration") : null;
+            if (decorationParent == null)
+            {
+                var decGo = GameObject.Find("Decoration");
+                decorationParent = decGo != null ? decGo.transform : null;
+            }
+
+            var existingContainer = decorationParent != null
+                ? decorationParent.Find("GothicDungeon_Cathedral_W2")?.gameObject
+                : GameObject.Find("GothicDungeon_Cathedral_W2");
+            if (existingContainer != null)
+                UnityEngine.Object.DestroyImmediate(existingContainer);
+
+            var rootGo = new GameObject("GothicDungeon_Cathedral_W2");
+            if (decorationParent != null)
+                rootGo.transform.SetParent(decorationParent, false);
+            rootGo.transform.localPosition = Vector3.zero;
+            rootGo.transform.localRotation = Quaternion.identity;
+            rootGo.transform.localScale = Vector3.one;
+            var root = rootGo.transform;
+
+            var trimTint = new Color(0.82f, 0.78f, 0.90f, 1f);
+            var archTint = new Color(0.92f, 0.88f, 0.96f, 1f);
+            var pillarTint = new Color(0.96f, 0.94f, 1.00f, 1f);
+
+            var placements = new (string name, string tileRelPath, float x, float yOrOffset, bool groundToFloor, int order, Color tint)[]
+            {
+                // Zone A: Cathedral Entrance Vestibule (x = 0..15, floorTop = 0)
+                ("GothicArch_Entrance_0", "Architecture/Arch_001.asset", 2.4f, 0f, true, -15, archTint),
+                ("GothicWindow_Entrance_0", "Architecture/GothicWindow_001.asset", 9.2f, 5.2f, false, -15, archTint),
+                ("GothicPillar_Entrance_0", "Architecture/Pillar_001.asset", 14.2f, 0f, true, -14, pillarTint),
+                ("GothicBalustrade_Entrance_0", "Architecture/Balustrade_003.asset", 9.0f, 0f, true, -14, pillarTint),
+                ("GothicWallTrim_Entrance_0", "Terrain/WallTrim_001.asset", 9.2f, 8.6f, false, -16, trimTint),
+
+                // Zone B: West Cloister & Carved Arch Bays 0-1 (x = 15..51)
+                ("GothicArch_Bay0", "Architecture/Arch_002.asset", 19.0f, 10.6f, false, -15, archTint),
+                ("GothicWindow_West_0", "Architecture/GothicWindow_002.asset", 28.5f, 5.4f, false, -15, archTint),
+                ("GothicBalustrade_West_0", "Architecture/Balustrade_002.asset", 21.5f, 0f, true, -14, pillarTint),
+                ("GothicPillar_West_0", "Architecture/Pillar_002.asset", 29.2f, 0f, true, -14, pillarTint),
+                ("GothicArch_Bay1", "Architecture/Arch_003.asset", 33.0f, 10.6f, false, -15, archTint),
+                ("GothicStatue_West_0", "Nature/Statue_007.asset", 32.5f, 0f, true, -15, archTint),
+                ("GothicWindow_StepTerrace", "Architecture/GothicWindow_003.asset", 40.5f, 6.8f, false, -15, archTint),
+                ("GothicPillar_Terrace_0", "Architecture/Pillar_003.asset", 42.2f, 0f, true, -14, pillarTint),
+                ("GothicBalustrade_West_1", "Architecture/Balustrade_005.asset", 48.2f, 0f, true, -14, pillarTint),
+                ("GothicStoneDetail_West_0", "Architecture/StoneDetail_001.asset", 28.5f, 9.2f, false, -16, trimTint),
+
+                // Zone C: Archive Cathedral Gallery & Lower Crypt (x = 52..94)
+                ("GothicArch_Bay2", "Architecture/Arch_001.asset", 56.0f, 11.2f, false, -15, archTint),
+                ("GothicWindow_Gallery_0", "Architecture/GothicWindow_004.asset", 65.5f, 6.2f, false, -15, archTint),
+                ("GothicBalustrade_Gallery_0", "Architecture/Balustrade_001.asset", 63.5f, 0f, true, -14, pillarTint),
+                ("GothicPillar_Gallery_0", "Architecture/Pillar_004.asset", 67.2f, 0f, true, -14, pillarTint),
+                ("GothicArch_Bay3", "Architecture/Arch_004.asset", 72.5f, 11.4f, false, -15, archTint),
+                ("GothicStatue_Crypt_0", "Nature/Statue_001.asset", 75.5f, 0f, true, -15, archTint),
+                ("GothicWindow_Archive_0", "Architecture/GothicWindow_005.asset", 81.5f, 7.6f, false, -15, archTint),
+                ("GothicBalustrade_Crypt_0", "Architecture/Balustrade_002.asset", 81.5f, 0f, true, -14, pillarTint),
+                ("GothicPillar_Crypt_0", "Architecture/Pillar_005.asset", 85.4f, 0f, true, -14, pillarTint),
+                ("GothicArch_Bay4", "Architecture/Arch_005.asset", 89.5f, 11.4f, false, -15, archTint),
+                ("GothicBalustrade_Crypt_1", "Architecture/Balustrade_006.asset", 89.5f, 0f, true, -14, pillarTint),
+                ("GothicWallTrim_Gallery_0", "Terrain/WallTrim_002.asset", 65.5f, 10.0f, false, -16, trimTint),
+                ("GothicStoneDetail_Gallery_0", "Architecture/StoneDetail_003.asset", 81.5f, 10.6f, false, -16, trimTint),
+
+                // Zone D: Exit Cathedral Sanctuary (x = 94..111, floorTop = 0)
+                ("GothicWindow_Sanctuary_0", "Architecture/GothicWindow_006.asset", 100.2f, 6.2f, false, -15, archTint),
+                ("GothicArch_Sanctuary_Exit", "Architecture/Arch_001.asset", 108.0f, 3.8f, false, -14, archTint),
+                ("GothicPillar_Sanctuary_L", "Architecture/Pillar_006.asset", 105.6f, 0f, true, -14, pillarTint),
+                ("GothicPillar_Sanctuary_R", "Architecture/Pillar_007.asset", 110.4f, 0f, true, -14, pillarTint),
+                ("GothicStatue_Sanctuary_0", "Nature/Statue_007.asset", 95.8f, 0f, true, -15, archTint),
+                ("GothicBalustrade_Sanctuary_0", "Architecture/Balustrade_007.asset", 102.6f, 0f, true, -14, pillarTint),
+                ("GothicWallTrim_Sanctuary_0", "Terrain/WallTrim_003.asset", 108.0f, 7.2f, false, -16, trimTint),
+                ("GothicStoneDetail_Sanctuary_0", "Architecture/StoneDetail_004.asset", 104.0f, 8.2f, false, -16, trimTint),
+            };
+
+            for (int i = 0; i < placements.Length; i++)
+            {
+                var p = placements[i];
+                var sprite = LoadGothicTileSpriteRequired(p.tileRelPath);
+                float worldY = p.groundToFloor
+                    ? GetFloorTop(Mathf.RoundToInt(p.x)) - sprite.bounds.min.y + p.yOrOffset
+                    : p.yOrOffset;
+
+                var go = CreateDressingSprite(
+                    root,
+                    p.name,
+                    sprite,
+                    new Vector3(p.x, worldY, 0f),
+                    bgLayerId,
+                    p.order,
+                    litMat,
+                    p.tint);
+                go.transform.localScale = Vector3.one;
+                EditorUtility.SetDirty(go.transform);
+            }
+
+            // Cool 7600K moonlight-amethyst window rim lights (targetSortingLayers & NormalMapQuality locked in BuildParallaxAndAtmosphereR4)
+            Vector3[] moonWindowPositions =
+            {
+                new Vector3(9.2f, 5.4f, 0f),
+                new Vector3(28.5f, 5.6f, 0f),
+                new Vector3(40.5f, 7.0f, 0f),
+                new Vector3(65.5f, 6.4f, 0f),
+                new Vector3(100.2f, 6.4f, 0f),
+            };
+
+            for (int i = 0; i < moonWindowPositions.Length; i++)
+            {
+                var lightGo = new GameObject($"GothicWindowMoonLight_{i}");
+                lightGo.transform.SetParent(root, false);
+                lightGo.transform.position = moonWindowPositions[i];
+                var wLight = lightGo.AddComponent<Light2D>();
+                wLight.lightType = Light2D.LightType.Point;
+                wLight.color = new Color(0.56f, 0.68f, 1.0f, 1f);
+                wLight.intensity = 0.78f;
+                wLight.pointLightInnerRadius = 0.8f;
+                wLight.pointLightOuterRadius = 5.4f;
+                wLight.falloffIntensity = 0.52f;
+                wLight.enabled = true;
+                EditorUtility.SetDirty(lightGo);
+                EditorUtility.SetDirty(wLight);
+            }
+
+            EditorUtility.SetDirty(rootGo);
+        }
+
+        private static Sprite LoadGothicTileSpriteRequired(string relativeTilePath)
+        {
+            string fullPath = GothicTilesDir + relativeTilePath;
+            var tile = AssetDatabase.LoadAssetAtPath<Tile>(fullPath);
+            if (tile == null || tile.sprite == null)
+                throw new InvalidOperationException("Missing GothicDungeon tile or sprite: " + fullPath);
+            return tile.sprite;
         }
 
         private static void RemoveStrayLegacyDressingObjects()
