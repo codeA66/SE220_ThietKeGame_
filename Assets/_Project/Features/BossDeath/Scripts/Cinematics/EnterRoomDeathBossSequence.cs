@@ -1,19 +1,25 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using System.Threading;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
 using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
+using DeadCells.VFX;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace DeadCells.BossDeath
 {
     /// <summary>
     /// One-shot cinematic room intro sequence owned by BossEncounterController on roomDeathTrigger
     /// (EnterRoomDeathBoss.hx choreography + AGS v4.0 Cutscene Sandbox Contract).
-    /// Supports widescreen 2.35:1 letterbox bars, sequential background -> foreground phantom shadow fly-bys,
-    /// horizontal off-screen right Boss emergence with arrival scream + title stinger, 0.6s unscaled
+    /// Supports widescreen 2.35:1 letterbox bars, tilted sequential background -> foreground phantom shadow fly-bys
+    /// the camera leans along, Death appearing at the altar with a zoom-in freeze frame, then an arrival scream push-in
+    /// + title stinger, 0.6s unscaled
     /// Hold-to-Skip progress pill, atomic skip snap, smooth 0.45s gameplay camera handoff, and
     /// guaranteed cleanup + 0.5s post-cutscene grace in finally.
     /// </summary>
@@ -22,7 +28,7 @@ namespace DeadCells.BossDeath
         public const float HoldToSkipDurationSeconds = 0.6f;
         public const float PostCutsceneGraceSeconds = 0.5f;
         public const float TitleFadeDurationSeconds = 0.20f;
-        public const float DefaultEstablishingHoldSeconds = 0.35f;
+        public const float DefaultEstablishingHoldSeconds = 0.6f;
         public const float DefaultShadowFlyDurationSeconds = 0.96f;
         public const float DefaultShadowBgFlyDurationSeconds = 0.52f;
         public const float DefaultShadowPauseDurationSeconds = 0.24f;
@@ -31,12 +37,39 @@ namespace DeadCells.BossDeath
         public const float DefaultTitleHoldDurationSeconds = 0.72f;
         public const float DefaultWallLockDurationSeconds = 0.38f;
         private const float SyncStepFallbackSeconds = 0.1f;
-        private const float TitleEntranceStartScale = 1.08f;
         private const float DefaultBaseOrthoSize = 7.0f;
-        private const float BossSpawnOffscreenRightOffset = 7.5f;
-        private const float BossSpawnHeightOffset = 1.8f;
+        private const float CutSmoothTime = 0.01f;
+        // Camera paths are authored from progress; the engine's smoothing is only a light filter on top of them.
+        private const float CameraPathSmoothSeconds = 0.1f;   // a little weight on top of the authored track
+        private const float CameraTailSeconds = 0.25f;    // the camera keeps arriving after the shadow is gone
+        private const float MaxLeanDegrees = 4f;
+        private const float LeanDegreesPerUnitSpeed = 0.12f;
+        private const float LeanResponse = 10f;          // how fast the lean catches up with the camera speed, per second
+        // Frantic search: quick darts that alternate sides, each a little shorter and faster, with a split-second look at each end.
+        // x, y = offset from the altar; z = seconds to get there; w = seconds held looking
+        private static readonly Vector4[] SearchDarts =
+        {
+            new Vector4(5.5f, 0.3f, 0.24f, SearchLookSeconds),
+            new Vector4(-4.5f, -0.2f, 0.2f, SearchLookSeconds),
+            new Vector4(2.5f, 0.15f, 0.16f, SearchLookSeconds),
+        };
+        private const float SearchLookSeconds = 0.3f;       // held at each end before changing direction
+        private const float ShadowTurnDelaySeconds = 0.3f;  // the camera only reacts this long after the second shadow sets off the other way
+        private const float SearchStartDelaySeconds = 0.5f; // beat after the second dash before the camera starts looking around
+        private const float SearchSettleSeconds = 0.2f;
+        private const float FormingPlaceholderSeconds = 0.6f;
+        private const float FreezeFrameSeconds = 2f;
+        private const float ScreamFreezeFraction = 0.55f;   // widest cloak flare, about frame 25 of the 46-frame scream
+        private const float CrashZoomSeconds = 0.12f;
+        private const float FreezeRunUpZoom = 0.6f;
+        private const float FreezeZoom = 0.38f;
+        private const float FreezePullBackZoom = 0.5f;
+        // The scream frames use a centre pivot with padded canvases; in the held pose his head sits ~17% of the sprite height above centre
+        private const float FreezeFaceHeightFraction = 0.17f;
+        private const float NameLandFraction = 0.16f;
+        private const float BandAngleDegrees = -6f;
 
-        private static readonly Color IntroArrivalFlashColor = new Color(0.55f, 0.92f, 1.0f, 1f);
+        private static readonly Color IntroArrivalFlashColor = new Color32(176, 110, 255, 255);
 
         public sealed class Settings
         {
@@ -77,6 +110,39 @@ namespace DeadCells.BossDeath
             public Func<float> UnscaledDeltaTimeProvider;
         }
 
+        private sealed class OverlayRow
+        {
+            public RectTransform Rect;
+            public float Direction;
+            public float Speed;
+            public float Period;
+        }
+
+        private readonly List<OverlayRow> _overlayRows = new List<OverlayRow>(8);
+        private GameObject _nameOverlay;
+        private RectTransform _band;
+        private Vector2 _bandHome;
+        private Vector2 _nameHome;
+        private Text _nameText;
+        private Text _subText;
+        private float _overlayWidth;
+        private struct CamKey
+        {
+            public float Time;
+            public Vector3 Pose; // x, y, ortho size
+        }
+
+        // One continuous camera track runs under every beat from the establishing shot to the empty-altar hold,
+        // so moves flow into each other instead of each beat starting and stopping its own move.
+        private readonly List<CamKey> _track = new List<CamKey>(16);
+        private float _trackTime;
+        private bool _trackActive;
+        private readonly RectTransform[] _subRules = new RectTransform[2];
+        private float _subRuleLength;
+        private Camera _camera;
+        private Vector2 _camPos;
+        private float _camOrtho;
+        private float _leanRoll;
         private float _skipHoldElapsed;
 
         public bool WasSkipped { get; private set; }
@@ -103,6 +169,10 @@ namespace DeadCells.BossDeath
 
             bool canceled = false;
             float baseOrtho = ResolveBaseOrthoSize(settings.CameraFollow);
+            _camera = settings.CameraFollow != null ? settings.CameraFollow.GetComponent<Camera>() : null;
+            _camPos = settings.CameraFollow != null ? (Vector2)settings.CameraFollow.transform.position : Vector2.zero;
+            _camOrtho = baseOrtho;
+            _leanRoll = 0f;
 
             try
             {
@@ -119,29 +189,19 @@ namespace DeadCells.BossDeath
                     ? settings.Bounds.BossSpotPosition
                     : (settings.BossTransform != null ? (Vector2)settings.BossTransform.position : Vector2.zero);
 
-                float rightOffscreenX = settings.Bounds != null
-                    ? settings.Bounds.ArenaRightX + BossSpawnOffscreenRightOffset
-                    : bossSpot.x + 15.0f;
-                Vector2 bossStartPos = new Vector2(rightOffscreenX, bossSpot.y + BossSpawnHeightOffset);
-
-                // Stage Boss hidden off-screen right and ensure shadows start hidden before Shot C1
+                // Stage Boss hidden at its spot (it appears there after the shadows) and ensure shadows start hidden
                 SetShadowsActive(settings, false);
                 SetBossVisible(settings, false);
                 if (settings.BossTransform != null)
                 {
-                    PositionBoss(settings, bossStartPos, facing: -1);
+                    PositionBoss(settings, bossSpot, facing: -1);
                 }
 
-                // Shot C1: Widescreen 2.35:1 letterbox slide-in + wide establishing glide onto cathedral altar + lock BossDoor
                 settings.Letterbox?.Show(BossCinematicLetterboxOverlay.DefaultShowDurationSeconds, showSkipPrompt: true);
                 settings.LockBossDoor?.Invoke();
-                settings.CameraFollow?.BeginFocusOverride(
-                    bossSpot + new Vector2(0f, 0.6f),
-                    smoothTime: 0.55f,
-                    targetOrthoSize: baseOrtho * 1.04f,
-                    bypassBounds: false);
-                settings.CameraFollow?.Shake(0.12f, 0.25f);
 
+                // Shot C1: wide establishing shot of the sealed arena; the camera track takes over from here
+                BuildIntroCameraTrack(settings, bossSpot, baseOrtho);
                 await WaitSkippableAsync(settings, settings.EstablishingHoldDurationSeconds, ct, onStep: null);
 
                 // Shot C2 -> C3 -> C4: Sequential background phantom -> silent suspense beat -> foreground lens slash!
@@ -150,60 +210,37 @@ namespace DeadCells.BossDeath
                     await RunSequentialShadowFlyByAsync(settings, bossSpot, baseOrtho, ct);
                 }
 
-                // Shot C5: Boss Death materializes off-screen right, sweeps horizontally into BossSpot, and unleashes arrival scream!
+                // Shot C4b: the camera searches left and right for where he went, then holds on the empty altar
                 if (!WasSkipped)
                 {
-                    SetBossVisible(settings, true);
-                    PlayBossAnimation(settings, "idle", facing: -1);
-                    settings.CameraFollow?.BeginFocusOverride(
-                        bossSpot + new Vector2(0f, 0.3f),
-                        smoothTime: 0.45f,
-                        targetOrthoSize: baseOrtho * 0.96f,
-                        bypassBounds: false);
-
-                    await RunBossHorizontalEmergenceAsync(settings, bossStartPos, bossSpot, ct);
+                    await RunSearchAsync(settings, bossSpot, baseOrtho, ct);
                 }
 
+                // Shot C5: Death appears at the altar, the camera snaps level and punches in, and the frame freezes on him
                 if (!WasSkipped)
                 {
-                    PlayedArrivalScream = true;
-                    PlayBossAnimation(settings, "scream", facing: -1);
-                    settings.DeathBossController?.Context?.BurstCloakWisps(22);
-                    settings.CameraFollow?.BeginFocusOverride(
-                        bossSpot + new Vector2(0f, 0.2f),
-                        smoothTime: 0.22f,
-                        targetOrthoSize: baseOrtho * 0.88f,
-                        bypassBounds: false);
-                    settings.CameraFollow?.Shake(0.34f, 0.38f);
-                    settings.ScreenFlashOverlay?.TryPulse(IntroArrivalFlashColor, 0.22f, 0.28f);
-                    PlayIntroSfx(settings);
-                    StartMusicOnce(settings, skipIntro: false);
+                    await RunBossAppearAsync(settings, bossSpot, baseOrtho, ct);
                 }
 
-                // Shot C6: Ornate gothic BossTitleCard ("DEATH / Tử Thần") reveal + hold + fade
+                // Shot C6: the scream plays out while the camera holds tight on Death
                 if (!WasSkipped)
                 {
-                    await FadeTitleCardAsync(settings, 0f, 1f, settings.TitleFadeDurationSeconds, ct);
-                }
-
-                if (!WasSkipped)
-                {
-                    settings.CameraFollow?.BeginFocusOverride(
-                        bossSpot + new Vector2(0f, 0.2f),
-                        smoothTime: 0.60f,
-                        targetOrthoSize: baseOrtho * 0.94f,
-                        bypassBounds: false);
-                    await WaitSkippableAsync(settings, settings.TitleHoldDurationSeconds, ct, onStep: null);
-                }
-
-                if (!WasSkipped)
-                {
-                    await FadeTitleCardAsync(settings, 1f, 0f, settings.TitleFadeDurationSeconds, ct);
+                    await WaitSkippableAsync(
+                        settings,
+                        settings.TitleHoldDurationSeconds + 2f * settings.TitleFadeDurationSeconds,
+                        ct,
+                        onStep: null);
                 }
 
                 // Slam both DeathArenaWalls shut with dust/camera shake, firing WallCloseSfx strictly once centrally
                 if (!WasSkipped)
                 {
+                    // Pan from Death across to the player as the stone walls slam shut
+                    if (settings.Player != null)
+                    {
+                        Frame(settings, (Vector2)settings.Player.transform.position + new Vector2(0f, 1f), 0.4f, baseOrtho);
+                    }
+
                     CloseWallsAndDoor(settings, animateWalls: true);
                     if (PlaySfxClip(settings, settings.WallCloseSfx, 0.9f))
                     {
@@ -238,6 +275,9 @@ namespace DeadCells.BossDeath
             {
                 SetShadowsActive(settings, false);
                 SetTitleCardAlpha(settings.BossTitleCanvasGroup, 0f);
+                SetCameraRoll(settings, 0f);
+                ReleaseNameOverlay();
+                _trackActive = false;
                 BossEncounterController.ResetNonMenuHitStop(settings.HitStop);
 
                 bool snapImmediately = WasSkipped || canceled || ct.IsCancellationRequested || settings.WaitUnscaled != null;
@@ -343,12 +383,7 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            // Suspense beat: brief dead silence while camera tightens onto the altar
-            settings.CameraFollow?.BeginFocusOverride(
-                bossSpot + new Vector2(0f, 0.4f),
-                smoothTime: 0.45f,
-                targetOrthoSize: baseOrtho * 0.96f,
-                bypassBounds: false);
+            // Suspense beat while the camera, still catching up, arrives where he already left
             await WaitSkippableAsync(settings, pauseDur, ct, onStep: null);
             if (WasSkipped)
             {
@@ -402,68 +437,597 @@ namespace DeadCells.BossDeath
             }
         }
 
-        private async Awaitable RunBossHorizontalEmergenceAsync(
-            Settings settings,
-            Vector2 startPos,
-            Vector2 bossSpot,
-            CancellationToken ct)
+        // The camera track does the looking around; this beat just gives it the time.
+        private async Awaitable RunSearchAsync(Settings settings, Vector2 bossSpot, float baseOrtho, CancellationToken ct)
         {
-            await WaitSkippableAsync(
-                settings,
-                settings.BossEntryDurationSeconds,
-                ct,
-                progress =>
-                {
-                    float p = Mathf.Clamp01(progress);
-                    // Quartic ease-out horizontal sweep with subtle descending cloak arc
-                    float eased = 1f - Mathf.Pow(1f - p, 4f);
-                    Vector2 pos = Vector2.Lerp(startPos, bossSpot, eased);
-                    pos.y += Mathf.Sin(p * Mathf.PI) * 0.45f;
-                    PositionBoss(settings, pos, facing: -1);
-                });
+            await WaitSkippableAsync(settings, SearchSeconds, ct, onStep: null);
+        }
 
-            if (!WasSkipped)
+        private static float SearchSeconds =>
+            CameraTailSeconds + SearchStartDelaySeconds + SearchDartsSeconds + SearchSettleSeconds + FormingPlaceholderSeconds;
+
+        private static float SearchDartsSeconds
+        {
+            get
             {
-                PositionBoss(settings, bossSpot, facing: -1);
+                float total = 0f;
+                foreach (Vector4 dart in SearchDarts)
+                {
+                    total += dart.z + dart.w;
+                }
+
+                return total;
             }
         }
 
-        private async Awaitable FadeTitleCardAsync(
-            Settings settings,
-            float fromAlpha,
-            float toAlpha,
-            float duration,
-            CancellationToken ct)
+        // Keys line up with the beats' own durations. The camera starts each chase late and arrives after the shadow
+        // is gone (the lag), and holds are keys with the same pose so the camera eases through them instead of stopping dead.
+        private void BuildIntroCameraTrack(Settings settings, Vector2 bossSpot, float baseOrtho)
         {
-            if (settings.BossTitleCanvasGroup == null)
+            ArenaExtents(settings, bossSpot, out float floorY, out _, out float arenaLeft, out float arenaRight);
+            float bgDur = Mathf.Max(0.05f, settings.ShadowBackgroundFlyDurationSeconds);
+            float pauseDur = Mathf.Max(0f, settings.ShadowPauseDurationSeconds);
+            float fgDur = Mathf.Max(0.05f, settings.ShadowForegroundFlyDurationSeconds);
+            float establish = Mathf.Max(0.05f, settings.EstablishingHoldDurationSeconds);
+
+            float chase = baseOrtho * 0.85f;
+            float search = baseOrtho * 0.95f;
+            float chaseY = floorY + 1.8f;
+            Vector2 altar = bossSpot + new Vector2(0f, 0.4f);
+            float camLeft = ClampCamera(settings, new Vector2(arenaLeft - 10f, chaseY), chase).x;
+            float camRight = ClampCamera(settings, new Vector2(arenaRight + 10f, chaseY), chase).x;
+
+            _track.Clear();
+            _trackTime = 0f;
+            // Hold on the player until the first shadow streaks past them, then take off after it from rest
+            float bgStart = establish;
+            float bgLeftX = settings.Bounds != null ? settings.Bounds.ArenaLeftX - 5.5f : bossSpot.x - 16f;
+            float bgRightX = settings.Bounds != null ? settings.Bounds.ArenaRightX + 5.5f : bossSpot.x + 16f;
+            float passTime = bgStart + bgDur * InverseSmooth(Mathf.InverseLerp(bgLeftX, bgRightX, _camPos.x));
+            AddKey(settings, 0f, _camPos, _camOrtho);
+            AddKey(settings, passTime, _camPos, _camOrtho);
+            AddKey(settings, Mathf.Max(bgStart + bgDur + CameraTailSeconds, passTime + 0.4f), new Vector2(camRight, chaseY), chase);
+
+            float fgStart = bgStart + bgDur + pauseDur;
+            AddKey(settings, Mathf.Max(fgStart + ShadowTurnDelaySeconds, bgStart + bgDur + CameraTailSeconds + 0.05f), new Vector2(camRight, chaseY), chase);
+            AddKey(settings, fgStart + fgDur + CameraTailSeconds, new Vector2(camLeft, chaseY), chase);
+
+            float t = fgStart + fgDur + CameraTailSeconds + SearchStartDelaySeconds;
+            AddKey(settings, t, new Vector2(camLeft, chaseY), chase);
+            foreach (Vector4 dart in SearchDarts)
             {
-                await WaitSkippableAsync(settings, duration, ct, onStep: null);
+                var look = new Vector2(altar.x + dart.x, altar.y + dart.y);
+                t += dart.z;
+                AddKey(settings, t, look, search);
+                t += dart.w;
+                AddKey(settings, t, look, search);
+            }
+
+            t += SearchSettleSeconds;
+            AddKey(settings, t, altar, search);
+            AddKey(settings, fgStart + fgDur + SearchSeconds, altar, baseOrtho * 0.9f); // placeholder hold creeps in a touch
+
+            _trackActive = true;
+        }
+
+        // Inverse of smoothstep on [0,1], so the camera knows when the eased shadow crosses a given point.
+        private static float InverseSmooth(float y) => 0.5f - Mathf.Sin(Mathf.Asin(1f - 2f * Mathf.Clamp01(y)) / 3f);
+
+        private void AddKey(Settings settings, float time, Vector2 pos, float ortho)
+        {
+            pos = ClampCamera(settings, pos, ortho);
+            _track.Add(new CamKey { Time = time, Pose = new Vector3(pos.x, pos.y, ortho) });
+        }
+
+        private void StepCameraTrack(Settings settings, float dt)
+        {
+            if (!_trackActive || _track.Count == 0)
+            {
                 return;
             }
 
-            bool isFadeIn = toAlpha > fromAlpha;
-            SetTitleCardVisual(settings.BossTitleCanvasGroup, fromAlpha, isFadeIn ? TitleEntranceStartScale : 1f);
+            _trackTime += dt;
+            Vector3 pose = EvaluateTrack(_trackTime);
+            PathShot(settings, new Vector2(pose.x, pose.y), pose.z, dt);
+        }
+
+        // Cubic Hermite through the keys. Tangents are the average neighbouring slope, zeroed at holds and turnarounds and
+        // capped so the camera never overshoots a key: velocity stays continuous, so one move flows into the next.
+        private Vector3 EvaluateTrack(float time)
+        {
+            int last = _track.Count - 1;
+            if (time <= _track[0].Time)
+            {
+                return _track[0].Pose;
+            }
+
+            if (time >= _track[last].Time)
+            {
+                return _track[last].Pose;
+            }
+
+            int i = 0;
+            while (i < last - 1 && time > _track[i + 1].Time)
+            {
+                i++;
+            }
+
+            CamKey a = _track[i];
+            CamKey b = _track[i + 1];
+            float h = Mathf.Max(1e-4f, b.Time - a.Time);
+            float u = Mathf.Clamp01((time - a.Time) / h);
+            Vector3 ma = TrackTangent(i);
+            Vector3 mb = TrackTangent(i + 1);
+            float u2 = u * u;
+            float u3 = u2 * u;
+            return (2f * u3 - 3f * u2 + 1f) * a.Pose + (u3 - 2f * u2 + u) * h * ma + (-2f * u3 + 3f * u2) * b.Pose + (u3 - u2) * h * mb;
+        }
+
+        private Vector3 TrackTangent(int i)
+        {
+            if (i <= 0 || i >= _track.Count - 1)
+            {
+                return Vector3.zero;
+            }
+
+            Vector3 left = (_track[i].Pose - _track[i - 1].Pose) / Mathf.Max(1e-4f, _track[i].Time - _track[i - 1].Time);
+            Vector3 right = (_track[i + 1].Pose - _track[i].Pose) / Mathf.Max(1e-4f, _track[i + 1].Time - _track[i].Time);
+            return new Vector3(SlopeAt(left.x, right.x), SlopeAt(left.y, right.y), SlopeAt(left.z, right.z));
+        }
+
+        private static float SlopeAt(float left, float right)
+        {
+            if (left * right <= 0f)
+            {
+                return 0f;
+            }
+
+            float m = (left + right) * 0.5f;
+            float cap = 3f * Mathf.Min(Mathf.Abs(left), Mathf.Abs(right));
+            return Mathf.Clamp(m, -cap, cap);
+        }
+
+        private async Awaitable PanAsync(Settings settings, Vector2 to, float toOrtho, float seconds, CancellationToken ct, bool easeIn = false)
+        {
+            Vector2 from = _camPos;
+            float fromOrtho = _camOrtho;
+            float lastP = 0f;
             await WaitSkippableAsync(
                 settings,
-                duration,
+                seconds,
                 ct,
-                progress =>
+                p =>
                 {
-                    float alpha = Mathf.Lerp(fromAlpha, toAlpha, progress);
-                    float scale = 1f;
-                    if (isFadeIn)
-                    {
-                        float eased = 1f - Mathf.Pow(1f - Mathf.Clamp01(progress), 3f);
-                        scale = Mathf.Lerp(TitleEntranceStartScale, 1f, eased);
-                    }
-
-                    SetTitleCardVisual(settings.BossTitleCanvasGroup, alpha, scale);
+                    float e = easeIn ? p * p * p : Smooth(p);
+                    PathShot(settings, Vector2.Lerp(from, to, e), Mathf.Lerp(fromOrtho, toOrtho, e), (p - lastP) * seconds);
+                    lastP = p;
                 });
+        }
 
-            if (!WasSkipped)
+        // One authored step of a camera move. The path is pre-clamped (stricter than the engine's clamp, which then never
+        // pins it mid-move), and the lean comes from the camera's own horizontal speed so it settles when the camera stops.
+        private void PathShot(Settings settings, Vector2 pos, float ortho, float dt)
+        {
+            pos = ClampCamera(settings, pos, ortho);
+            if (dt > 0f)
             {
-                SetTitleCardVisual(settings.BossTitleCanvasGroup, toAlpha, 1f);
+                float vx = (pos.x - _camPos.x) / dt;
+                float target = Mathf.Clamp(-vx * LeanDegreesPerUnitSpeed, -MaxLeanDegrees, MaxLeanDegrees);
+                _leanRoll = Mathf.Lerp(_leanRoll, target, 1f - Mathf.Exp(-LeanResponse * dt));
+                SetCameraRoll(settings, _leanRoll);
             }
+
+            _camPos = pos;
+            _camOrtho = ortho;
+            settings.CameraFollow?.BeginFocusOverride(pos, CameraPathSmoothSeconds, ortho, bypassBounds: false);
+        }
+
+        // Same clamp as CameraFollow2D, widened for the largest lean so a rolled frame's corners stay inside the level.
+        private Vector2 ClampCamera(Settings settings, Vector2 pos, float ortho)
+        {
+            CameraFollow2D follow = settings.CameraFollow;
+            if (follow == null || _camera == null || !follow.UseBounds)
+            {
+                return pos;
+            }
+
+            Rect bounds = follow.CurrentBounds;
+            float sin = Mathf.Sin(MaxLeanDegrees * Mathf.Deg2Rad);
+            float cos = Mathf.Cos(MaxLeanDegrees * Mathf.Deg2Rad);
+            float halfWidth = ortho * _camera.aspect;
+            float extentX = halfWidth * cos + ortho * sin;
+            float extentY = ortho * cos + halfWidth * sin;
+            pos.x = Mathf.Clamp(pos.x, bounds.xMin + extentX, Mathf.Max(bounds.xMin + extentX, bounds.xMax - extentX));
+            pos.y = Mathf.Clamp(pos.y, bounds.yMin + extentY, Mathf.Max(bounds.yMin + extentY, bounds.yMax - extentY));
+            return pos;
+        }
+
+        private static float Smooth(float t) => t * t * (3f - 2f * t);
+
+        private async Awaitable RunBossAppearAsync(Settings settings, Vector2 bossSpot, float baseOrtho, CancellationToken ct)
+        {
+            DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
+            SpriteRenderer body = ctx != null ? ctx.BossSpriteRenderer : null;
+
+            SetBossVisible(settings, true);
+            PositionBoss(settings, bossSpot, facing: -1);
+
+            // He appears mid-scream: the roar, wisps, flash and music all start here
+            PlayedArrivalScream = true;
+            PlayBossAnimation(settings, "scream", facing: -1);
+            ctx?.BurstCloakWisps(22);
+            PlayVfx(settings, VfxConfig(settings)?.InterphaseScreamVfx, bossSpot + new Vector2(0f, 0.6f));
+            settings.CameraFollow?.Shake(0.34f, 0.38f);
+            settings.ScreenFlashOverlay?.TryPulse(IntroArrivalFlashColor, 0.3f, 0.35f);
+            PlayIntroSfx(settings);
+            StartMusicOnce(settings, skipIntro: false);
+
+            // Push in from where the track left the camera while the scream builds, then crash-zoom onto his face
+            _trackActive = false;
+            Vector2 face = FaceOf(body, bossSpot);
+            float runUp = (ctx != null && ctx.Animator != null ? ctx.Animator.CurrentClipDurationSeconds : 1.5f) * ScreamFreezeFraction;
+            await PanAsync(settings, face, baseOrtho * FreezeRunUpZoom, Mathf.Max(0.05f, runUp - CrashZoomSeconds), ct);
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            await PanAsync(settings, FaceOf(body, bossSpot), baseOrtho * FreezeZoom, CrashZoomSeconds, ct, easeIn: true);
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            // Freeze frame: stop the whole world (wisps, effects, animation) on the held pose
+            _leanRoll = 0f;
+            SetCameraRoll(settings, 0f);
+            settings.CameraFollow?.StepCamera(0.25f); // land the zoom now: the camera stops stepping itself while time is frozen
+            settings.HitStop?.Trigger(FreezeFrameSeconds + 1f); // ended explicitly below; the margin only keeps it from ending early
+            settings.CameraFollow?.Punch(Vector2.down, 0.35f, 0.2f);
+
+            BuildNameOverlay(settings);
+            bool landed = false;
+            await WaitSkippableAsync(
+                settings,
+                FreezeFrameSeconds,
+                ct,
+                p =>
+                {
+                    AnimateNameOverlay(p);
+                    if (!landed && p >= NameLandFraction)
+                    {
+                        landed = true;
+                        settings.CameraFollow?.Shake(0.3f, 0.2f);
+                    }
+                });
+            ReleaseNameOverlay();
+            if (WasSkipped)
+            {
+                return; // the finally block clears the hit-stop
+            }
+
+            // Unfreeze: the scream plays out with a heavy shake and a slight pull back
+            BossEncounterController.ResetNonMenuHitStop(settings.HitStop);
+            settings.CameraFollow?.Shake(0.4f, 0.4f);
+            Frame(settings, _camPos, 0.5f, baseOrtho * FreezePullBackZoom);
+        }
+
+        private static Vector2 FaceOf(SpriteRenderer body, Vector2 bossSpot)
+        {
+            if (body == null || body.sprite == null)
+            {
+                return bossSpot + new Vector2(0f, 1f);
+            }
+
+            Bounds b = body.bounds;
+            return new Vector2(b.center.x, b.center.y + b.size.y * FreezeFaceHeightFraction);
+        }
+
+        // Runtime UGUI under the title card's own Canvas: no scene edits, and the chain links reuse the boss chain's sprites.
+        // The name goes on a slanted band across the lower third, clear of the letterbox bars.
+        private void BuildNameOverlay(Settings settings)
+        {
+            ReleaseNameOverlay();
+            CanvasGroup titleGroup = settings.BossTitleCanvasGroup;
+            var host = titleGroup != null ? titleGroup.transform.parent as RectTransform : null;
+            if (host == null || titleGroup.GetComponentInParent<Canvas>() == null)
+            {
+                return;
+            }
+
+            _overlayWidth = Mathf.Max(1f, host.rect.width);
+            float height = Mathf.Max(1f, host.rect.height);
+
+            // A sibling just behind the scene's title card, so it draws over the letterbox like the card does
+            _nameOverlay = new GameObject("IntroNameOverlay", typeof(RectTransform));
+            var root = (RectTransform)_nameOverlay.transform;
+            root.SetParent(host, false);
+            Stretch(root);
+            root.SetSiblingIndex(titleGroup.transform.GetSiblingIndex());
+
+            float barFraction = settings.Letterbox != null
+                ? settings.Letterbox.BarHeightFraction
+                : BossCinematicLetterboxOverlay.DefaultBarHeightFraction;
+            float bandHeight = height * 0.2f;
+            float bandWidth = _overlayWidth * 1.5f;
+            float centerY = -(0.5f - barFraction) * height + 0.5f * bandHeight + 0.15f * height;
+
+            var bandGo = new GameObject("Band", typeof(RectTransform), typeof(Image));
+            _band = (RectTransform)bandGo.transform;
+            _band.SetParent(root, false);
+            _band.anchorMin = _band.anchorMax = new Vector2(0.5f, 0.5f);
+            _band.sizeDelta = new Vector2(bandWidth, bandHeight);
+            _band.localRotation = Quaternion.Euler(0f, 0f, BandAngleDegrees);
+            _bandHome = new Vector2(0f, centerY);
+            _band.anchoredPosition = _bandHome;
+            var bandImage = bandGo.GetComponent<Image>();
+            bandImage.color = new Color32(18, 0, 24, 217);
+            bandImage.raycastTarget = false;
+
+            AddEdgeStrip(_band, top: true, height * 0.008f);
+            AddEdgeStrip(_band, top: false, height * 0.008f);
+
+            var links = settings.DeathBossController != null && settings.DeathBossController.Context != null && settings.DeathBossController.Context.ChainPrefab != null
+                ? settings.DeathBossController.Context.ChainPrefab.LinkSprites
+                : null;
+            if (links != null && links.Count > 0)
+            {
+                float linkSize = height * 0.032f;
+                AddChainRow(_band, links, bandWidth, bandHeight * 0.5f + linkSize * 0.4f, linkSize, dir: 1f, speed: 0.5f);
+                AddChainRow(_band, links, bandWidth, -(bandHeight * 0.5f + linkSize * 0.4f), linkSize, dir: -1f, speed: 0.35f);
+            }
+
+            // Fonts and strings come from the scene's own title card so the Vietnamese subtitle keeps a font that renders it
+            Text sceneTitle = titleGroup.transform.Find("TitleText") != null ? titleGroup.transform.Find("TitleText").GetComponent<Text>() : null;
+            Text sceneSub = titleGroup.transform.Find("SubtitleText") != null ? titleGroup.transform.Find("SubtitleText").GetComponent<Text>() : null;
+            Font titleFont = sceneTitle != null ? sceneTitle.font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font subFont = sceneSub != null ? sceneSub.font : titleFont;
+            string title = sceneTitle != null && !string.IsNullOrEmpty(sceneTitle.text) ? sceneTitle.text : "DEATH";
+            string subtitle = sceneSub != null && !string.IsNullOrEmpty(sceneSub.text) ? sceneSub.text : "Tử Thần";
+
+            _nameText = AddBandText(_band, "Name", titleFont, Mathf.RoundToInt(height * 0.13f), SpaceOut(title, "  "),
+                new Color32(246, 236, 216, 255), new Vector2(bandWidth, bandHeight * 0.65f), new Vector2(0f, bandHeight * 0.1f));
+            _nameText.fontStyle = FontStyle.Bold;
+            _nameText.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(3f, -4f);
+            _nameHome = _nameText.rectTransform.anchoredPosition;
+
+            // Epithet: spaced capitals in lilac with a dark outline and a faint purple halo, between rules that draw outward
+            _subText = AddBandText(_band, "Subtitle", subFont, Mathf.RoundToInt(height * 0.038f), SpaceOut(subtitle.ToUpperInvariant(), " "),
+                new Color32(214, 186, 255, 255), new Vector2(bandWidth, bandHeight * 0.3f), new Vector2(0f, -bandHeight * 0.3f));
+            _subText.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(1f, -2f);
+
+            float ruleGap = _subText.preferredWidth * 0.5f + height * 0.02f;
+            float ruleY = _subText.rectTransform.anchoredPosition.y;
+            _subRuleLength = height * 0.09f;
+            _subRules[0] = AddRule(_band, new Vector2(-ruleGap, ruleY), -1f, height);
+            _subRules[1] = AddRule(_band, new Vector2(ruleGap, ruleY), 1f, height);
+            SetTextAlpha(_nameText, 0f);
+            SetTextAlpha(_subText, 0f);
+        }
+
+        private static void AddEdgeStrip(RectTransform band, bool top, float thickness)
+        {
+            var strip = new GameObject("Edge", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            var rect = (RectTransform)strip.transform;
+            rect.SetParent(band, false);
+            float anchorY = top ? 1f : 0f;
+            rect.anchorMin = new Vector2(0f, anchorY);
+            rect.anchorMax = new Vector2(1f, anchorY);
+            rect.pivot = new Vector2(0.5f, anchorY);
+            rect.sizeDelta = new Vector2(0f, thickness);
+            rect.anchoredPosition = Vector2.zero;
+            strip.color = new Color32(176, 110, 255, 255);
+            strip.raycastTarget = false;
+        }
+
+        private static Text AddBandText(RectTransform band, string name, Font font, int fontSize, string content, Color color, Vector2 size, Vector2 position)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(band, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = size;
+            rect.anchoredPosition = position;
+            var text = go.GetComponent<Text>();
+            text.font = font;
+            text.fontSize = fontSize;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.color = color;
+            text.text = content;
+            text.raycastTarget = false;
+            return text;
+        }
+
+        private void AddChainRow(RectTransform parent, IReadOnlyList<Sprite> links, float span, float y, float linkSize, float dir, float speed)
+        {
+            var rowGo = new GameObject("ChainRow", typeof(RectTransform));
+            var row = (RectTransform)rowGo.transform;
+            row.SetParent(parent, false);
+            row.anchorMin = row.anchorMax = new Vector2(0.5f, 0.5f);
+            row.anchoredPosition = new Vector2(0f, y);
+
+            float spacing = linkSize * 0.8f;
+            int pattern = links.Count;
+            float period = spacing * pattern;
+            int count = Mathf.CeilToInt((span + period * 2f) / spacing);
+            for (int i = 0; i < count; i++)
+            {
+                var link = new GameObject("Link", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                link.transform.SetParent(row, false);
+                var linkRect = (RectTransform)link.transform;
+                linkRect.sizeDelta = new Vector2(linkSize, linkSize);
+                linkRect.anchoredPosition = new Vector2((i - count / 2) * spacing, 0f);
+                link.sprite = links[i % pattern];
+                link.preserveAspect = true;
+                link.color = new Color(1f, 1f, 1f, 0.55f);
+                link.raycastTarget = false;
+            }
+
+            _overlayRows.Add(new OverlayRow { Rect = row, Direction = dir, Speed = _overlayWidth * speed, Period = period });
+        }
+
+        private void AnimateNameOverlay(float progress)
+        {
+            if (_band == null)
+            {
+                return;
+            }
+
+            // The band shoots in along its own angle, then wipes off the far side as the scream resumes
+            Vector2 along = _band.localRotation * Vector2.right;
+            float enter = 1f - Mathf.Pow(1f - Mathf.Clamp01(progress / 0.08f), 3f);
+            float exit = Smooth(Mathf.Clamp01((progress - 0.85f) / 0.15f));
+            float offset = (1f - enter) * _overlayWidth * 1.4f - exit * _overlayWidth * 1.8f;
+            _band.anchoredPosition = _bandHome + along * offset;
+
+            // The name slams in from oversize with a little overshoot, then creeps so the freeze isn't dead
+            float slam = Mathf.Clamp01((progress - 0.06f) / 0.10f);
+            const float c1 = 1.70158f;
+            float back = 1f + (c1 + 1f) * Mathf.Pow(slam - 1f, 3f) + c1 * Mathf.Pow(slam - 1f, 2f);
+            _nameText.rectTransform.localScale = Vector3.one * Mathf.LerpUnclamped(1.6f, 1f, back);
+            SetTextAlpha(_nameText, slam);
+            _nameText.rectTransform.anchoredPosition = _nameHome + new Vector2(_overlayWidth * 0.02f * Mathf.Clamp01(progress / 0.85f), 0f);
+            // The epithet settles in from wide while its rules draw outward to diamond tips
+            float sub = Mathf.Clamp01((progress - 0.18f) / 0.12f);
+            SetTextAlpha(_subText, sub);
+            _subText.rectTransform.localScale = new Vector3(Mathf.Lerp(1.35f, 1f, 1f - Mathf.Pow(1f - sub, 3f)), 1f, 1f);
+            float rule = 1f - Mathf.Pow(1f - Mathf.Clamp01((progress - 0.24f) / 0.14f), 3f);
+            foreach (RectTransform r in _subRules)
+            {
+                if (r != null)
+                {
+                    r.gameObject.SetActive(rule > 0f);
+                    r.sizeDelta = new Vector2(_subRuleLength * rule, r.sizeDelta.y);
+                }
+            }
+
+            foreach (OverlayRow row in _overlayRows)
+            {
+                float rowOffset = row.Direction * row.Speed * progress;
+                row.Rect.anchoredPosition = new Vector2(row.Period > 0f ? rowOffset % row.Period : rowOffset, row.Rect.anchoredPosition.y);
+            }
+        }
+
+        // A thin purple rule growing outward from the epithet, with a diamond riding its far end.
+        private static RectTransform AddRule(RectTransform band, Vector2 position, float side, float height)
+        {
+            var rule = new GameObject("Rule", typeof(RectTransform), typeof(Image));
+            var rect = (RectTransform)rule.transform;
+            rect.SetParent(band, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(side < 0f ? 1f : 0f, 0.5f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = new Vector2(0f, height * 0.004f);
+            var image = rule.GetComponent<Image>();
+            image.color = new Color32(176, 110, 255, 255);
+            image.raycastTarget = false;
+
+            var tip = new GameObject("Diamond", typeof(RectTransform), typeof(Image));
+            var tipRect = (RectTransform)tip.transform;
+            tipRect.SetParent(rect, false);
+            float edge = side < 0f ? 0f : 1f;
+            tipRect.anchorMin = tipRect.anchorMax = new Vector2(edge, 0.5f);
+            tipRect.sizeDelta = new Vector2(height * 0.016f, height * 0.016f);
+            tipRect.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            var tipImage = tip.GetComponent<Image>();
+            tipImage.color = new Color32(214, 186, 255, 255);
+            tipImage.raycastTarget = false;
+            rule.SetActive(false);
+            return rect;
+        }
+
+        // Letter-spaces a string; combining marks stay glued to their letter so Vietnamese accents survive.
+        private static string SpaceOut(string text, string gap)
+        {
+            string composed = text.Normalize(NormalizationForm.FormC);
+            var sb = new StringBuilder(composed.Length * (gap.Length + 1));
+            for (int i = 0; i < composed.Length; i++)
+            {
+                char c = composed[i];
+                if (i > 0 && CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                {
+                    sb.Append(gap);
+                }
+
+                sb.Append(c);
+            }
+
+            return sb.ToString();
+        }
+
+        private static void SetTextAlpha(Text text, float alpha)
+        {
+            Color c = text.color;
+            c.a = Mathf.Clamp01(alpha);
+            text.color = c;
+        }
+
+        private void ReleaseNameOverlay()
+        {
+            if (_nameOverlay != null)
+            {
+                if (Application.isPlaying)
+                {
+                    UnityEngine.Object.Destroy(_nameOverlay);
+                }
+                else
+                {
+                    UnityEngine.Object.DestroyImmediate(_nameOverlay);
+                }
+
+                _nameOverlay = null;
+            }
+
+            _band = null;
+            _nameText = null;
+            _subText = null;
+            _subRules[0] = null;
+            _subRules[1] = null;
+            _overlayRows.Clear();
+        }
+
+        private static void Stretch(RectTransform rect)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+        }
+
+        private static PooledVfx PlayVfx(Settings settings, VfxDefinition definition, Vector2 position, float angle = 0f)
+        {
+            VfxSpawner spawner = settings.DeathBossController != null && settings.DeathBossController.Context != null
+                ? settings.DeathBossController.Context.Vfx
+                : null;
+            return spawner != null && definition != null ? spawner.PlayHandle(definition, position, angle: angle) : null;
+        }
+
+        private static BossDeathData.BossVfxConfig VfxConfig(Settings settings) =>
+            settings.DeathBossController != null && settings.DeathBossController.Context != null && settings.DeathBossController.Context.Data != null
+                ? settings.DeathBossController.Context.Data.Vfx
+                : null;
+
+        private static void Frame(Settings settings, Vector2 target, float smoothTime, float orthoSize) =>
+            settings.CameraFollow?.BeginFocusOverride(target, smoothTime, orthoSize, bypassBounds: false);
+
+        // CameraFollow2D never writes rotation, so the intro owns the roll and must always reset it.
+        private static void SetCameraRoll(Settings settings, float degrees)
+        {
+            if (settings.CameraFollow != null)
+            {
+                settings.CameraFollow.transform.rotation = Quaternion.Euler(0f, 0f, degrees);
+            }
+        }
+
+        private static void ArenaExtents(Settings settings, Vector2 bossSpot, out float floorY, out float ceilingY, out float leftX, out float rightX)
+        {
+            DeathArenaBounds b = settings.Bounds;
+            floorY = b != null ? b.FloorY : bossSpot.y - 2f;
+            ceilingY = b != null ? b.CeilingY : bossSpot.y + 6f;
+            leftX = b != null ? b.ArenaLeftX : bossSpot.x - 10f;
+            rightX = b != null ? b.ArenaRightX : bossSpot.x + 10f;
         }
 
         private async Awaitable WaitSkippableAsync(
@@ -512,6 +1076,7 @@ namespace DeadCells.BossDeath
                     return;
                 }
 
+                StepCameraTrack(settings, effectiveDt);
                 onStep?.Invoke(Mathf.Clamp01(elapsed / durationSeconds));
             }
         }
