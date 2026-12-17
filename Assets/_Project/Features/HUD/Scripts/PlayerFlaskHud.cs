@@ -14,6 +14,9 @@ namespace DeadCells.HUD
     public sealed class PlayerFlaskHud : MonoBehaviour
     {
         public const string DefaultKeycapLabel = "[F]";
+        private static readonly Color EmptyBacklitColor = new Color32(168, 196, 214, 245);
+        private static readonly Color EmptyBacklitRimColor = new Color32(146, 194, 224, 86);
+        private static readonly Color EmptyBacklitOutlineColor = new Color32(190, 224, 244, 150);
         private static readonly string[] AllowedMonoFallbacks = { "Consolas", "Courier New" };
         private static readonly string[] AllowedSerifFallbacks = { "Georgia", "Palatino Linotype", "Cambria" };
 
@@ -26,7 +29,7 @@ namespace DeadCells.HUD
         [SerializeField] private Sprite _filledLiquidSprite;
         [SerializeField] private Sprite _emptyFlaskSprite;
         [SerializeField] private Color _filledColor = new Color32(118, 224, 152, 255);
-        [SerializeField] private Color _emptyColor = new Color32(182, 198, 212, 225);
+        [SerializeField] private Color _emptyColor = new Color32(168, 196, 214, 245);
         [SerializeField] private Color _keycapColor = new Color32(236, 190, 86, 255);
         [SerializeField] private Color _feedbackColor = new Color32(238, 176, 98, 255);
         [SerializeField, Min(0.1f)] private float _feedbackDurationSeconds = 1.4f;
@@ -36,9 +39,12 @@ namespace DeadCells.HUD
 
         private PlayerFlaskInventory _inventory;
         private bool _isSubscribed;
+        private bool _deviceSubscribed;
+        private bool _chromeStyled;
         private float _feedbackRemaining;
         private Font _overrideDisplayFont;
         private Font _overrideMonoFont;
+        private RectTransform _keycapPlateRect;
 
         public PlayerFlaskInventory BoundInventory => _inventory;
         public int DisplayedCurrent { get; private set; }
@@ -135,6 +141,73 @@ namespace DeadCells.HUD
             ApplyTypography();
         }
 
+        /// <summary>
+        /// Skins the flask strip with shared 9-slice Gothic chrome, keycap plate, backlit empty glass,
+        /// and compact horizontal sizing aligned to the 1920x1080 bottom-left HUD column.
+        /// </summary>
+        public void StyleChrome()
+        {
+            _chromeStyled = true;
+
+            Transform backdrop = transform.Find("FlaskBackdrop");
+            if (backdrop != null && backdrop.TryGetComponent(out Image backdropImage))
+            {
+                backdropImage.color = GothicUiChrome.ObsidianPanel;
+                backdropImage.raycastTarget = false;
+
+                Transform existingFrame = backdrop.Find("Frame");
+                GameObject frameGo = existingFrame != null
+                    ? existingFrame.gameObject
+                    : new GameObject("Frame", typeof(RectTransform), typeof(Image));
+                if (existingFrame == null)
+                    frameGo.transform.SetParent(backdrop, false);
+
+                var frameRect = (RectTransform)frameGo.transform;
+                frameRect.anchorMin = Vector2.zero;
+                frameRect.anchorMax = Vector2.one;
+                frameRect.pivot = new Vector2(0.5f, 0.5f);
+                frameRect.offsetMin = Vector2.zero;
+                frameRect.offsetMax = Vector2.zero;
+
+                var frameImg = frameGo.GetComponent<Image>();
+                GothicUiChrome.ApplyNineSliceFrame(frameImg, GothicUiChrome.TarnishedGold, 3.2f, raycastTarget: false);
+                frameImg.fillCenter = false;
+            }
+
+            if (_keycapText != null)
+            {
+                EnsureKeycapPlate();
+                _keycapText.fontSize = 18;
+                _keycapText.fontStyle = FontStyle.Bold;
+                _keycapText.alignment = TextAnchor.MiddleCenter;
+            }
+
+            if (_countText != null)
+            {
+                _countText.fontSize = 20;
+                _countText.fontStyle = FontStyle.Bold;
+                _countText.alignment = TextAnchor.MiddleCenter;
+            }
+
+            if (_feedbackText != null)
+            {
+                _feedbackText.fontSize = 18;
+                _feedbackText.fontStyle = FontStyle.Bold;
+                _feedbackText.alignment = TextAnchor.MiddleLeft;
+                if (_feedbackText.transform is RectTransform feedbackRect)
+                {
+                    feedbackRect.anchorMin = Vector2.zero;
+                    feedbackRect.anchorMax = Vector2.zero;
+                    feedbackRect.pivot = Vector2.zero;
+                    feedbackRect.anchoredPosition = new Vector2(4f, 60f);
+                    feedbackRect.sizeDelta = new Vector2(320f, 28f);
+                }
+            }
+
+            ApplyTypography();
+            UpdateCompactLayout(DisplayedMax > 0 ? DisplayedMax : 2);
+        }
+
         public void TickFeedback(float unscaledDeltaTime)
         {
             if (_feedbackRemaining <= 0f)
@@ -160,6 +233,8 @@ namespace DeadCells.HUD
 
         private void OnEnable()
         {
+            InputPromptGlyphProvider.EnsureListening();
+            SubscribeDeviceChanges();
             if (_inventory == null && _player != null && _player.Flasks != null)
                 _inventory = _player.Flasks;
             Subscribe();
@@ -172,7 +247,7 @@ namespace DeadCells.HUD
             if (_inventory == null)
             {
                 if (_player == null)
-                    _player = FindFirstObjectByType<PlayerController>();
+                    _player = FindAnyObjectByType<PlayerController>();
                 if (_player != null && _player.Flasks != null)
                     Bind(_player.Flasks);
             }
@@ -186,9 +261,40 @@ namespace DeadCells.HUD
 
         private void Update() => TickFeedback(Time.unscaledDeltaTime);
 
-        private void OnDisable() => Unsubscribe();
+        private void OnDisable()
+        {
+            Unsubscribe();
+            UnsubscribeDeviceChanges();
+        }
 
-        private void OnDestroy() => Unbind();
+        private void OnDestroy()
+        {
+            Unbind();
+            UnsubscribeDeviceChanges();
+        }
+
+        private void SubscribeDeviceChanges()
+        {
+            if (_deviceSubscribed)
+                return;
+            InputPromptGlyphProvider.DeviceChanged += OnInputDeviceChanged;
+            _deviceSubscribed = true;
+        }
+
+        private void UnsubscribeDeviceChanges()
+        {
+            if (!_deviceSubscribed)
+                return;
+            InputPromptGlyphProvider.DeviceChanged -= OnInputDeviceChanged;
+            _deviceSubscribed = false;
+        }
+
+        private void OnInputDeviceChanged(bool _)
+        {
+            UpdateKeycapLabel();
+            if (_chromeStyled || transform.Find("FlaskBackdrop") != null)
+                UpdateCompactLayout(DisplayedMax > 0 ? DisplayedMax : 2);
+        }
 
         private void Subscribe()
         {
@@ -238,6 +344,7 @@ namespace DeadCells.HUD
             DisplayedCurrent = safeCurrent;
             DisplayedMax = safeMax;
 
+            Color emptyGlassTint = _emptyColor.a < 0.85f ? EmptyBacklitColor : _emptyColor;
             int activeCount = 0;
             if (_flaskSlotImages != null)
             {
@@ -249,9 +356,8 @@ namespace DeadCells.HUD
 
                     bool unlocked = i < safeMax;
                     Transform slotParent = slot.transform.parent;
-                    GameObject containerGo = (slotParent != null && slotParent.name.StartsWith("FlaskSlot_", StringComparison.Ordinal))
-                        ? slotParent.gameObject
-                        : slot.gameObject;
+                    bool hasSlotContainer = slotParent != null && slotParent.name.StartsWith("FlaskSlot_", StringComparison.Ordinal);
+                    GameObject containerGo = hasSlotContainer ? slotParent.gameObject : slot.gameObject;
                     containerGo.SetActive(unlocked);
                     if (!unlocked)
                         continue;
@@ -260,12 +366,15 @@ namespace DeadCells.HUD
                     if (filled)
                         activeCount++;
 
+                    if (hasSlotContainer)
+                        UpdateEmptyBacklitRim(slotParent, !filled);
+
                     Image liquid = ResolveLiquidImage(i, slot);
                     if (liquid != null)
                     {
                         if (_emptyFlaskSprite != null)
                             slot.sprite = _emptyFlaskSprite;
-                        slot.color = filled ? Color.white : _emptyColor;
+                        slot.color = filled ? Color.white : emptyGlassTint;
                         if (_filledLiquidSprite != null)
                             liquid.sprite = _filledLiquidSprite;
                         liquid.color = _filledColor;
@@ -275,7 +384,7 @@ namespace DeadCells.HUD
                     {
                         if (_filledLiquidSprite != null && _emptyFlaskSprite != null)
                             slot.sprite = filled ? _filledLiquidSprite : _emptyFlaskSprite;
-                        slot.color = filled ? _filledColor : _emptyColor;
+                        slot.color = filled ? _filledColor : emptyGlassTint;
                     }
                 }
             }
@@ -285,11 +394,172 @@ namespace DeadCells.HUD
             if (_countText != null)
                 _countText.text = $"{safeCurrent}/{safeMax}";
 
-            if (_keycapText != null)
+            UpdateKeycapLabel();
+
+            if (_chromeStyled || transform.Find("FlaskBackdrop") != null)
+                UpdateCompactLayout(safeMax);
+        }
+
+        private void UpdateKeycapLabel()
+        {
+            if (_keycapText == null)
+                return;
+
+            string label = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Flask);
+            _keycapText.text = string.IsNullOrEmpty(label) ? DefaultKeycapLabel : label;
+            _keycapText.color = _keycapColor;
+        }
+
+        private void EnsureKeycapPlate()
+        {
+            if (_keycapText == null)
+                return;
+
+            Transform existing = transform.Find("KeycapPlate");
+            if (existing != null)
             {
-                _keycapText.text = DefaultKeycapLabel;
-                _keycapText.color = _keycapColor;
+                _keycapPlateRect = (RectTransform)existing;
+                return;
             }
+
+            var plateGo = new GameObject("KeycapPlate", typeof(RectTransform), typeof(Image));
+            plateGo.transform.SetParent(transform, false);
+            _keycapPlateRect = (RectTransform)plateGo.transform;
+            _keycapPlateRect.anchorMin = Vector2.zero;
+            _keycapPlateRect.anchorMax = Vector2.zero;
+            _keycapPlateRect.pivot = new Vector2(0f, 0.5f);
+
+            var rimImg = plateGo.GetComponent<Image>();
+            rimImg.color = GothicUiChrome.TarnishedGold;
+            rimImg.raycastTarget = false;
+
+            var innerGo = new GameObject("Inner", typeof(RectTransform), typeof(Image));
+            innerGo.transform.SetParent(plateGo.transform, false);
+            var innerRect = (RectTransform)innerGo.transform;
+            innerRect.anchorMin = Vector2.zero;
+            innerRect.anchorMax = Vector2.one;
+            innerRect.offsetMin = new Vector2(2f, 2f);
+            innerRect.offsetMax = new Vector2(-2f, -2f);
+            var innerImg = innerGo.GetComponent<Image>();
+            innerImg.color = GothicUiChrome.Iron;
+            innerImg.raycastTarget = false;
+
+            int keycapSibling = _keycapText.transform.GetSiblingIndex();
+            _keycapPlateRect.SetSiblingIndex(Mathf.Max(0, keycapSibling));
+        }
+
+        private static void UpdateEmptyBacklitRim(Transform slotContainer, bool showBacklit)
+        {
+            Transform existing = slotContainer.Find("EmptyBacklitRim");
+            if (!showBacklit)
+            {
+                if (existing != null)
+                    existing.gameObject.SetActive(false);
+                return;
+            }
+
+            GameObject rimGo;
+            if (existing != null)
+            {
+                rimGo = existing.gameObject;
+                rimGo.SetActive(true);
+            }
+            else
+            {
+                rimGo = new GameObject("EmptyBacklitRim", typeof(RectTransform), typeof(Image), typeof(Outline));
+                rimGo.transform.SetParent(slotContainer, false);
+                rimGo.transform.SetAsFirstSibling();
+
+                var rect = (RectTransform)rimGo.transform;
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.pivot = new Vector2(0.5f, 0.5f);
+                rect.offsetMin = new Vector2(5f, 4f);
+                rect.offsetMax = new Vector2(-5f, -4f);
+
+                var img = rimGo.GetComponent<Image>();
+                img.color = EmptyBacklitRimColor;
+                img.raycastTarget = false;
+
+                var outline = rimGo.GetComponent<Outline>();
+                outline.effectColor = EmptyBacklitOutlineColor;
+                outline.effectDistance = new Vector2(1.5f, -1.5f);
+            }
+        }
+
+        private void UpdateCompactLayout(int unlockedSlots)
+        {
+            if (!(transform is RectTransform rootRect))
+                return;
+
+            const float height = 56f;
+            const float leftPad = 14f;
+            const float slotSize = 42f;
+            const float slotPitch = 44f;
+            const float gapAfterSlots = 10f;
+            const float gapAfterKeycap = 10f;
+            const float countWidth = 48f;
+            const float rightPad = 14f;
+
+            int visibleSlots = Mathf.Clamp(unlockedSlots, 1, Mathf.Max(1, _flaskSlotImages != null ? _flaskSlotImages.Length : 1));
+            if (_flaskSlotImages != null)
+            {
+                for (int i = 0; i < _flaskSlotImages.Length; i++)
+                {
+                    Image slot = _flaskSlotImages[i];
+                    if (slot == null)
+                        continue;
+
+                    Transform slotParent = slot.transform.parent;
+                    Transform target = (slotParent != null && slotParent.name.StartsWith("FlaskSlot_", StringComparison.Ordinal))
+                        ? slotParent
+                        : slot.transform;
+
+                    if (target is RectTransform slotRect)
+                    {
+                        slotRect.anchorMin = Vector2.zero;
+                        slotRect.anchorMax = Vector2.zero;
+                        slotRect.pivot = new Vector2(0.5f, 0.5f);
+                        slotRect.sizeDelta = new Vector2(slotSize, slotSize);
+                        slotRect.anchoredPosition = new Vector2(leftPad + slotSize * 0.5f + i * slotPitch, height * 0.5f);
+                    }
+                }
+            }
+
+            float cursorX = leftPad + (visibleSlots - 1) * slotPitch + slotSize + gapAfterSlots;
+            string keyLabel = _keycapText != null && !string.IsNullOrEmpty(_keycapText.text)
+                ? _keycapText.text
+                : DefaultKeycapLabel;
+            float keycapWidth = Mathf.Max(42f, keyLabel.Length * 11f + 12f);
+
+            if (_keycapPlateRect != null)
+            {
+                _keycapPlateRect.anchoredPosition = new Vector2(cursorX, height * 0.5f);
+                _keycapPlateRect.sizeDelta = new Vector2(keycapWidth, 30f);
+            }
+
+            if (_keycapText != null && _keycapText.transform is RectTransform keycapRect)
+            {
+                keycapRect.anchorMin = Vector2.zero;
+                keycapRect.anchorMax = Vector2.zero;
+                keycapRect.pivot = new Vector2(0f, 0.5f);
+                keycapRect.anchoredPosition = new Vector2(cursorX, height * 0.5f);
+                keycapRect.sizeDelta = new Vector2(keycapWidth, 30f);
+            }
+
+            cursorX += keycapWidth + gapAfterKeycap;
+
+            if (_countText != null && _countText.transform is RectTransform countRect)
+            {
+                countRect.anchorMin = Vector2.zero;
+                countRect.anchorMax = Vector2.zero;
+                countRect.pivot = new Vector2(0f, 0.5f);
+                countRect.anchoredPosition = new Vector2(cursorX, height * 0.5f);
+                countRect.sizeDelta = new Vector2(countWidth, 30f);
+            }
+
+            float totalWidth = Mathf.Min(360f, cursorX + countWidth + rightPad);
+            rootRect.sizeDelta = new Vector2(totalWidth, height);
         }
 
         private Image ResolveLiquidImage(int index, Image slot)

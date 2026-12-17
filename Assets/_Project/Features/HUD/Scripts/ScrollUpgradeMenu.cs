@@ -1,6 +1,7 @@
 using System.Collections;
 using DeadCells.Combat;
 using DeadCells.Core;
+using DeadCells.Core.Audio;
 using DeadCells.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -10,6 +11,13 @@ namespace DeadCells.HUD
 {
     public sealed class ScrollUpgradeMenu : MonoBehaviour
     {
+        private const float ReferenceWidth = 1920f;
+        private const float ReferenceHeight = 1080f;
+        private const int ScrollCanvasSortingOrder = 60;
+        private const float EntranceDuration = 0.15f; // Dead Cells TierSelect TBurnIn 150ms
+
+        private static readonly Color WarmObsidianScrim = new Color(0.03f, 0.022f, 0.035f, 0.86f);
+
         [SerializeField] private PlayerController _player;
         [SerializeField] private HitStop _gameplayTime;
         [SerializeField] private GameObject _panel;
@@ -20,12 +28,17 @@ namespace DeadCells.HUD
         private PlayerRunStats _stats;
         private PlayerInputReader _playerInput;
         private Coroutine _reveal;
+        private RectTransform _upgradePanelRect;
+        private Text _footerControlsText;
+        private MenuFocusGuard _focusGuard;
         private bool _hasPause;
         private bool _hasHitStopPause;
         private bool _disabledPlayerInput;
         private bool _windowStyled;
+        private bool _deviceSubscribed;
         private int _pendingPrice;
         private string _defaultChoiceHint;
+        private float _entranceElapsed = EntranceDuration;
 
         private void Start()
         {
@@ -35,12 +48,15 @@ namespace DeadCells.HUD
 
         private void OnEnable()
         {
+            InputPromptGlyphProvider.EnsureListening();
+            SubscribeDeviceChanges();
             if (_player != null && _player.RunStats != null)
                 Bind();
         }
 
         private void OnDisable()
         {
+            UnsubscribeDeviceChanges();
             if (_stats != null)
             {
                 _stats.ChoiceOpened -= Open;
@@ -61,15 +77,52 @@ namespace DeadCells.HUD
 
         private void Update()
         {
-            if (_pendingPrice == 0)
+            if (_upgradePanelRect != null && _panel != null && _panel.activeSelf && _entranceElapsed < EntranceDuration)
+            {
+                _entranceElapsed = Mathf.Min(EntranceDuration, _entranceElapsed + Time.unscaledDeltaTime);
+                float t = _entranceElapsed / EntranceDuration;
+                float eased = 1f - (1f - t) * (1f - t);
+                _upgradePanelRect.anchoredPosition = new Vector2(0f, Mathf.Lerp(42f, 0f, eased));
+                float scale = Mathf.Lerp(0.96f, 1f, eased);
+                _upgradePanelRect.localScale = new Vector3(scale, scale, 1f);
+            }
+
+            if (_pendingPrice == 0 || _panel == null || !_panel.activeSelf)
                 return;
 
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
                 Gamepad.current?.buttonEast.wasPressedThisFrame == true)
             {
+                InputPromptGlyphProvider.ConsumeUiCancelFrame();
                 if (_stats != null && _stats.CancelChoice())
+                {
+                    CombatAudioHub.Play(SfxId.UiCancel);
                     Close(false);
+                }
             }
+        }
+
+        private void SubscribeDeviceChanges()
+        {
+            if (_deviceSubscribed)
+                return;
+            InputPromptGlyphProvider.DeviceChanged += OnInputDeviceChanged;
+            _deviceSubscribed = true;
+        }
+
+        private void UnsubscribeDeviceChanges()
+        {
+            if (!_deviceSubscribed)
+                return;
+            InputPromptGlyphProvider.DeviceChanged -= OnInputDeviceChanged;
+            _deviceSubscribed = false;
+        }
+
+        private void OnInputDeviceChanged(bool _)
+        {
+            RefreshFooterControls();
+            if (_pendingPrice > 0)
+                UpdatePaidHint();
         }
 
         private void Bind()
@@ -86,6 +139,7 @@ namespace DeadCells.HUD
 
         private void Open(PowerScrollPickup pickup)
         {
+            StyleChoiceWindow();
             _pendingPrice = pickup.GoldCost;
             if (_pendingPrice > 0 && _choiceHint != null)
             {
@@ -93,8 +147,15 @@ namespace DeadCells.HUD
                 UpdatePaidHint();
             }
 
-            foreach (var option in _options)
-                option.RenderPreview(_stats, _player.Health.Current, _player.Health.Max);
+            if (_options != null)
+            {
+                foreach (var option in _options)
+                {
+                    if (option != null)
+                        option.RenderPreview(_stats, _player.Health.Current, _player.Health.Max);
+                }
+            }
+
             if (_playerInput == null && _player != null)
                 _playerInput = _player.GetComponent<PlayerInputReader>();
             if (_playerInput != null && _playerInput.enabled)
@@ -133,8 +194,35 @@ namespace DeadCells.HUD
 
         private void ShowPanel()
         {
-            _panel.SetActive(true);
-            _options[0].Button.Select();
+            StyleChoiceWindow();
+            RefreshFooterControls();
+
+            if (_panel != null)
+                _panel.SetActive(true);
+
+            _entranceElapsed = 0f;
+            if (_upgradePanelRect != null)
+            {
+                _upgradePanelRect.anchoredPosition = new Vector2(0f, 42f);
+                _upgradePanelRect.localScale = new Vector3(0.96f, 0.96f, 1f);
+            }
+
+            Button firstButton = (_options != null && _options.Length > 0 && _options[0] != null)
+                ? _options[0].Button
+                : null;
+
+            if (_options != null)
+            {
+                for (int i = 0; i < _options.Length; i++)
+                    _options[i]?.ResetFocusVisual();
+            }
+
+            if (_panel != null && firstButton != null)
+            {
+                _focusGuard = MenuFocusGuard.Attach(_panel, firstButton);
+                _focusGuard?.RestoreFocusNow();
+                firstButton.Select();
+            }
         }
 
         private void Close(bool completed)
@@ -144,6 +232,11 @@ namespace DeadCells.HUD
             _reveal = null;
             if (_panel != null)
                 _panel.SetActive(false);
+            if (_upgradePanelRect != null)
+            {
+                _upgradePanelRect.anchoredPosition = Vector2.zero;
+                _upgradePanelRect.localScale = Vector3.one;
+            }
             if (_pendingPrice > 0 && _choiceHint != null)
                 _choiceHint.text = _defaultChoiceHint;
             _pendingPrice = 0;
@@ -188,11 +281,13 @@ namespace DeadCells.HUD
         {
             if (_stats == null || !_stats.TryChoose(stat))
             {
+                CombatAudioHub.Play(SfxId.UiCancel);
                 if (_pendingPrice > 0)
                     UpdatePaidHint();
                 return;
             }
 
+            CombatAudioHub.Play(SfxId.UiConfirm);
             Close(true);
             if (_presentation != null)
                 _presentation.Confirm(stat);
@@ -203,15 +298,37 @@ namespace DeadCells.HUD
             if (_choiceHint == null)
                 return;
 
+            string cancelBadge = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Cancel);
             _choiceHint.text = Wallet.Gold < _pendingPrice
-                ? $"Cần {_pendingPrice} vàng · Esc/B để hủy"
-                : $"Giá: {_pendingPrice} vàng · Esc/B để hủy";
+                ? $"Cần {_pendingPrice} vàng · {cancelBadge} Hủy"
+                : $"Giá: {_pendingPrice} vàng · {cancelBadge} Hủy";
+        }
+
+        private void RefreshFooterControls()
+        {
+            if (_footerControlsText == null)
+                return;
+
+            string confirmBadge = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Confirm);
+            string navBadge = InputPromptGlyphProvider.IsGamepadActive ? "[D-Pad / Stick]" : "[← / →]";
+            if (_pendingPrice > 0)
+            {
+                string cancelBadge = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Cancel);
+                _footerControlsText.text = $"{navBadge} Di chuyển   ·   {confirmBadge} Chọn   ·   {cancelBadge} Hủy";
+            }
+            else
+            {
+                _footerControlsText.text = $"{navBadge} Di chuyển   ·   {confirmBadge} Chọn nâng cấp";
+            }
         }
 
         private void RefreshLevels()
         {
+            if (_options == null)
+                return;
+
             foreach (var option in _options)
-                option.RenderLevel(_stats);
+                option?.RenderLevel(_stats);
         }
 
         private void StyleChoiceWindow()
@@ -219,88 +336,188 @@ namespace DeadCells.HUD
             if (_windowStyled || _panel == null)
                 return;
 
+            EnforceScrollCanvasSettings();
+
             Transform panelTransform = _panel.transform.Find("Upgrade panel");
             if (panelTransform == null)
                 return;
             _windowStyled = true;
 
-            var backdrop = _panel.GetComponent<Image>();
-            if (backdrop != null)
-                backdrop.color = new Color(0.015f, 0.02f, 0.03f, 0.84f);
+            // Warm obsidian backdrop scrim on BOTH free & paid scrolls.
+            Image backdrop = _panel.GetComponent<Image>() ?? _panel.AddComponent<Image>();
+            backdrop.color = WarmObsidianScrim;
+            backdrop.raycastTarget = true;
 
-            var panelImage = panelTransform.GetComponent<Image>();
-            if (panelImage != null)
+            // Center Upgrade panel at (0, 0), size 1320x700 with VaultA 9-slice Gothic chrome.
+            _upgradePanelRect = panelTransform as RectTransform;
+            if (_upgradePanelRect != null)
             {
-                panelImage.color = new Color32(16, 19, 28, 248);
-                panelImage.raycastTarget = false;
+                _upgradePanelRect.anchorMin = new Vector2(0.5f, 0.5f);
+                _upgradePanelRect.anchorMax = new Vector2(0.5f, 0.5f);
+                _upgradePanelRect.pivot = new Vector2(0.5f, 0.5f);
+                _upgradePanelRect.anchoredPosition = Vector2.zero;
+                _upgradePanelRect.sizeDelta = new Vector2(1320f, 700f);
             }
 
-            var frame = panelTransform.GetComponent<Outline>() ?? panelTransform.gameObject.AddComponent<Outline>();
-            frame.effectColor = new Color32(176, 138, 64, 205);
-            frame.effectDistance = new Vector2(2f, -2f);
+            if (panelTransform.TryGetComponent(out Outline legacyOutline))
+                legacyOutline.enabled = false;
 
-            StyleHeaderText(panelTransform.Find("Title")?.GetComponent<Text>(), 30, new Color32(236, 190, 86, 255));
-            StyleHeaderText(panelTransform.Find("Instruction")?.GetComponent<Text>(), 20, new Color32(226, 212, 184, 255));
+            Image panelImage = panelTransform.GetComponent<Image>() ?? panelTransform.gameObject.AddComponent<Image>();
+            panelImage.color = GothicUiChrome.ObsidianPanel;
+            panelImage.raycastTarget = false;
 
-            if (panelTransform.Find("HeaderDivider") == null)
+            Transform existingFrame = panelTransform.Find("GothicFrame");
+            GameObject frameGo = existingFrame != null
+                ? existingFrame.gameObject
+                : new GameObject("GothicFrame", typeof(RectTransform), typeof(Image));
+            if (existingFrame == null)
+                frameGo.transform.SetParent(panelTransform, false);
+            var frameRect = (RectTransform)frameGo.transform;
+            frameRect.anchorMin = Vector2.zero;
+            frameRect.anchorMax = Vector2.one;
+            frameRect.pivot = new Vector2(0.5f, 0.5f);
+            frameRect.offsetMin = Vector2.zero;
+            frameRect.offsetMax = Vector2.zero;
+            var frameImg = frameGo.GetComponent<Image>();
+            GothicUiChrome.ApplyNineSliceFrame(frameImg, Color.white, 2.2f, raycastTarget: false);
+            frameImg.fillCenter = false;
+
+            // Title & Instruction positioned cleanly with >= 18px gap above divider and >= 24px gap above cards.
+            Text titleText = panelTransform.Find("Title")?.GetComponent<Text>();
+            if (titleText != null)
             {
-                var lineGo = new GameObject("HeaderDivider", typeof(RectTransform), typeof(Image));
-                lineGo.transform.SetParent(panelTransform, false);
-                var lineRect = (RectTransform)lineGo.transform;
-                lineRect.anchorMin = lineRect.anchorMax = new Vector2(0.5f, 0.5f);
-                lineRect.anchoredPosition = new Vector2(0f, 140f);
-                lineRect.sizeDelta = new Vector2(480f, 2f);
-                var line = lineGo.GetComponent<Image>();
-                line.color = new Color32(176, 138, 64, 180);
-                line.raycastTarget = false;
-
-                var gemGo = new GameObject("HeaderGem", typeof(RectTransform), typeof(Image));
-                gemGo.transform.SetParent(panelTransform, false);
-                var gemRect = (RectTransform)gemGo.transform;
-                gemRect.anchorMin = gemRect.anchorMax = new Vector2(0.5f, 0.5f);
-                gemRect.anchoredPosition = new Vector2(0f, 140f);
-                gemRect.sizeDelta = new Vector2(9f, 9f);
-                gemRect.localRotation = Quaternion.Euler(0f, 0f, 45f);
-                var gem = gemGo.GetComponent<Image>();
-                gem.color = new Color32(236, 190, 86, 255);
-                gem.raycastTarget = false;
+                StyleHeaderText(titleText, 38, GothicUiChrome.BrightGold, isTitle: true);
+                PlaceCentered(titleText.rectTransform, new Vector2(0f, 294f), new Vector2(1160f, 54f));
             }
+
+            Text instructionText = panelTransform.Find("Instruction")?.GetComponent<Text>();
+            if (instructionText != null)
+            {
+                StyleHeaderText(instructionText, 21, GothicUiChrome.Bone, isTitle: false);
+                PlaceCentered(instructionText.rectTransform, new Vector2(0f, 240f), new Vector2(1160f, 34f));
+            }
+
+            // Replace legacy HeaderDivider + colliding rotated HeaderGem with clean GothicUiChrome hairline divider.
+            Transform legacyGem = panelTransform.Find("HeaderGem");
+            if (legacyGem != null)
+                legacyGem.gameObject.SetActive(false);
+
+            Transform legacyDivider = panelTransform.Find("HeaderDivider");
+            if (legacyDivider != null)
+                legacyDivider.gameObject.SetActive(false);
+
+            RectTransform dividerRect = GothicUiChrome.CreateHairlineDivider(
+                panelTransform,
+                "GothicHeaderDivider",
+                1080f,
+                GothicUiChrome.TarnishedGold);
+            dividerRect.anchoredPosition = new Vector2(0f, 202f);
+
+            LayoutOptionCards();
+            BuildFooterControls(panelTransform);
         }
 
-        private static readonly string[] AllowedHeaderSerifFonts = { "Georgia", "Palatino Linotype", "Cambria" };
-
-        private static Font ResolveHeaderFont(int size)
+        private void EnforceScrollCanvasSettings()
         {
-            Font font = size >= 26
-                ? HudFontCatalog.LoadDisplayFont() ?? HudFontCatalog.LoadBodyFont()
-                : HudFontCatalog.LoadBodyFont() ?? HudFontCatalog.LoadDisplayFont();
-#if !UNITY_WEBGL
-            if (font == null)
-                font = Font.CreateDynamicFontFromOSFont(AllowedHeaderSerifFonts, size);
-#endif
-            return font;
+            Canvas canvas = _panel.GetComponentInParent<Canvas>(true);
+            if (canvas == null)
+                return;
+
+            Canvas rootCanvas = canvas.rootCanvas != null ? canvas.rootCanvas : canvas;
+            rootCanvas.sortingOrder = ScrollCanvasSortingOrder;
+
+            CanvasScaler scaler = rootCanvas.GetComponent<CanvasScaler>() ?? rootCanvas.gameObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(ReferenceWidth, ReferenceHeight);
+            scaler.matchWidthOrHeight = 0.5f;
         }
 
-        private static void StyleHeaderText(Text text, int size, Color color)
+        private void LayoutOptionCards()
+        {
+            if (_options == null || _options.Length == 0)
+                return;
+
+            const float cardWidth = 390f;
+            const float cardHeight = 470f;
+            const float cardGap = 30f;
+            const float cardY = -62f; // Top edge = +173 (29px below divider at +202 >= 24px!)
+
+            int count = _options.Length;
+            float stride = cardWidth + cardGap;
+            float startX = -0.5f * (count - 1) * stride;
+
+            for (int i = 0; i < count; i++)
+            {
+                StatUpgradeOption option = _options[i];
+                if (option == null)
+                    continue;
+
+                if (option.transform is RectTransform cardRect)
+                    PlaceCentered(cardRect, new Vector2(startX + i * stride, cardY), new Vector2(cardWidth, cardHeight));
+
+                if (option.Button != null)
+                {
+                    int prevIdx = (i - 1 + count) % count;
+                    int nextIdx = (i + 1) % count;
+                    var nav = new Navigation
+                    {
+                        mode = Navigation.Mode.Explicit,
+                        selectOnLeft = _options[prevIdx]?.Button,
+                        selectOnRight = _options[nextIdx]?.Button
+                    };
+                    option.Button.navigation = nav;
+                }
+            }
+        }
+
+        private void BuildFooterControls(Transform panelTransform)
+        {
+            Transform existing = panelTransform.Find("FooterControls");
+            GameObject footerGo = existing != null
+                ? existing.gameObject
+                : new GameObject("FooterControls", typeof(RectTransform), typeof(Text));
+            if (existing == null)
+                footerGo.transform.SetParent(panelTransform, false);
+
+            var footerRect = (RectTransform)footerGo.transform;
+            PlaceCentered(footerRect, new Vector2(0f, -322f), new Vector2(1160f, 30f));
+
+            _footerControlsText = footerGo.GetComponent<Text>();
+            _footerControlsText.font = GothicUiChrome.ResolveBodyFont();
+            _footerControlsText.fontSize = 18;
+            _footerControlsText.fontStyle = FontStyle.Bold;
+            _footerControlsText.color = GothicUiChrome.MutedAsh;
+            _footerControlsText.alignment = TextAnchor.MiddleCenter;
+            _footerControlsText.raycastTarget = false;
+            RefreshFooterControls();
+        }
+
+        private static void PlaceCentered(RectTransform rect, Vector2 position, Vector2 size)
+        {
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+        }
+
+        private static void StyleHeaderText(Text text, int size, Color color, bool isTitle)
         {
             if (text == null)
                 return;
 
-            Font headerFont = ResolveHeaderFont(size);
-            if (headerFont != null)
-                text.font = headerFont;
+            text.font = isTitle ? GothicUiChrome.ResolveDisplayFont() : GothicUiChrome.ResolveBodyFont();
             text.fontSize = size;
             text.fontStyle = FontStyle.Bold;
             text.color = color;
             text.resizeTextForBestFit = true;
-            text.resizeTextMinSize = Mathf.Max(14, size - 6);
+            text.resizeTextMinSize = Mathf.Max(18, size - 6);
             text.resizeTextMaxSize = size;
             text.alignment = TextAnchor.MiddleCenter;
+            text.raycastTarget = false;
             if (!text.TryGetComponent(out Shadow _))
             {
                 var shadow = text.gameObject.AddComponent<Shadow>();
-                shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
-                shadow.effectDistance = new Vector2(1f, -2f);
+                shadow.effectColor = new Color(0f, 0f, 0f, 0.88f);
+                shadow.effectDistance = new Vector2(1.5f, -2f);
             }
         }
     }
