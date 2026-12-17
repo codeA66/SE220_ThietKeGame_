@@ -57,7 +57,15 @@ namespace DeadCells.BossDeath
         private const float ShadowTurnDelaySeconds = 0.3f;  // the camera only reacts this long after the second shadow sets off the other way
         private const float SearchStartDelaySeconds = 0.5f; // beat after the second dash before the camera starts looking around
         private const float SearchSettleSeconds = 0.2f;
-        private const float FormingPlaceholderSeconds = 0.6f;
+        // Death forms on the altar: souls gather, the two shadows collide, then his body stitches in from the feet up
+        private const float GatherSeconds = 0.45f;
+        private const float ConvergeSeconds = 0.25f;
+        private const float StitchSeconds = 0.4f;
+        private const float FormingSeconds = GatherSeconds + ConvergeSeconds + StitchSeconds;
+        private const int GatherSoulCount = 10;
+        private const float GatherRadius = 7f;
+        private const float ConvergeStartOffset = 9f;
+        private static readonly Color32 SeamColor = new Color32(206, 160, 255, 235);
         private const float FreezeFrameSeconds = 2f;
         private const float ScreamFreezeFraction = 0.55f;   // widest cloak flare, about frame 25 of the 46-frame scream
         private const float CrashZoomSeconds = 0.12f;
@@ -140,6 +148,10 @@ namespace DeadCells.BossDeath
         private readonly RectTransform[] _subRules = new RectTransform[2];
         private float _subRuleLength;
         private Camera _camera;
+        private readonly List<PooledVfx> _gatherSouls = new List<PooledVfx>(GatherSoulCount);
+        private readonly List<GameObject> _formingObjects = new List<GameObject>(4);
+        private Sprite _formingSquare;
+        private SpriteRenderer _maskedBody;
         private Vector2 _camPos;
         private float _camOrtho;
         private float _leanRoll;
@@ -277,6 +289,7 @@ namespace DeadCells.BossDeath
                 SetTitleCardAlpha(settings.BossTitleCanvasGroup, 0f);
                 SetCameraRoll(settings, 0f);
                 ReleaseNameOverlay();
+                ReleaseForming();
                 _trackActive = false;
                 BossEncounterController.ResetNonMenuHitStop(settings.HitStop);
 
@@ -440,11 +453,255 @@ namespace DeadCells.BossDeath
         // The camera track does the looking around; this beat just gives it the time.
         private async Awaitable RunSearchAsync(Settings settings, Vector2 bossSpot, float baseOrtho, CancellationToken ct)
         {
-            await WaitSkippableAsync(settings, SearchSeconds, ct, onStep: null);
+            await WaitSkippableAsync(settings, SearchSeconds - FormingSeconds, ct, onStep: null);
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            await RunFormingAsync(settings, bossSpot, ct);
+        }
+
+        private async Awaitable RunFormingAsync(Settings settings, Vector2 bossSpot, CancellationToken ct)
+        {
+            DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
+            SpriteRenderer body = ctx != null ? ctx.BossSpriteRenderer : null;
+            PositionBoss(settings, bossSpot, facing: -1);
+            Bounds bodyBounds = BodyBounds(body, bossSpot);
+            Vector2 core = bodyBounds.center;
+
+            // 1. Gather: souls get pulled in toward the altar from all round while the ground starts to shake
+            VfxDefinition soul = VfxConfig(settings)?.SoulShardVfx;
+            int spawned = 0;
+            PlaySfxClip(settings, settings.ShadowSwooshSfx, 0.35f);
+            await WaitSkippableAsync(
+                settings,
+                GatherSeconds,
+                ct,
+                p =>
+                {
+                    int due = Mathf.Min(GatherSoulCount, Mathf.CeilToInt(p / 0.6f * GatherSoulCount));
+                    while (spawned < due)
+                    {
+                        float angle = (spawned * 137.5f + 20f) * Mathf.Deg2Rad;
+                        Vector2 from = core + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle) * 0.6f) * GatherRadius;
+                        float travel = GatherSeconds + ConvergeSeconds - spawned * (GatherSeconds * 0.6f / GatherSoulCount);
+                        PooledVfx shard = PlayVfx(settings, soul, from);
+                        if (shard != null)
+                        {
+                            shard.SetLoop(true);
+                            shard.SetVelocity((core - from) / Mathf.Max(0.1f, travel));
+                            _gatherSouls.Add(shard);
+                        }
+
+                        spawned++;
+                    }
+
+                    settings.CameraFollow?.Shake(0.04f + 0.1f * p, 0.12f);
+                });
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            // 2. Converge: the two shadows from the chase dive in from either side and collide on the altar
+            SpriteRenderer fromLeft = SpawnShadowClone(settings.ShadowBackground, core + Vector2.left * ConvergeStartOffset);
+            SpriteRenderer fromRight = SpawnShadowClone(settings.ShadowForeground, core + Vector2.right * ConvergeStartOffset);
+            PlaySfxClip(settings, settings.ShadowSwooshSfx, 0.9f);
+            await WaitSkippableAsync(
+                settings,
+                ConvergeSeconds,
+                ct,
+                p =>
+                {
+                    float e = p * p * p; // accelerate into the hit
+                    MoveShadowClone(fromLeft, Vector2.Lerp(core + Vector2.left * ConvergeStartOffset, core, e), Mathf.Clamp01(p * 3f) * 0.9f);
+                    MoveShadowClone(fromRight, Vector2.Lerp(core + Vector2.right * ConvergeStartOffset, core, e), Mathf.Clamp01(p * 3f) * 0.9f);
+                });
+            ReleaseGatherSouls();
+            DestroyFormingObject(fromLeft);
+            DestroyFormingObject(fromRight);
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            // Impact: flash, a short world stop and a burst of wisps where they met
+            settings.ScreenFlashOverlay?.TryPulse(IntroArrivalFlashColor, 0.45f, 0.25f);
+            settings.HitStop?.Trigger(0.07f);
+            settings.CameraFollow?.Shake(0.3f, 0.25f);
+            PlayVfx(settings, VfxConfig(settings)?.SoulScatterVfx, core);
+
+            // 3. Stitch: his body is revealed from the feet up behind a glowing seam
+            SetBossVisible(settings, true);
+            ctx?.BurstCloakWisps(10);
+            BeginStitch(body, bodyBounds);
+            await WaitSkippableAsync(settings, StitchSeconds, ct, p => StepStitch(bodyBounds, 1f - (1f - p) * (1f - p)));
+            ReleaseForming();
+        }
+
+        private static Bounds BodyBounds(SpriteRenderer body, Vector2 fallback)
+        {
+            if (body == null || body.sprite == null)
+            {
+                return new Bounds(fallback + new Vector2(0f, 1.5f), new Vector3(3f, 4f, 0f));
+            }
+
+            // Read from the sprite rather than the renderer, which reports empty bounds while it is hidden
+            Bounds local = body.sprite.bounds;
+            Vector3 scale = body.transform.lossyScale;
+            return new Bounds(
+                body.transform.TransformPoint(local.center),
+                new Vector3(local.size.x * Mathf.Abs(scale.x), local.size.y * Mathf.Abs(scale.y), 0f));
+        }
+
+        private SpriteRenderer SpawnShadowClone(Transform shadow, Vector2 position)
+        {
+            if (shadow == null || !shadow.TryGetComponent(out SpriteRenderer source) || source.sprite == null)
+            {
+                return null;
+            }
+
+            var go = new GameObject("FormingShadow");
+            go.transform.SetPositionAndRotation(position, shadow.rotation);
+            go.transform.localScale = shadow.lossyScale;
+            var clone = go.AddComponent<SpriteRenderer>();
+            clone.sprite = source.sprite;
+            clone.flipX = source.flipX;
+            clone.sharedMaterial = source.sharedMaterial;
+            clone.sortingLayerID = source.sortingLayerID;
+            clone.sortingOrder = source.sortingOrder;
+            Color c = source.color;
+            c.a = 0f;
+            clone.color = c;
+            _formingObjects.Add(go);
+            return clone;
+        }
+
+        private static void MoveShadowClone(SpriteRenderer clone, Vector2 position, float alpha)
+        {
+            if (clone == null)
+            {
+                return;
+            }
+
+            clone.transform.position = new Vector3(position.x, position.y, clone.transform.position.z);
+            Color c = clone.color;
+            c.a = alpha;
+            clone.color = c;
+        }
+
+        // A sprite mask grows over the body from the feet up; a thin glowing seam rides its top edge.
+        private void BeginStitch(SpriteRenderer body, Bounds bounds)
+        {
+            if (body == null)
+            {
+                return;
+            }
+
+            if (_formingSquare == null)
+            {
+                _formingSquare = Sprite.Create(Texture2D.whiteTexture, new Rect(0f, 0f, 4f, 4f), new Vector2(0.5f, 0f), 4f);
+            }
+
+            var maskGo = new GameObject("FormingMask");
+            maskGo.transform.position = new Vector3(bounds.center.x, bounds.min.y, body.transform.position.z);
+            maskGo.transform.localScale = new Vector3(bounds.size.x * 1.2f, 0f, 1f);
+            maskGo.AddComponent<SpriteMask>().sprite = _formingSquare;
+            _formingObjects.Add(maskGo);
+
+            var seamGo = new GameObject("FormingSeam");
+            seamGo.transform.position = maskGo.transform.position;
+            seamGo.transform.localScale = new Vector3(bounds.size.x * 0.9f, 0.07f, 1f);
+            var seam = seamGo.AddComponent<SpriteRenderer>();
+            seam.sprite = _formingSquare;
+            seam.color = SeamColor;
+            seam.sortingLayerID = body.sortingLayerID;
+            seam.sortingOrder = body.sortingOrder + 1;
+            _formingObjects.Add(seamGo);
+
+            _maskedBody = body;
+            body.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
+        }
+
+        private void StepStitch(Bounds bounds, float progress)
+        {
+            if (_formingObjects.Count < 2)
+            {
+                return;
+            }
+
+            Transform mask = _formingObjects[_formingObjects.Count - 2].transform;
+            Transform seam = _formingObjects[_formingObjects.Count - 1].transform;
+            float height = bounds.size.y * progress;
+            mask.localScale = new Vector3(mask.localScale.x, height, 1f);
+            seam.position = new Vector3(seam.position.x, bounds.min.y + height, seam.position.z);
+            if (Application.isPlaying && UnityEngine.Random.value < 0.5f)
+            {
+                Sparks.Emit((Vector2)seam.position + new Vector2(UnityEngine.Random.Range(-0.4f, 0.4f) * bounds.size.x, 0f), 1, SparkBurst.Soul, default);
+            }
+        }
+
+        private void ReleaseGatherSouls()
+        {
+            foreach (PooledVfx shard in _gatherSouls)
+            {
+                if (shard != null)
+                {
+                    shard.StopAndRelease();
+                }
+            }
+
+            _gatherSouls.Clear();
+        }
+
+        private void DestroyFormingObject(Component part)
+        {
+            if (part != null)
+            {
+                _formingObjects.Remove(part.gameObject);
+                DestroyObject(part.gameObject);
+            }
+        }
+
+        // Safe to call any time: the skip path and the finally block both land here.
+        private void ReleaseForming()
+        {
+            ReleaseGatherSouls();
+            foreach (GameObject go in _formingObjects)
+            {
+                DestroyObject(go);
+            }
+
+            _formingObjects.Clear();
+            DestroyObject(_formingSquare);
+            _formingSquare = null;
+            if (_maskedBody != null)
+            {
+                _maskedBody.maskInteraction = SpriteMaskInteraction.None;
+                _maskedBody = null;
+            }
+        }
+
+        private static void DestroyObject(UnityEngine.Object target)
+        {
+            if (target == null)
+            {
+                return;
+            }
+
+            if (Application.isPlaying)
+            {
+                UnityEngine.Object.Destroy(target);
+            }
+            else
+            {
+                UnityEngine.Object.DestroyImmediate(target);
+            }
         }
 
         private static float SearchSeconds =>
-            CameraTailSeconds + SearchStartDelaySeconds + SearchDartsSeconds + SearchSettleSeconds + FormingPlaceholderSeconds;
+            CameraTailSeconds + SearchStartDelaySeconds + SearchDartsSeconds + SearchSettleSeconds + FormingSeconds;
 
         private static float SearchDartsSeconds
         {
