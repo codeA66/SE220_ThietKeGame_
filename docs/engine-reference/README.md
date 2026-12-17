@@ -6,7 +6,7 @@ has a cutoff date** and game engines update frequently.
 
 ## Why This Exists
 
-Game engines across all 9 AGS v3 engine packs (`godot`, `unity`, `unreal`, `web`, `bevy`, `love2d-defold`, `gamemaker`, `custom`, `ugc`) ship updates after LLM training cutoffs. Without pinned reference files, agents suggest deprecated or non-compiling APIs.
+Game engines across all 9 AGS engine packs (`godot`, `unity`, `unreal`, `web`, `bevy`, `love2d-defold`, `gamemaker`, `custom`, `ugc`) ship updates after LLM training cutoffs. Without pinned reference files, agents suggest deprecated or non-compiling APIs.
 
 ## Structure
 
