@@ -37,13 +37,20 @@ namespace DeadCells.BossDeath
         private const float SyncStepFallbackSeconds = 0.1f;
         private const float DefaultBaseOrthoSize = 7.0f;
         private const float CutSmoothTime = 0.01f;
-        private const float BgTrackLagSeconds = 0.5f;
-        private const float FgTrackLagSeconds = 0.35f;
+        // Camera paths are authored from progress; the engine's smoothing is only a light filter on top of them.
+        private const float CameraPathSmoothSeconds = 0.03f;
+        private const float CameraStartFraction = 0.3f;   // the camera only starts moving this far into a pass: that is the lag
+        private const float CameraTailSeconds = 0.25f;    // the camera keeps arriving after the shadow is gone
+        private const float MaxLeanDegrees = 4f;
+        private const float LeanDegreesPerUnitSpeed = 0.12f;
+        private const float LeanFollow = 0.25f;
         private const float SearchSweepUnits = 4.5f;
+        private const float SearchLookHoldSeconds = 0.3f;
+        private const float SearchPanSeconds = 0.55f;
+        private const float SearchReturnSeconds = 0.45f;
         private const float FormingPlaceholderSeconds = 0.6f;
         private const float FreezeFrameSeconds = 1.4f;
         private const float FreezeAnimSpeed = 0.01f;
-        private const float IntroTiltDegrees = -3f;
 
         private static readonly Color IntroArrivalFlashColor = new Color32(176, 110, 255, 255);
 
@@ -100,6 +107,10 @@ namespace DeadCells.BossDeath
         private RectTransform _titleCard;
         private Vector2 _titleCardHome;
         private float _overlayWidth;
+        private Camera _camera;
+        private Vector2 _camPos;
+        private float _camOrtho;
+        private float _leanRoll;
         private float _skipHoldElapsed;
 
         public bool WasSkipped { get; private set; }
@@ -126,6 +137,10 @@ namespace DeadCells.BossDeath
 
             bool canceled = false;
             float baseOrtho = ResolveBaseOrthoSize(settings.CameraFollow);
+            _camera = settings.CameraFollow != null ? settings.CameraFollow.GetComponent<Camera>() : null;
+            _camPos = settings.CameraFollow != null ? (Vector2)settings.CameraFollow.transform.position : Vector2.zero;
+            _camOrtho = baseOrtho;
+            _leanRoll = 0f;
 
             try
             {
@@ -323,30 +338,39 @@ namespace DeadCells.BossDeath
             float pauseDur = Mathf.Max(0f, settings.ShadowPauseDurationSeconds);
             float fgDur = Mathf.Max(0.05f, settings.ShadowForegroundFlyDurationSeconds);
 
+            float ortho = baseOrtho * 0.85f;
+            float camY = floorY + 1.8f;
+            float camLeft = ClampCamX(settings, leftX, ortho);
+            float camRight = ClampCamX(settings, rightX, ortho);
+
             // Pass A: Distant phantom silhouette glides Left -> Right behind cathedral ruins
             SetShadowActive(settings.ShadowBackground, true);
             SetShadowActive(settings.ShadowForeground, false);
             PlaySfxClip(settings, settings.ShadowSwooshSfx, 0.55f);
 
+            // Hard cut to where he enters, then the camera sets off late and arrives after he is gone
+            Cut(settings, new Vector2(camLeft, camY), ortho);
+            float total = bgDur + CameraTailSeconds;
+            float lastP = 0f;
             await WaitSkippableAsync(
                 settings,
-                bgDur,
+                total,
                 ct,
-                progress =>
+                q =>
                 {
+                    float sp = Mathf.Clamp01(q * total / bgDur);
                     if (settings.ShadowBackground != null)
                     {
-                        float eased = progress * progress * (3f - 2f * progress);
+                        float eased = sp * sp * (3f - 2f * sp);
                         float x = Mathf.Lerp(leftX, rightX, eased);
-                        float y = bgY + Mathf.Sin(progress * Mathf.PI) * 0.65f;
+                        float y = bgY + Mathf.Sin(sp * Mathf.PI) * 0.65f;
                         settings.ShadowBackground.position = new Vector3(x, y, settings.ShadowBackground.position.z);
-                        SetShadowAlpha(settings.ShadowBackground, Mathf.Clamp01(Mathf.Sin(progress * Mathf.PI) * 1.85f) * 0.88f);
+                        SetShadowAlpha(settings.ShadowBackground, Mathf.Clamp01(Mathf.Sin(sp * Mathf.PI) * 1.85f) * 0.88f);
                     }
 
-                    // The camera tracks the phantom left to right and leans into the motion
-                    float sweep = progress * progress * (3f - 2f * progress);
-                    Frame(settings, new Vector2(Mathf.Lerp(leftX, rightX, sweep), floorY + 1.8f), BgTrackLagSeconds, baseOrtho * 0.85f);
-                    SetCameraRoll(settings, Mathf.Lerp(-IntroTiltDegrees, IntroTiltDegrees, sweep));
+                    float lag = Smooth(Mathf.Clamp01((q - CameraStartFraction) / (1f - CameraStartFraction)));
+                    PathShot(settings, new Vector2(Mathf.Lerp(camLeft, camRight, lag), camY), ortho, (q - lastP) * total);
+                    lastP = q;
                 });
 
             SetShadowActive(settings.ShadowBackground, false);
@@ -355,13 +379,8 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            // Suspense beat: brief dead silence while camera tightens onto the altar
-            settings.CameraFollow?.BeginFocusOverride(
-                bossSpot + new Vector2(0f, 0.4f),
-                smoothTime: 0.45f,
-                targetOrthoSize: baseOrtho * 0.96f,
-                bypassBounds: false);
-            await WaitSkippableAsync(settings, pauseDur, ct, onStep: null);
+            // Suspense beat: the camera holds where it ended while the lean settles, so pass B starts from here
+            await HoldAsync(settings, pauseDur, ct);
             if (WasSkipped)
             {
                 return;
@@ -378,27 +397,31 @@ namespace DeadCells.BossDeath
             PlaySfxClip(settings, settings.ShadowSwooshSfx, 0.85f);
             settings.CameraFollow?.Shake(0.16f, 0.22f);
 
+            total = fgDur + CameraTailSeconds;
+            lastP = 0f;
             try
             {
                 await WaitSkippableAsync(
                     settings,
-                    fgDur,
+                    total,
                     ct,
-                    progress =>
+                    q =>
                     {
+                        float sp = Mathf.Clamp01(q * total / fgDur);
                         if (settings.ShadowForeground != null)
                         {
-                            float eased = progress < 0.5f
-                                ? 4f * progress * progress * progress
-                                : 1f - Mathf.Pow(-2f * progress + 2f, 3f) * 0.5f;
+                            float eased = sp < 0.5f
+                                ? 4f * sp * sp * sp
+                                : 1f - Mathf.Pow(-2f * sp + 2f, 3f) * 0.5f;
                             float x = Mathf.Lerp(rightX, leftX, eased);
-                            float y = fgY - Mathf.Sin(progress * Mathf.PI) * 0.35f;
+                            float y = fgY - Mathf.Sin(sp * Mathf.PI) * 0.35f;
                             settings.ShadowForeground.position = new Vector3(x, y, settings.ShadowForeground.position.z);
-                            SetShadowAlpha(settings.ShadowForeground, Mathf.Clamp01(Mathf.Sin(progress * Mathf.PI) * 2.2f) * 0.94f);
-                            // Whip back right to left, leaning the other way
-                            Frame(settings, new Vector2(x, fgY + 1.4f), FgTrackLagSeconds, baseOrtho * 0.8f);
-                            SetCameraRoll(settings, Mathf.Lerp(IntroTiltDegrees, -IntroTiltDegrees, eased));
+                            SetShadowAlpha(settings.ShadowForeground, Mathf.Clamp01(Mathf.Sin(sp * Mathf.PI) * 2.2f) * 0.94f);
                         }
+
+                        float lag = Smooth(Mathf.Clamp01((q - CameraStartFraction) / (1f - CameraStartFraction)));
+                        PathShot(settings, new Vector2(Mathf.Lerp(camRight, camLeft, lag), camY), ortho, (q - lastP) * total);
+                        lastP = q;
                     });
             }
             finally
@@ -422,24 +445,92 @@ namespace DeadCells.BossDeath
             Vector2 altar = bossSpot + new Vector2(0f, 0.4f);
             float ortho = baseOrtho * 0.95f;
 
-            Frame(settings, altar + Vector2.left * SearchSweepUnits, 0.28f, ortho);
-            await WaitSkippableAsync(settings, 0.55f, ct, p => SetCameraRoll(settings, Mathf.Lerp(IntroTiltDegrees, -IntroTiltDegrees, p)));
+            // Still looking where he vanished, sweep across to the other side, hold, then come back to the empty altar
+            await PanAsync(settings, new Vector2(_camPos.x, altar.y), ortho, SearchLookHoldSeconds, ct);
             if (WasSkipped)
             {
                 return;
             }
 
-            Frame(settings, altar + Vector2.right * SearchSweepUnits, 0.28f, ortho);
-            await WaitSkippableAsync(settings, 0.7f, ct, p => SetCameraRoll(settings, Mathf.Lerp(-IntroTiltDegrees, IntroTiltDegrees, p)));
+            await PanAsync(settings, new Vector2(altar.x + SearchSweepUnits, altar.y), ortho, SearchPanSeconds, ct);
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            await HoldAsync(settings, SearchLookHoldSeconds, ct);
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            await PanAsync(settings, altar, ortho, SearchReturnSeconds, ct);
             if (WasSkipped)
             {
                 return;
             }
 
             // Placeholder hold on the empty altar: Death's forming effect goes here later
-            Frame(settings, altar, 0.3f, ortho);
-            await WaitSkippableAsync(settings, FormingPlaceholderSeconds, ct, p => SetCameraRoll(settings, Mathf.Lerp(IntroTiltDegrees, 0f, p)));
+            await HoldAsync(settings, FormingPlaceholderSeconds, ct);
         }
+
+        private async Awaitable PanAsync(Settings settings, Vector2 to, float toOrtho, float seconds, CancellationToken ct)
+        {
+            Vector2 from = _camPos;
+            float fromOrtho = _camOrtho;
+            float lastP = 0f;
+            await WaitSkippableAsync(
+                settings,
+                seconds,
+                ct,
+                p =>
+                {
+                    float e = Smooth(p);
+                    PathShot(settings, Vector2.Lerp(from, to, e), Mathf.Lerp(fromOrtho, toOrtho, e), (p - lastP) * seconds);
+                    lastP = p;
+                });
+        }
+
+        private Awaitable HoldAsync(Settings settings, float seconds, CancellationToken ct) =>
+            PanAsync(settings, _camPos, _camOrtho, seconds, ct);
+
+        // Hard cut: the camera lands on the shot immediately and no lean is generated by the jump.
+        private void Cut(Settings settings, Vector2 pos, float ortho)
+        {
+            pos.x = ClampCamX(settings, pos.x, ortho);
+            _camPos = pos;
+            _camOrtho = ortho;
+            settings.CameraFollow?.BeginFocusOverride(pos, CutSmoothTime, ortho, bypassBounds: true);
+        }
+
+        // One authored step of a camera move. Bounds are clamped here, so the path never freezes against the engine's clamp,
+        // and the lean comes from the camera's own horizontal speed so it settles by itself when the camera stops.
+        private void PathShot(Settings settings, Vector2 pos, float ortho, float dt)
+        {
+            pos.x = ClampCamX(settings, pos.x, ortho);
+            float vx = dt > 0f ? (pos.x - _camPos.x) / dt : 0f;
+            _camPos = pos;
+            _camOrtho = ortho;
+            float target = Mathf.Clamp(-vx * LeanDegreesPerUnitSpeed, -MaxLeanDegrees, MaxLeanDegrees);
+            _leanRoll = Mathf.Lerp(_leanRoll, target, LeanFollow);
+            SetCameraRoll(settings, _leanRoll);
+            settings.CameraFollow?.BeginFocusOverride(pos, CameraPathSmoothSeconds, ortho, bypassBounds: true);
+        }
+
+        private float ClampCamX(Settings settings, float x, float ortho)
+        {
+            if (settings.Bounds == null || _camera == null)
+            {
+                return x;
+            }
+
+            float halfWidth = ortho * _camera.aspect;
+            float min = settings.Bounds.ArenaLeftX + halfWidth;
+            float max = settings.Bounds.ArenaRightX - halfWidth;
+            return min <= max ? Mathf.Clamp(x, min, max) : (settings.Bounds.ArenaLeftX + settings.Bounds.ArenaRightX) * 0.5f;
+        }
+
+        private static float Smooth(float t) => t * t * (3f - 2f * t);
 
         private async Awaitable RunBossAppearAsync(Settings settings, Vector2 bossSpot, float baseOrtho, CancellationToken ct)
         {
