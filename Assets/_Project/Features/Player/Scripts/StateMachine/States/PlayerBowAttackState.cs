@@ -94,7 +94,14 @@ namespace DeadCells.Player.StateMachine.States
             if (_timer < _shot.ChargeTime)
                 return;
 
-            if (!Ctx.Bow.TryFire(Ctx.Position, Ctx.FacingDirection, _crouching, _shot))
+            if (!Ctx.Bow.CanShoot)
+            {
+                FinishAttack();
+                return;
+            }
+
+            bool isCritical = Ctx.ConsumePerfectDodgeCritBuff();
+            if (!Ctx.Bow.TryFire(Ctx.Position, Ctx.FacingDirection, _crouching, _shot, isCritical))
             {
                 FinishAttack();
                 return;
