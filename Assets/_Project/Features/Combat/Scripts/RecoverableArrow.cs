@@ -71,11 +71,11 @@ namespace DeadCells.Combat
         }
 
         public void Launch(Vector2 origin, int direction, BowWeaponData data, int damage,
-            LayerMask targets, LayerMask ground, GameObject owner, bool heavy = false) =>
-            Launch(origin, Vector2.right * direction, data, damage, targets, ground, owner, heavy);
+            LayerMask targets, LayerMask ground, GameObject owner, bool heavy = false, bool isCritical = false) =>
+            Launch(origin, Vector2.right * direction, data, damage, targets, ground, owner, heavy, isCritical);
 
         public void Launch(Vector2 origin, Vector2 direction, BowWeaponData data, int damage,
-            LayerMask targets, LayerMask ground, GameObject owner, bool heavy = false)
+            LayerMask targets, LayerMask ground, GameObject owner, bool heavy = false, bool isCritical = false)
         {
             Vector2 dir = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.right;
             int hitDirection = dir.x >= 0f ? 1 : -1;
@@ -94,14 +94,14 @@ namespace DeadCells.Combat
             _targetFilter = new ContactFilter2D { useTriggers = true };
             _targetFilter.SetLayerMask(targets);
 
-            _damage = new DamageInfo(damage, hitDirection, 0f, 0f, false, owner, isProjectile: true);
+            _damage = new DamageInfo(damage, hitDirection, 0f, 0f, isCritical, owner, isProjectile: true);
             _velocity = dir * data.ProjectileSpeed;
             _remainingLifetime = data.FlightLifetime;
             _embeddedLifetime = data.EmbeddedLifetime;
             _phase = Phase.Flying;
             _isHeavy = heavy;
             _trail.Clear();
-            if (heavy)
+            if (heavy || isCritical)
                 _trail.SetStyle(HeavyTrailHead, HeavyTrailTail, 3.5f * Px);
             else
                 _trail.SetStyle(TrailHead, TrailTail, 2f * Px);
