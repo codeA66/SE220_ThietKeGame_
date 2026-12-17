@@ -14,7 +14,7 @@
     },
     {
       "id": "start_sword_impact_t1",
-      "base_damage": 31.33,
+      "base_damage": 26.67,
       "attack_rate": 2.15,
       "additive_bonus": 0.0,
       "mult_bonus": 1.0,
@@ -32,7 +32,7 @@
     },
     {
       "id": "start_bow_shortstring_t1",
-      "base_damage": 35.1,
+      "base_damage": 32.4,
       "attack_rate": 2.75,
       "additive_bonus": 0.0,
       "mult_bonus": 1.0,

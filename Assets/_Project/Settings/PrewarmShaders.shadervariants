@@ -100,6 +100,17 @@ ShaderVariantCollection:
       variants:
       - keywords: 
         passType: 0
+  - first: {fileID: 4800000, guid: e260cfa7296ee7642b167f1eb5be5023, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 13
+      - keywords: INSTANCING_ON
+        passType: 13
+      - keywords: INSTANCING_ON USE_SHAPE_LIGHT_TYPE_0
+        passType: 13
+      - keywords: USE_SHAPE_LIGHT_TYPE_0
+        passType: 13
   - first: {fileID: 4800000, guid: 8c50cc577f744fb45ad40b053224599c, type: 3}
     second:
       variants:
