@@ -78,9 +78,9 @@ namespace DeadCells.BossDeath
         private const float BindingChainScale = 0.65f;          // thinner than the in-fight grab chain
         private const float FreezeFrameSeconds = 2f;
         private const float ScreamFreezeFraction = 0.55f;   // widest cloak flare, about frame 25 of the 46-frame scream
-        private const float CrashZoomSeconds = 0.12f;
-        private const float FreezeRunUpZoom = 0.6f;
-        private const float FreezeZoom = 0.38f;
+        private const float ScreamWindupFraction = 0.37f;   // crouched wind-up runs to about frame 17, then the scream bursts open
+        private const float FreezeRunUpZoom = 0.6f;         // where the chain pull lands by the end of the wind-up
+        private const float FreezeZoom = 0.28f;             // the punch-in between the scream opening and the freeze
         private const float FreezePullBackZoom = 0.5f;
         // The scream frames use a centre pivot with padded canvases; in the held pose his head sits ~17% of the sprite height above centre
         private const float FreezeFaceHeightFraction = 0.17f;
@@ -1169,7 +1169,7 @@ namespace DeadCells.BossDeath
             return Mathf.Clamp(m, -cap, cap);
         }
 
-        private async Awaitable PanAsync(Settings settings, Vector2 to, float toOrtho, float seconds, CancellationToken ct, bool easeIn = false)
+        private async Awaitable PanAsync(Settings settings, Vector2 to, float toOrtho, float seconds, CancellationToken ct, bool easeIn = false, bool easeOut = false)
         {
             Vector2 from = _camPos;
             float fromOrtho = _camOrtho;
@@ -1180,7 +1180,7 @@ namespace DeadCells.BossDeath
                 ct,
                 p =>
                 {
-                    float e = easeIn ? p * p * p : Smooth(p);
+                    float e = easeIn ? p * p * p : easeOut ? 1f - (1f - p) * (1f - p) * (1f - p) : Smooth(p);
                     PathShot(settings, Vector2.Lerp(from, to, e), Mathf.Lerp(fromOrtho, toOrtho, e), (p - lastP) * seconds);
                     lastP = p;
                 });
@@ -1245,23 +1245,27 @@ namespace DeadCells.BossDeath
             PlayIntroSfx(settings);
             StartMusicOnce(settings, skipIntro: false);
 
-            // Push in from where the track left the camera while the scream builds, then crash-zoom onto his face
+            // The chains reel the camera in while he crouches into the wind-up, then it punches in closer as the scream
+            // bursts open and lands on his face right at the freeze
             _trackActive = false;
             Vector2 face = FaceOf(body, bossSpot);
-            float runUp = (ctx != null && ctx.Animator != null ? ctx.Animator.CurrentClipDurationSeconds : 1.5f) * ScreamFreezeFraction;
+            float clip = ctx != null && ctx.Animator != null ? ctx.Animator.CurrentClipDurationSeconds : 1.5f;
+            float windup = clip * ScreamWindupFraction;
+            float burst = clip * (ScreamFreezeFraction - ScreamWindupFraction);
             if (_bindingChains.Count > 0)
             {
                 settings.CameraFollow?.Shake(0.22f, 0.2f);
                 ctx?.PlaySfx(ctx.Data != null && ctx.Data.Audio != null ? ctx.Data.Audio.ChainGrabSfx : null, 0.5f);
             }
 
-            await PanAsync(settings, face, baseOrtho * FreezeRunUpZoom, Mathf.Max(0.05f, runUp - CrashZoomSeconds), ct, easeIn: true);
+            await PanAsync(settings, face, baseOrtho * FreezeRunUpZoom, Mathf.Max(0.05f, windup), ct, easeIn: true);
             if (WasSkipped)
             {
                 return;
             }
 
-            await PanAsync(settings, FaceOf(body, bossSpot), baseOrtho * FreezeZoom, CrashZoomSeconds, ct, easeIn: true);
+            settings.CameraFollow?.Shake(0.3f, 0.25f);
+            await PanAsync(settings, FaceOf(body, bossSpot), baseOrtho * FreezeZoom, Mathf.Max(0.05f, burst), ct, easeOut: true);
             if (WasSkipped)
             {
                 return;
