@@ -69,38 +69,10 @@ namespace DeadCells.BossDeath
         private const float PlungeStagger = 0.18f;     // the second shadow follows the first down
         private const float BogPivotHeight = 3.125f;   // the pool sits at the bottom of a centre-pivot canvas (same offset the sweep uses)
         private const float BogSurfaceHeight = 0.45f;  // top of the ooze above the floor: everything below is clipped
-        private const float ChainLinkSizeFraction = 0.03f;   // link height as a share of screen height
-        private const float ChainLinkAspect = 14f / 8f;
-        private const float ChainLinkStep = 0.72f;           // links overlap so they read as interlocked
-        private const int BindingChainCount = 10;
-
-        // Pixel chain links drawn in code: a face-on ring and a side-on bar, alternated. X outline, H highlight, B body, D shade.
-        private static readonly string[] FaceLinkPixels =
-        {
-            "..XXXXXXXXXX..",
-            ".XHHHHHHHHHHX.",
-            "XHB........BHX",
-            "XB..........BX",
-            "XB..........BX",
-            "XDB........BDX",
-            ".XDDDDDDDDDDX.",
-            "..XXXXXXXXXX..",
-        };
-
-        private static readonly string[] SideLinkPixels =
-        {
-            "..............",
-            "..............",
-            ".XXXXXXXXXXXX.",
-            "XHHHHHHHHHHHHX",
-            "XBBBBBBBBBBBBX",
-            ".XDDDDDDDDDDX.",
-            "..............",
-            "..............",
-        };
-
-        private static Sprite[] s_chainLinks;
-        private const float ChainSnapFraction = 0.03f;  // share of the freeze spent yanking taut before the chains break
+        private const int BindingChainCount = 8;
+        private const float BindingChainSpeed = 45f;      // units per second, faster than the in-fight grab so they land during the rise
+        private const float BindingChainFirstDelay = 0.35f;   // wait until his chest is above the bog
+        private const float BindingChainStagger = 0.05f;
         private const float FreezeFrameSeconds = 2f;
         private const float ScreamFreezeFraction = 0.55f;   // widest cloak flare, about frame 25 of the 46-frame scream
         private const float CrashZoomSeconds = 0.12f;
@@ -192,32 +164,9 @@ namespace DeadCells.BossDeath
         private Vector3 _risingBodyHome;
         private bool _risingIsChild;
 
-        private sealed class ChainArm
-        {
-            public RectTransform Row;
-            public Vector2 End;
-            public Vector2 Out;
-            public float Reach;
-            public float Start;
-            public float Duration;
-            public float Weight;
-            public bool Landed;
-            public readonly List<Image> Links = new List<Image>(24);
-        }
-
-        private struct FlyingLink
-        {
-            public Image Link;
-            public Vector2 Start;
-            public Vector2 Velocity;
-            public float Spin;
-        }
-
-        private readonly List<ChainArm> _chainArms = new List<ChainArm>(4);
-        private readonly List<FlyingLink> _flyingLinks = new List<FlyingLink>(96);
-        private GameObject _chainOverlay;
-        private float _chainOverlayHeight;
-        private bool _chainsSnapped;
+        private readonly List<DeathChainEntity> _bindingChains = new List<DeathChainEntity>(BindingChainCount);
+        private readonly List<GameObject> _chainAnchors = new List<GameObject>(BindingChainCount);
+        private int _chainsGrabbed;
         private Vector2 _camPos;
         private float _camOrtho;
         private float _leanRoll;
@@ -355,7 +304,7 @@ namespace DeadCells.BossDeath
                 SetTitleCardAlpha(settings.BossTitleCanvasGroup, 0f);
                 SetCameraRoll(settings, 0f);
                 ReleaseNameOverlay();
-                ReleaseChainOverlay(settings);
+                ReleaseBindingChains(settings);
                 ReleaseForming();
                 _trackActive = false;
                 BossEncounterController.ResetNonMenuHitStop(settings.HitStop);
@@ -623,11 +572,11 @@ namespace DeadCells.BossDeath
             settings.HitStop?.Trigger(0.07f);
             settings.CameraFollow?.Shake(0.3f, 0.25f);
             SetBog(1.6f, 1f);
-            BuildChainOverlay(settings);
 
             // 3. Rise: he slides up out of the ooze, clipped at its surface, as the bog drains away under him
             SetBossVisible(settings, true);
             MaskRenderer(body);
+            LaunchBindingChains(settings, new Vector2(bossSpot.x, bodyBounds.center.y));
             float depth = bodyBounds.max.y - surfaceY + 0.3f;
             BeginRise(settings, body, depth);
             bool broke = false;
@@ -651,7 +600,6 @@ namespace DeadCells.BossDeath
                     }
 
                     SetBog(1.6f, 1f - Mathf.Clamp01((p - 0.7f) / 0.3f));
-                    AnimateChainsIn(settings, p);
                     settings.CameraFollow?.Shake(0.06f, 0.1f);
                 });
             ReleaseForming();
@@ -776,264 +724,105 @@ namespace DeadCells.BossDeath
             }
         }
 
-        private void BuildChainOverlay(Settings settings)
+        // Death's own rotting chains shoot out of him in every direction and their hands grab the arena's walls,
+        // ceiling and floor, tethering him in place. Anchors are where each ray from his chest meets the arena edge.
+        private void LaunchBindingChains(Settings settings, Vector2 chest)
         {
-            ReleaseChainOverlay(settings);
-            CanvasGroup titleGroup = settings.BossTitleCanvasGroup;
-            var host = titleGroup != null ? titleGroup.transform.parent as RectTransform : null;
-            if (host == null)
+            ReleaseBindingChains(settings);
+            DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
+            if (ctx == null || settings.Bounds == null)
             {
                 return;
             }
 
-            float width = Mathf.Max(1f, host.rect.width);
-            float height = Mathf.Max(1f, host.rect.height);
-            _chainOverlayHeight = height;
-            _chainOverlay = new GameObject("IntroChainOverlay", typeof(RectTransform));
-            var root = (RectTransform)_chainOverlay.transform;
-            root.SetParent(host, false);
-            Stretch(root);
-            root.SetSiblingIndex(titleGroup.transform.GetSiblingIndex());
-
-            // Chains shoot in from all round the screen edge, each from its own spot and angle, and bite in close around
-            // Death. Spots are spread evenly round the edge with jitter so they cover every side without lining up.
-            var center = new Vector2(0f, -0.05f * height);
-            float ringW = width * 1.1f;   // just outside the screen, so every chain enters from off-frame
-            float ringH = height * 1.1f;
-            float perimeter = 2f * (ringW + ringH);
-            float offset = UnityEngine.Random.value;
-            var order = new List<int>(BindingChainCount);
+            ArenaExtents(settings, chest, out float floorY, out float ceilingY, out float leftX, out float rightX);
+            var arena = Rect.MinMaxRect(leftX, floorY, rightX, ceilingY);
+            float turn = UnityEngine.Random.value * 360f;
             for (int i = 0; i < BindingChainCount; i++)
             {
-                order.Insert(UnityEngine.Random.Range(0, order.Count + 1), i);
-            }
+                float angle = (turn + (i + UnityEngine.Random.Range(-0.3f, 0.3f)) * 360f / BindingChainCount) * Mathf.Deg2Rad;
+                var dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                var anchor = new GameObject("IntroChainAnchor");
+                anchor.transform.position = RayToRectEdge(chest, dir, arena);
+                _chainAnchors.Add(anchor);
 
-            for (int i = 0; i < BindingChainCount; i++)
-            {
-                float along = ((i + offset + UnityEngine.Random.Range(-0.3f, 0.3f)) / BindingChainCount % 1f + 1f) % 1f * perimeter;
-                Vector2 edge = PerimeterPoint(along, ringW, ringH);
-                Vector2 toEdge = (edge - center).normalized;
-                Vector2 bite = center + toEdge * (height * UnityEngine.Random.Range(0.1f, 0.24f)) + UnityEngine.Random.insideUnitCircle * height * 0.04f;
-                float slot = order[i] / (float)BindingChainCount;
-                AddBindingChain(
-                    root,
-                    bite,
-                    edge,
-                    height * ChainLinkSizeFraction * UnityEngine.Random.Range(0.75f, 1.35f),
-                    start: 0.05f + slot * 0.7f + UnityEngine.Random.Range(-0.03f, 0.03f),
-                    duration: UnityEngine.Random.Range(0.07f, 0.14f),
-                    shade: UnityEngine.Random.Range(0.7f, 1f),
-                    width);
-            }
-        }
-
-        // A point that many units clockwise round a rectangle centred on the origin, starting at the top-left corner.
-        private static Vector2 PerimeterPoint(float along, float width, float height)
-        {
-            float hw = width * 0.5f;
-            float hh = height * 0.5f;
-            if (along < width)
-            {
-                return new Vector2(-hw + along, hh);
-            }
-
-            along -= width;
-            if (along < height)
-            {
-                return new Vector2(hw, hh - along);
-            }
-
-            along -= height;
-            if (along < width)
-            {
-                return new Vector2(hw - along, -hh);
-            }
-
-            along -= width;
-            return new Vector2(-hw, -hh + Mathf.Min(along, height));
-        }
-
-        private void AddBindingChain(RectTransform root, Vector2 bite, Vector2 edge, float linkSize, float start, float duration, float shade, float screenWidth)
-        {
-            Sprite[] links = ChainLinkSprites();
-            Vector2 delta = edge - bite;
-            var arm = new ChainArm
-            {
-                End = bite,
-                Out = delta.normalized,
-                Reach = delta.magnitude + screenWidth * 0.1f,
-                Start = start,
-                Duration = duration,
-                Weight = linkSize / (_chainOverlayHeight * ChainLinkSizeFraction),
-            };
-
-            var rowGo = new GameObject("BindingChain", typeof(RectTransform));
-            arm.Row = (RectTransform)rowGo.transform;
-            arm.Row.SetParent(root, false);
-            arm.Row.anchorMin = arm.Row.anchorMax = new Vector2(0.5f, 0.5f);
-            arm.Row.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(arm.Out.y, arm.Out.x) * Mathf.Rad2Deg);
-
-            // Laid from the biting end outward, long enough to run off screen; the first link is a little bigger, like a hook
-            float spacing = linkSize * ChainLinkAspect * ChainLinkStep;
-            int count = Mathf.CeilToInt(arm.Reach / spacing) + 1;
-            int phase = UnityEngine.Random.Range(0, links.Length);
-            var tint = new Color(shade, shade * 0.95f, Mathf.Min(1f, shade * 1.05f), 1f);
-            for (int i = 0; i < count; i++)
-            {
-                var link = new GameObject("Link", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-                var linkRect = (RectTransform)link.transform;
-                linkRect.SetParent(arm.Row, false);
-                float size = i == 0 ? linkSize * 1.35f : linkSize;
-                linkRect.sizeDelta = new Vector2(size * ChainLinkAspect, size);
-                linkRect.anchoredPosition = new Vector2(i * spacing, 0f);
-                link.sprite = links[(i + phase) % links.Length];
-                link.color = tint;
-                link.raycastTarget = false;
-                arm.Links.Add(link);
-            }
-
-            arm.Row.anchoredPosition = arm.End + arm.Out * arm.Reach;
-            _chainArms.Add(arm);
-        }
-
-        private static Sprite[] ChainLinkSprites()
-        {
-            if (s_chainLinks == null || s_chainLinks[0] == null)
-            {
-                s_chainLinks = new[] { PixelSprite(FaceLinkPixels), PixelSprite(SideLinkPixels) };
-            }
-
-            return s_chainLinks;
-        }
-
-        private static Sprite PixelSprite(string[] rows)
-        {
-            int h = rows.Length;
-            int w = rows[0].Length;
-            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            var outline = new Color32(20, 12, 30, 255);
-            var light = new Color32(196, 170, 240, 255);
-            var bodyTone = new Color32(110, 92, 140, 255);
-            var shade = new Color32(58, 46, 80, 255);
-            for (int y = 0; y < h; y++)
-            {
-                string row = rows[h - 1 - y]; // strings run top to bottom, textures bottom to top
-                for (int x = 0; x < w; x++)
+                DeathChainEntity chain = ctx.SpawnChain(
+                    chest,
+                    anchor.transform,
+                    0.75f,
+                    (c, at) => OnBindingChainGrabbed(settings),
+                    grabSfx: ctx.Data != null && ctx.Data.Audio != null ? ctx.Data.Audio.ChainHookSfx : null,
+                    playLoopSfx: false);
+                if (chain == null)
                 {
-                    Color32 c = row[x] switch
-                    {
-                        'X' => outline,
-                        'H' => light,
-                        'B' => bodyTone,
-                        'D' => shade,
-                        _ => new Color32(0, 0, 0, 0),
-                    };
-                    tex.SetPixel(x, y, c);
+                    continue;
                 }
-            }
 
-            tex.Apply(false, true);
-            return Sprite.Create(tex, new Rect(0f, 0f, w, h), new Vector2(0.5f, 0.5f), 8f);
+                chain.HonorTargetInvulnerability = false;
+                chain.EnablePassThroughHomingCutoff = false;
+                chain.SetSpeedOverride(BindingChainSpeed * UnityEngine.Random.Range(0.85f, 1.15f));
+                chain.SetLaunchDelay(BindingChainFirstDelay + i * BindingChainStagger + UnityEngine.Random.Range(0f, 0.04f));
+                _bindingChains.Add(chain);
+            }
         }
 
-        // The chains slam in at their own moments during the rise; each landing jolts the camera by its weight,
-        // every other one clanks, and the edges darken as more of them bite.
-        private void AnimateChainsIn(Settings settings, float progress)
+        private void OnBindingChainGrabbed(Settings settings)
         {
+            _chainsGrabbed++;
+            settings.CameraFollow?.Shake(0.14f, 0.12f);
             DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
-            int landed = 0;
-            foreach (ChainArm arm in _chainArms)
-            {
-                float k = Mathf.Clamp01((progress - arm.Start) / arm.Duration);
-                float e = 1f - Mathf.Pow(1f - k, 3f);
-                arm.Row.anchoredPosition = arm.End + arm.Out * ((1f - e) * arm.Reach);
-                if (!arm.Landed && k >= 1f)
-                {
-                    arm.Landed = true;
-                    settings.CameraFollow?.Shake(0.1f * arm.Weight, 0.12f);
-                    if (landed % 2 == 0)
-                    {
-                        ctx?.PlaySfx(ctx.Data != null && ctx.Data.Audio != null ? ctx.Data.Audio.ChainHookSfx : null, 0.35f + 0.2f * arm.Weight);
-                    }
-                }
-
-                if (arm.Landed)
-                {
-                    landed++;
-                }
-            }
-
             if (ctx != null && ctx.UltiEdgeVignette != null)
             {
-                ctx.UltiEdgeVignette.alpha = ctx.UltiEdgeVignetteMaxAlpha * 0.8f * landed / Mathf.Max(1, _chainArms.Count);
+                ctx.UltiEdgeVignette.alpha = ctx.UltiEdgeVignetteMaxAlpha * 0.8f * Mathf.Clamp01(_chainsGrabbed / (float)BindingChainCount);
             }
         }
 
-        // On the freeze the chains yank taut, then break: every link flies outward, spins and falls off screen.
-        private void AnimateChainSnap(Settings settings, float progress)
+        private static Vector2 RayToRectEdge(Vector2 from, Vector2 dir, Rect rect)
         {
-            if (_chainOverlay == null)
+            float tx = dir.x > 1e-4f ? (rect.xMax - from.x) / dir.x : dir.x < -1e-4f ? (rect.xMin - from.x) / dir.x : float.MaxValue;
+            float ty = dir.y > 1e-4f ? (rect.yMax - from.y) / dir.y : dir.y < -1e-4f ? (rect.yMin - from.y) / dir.y : float.MaxValue;
+            return from + dir * Mathf.Max(0.5f, Mathf.Min(tx, ty));
+        }
+
+        // He roars and tears free: every chain lets go at once with a burst where its hand was.
+        private void BreakBindingChains(Settings settings)
+        {
+            if (_bindingChains.Count == 0)
             {
                 return;
             }
 
-            if (progress < ChainSnapFraction)
+            DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
+            foreach (GameObject anchor in _chainAnchors)
             {
-                float pull = progress / ChainSnapFraction;
-                foreach (ChainArm arm in _chainArms)
+                if (anchor != null)
                 {
-                    arm.Row.anchoredPosition = arm.End + arm.Out * (_chainOverlayHeight * 0.02f * pull);
+                    PlayVfx(settings, VfxConfig(settings)?.ChainGrabVfx, anchor.transform.position);
                 }
-
-                return;
             }
 
-            var root = (RectTransform)_chainOverlay.transform;
-            if (!_chainsSnapped)
-            {
-                _chainsSnapped = true;
-                foreach (ChainArm arm in _chainArms)
-                {
-                    foreach (Image link in arm.Links)
-                    {
-                        link.rectTransform.SetParent(root, true);
-                        Vector2 start = link.rectTransform.anchoredPosition;
-                        Vector2 outward = start.sqrMagnitude > 1f ? start.normalized : Vector2.up;
-                        _flyingLinks.Add(new FlyingLink
-                        {
-                            Link = link,
-                            Start = start,
-                            Velocity = (outward * UnityEngine.Random.Range(0.3f, 0.8f) + UnityEngine.Random.insideUnitCircle * 0.25f) * _chainOverlayHeight,
-                            Spin = UnityEngine.Random.Range(-540f, 540f),
-                        });
-                    }
-                }
-
-                DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
-                ctx?.PlaySfx(ctx.Data != null && ctx.Data.Audio != null ? ctx.Data.Audio.ChainGrabSfx : null, 0.7f);
-                settings.CameraFollow?.Shake(0.35f, 0.25f);
-            }
-
-            float t = (progress - ChainSnapFraction) * FreezeFrameSeconds;
-            float gravity = -2.5f * _chainOverlayHeight;
-            float fade = 1f - Mathf.Clamp01(t / 0.6f);
-            foreach (FlyingLink fly in _flyingLinks)
-            {
-                fly.Link.rectTransform.anchoredPosition = fly.Start + fly.Velocity * t + new Vector2(0f, 0.5f * gravity * t * t);
-                fly.Link.rectTransform.localRotation = Quaternion.Euler(0f, 0f, fly.Spin * t);
-                Color c = fly.Link.color;
-                c.a = fade;
-                fly.Link.color = c;
-            }
+            ctx?.PlaySfx(ctx.Data != null && ctx.Data.Audio != null ? ctx.Data.Audio.ChainGrabSfx : null, 0.8f);
+            ReleaseBindingChains(settings);
         }
 
-        private void ReleaseChainOverlay(Settings settings)
+        private void ReleaseBindingChains(Settings settings)
         {
-            DestroyObject(_chainOverlay);
-            _chainOverlay = null;
-            _chainArms.Clear();
-            _flyingLinks.Clear();
-            _chainsSnapped = false;
+            foreach (DeathChainEntity chain in _bindingChains)
+            {
+                if (chain != null)
+                {
+                    chain.DisposeChain();
+                }
+            }
+
+            _bindingChains.Clear();
+            foreach (GameObject anchor in _chainAnchors)
+            {
+                DestroyObject(anchor);
+            }
+
+            _chainAnchors.Clear();
+            _chainsGrabbed = 0;
             DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
             if (ctx != null && ctx.UltiEdgeVignette != null)
             {
@@ -1374,7 +1163,6 @@ namespace DeadCells.BossDeath
                 p =>
                 {
                     AnimateNameOverlay(p);
-                    AnimateChainSnap(settings, p);
                     if (!landed && p >= NameLandFraction)
                     {
                         landed = true;
@@ -1382,7 +1170,6 @@ namespace DeadCells.BossDeath
                     }
                 });
             ReleaseNameOverlay();
-            ReleaseChainOverlay(settings);
             if (WasSkipped)
             {
                 return; // the finally block clears the hit-stop
@@ -1390,6 +1177,7 @@ namespace DeadCells.BossDeath
 
             // Unfreeze: the scream plays out with a heavy shake and a slight pull back
             BossEncounterController.ResetNonMenuHitStop(settings.HitStop);
+            BreakBindingChains(settings);
             settings.CameraFollow?.Shake(0.4f, 0.4f);
             Frame(settings, _camPos, 0.5f, baseOrtho * FreezePullBackZoom);
         }
@@ -1449,10 +1237,15 @@ namespace DeadCells.BossDeath
             AddEdgeStrip(_band, top: true, height * 0.008f);
             AddEdgeStrip(_band, top: false, height * 0.008f);
 
-            Sprite[] links = ChainLinkSprites();
-            float linkSize = height * ChainLinkSizeFraction * 0.85f;
-            AddChainRow(_band, links, bandWidth, bandHeight * 0.5f + linkSize * 0.35f, linkSize, dir: 1f, speed: 0.5f);
-            AddChainRow(_band, links, bandWidth, -(bandHeight * 0.5f + linkSize * 0.35f), linkSize, dir: -1f, speed: 0.35f);
+            var links = settings.DeathBossController != null && settings.DeathBossController.Context != null && settings.DeathBossController.Context.ChainPrefab != null
+                ? settings.DeathBossController.Context.ChainPrefab.LinkSprites
+                : null;
+            if (links != null && links.Count > 0)
+            {
+                float linkSize = height * 0.032f;
+                AddChainRow(_band, links, bandWidth, bandHeight * 0.5f + linkSize * 0.4f, linkSize, dir: 1f, speed: 0.5f);
+                AddChainRow(_band, links, bandWidth, -(bandHeight * 0.5f + linkSize * 0.4f), linkSize, dir: -1f, speed: 0.35f);
+            }
 
             // Fonts and strings come from the scene's own title card so the Vietnamese subtitle keeps a font that renders it
             Text sceneTitle = titleGroup.transform.Find("TitleText") != null ? titleGroup.transform.Find("TitleText").GetComponent<Text>() : null;
@@ -1525,7 +1318,7 @@ namespace DeadCells.BossDeath
             row.anchorMin = row.anchorMax = new Vector2(0.5f, 0.5f);
             row.anchoredPosition = new Vector2(0f, y);
 
-            float spacing = linkSize * ChainLinkAspect * ChainLinkStep;
+            float spacing = linkSize * 0.8f;
             int pattern = links.Count;
             float period = spacing * pattern;
             int count = Mathf.CeilToInt((span + period * 2f) / spacing);
@@ -1534,10 +1327,11 @@ namespace DeadCells.BossDeath
                 var link = new GameObject("Link", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
                 link.transform.SetParent(row, false);
                 var linkRect = (RectTransform)link.transform;
-                linkRect.sizeDelta = new Vector2(linkSize * ChainLinkAspect, linkSize);
+                linkRect.sizeDelta = new Vector2(linkSize, linkSize);
                 linkRect.anchoredPosition = new Vector2((i - count / 2) * spacing, 0f);
                 link.sprite = links[i % pattern];
-                link.color = new Color(1f, 1f, 1f, 0.9f);
+                link.preserveAspect = true;
+                link.color = new Color(1f, 1f, 1f, 0.55f);
                 link.raycastTarget = false;
             }
 
