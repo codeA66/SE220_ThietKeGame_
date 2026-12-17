@@ -550,6 +550,10 @@ namespace DeadCells.BossDeath
             {
                 fromRight.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
             }
+
+            // Each dive ends with its tail fully under the surface, so nothing is cut off while still showing
+            leftEnd.y = SubmergedY(fromLeft, surfaceY, leftEnd.y);
+            rightEnd.y = SubmergedY(fromRight, surfaceY, rightEnd.y);
             MaskRenderer(fromLeft);
             MaskRenderer(fromRight);
             PlaySfxClip(settings, settings.ShadowSwooshSfx, 0.9f);
@@ -691,6 +695,9 @@ namespace DeadCells.BossDeath
             _formingObjects.Add(go);
             return clone;
         }
+
+        private static float SubmergedY(SpriteRenderer clone, float surfaceY, float fallback) =>
+            clone != null ? Mathf.Min(fallback, surfaceY - clone.bounds.extents.y - 0.3f) : fallback;
 
         private static void MoveShadowClone(SpriteRenderer clone, Vector2 position, float alpha)
         {
