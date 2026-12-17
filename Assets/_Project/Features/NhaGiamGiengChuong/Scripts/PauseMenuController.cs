@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using DeadCells.Combat;
 using DeadCells.Core;
 using DeadCells.Core.Audio;
@@ -6,6 +7,7 @@ using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.RunFlow;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -13,17 +15,28 @@ using UnityEngine.UI;
 namespace DeadCells.NhaGiamGiengChuong
 {
     /// <summary>
-    /// Standalone uGUI pause overlay controller triggered by Esc / Gamepad Start during Playing.
-    /// Rejects toggling during Intro, Ended, Reloading, or active ScrollUpgradeMenu selection,
-    /// freezes HitStop/timeScale while disabling PlayerInputReader, and auto-closes if the run ends.
+    /// Unified studio-grade uGUI pause overlay controller triggered by Esc / Gamepad Start during Playing.
+    /// Serves both Stage 1 (scene-wired PauseMenu) and Stage 2/RunSession (runtime overlay) with one
+    /// cohesive 1040x620 2-pane VaultA 9-slice obsidian/gold gothic card, live Audio Settings pane,
+    /// dynamic KBM/Gamepad keycap controls grid, Main Menu return, and MenuFocusGuard auto-pause.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PauseMenuController : MonoBehaviour
     {
-        private static readonly string[] AllowedSerifFallbacks = { "Georgia", "Palatino Linotype", "Cambria" };
+        private const string MainMenuSceneName = "MainMenu";
+        private const string MainMenuScenePath = "Assets/_Project/Scenes/MainMenu.unity";
+        private const int PauseCanvasSortingOrder = 120;
+        private const float CardWidth = 1040f;
+        private const float CardHeight = 620f;
+        private const float LeftPaneWidth = 340f;
+        private const float RightPaneWidth = 620f;
+
+        private static readonly Color ScrimColor = new Color32(8, 10, 15, 224);
+        private static readonly Color TabActivePlate = new Color32(52, 40, 26, 255);
+        private static readonly Color TabInactivePlate = new Color32(22, 18, 25, 255);
+        private static readonly Color TabHighlightPlate = new Color32(126, 94, 40, 255);
+
         private static bool s_sceneHookRegistered;
-        private static Font s_fallbackDisplayFont;
-        private static Font s_fallbackBodyFont;
 
         [SerializeField] private LevelRunController _run;
         [SerializeField] private PlayerController _player;
@@ -34,25 +47,46 @@ namespace DeadCells.NhaGiamGiengChuong
         [SerializeField] private Button _restartButton;
         [SerializeField] private Button _quitButton;
 
-        private static readonly Color Obsidian = new Color32(13, 10, 14, 255);
-        private static readonly Color Iron = new Color32(36, 30, 33, 255);
-        private static readonly Color Gold = new Color32(176, 138, 64, 255);
-        private static readonly Color BrightGold = new Color32(236, 190, 86, 255);
-        private static readonly Color Bone = new Color32(226, 212, 184, 255);
-        private static readonly Color Crimson = new Color32(150, 24, 32, 255);
+        private struct KeycapBindingEntry
+        {
+            public Func<string> KeyResolver;
+            public Text KeyText;
+            public RectTransform BadgeRect;
+        }
 
         private RunSession _runSession;
+        private Button _settingsButton;
         private Button _restartFullRunButton;
+        private Button _mainMenuButton;
+        private Button _controlsTabButton;
+        private Button _settingsTabButton;
+        private Image _controlsTabUnderline;
+        private Image _settingsTabUnderline;
+        private GameObject _controlsTabRoot;
+        private GameObject _settingsTabRoot;
+        private Text _headerHintText;
+
+        private AudioSettingsPanelHandle _audioSettingsPane;
+        private MenuFocusGuard _focusGuard;
+        private readonly List<KeycapBindingEntry> _dynamicKeycaps = new List<KeycapBindingEntry>();
+
         private GameObject _runtimeCanvasRoot;
         private GameObject _styledPanelRoot;
         private bool _isPaused;
+        private bool _isSettingsTabOpen;
         private bool _subscribed;
+        private bool _deviceSubscribed;
         private bool _isReloadingScene;
         private bool _holdingReloadTimeFreeze;
         private bool _holdsGlobalPauseLease;
         private bool _holdsHitStopPause;
 
         public bool IsPaused => _isPaused;
+        public bool IsSettingsTabOpen => _isSettingsTabOpen;
+        public Button SettingsButton => _settingsButton;
+        public Button MainMenuButton => _mainMenuButton;
+        public AudioSettingsPanelHandle AudioSettingsPane => _audioSettingsPane;
+
         public bool CanPause =>
             !_isReloadingScene &&
             ((_run != null && _run.IsPlaying) || (_run == null && _runSession != null && !_runSession.IsEnded)) &&
@@ -69,8 +103,6 @@ namespace DeadCells.NhaGiamGiengChuong
         private static void ResetStaticState()
         {
             s_sceneHookRegistered = false;
-            s_fallbackDisplayFont = null;
-            s_fallbackBodyFont = null;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -118,13 +150,15 @@ namespace DeadCells.NhaGiamGiengChuong
             ReleaseMenuTimeFreeze();
             Unsubscribe();
             DestroyRuntimeCanvasIfOwned();
+            ClearDynamicUiReferences();
+
             _run = null;
             _runSession = runSession;
-            _restartFullRunButton = null;
             _player = player;
             _playerInput = playerInput;
             _hitStop = hitStop;
             _isPaused = false;
+            _isSettingsTabOpen = false;
             _isReloadingScene = false;
             _holdingReloadTimeFreeze = false;
             _styledPanelRoot = null;
@@ -132,6 +166,8 @@ namespace DeadCells.NhaGiamGiengChuong
             BuildRuntimePauseOverlay();
             if (_panelRoot != null)
                 _panelRoot.SetActive(false);
+
+            AttachFocusGuard();
 
             if (isActiveAndEnabled)
                 Subscribe();
@@ -152,9 +188,10 @@ namespace DeadCells.NhaGiamGiengChuong
             ReleaseMenuTimeFreeze();
             Unsubscribe();
             DestroyRuntimeCanvasIfOwned();
+            ClearDynamicUiReferences();
+
             _run = run;
             _runSession = null;
-            _restartFullRunButton = null;
             _player = player;
             _playerInput = playerInput;
             _hitStop = hitStop;
@@ -163,12 +200,17 @@ namespace DeadCells.NhaGiamGiengChuong
             _restartButton = restartButton;
             _quitButton = quitButton;
             _isPaused = false;
+            _isSettingsTabOpen = false;
             _isReloadingScene = false;
             _holdingReloadTimeFreeze = false;
+            _styledPanelRoot = null;
+
             ApplyMenuStyle();
 
             if (_panelRoot != null)
                 _panelRoot.SetActive(false);
+
+            AttachFocusGuard();
 
             if (isActiveAndEnabled)
                 Subscribe();
@@ -177,200 +219,28 @@ namespace DeadCells.NhaGiamGiengChuong
         private void Awake()
         {
             ApplyMenuStyle();
+            AttachFocusGuard();
             if (!_isPaused && _panelRoot != null)
                 _panelRoot.SetActive(false);
-        }
-
-        private void ApplyMenuStyle()
-        {
-            if (_panelRoot == null || _styledPanelRoot == _panelRoot)
-                return;
-
-            Transform cardBorder = _panelRoot.transform.Find("CardBorder");
-            if (cardBorder == null)
-                return;
-            _styledPanelRoot = _panelRoot;
-
-            Font displayFont = ResolveDisplayFont();
-            Font bodyFont = ResolveBodyFont();
-            var backdrop = _panelRoot.GetComponent<Image>();
-            if (backdrop != null)
-                backdrop.color = new Color(Obsidian.r, Obsidian.g, Obsidian.b, 0.90f);
-
-            Transform cardFill = cardBorder.Find("CardFill");
-            if (cardBorder.TryGetComponent(out Image borderImage))
-                borderImage.color = new Color32(176, 138, 64, 255);
-            if (cardFill != null && cardFill.TryGetComponent(out Image fillImage))
-                fillImage.color = new Color32(18, 14, 18, 248);
-
-            AddControlColumn(cardFill, "MovementCombatColumn", new Vector2(-220f, 13f), "DI CHUYỂN & CHIẾN ĐẤU");
-            AddControlColumn(cardFill, "SkillsWorldColumn", new Vector2(220f, 13f), "KỸ NĂNG & TƯƠNG TÁC");
-            StyleDivider(cardFill, "DividerTop");
-            StyleDivider(cardFill, "DividerBottom");
-
-            var texts = _panelRoot.GetComponentsInChildren<Text>(true);
-            foreach (var text in texts)
-            {
-                if (text == null)
-                    continue;
-                bool isTitle = text.gameObject.name == "TitleText";
-                bool isLegend = text.gameObject.name.StartsWith("Legend", StringComparison.Ordinal);
-                text.resizeTextForBestFit = true;
-                Font targetFont = isLegend ? bodyFont : displayFont;
-                if (targetFont != null)
-                    text.font = targetFont;
-                text.fontStyle = isLegend ? FontStyle.Normal : FontStyle.Bold;
-                text.resizeTextMinSize = isTitle ? 42 : isLegend ? 17 : 20;
-                text.resizeTextMaxSize = isTitle ? 58 : isLegend ? 23 : 26;
-                text.fontSize = isTitle ? 58 : isLegend ? 23 : 26;
-                text.horizontalOverflow = HorizontalWrapMode.Wrap;
-                text.verticalOverflow = VerticalWrapMode.Overflow;
-                text.color = isTitle ? BrightGold : Bone;
-                if (isTitle)
-                    PlaceCentered(text.rectTransform, new Vector2(0f, 214f), new Vector2(760f, 76f));
-                else if (isLegend)
-                    StyleLegendRect(text.rectTransform);
-                else if (text.transform.parent != null && text.transform.parent.name.EndsWith("Button", StringComparison.Ordinal))
-                    text.color = Bone;
-                if (!text.TryGetComponent(out Shadow _))
-                {
-                    var shadow = text.gameObject.AddComponent<Shadow>();
-                    shadow.effectColor = new Color(0f, 0f, 0f, 0.82f);
-                    shadow.effectDistance = new Vector2(1f, -2f);
-                }
-            }
-
-            StyleButton(_resumeButton, new Color32(55, 43, 25, 255), Gold, -270f);
-            StyleButton(_restartButton, new Color32(39, 33, 35, 255), Gold, 0f);
-            StyleButton(_quitButton, new Color32(52, 25, 29, 255), Crimson, 270f);
-        }
-
-        private static void StyleButton(Button button, Color normal, Color accent, float x)
-        {
-            if (button == null)
-                return;
-
-            if (button.transform is RectTransform rect)
-            {
-                rect.anchoredPosition = new Vector2(x, -173f);
-                rect.sizeDelta = new Vector2(252f, 68f);
-            }
-
-            var colors = button.colors;
-            colors.normalColor = normal;
-            colors.highlightedColor = accent;
-            colors.selectedColor = accent;
-            colors.pressedColor = new Color32(110, 28, 34, 255);
-            colors.disabledColor = new Color32(65, 58, 52, 180);
-            colors.fadeDuration = 0.12f;
-            button.colors = colors;
-            button.navigation = new Navigation { mode = Navigation.Mode.Automatic };
-
-            var outline = button.GetComponent<Outline>() ?? button.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(accent.r, accent.g, accent.b, 0.7f);
-            outline.effectDistance = new Vector2(1f, -1f);
-        }
-
-        private static void AddControlColumn(Transform parent, string name, Vector2 position, string heading)
-        {
-            if (parent == null || parent.Find(name) != null)
-                return;
-
-            var columnGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Outline));
-            columnGo.transform.SetParent(parent, false);
-            columnGo.transform.SetAsFirstSibling();
-            var rect = (RectTransform)columnGo.transform;
-            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = position;
-            rect.sizeDelta = new Vector2(430f, 224f);
-
-            var image = columnGo.GetComponent<Image>();
-            image.color = new Color32(22, 18, 22, 220);
-            image.raycastTarget = false;
-            var outline = columnGo.GetComponent<Outline>();
-            outline.effectColor = new Color(Gold.r, Gold.g, Gold.b, 0.38f);
-            outline.effectDistance = new Vector2(1f, -1f);
-
-            var headingGo = new GameObject("Heading", typeof(RectTransform), typeof(Text));
-            headingGo.transform.SetParent(columnGo.transform, false);
-            var headingRect = (RectTransform)headingGo.transform;
-            headingRect.anchorMin = new Vector2(0f, 1f);
-            headingRect.anchorMax = new Vector2(1f, 1f);
-            headingRect.pivot = new Vector2(0.5f, 1f);
-            headingRect.anchoredPosition = new Vector2(0f, -10f);
-            headingRect.sizeDelta = new Vector2(-20f, 26f);
-            var text = headingGo.GetComponent<Text>();
-            text.font = ResolveDisplayFont();
-            text.fontSize = 17;
-            text.fontStyle = FontStyle.Bold;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.color = BrightGold;
-            text.text = heading;
-            text.resizeTextForBestFit = true;
-            text.resizeTextMinSize = 14;
-            text.resizeTextMaxSize = 17;
-            text.raycastTarget = false;
-        }
-
-        private static void StyleLegendRect(RectTransform rect)
-        {
-            if (rect == null)
-                return;
-
-            bool isRight = rect.name.StartsWith("LegendRight", StringComparison.Ordinal);
-            string suffix = rect.name.Substring(rect.name.LastIndexOf('_') + 1);
-            int.TryParse(suffix, out int row);
-            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = new Vector2(isRight ? 220f : -220f, 68f - row * 44f);
-            rect.sizeDelta = new Vector2(400f, 36f);
-            var text = rect.GetComponent<Text>();
-            if (text != null)
-                text.alignment = TextAnchor.MiddleLeft;
-        }
-
-        private static void StyleDivider(Transform parent, string name)
-        {
-            Transform divider = parent != null ? parent.Find(name) : null;
-            if (divider == null)
-                return;
-            if (divider.TryGetComponent(out Image image))
-                image.color = new Color32(176, 138, 64, 220);
-            if (divider is RectTransform rect)
-                rect.anchoredPosition = new Vector2(0f, name == "DividerTop" ? 168f : -112f);
-            if (divider.Find("CenterGem") == null)
-            {
-                var gemGo = new GameObject("CenterGem", typeof(RectTransform), typeof(Image));
-                gemGo.transform.SetParent(divider, false);
-                var gemRect = (RectTransform)gemGo.transform;
-                gemRect.anchorMin = gemRect.anchorMax = new Vector2(0.5f, 0.5f);
-                gemRect.sizeDelta = new Vector2(10f, 10f);
-                gemRect.localRotation = Quaternion.Euler(0f, 0f, 45f);
-                var gem = gemGo.GetComponent<Image>();
-                gem.color = BrightGold;
-                gem.raycastTarget = false;
-            }
-        }
-
-        private static void PlaceCentered(RectTransform rect, Vector2 position, Vector2 size)
-        {
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = position;
-            rect.sizeDelta = size;
         }
 
         private void OnEnable()
         {
             Subscribe();
+            SubscribeDeviceChanges();
+            RefreshDynamicKeycaps();
         }
 
         private void OnDisable()
         {
             Unsubscribe();
+            UnsubscribeDeviceChanges();
         }
 
         private void OnDestroy()
         {
             Unsubscribe();
+            UnsubscribeDeviceChanges();
             if (_isPaused || _holdingReloadTimeFreeze || _holdsGlobalPauseLease)
             {
                 bool wasPaused = _isPaused;
@@ -379,25 +249,26 @@ namespace DeadCells.NhaGiamGiengChuong
                 if (wasPaused)
                     AudioSettingsService.SetPauseDucked(false);
                 ReleaseMenuTimeFreeze();
-                bool isAlive = _player == null || _player.Health == null || _player.Health.IsAlive;
-                bool playerAllowsInput = _player == null ||
-                    (isAlive && !_player.IsInScriptedSequence && !_player.IsInForcedLock);
-                bool runAllowsInput = !_isReloadingScene && (_run != null
-                    ? (_run.IsPlaying && !_run.GameplayLocked)
-                    : (_runSession == null || !_runSession.IsEnded));
-                if (wasPaused &&
-                    _playerInput != null &&
-                    !MenuPauseState.IsPaused &&
-                    (_hitStop == null || !_hitStop.IsMenuPaused) &&
-                    playerAllowsInput &&
-                    runAllowsInput)
-                    _playerInput.enabled = true;
+                RestorePlayerInputIfAllowed(wasPaused);
             }
         }
 
         private void Update()
         {
             if (!Application.isPlaying)
+                return;
+
+            if (_isPaused && _isSettingsTabOpen &&
+                Gamepad.current != null &&
+                Gamepad.current.buttonEast.wasPressedThisFrame)
+            {
+                InputPromptGlyphProvider.ConsumeUiCancelFrame();
+                ShowSettingsTab(false);
+                CombatAudioHub.Play(SfxId.UiCancel);
+                return;
+            }
+
+            if (InputPromptGlyphProvider.WasUiCancelConsumedThisFrame())
                 return;
 
             bool escPressed = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
@@ -408,6 +279,8 @@ namespace DeadCells.NhaGiamGiengChuong
 
         public bool HandlePauseInput(bool escPressed)
         {
+            if (InputPromptGlyphProvider.WasUiCancelConsumedThisFrame())
+                return false;
             if (DeadCells.HUD.MinimapHud.CloseAnyFullMap())
                 return false;
             if (DeadCells.HUD.MinimapHud.LastEscapeCloseFrame == Time.frameCount)
@@ -433,10 +306,15 @@ namespace DeadCells.NhaGiamGiengChuong
                 _playerInput.enabled = false;
             AcquireMenuTimeFreeze();
 
+            _audioSettingsPane?.SyncFromService();
+            RefreshDynamicKeycaps();
+            ApplyRightPaneTabState(_isSettingsTabOpen, moveFocus: false);
+
             if (_resumeButton != null)
             {
                 _resumeButton.interactable = true;
-                _resumeButton.Select();
+                _focusGuard?.SetDefaultSelection(_resumeButton);
+                SelectControl(_resumeButton);
             }
 
             return true;
@@ -453,21 +331,18 @@ namespace DeadCells.NhaGiamGiengChuong
             if (_panelRoot != null)
                 _panelRoot.SetActive(false);
             ReleaseMenuTimeFreeze();
-
-            bool isAlive = _player == null || _player.Health == null || _player.Health.IsAlive;
-            bool playerAllowsInput = _player == null ||
-                (isAlive && !_player.IsInScriptedSequence && !_player.IsInForcedLock);
-            bool runAllowsInput = !_isReloadingScene && (_run != null
-                ? (_run.IsPlaying && !_run.GameplayLocked)
-                : (_runSession == null || !_runSession.IsEnded));
-            if (_playerInput != null &&
-                !MenuPauseState.IsPaused &&
-                (_hitStop == null || !_hitStop.IsMenuPaused) &&
-                playerAllowsInput &&
-                runAllowsInput)
-                _playerInput.enabled = true;
+            RestorePlayerInputIfAllowed(wasPaused: true);
 
             return true;
+        }
+
+        public void ShowSettingsTab(bool showSettings)
+        {
+            _isSettingsTabOpen = showSettings;
+            if (showSettings)
+                _audioSettingsPane?.SyncFromService();
+
+            ApplyRightPaneTabState(showSettings, moveFocus: _isPaused);
         }
 
         public bool RestartRun()
@@ -499,6 +374,812 @@ namespace DeadCells.NhaGiamGiengChuong
             if (firstStageIndex < 0)
                 firstStageIndex = gameObject.scene.buildIndex;
             return ReloadSceneByBuildIndex(firstStageIndex, preserveStageEntryProgress: false);
+        }
+
+        public bool ReturnToMainMenu()
+        {
+            if (_isReloadingScene)
+                return false;
+
+            int mainMenuBuildIndex = SceneUtility.GetBuildIndexByScenePath(MainMenuScenePath);
+            if (SceneLoader == null &&
+                mainMenuBuildIndex < 0 &&
+                !Application.CanStreamedLevelBeLoaded(MainMenuSceneName))
+            {
+                GameDebug.LogError($"Cannot return to '{MainMenuSceneName}' because it is not in Build Settings.", LogTopic.UI);
+                return false;
+            }
+
+            _isReloadingScene = true;
+            _isPaused = false;
+            _holdingReloadTimeFreeze = false;
+
+            AudioSettingsService.SetPauseDucked(false);
+            ReleaseMenuTimeFreeze();
+            Time.timeScale = 1f;
+            RunSession.ClearContinuation();
+            DarkFantasyHud.SetVisible(true);
+
+            if (_playerInput != null)
+                _playerInput.enabled = false;
+            if (_panelRoot != null)
+                _panelRoot.SetActive(false);
+
+            if (SceneLoader != null)
+                return SceneLoader.Invoke(mainMenuBuildIndex >= 0 ? mainMenuBuildIndex : 0);
+
+            SceneManager.LoadScene(MainMenuSceneName, LoadSceneMode.Single);
+            return true;
+        }
+
+        public void QuitGame()
+        {
+            Resume();
+            if (QuitHandler != null)
+            {
+                QuitHandler.Invoke();
+                return;
+            }
+
+#if UNITY_EDITOR
+            if (Application.isPlaying)
+                UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        private void TryAutoPause()
+        {
+            if (CanPause && !IsPaused)
+                OpenPause();
+        }
+
+        private void AttachFocusGuard()
+        {
+            _focusGuard = MenuFocusGuard.Attach(gameObject, _resumeButton, TryAutoPause);
+        }
+
+        private void ApplyMenuStyle()
+        {
+            if (_panelRoot == null || _styledPanelRoot == _panelRoot)
+                return;
+
+            Transform cardBorder = _panelRoot.transform.Find("CardBorder");
+            if (cardBorder == null)
+            {
+                // Minimal test fixture without scene card hierarchy: still kill any double-tint safely.
+                ApplySafeColorsIfGraphical(_resumeButton, isPrimary: true, isDanger: false);
+                ApplySafeColorsIfGraphical(_restartButton, isPrimary: false, isDanger: false);
+                ApplySafeColorsIfGraphical(_quitButton, isPrimary: false, isDanger: true);
+                return;
+            }
+
+            _styledPanelRoot = _panelRoot;
+            ConfigureParentCanvas(_panelRoot.transform);
+
+            if (_panelRoot.TryGetComponent(out Image backdrop))
+                backdrop.color = ScrimColor;
+
+            // Hide legacy Stage 1 flat CardBorder hierarchy cleanly without breaking any cached button refs.
+            var cardBorderRect = cardBorder as RectTransform;
+            if (cardBorderRect != null)
+            {
+                cardBorderRect.anchorMin = cardBorderRect.anchorMax = cardBorderRect.pivot = new Vector2(0.5f, 0.5f);
+                cardBorderRect.anchoredPosition = Vector2.zero;
+                cardBorderRect.sizeDelta = new Vector2(CardWidth, CardHeight);
+            }
+
+            if (cardBorder.TryGetComponent(out Image borderImage))
+            {
+                borderImage.color = GothicUiChrome.ObsidianPanel;
+                borderImage.raycastTarget = true;
+            }
+
+            // Deactivate legacy children (LegendLeft_*, LegendRight_*, DividerTop/Bottom, CardFill chrome)
+            // after detaching our serialized action buttons so nothing overlaps or gets clobbered.
+            Transform cardFill = cardBorder.Find("CardFill");
+            DetachToTempParent(_resumeButton, _panelRoot.transform);
+            DetachToTempParent(_restartButton, _panelRoot.transform);
+            DetachToTempParent(_quitButton, _panelRoot.transform);
+
+            if (cardFill != null)
+                cardFill.gameObject.SetActive(false);
+
+            for (int i = 0; i < cardBorder.childCount; i++)
+            {
+                Transform child = cardBorder.GetChild(i);
+                if (child != null)
+                    child.gameObject.SetActive(false);
+            }
+
+            BuildUnifiedTwoPaneCard(cardBorder, isRunSession: false, showFullRunRestart: false);
+        }
+
+        private void BuildRuntimePauseOverlay()
+        {
+            var canvasGo = new GameObject("RunPauseCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            canvasGo.transform.SetParent(transform, false);
+            _runtimeCanvasRoot = canvasGo;
+
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = PauseCanvasSortingOrder;
+
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            var backdrop = new GameObject("PauseBackdrop", typeof(RectTransform), typeof(Image));
+            backdrop.transform.SetParent(canvasGo.transform, false);
+            Stretch((RectTransform)backdrop.transform);
+            var backdropImg = backdrop.GetComponent<Image>();
+            backdropImg.color = ScrimColor;
+            backdropImg.raycastTarget = true;
+
+            var cardGo = new GameObject("CardBorder", typeof(RectTransform), typeof(Image));
+            cardGo.transform.SetParent(backdrop.transform, false);
+            var cardRect = (RectTransform)cardGo.transform;
+            cardRect.anchorMin = cardRect.anchorMax = cardRect.pivot = new Vector2(0.5f, 0.5f);
+            cardRect.anchoredPosition = Vector2.zero;
+            cardRect.sizeDelta = new Vector2(CardWidth, CardHeight);
+            var cardBg = cardGo.GetComponent<Image>();
+            cardBg.color = GothicUiChrome.ObsidianPanel;
+            cardBg.raycastTarget = true;
+
+            bool showFullRunRestart = !string.Equals(gameObject.scene.path, RunSession.FirstStagePath, StringComparison.Ordinal);
+            BuildUnifiedTwoPaneCard(cardGo.transform, isRunSession: true, showFullRunRestart: showFullRunRestart);
+
+            _panelRoot = backdrop;
+            _styledPanelRoot = backdrop;
+        }
+
+        private void BuildUnifiedTwoPaneCard(Transform cardRoot, bool isRunSession, bool showFullRunRestart)
+        {
+            _dynamicKeycaps.Clear();
+
+            // Shared VaultA 9-slice Gothic border frame
+            var frameGo = new GameObject("GothicFrame", typeof(RectTransform), typeof(Image));
+            frameGo.transform.SetParent(cardRoot, false);
+            Stretch((RectTransform)frameGo.transform);
+            var frameImage = frameGo.GetComponent<Image>();
+            GothicUiChrome.ApplyNineSliceFrame(frameImage, Color.white, pixelsPerUnitMultiplier: 2.2f, raycastTarget: false);
+            frameImage.fillCenter = false;
+
+            // Header bar (top 78px inside the 1040x620 card)
+            var headerGo = new GameObject("PauseHeader", typeof(RectTransform));
+            headerGo.transform.SetParent(cardRoot, false);
+            var headerRect = (RectTransform)headerGo.transform;
+            headerRect.anchorMin = new Vector2(0f, 1f);
+            headerRect.anchorMax = new Vector2(1f, 1f);
+            headerRect.pivot = new Vector2(0.5f, 1f);
+            headerRect.anchoredPosition = new Vector2(0f, -18f);
+            headerRect.sizeDelta = new Vector2(-64f, 54f);
+
+            Text titleText = CreateText(
+                "PauseTitle",
+                headerRect,
+                "TẠM DỪNG",
+                GothicUiChrome.ResolveDisplayFont(),
+                42,
+                FontStyle.Bold,
+                TextAnchor.MiddleLeft,
+                GothicUiChrome.BrightGold);
+            titleText.rectTransform.anchorMin = new Vector2(0f, 0f);
+            titleText.rectTransform.anchorMax = new Vector2(0.55f, 1f);
+            titleText.rectTransform.offsetMin = Vector2.zero;
+            titleText.rectTransform.offsetMax = Vector2.zero;
+
+            _headerHintText = CreateText(
+                "PauseHeaderHint",
+                headerRect,
+                string.Empty,
+                GothicUiChrome.ResolveMonoFont(),
+                17,
+                FontStyle.Normal,
+                TextAnchor.MiddleRight,
+                GothicUiChrome.MutedAsh);
+            _headerHintText.rectTransform.anchorMin = new Vector2(0.55f, 0f);
+            _headerHintText.rectTransform.anchorMax = new Vector2(1f, 1f);
+            _headerHintText.rectTransform.offsetMin = Vector2.zero;
+            _headerHintText.rectTransform.offsetMax = Vector2.zero;
+
+            RectTransform headerRule = GothicUiChrome.CreateHairlineDivider(cardRoot, "HeaderDivider", CardWidth - 64f, GothicUiChrome.TarnishedGold);
+            headerRule.anchorMin = headerRule.anchorMax = new Vector2(0.5f, 1f);
+            headerRule.pivot = new Vector2(0.5f, 0.5f);
+            headerRule.anchoredPosition = new Vector2(0f, -82f);
+
+            // Body region (y = -98 to +26 => height = 496px)
+            var bodyGo = new GameObject("PauseBody", typeof(RectTransform));
+            bodyGo.transform.SetParent(cardRoot, false);
+            var bodyRect = (RectTransform)bodyGo.transform;
+            bodyRect.anchorMin = Vector2.zero;
+            bodyRect.anchorMax = Vector2.one;
+            bodyRect.offsetMin = new Vector2(32f, 26f);
+            bodyRect.offsetMax = new Vector2(-32f, -96f);
+
+            // Left Pane (340px wide): Primary Action Column
+            var leftPaneGo = new GameObject("LeftActionPane", typeof(RectTransform));
+            leftPaneGo.transform.SetParent(bodyRect, false);
+            var leftRect = (RectTransform)leftPaneGo.transform;
+            leftRect.anchorMin = new Vector2(0f, 0f);
+            leftRect.anchorMax = new Vector2(0f, 1f);
+            leftRect.pivot = new Vector2(0f, 0.5f);
+            leftRect.anchoredPosition = Vector2.zero;
+            leftRect.sizeDelta = new Vector2(LeftPaneWidth, 0f);
+
+            BuildLeftActionColumn(leftRect, isRunSession, showFullRunRestart);
+
+            // Vertical hairline separator between Left (340px) and Right (620px) panes
+            var sepGo = new GameObject("VerticalPaneDivider", typeof(RectTransform), typeof(Image));
+            sepGo.transform.SetParent(bodyRect, false);
+            var sepRect = (RectTransform)sepGo.transform;
+            sepRect.anchorMin = new Vector2(0f, 0f);
+            sepRect.anchorMax = new Vector2(0f, 1f);
+            sepRect.pivot = new Vector2(0.5f, 0.5f);
+            sepRect.anchoredPosition = new Vector2(LeftPaneWidth + 8f, 0f);
+            sepRect.sizeDelta = new Vector2(2f, -12f);
+            var sepImg = sepGo.GetComponent<Image>();
+            sepImg.color = new Color(GothicUiChrome.TarnishedGold.r, GothicUiChrome.TarnishedGold.g, GothicUiChrome.TarnishedGold.b, 0.55f);
+            sepImg.raycastTarget = false;
+
+            // Right Pane (620px wide): Controls Tab + Live Audio Settings Tab
+            var rightPaneGo = new GameObject("RightDetailPane", typeof(RectTransform));
+            rightPaneGo.transform.SetParent(bodyRect, false);
+            var rightRect = (RectTransform)rightPaneGo.transform;
+            rightRect.anchorMin = new Vector2(1f, 0f);
+            rightRect.anchorMax = new Vector2(1f, 1f);
+            rightRect.pivot = new Vector2(1f, 0.5f);
+            rightRect.anchoredPosition = Vector2.zero;
+            rightRect.sizeDelta = new Vector2(RightPaneWidth, 0f);
+
+            BuildRightDetailPane(rightRect);
+            ApplyRightPaneTabState(_isSettingsTabOpen, moveFocus: false);
+            RefreshDynamicKeycaps();
+        }
+
+        private void BuildLeftActionColumn(RectTransform leftRect, bool isRunSession, bool showFullRunRestart)
+        {
+            var stackGo = new GameObject("ActionButtonStack", typeof(RectTransform), typeof(VerticalLayoutGroup));
+            stackGo.transform.SetParent(leftRect, false);
+            var stackRect = (RectTransform)stackGo.transform;
+            Stretch(stackRect);
+            stackRect.offsetMin = new Vector2(4f, 10f);
+            stackRect.offsetMax = new Vector2(-12f, -10f);
+
+            var layout = stackGo.GetComponent<VerticalLayoutGroup>();
+            layout.spacing = showFullRunRestart ? 12f : 16f;
+            layout.padding = new RectOffset(4, 4, 8, 8);
+            layout.childAlignment = TextAnchor.UpperCenter;
+            layout.childControlWidth = true;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+
+            float buttonHeight = showFullRunRestart ? 52f : 56f;
+            var actionOrder = new List<Selectable>(6);
+
+            // 1. TIẾP TỤC (Primary)
+            _resumeButton = PrepareActionButton(
+                stackRect,
+                _resumeButton,
+                "ResumeButton",
+                "TIẾP TỤC",
+                buttonHeight,
+                isPrimary: true,
+                isDanger: false);
+            actionOrder.Add(_resumeButton);
+
+            // 2. CÀI ĐẶT (Toggles Right Pane between Controls & Audio Settings)
+            _settingsButton = PrepareActionButton(
+                stackRect,
+                null,
+                "SettingsButton",
+                "CÀI ĐẶT",
+                buttonHeight,
+                isPrimary: false,
+                isDanger: false);
+            actionOrder.Add(_settingsButton);
+
+            // 3. CHƠI LẠI / CHƠI LẠI MÀN NÀY (+ CHƠI LẠI TỪ ĐẦU in Stage 2+ RunSession)
+            string restartLabel = isRunSession ? "CHƠI LẠI MÀN NÀY" : "CHƠI LẠI";
+            _restartButton = PrepareActionButton(
+                stackRect,
+                _restartButton,
+                isRunSession ? "RestartStageButton" : "RestartButton",
+                restartLabel,
+                buttonHeight,
+                isPrimary: false,
+                isDanger: false);
+            actionOrder.Add(_restartButton);
+
+            if (isRunSession && showFullRunRestart)
+            {
+                _restartFullRunButton = PrepareActionButton(
+                    stackRect,
+                    null,
+                    "RestartFullRunButton",
+                    "CHƠI LẠI TỪ ĐẦU",
+                    buttonHeight,
+                    isPrimary: false,
+                    isDanger: false);
+                actionOrder.Add(_restartFullRunButton);
+            }
+
+            // 4. VỀ MENU CHÍNH
+            _mainMenuButton = PrepareActionButton(
+                stackRect,
+                null,
+                "MainMenuButton",
+                "VỀ MENU CHÍNH",
+                buttonHeight,
+                isPrimary: false,
+                isDanger: false);
+            actionOrder.Add(_mainMenuButton);
+
+            // 5. THOÁT GAME (#if !UNITY_WEBGL)
+#if !UNITY_WEBGL
+            _quitButton = PrepareActionButton(
+                stackRect,
+                _quitButton,
+                "QuitButton",
+                "THOÁT GAME",
+                buttonHeight,
+                isPrimary: false,
+                isDanger: true);
+            actionOrder.Add(_quitButton);
+#else
+            if (_quitButton != null)
+                _quitButton.gameObject.SetActive(false);
+#endif
+
+            WireVerticalColumnNavigation(actionOrder);
+        }
+
+        private void BuildRightDetailPane(RectTransform rightRect)
+        {
+            // Top Tab Strip (42px tall)
+            var tabBarGo = new GameObject("TabBar", typeof(RectTransform));
+            tabBarGo.transform.SetParent(rightRect, false);
+            var tabBarRect = (RectTransform)tabBarGo.transform;
+            tabBarRect.anchorMin = new Vector2(0f, 1f);
+            tabBarRect.anchorMax = new Vector2(1f, 1f);
+            tabBarRect.pivot = new Vector2(0.5f, 1f);
+            tabBarRect.anchoredPosition = new Vector2(0f, -2f);
+            tabBarRect.sizeDelta = new Vector2(0f, 42f);
+
+            _controlsTabButton = CreateTabButton(
+                tabBarRect,
+                "ControlsTabButton",
+                "ĐIỀU KHIỂN",
+                anchorMinX: 0f,
+                anchorMaxX: 0.49f,
+                out _controlsTabUnderline);
+
+            _settingsTabButton = CreateTabButton(
+                tabBarRect,
+                "SettingsTabButton",
+                "ÂM THANH & TRỢ NĂNG",
+                anchorMinX: 0.51f,
+                anchorMaxX: 1f,
+                out _settingsTabUnderline);
+
+            // Content Host below Tab Strip (height ~444px inside 496px body)
+            var contentHostGo = new GameObject("RightTabContent", typeof(RectTransform));
+            contentHostGo.transform.SetParent(rightRect, false);
+            var contentRect = (RectTransform)contentHostGo.transform;
+            contentRect.anchorMin = Vector2.zero;
+            contentRect.anchorMax = Vector2.one;
+            contentRect.offsetMin = new Vector2(0f, 0f);
+            contentRect.offsetMax = new Vector2(0f, -52f);
+
+            BuildControlsTab(contentRect);
+            BuildSettingsTab(contentRect);
+        }
+
+        private void BuildControlsTab(RectTransform parent)
+        {
+            _controlsTabRoot = new GameObject("ControlsTabRoot", typeof(RectTransform));
+            _controlsTabRoot.transform.SetParent(parent, false);
+            Stretch((RectTransform)_controlsTabRoot.transform);
+
+            RectTransform plate = GothicUiChrome.CreateNineSliceCard(
+                _controlsTabRoot.transform,
+                "ControlsPlate",
+                new Vector2(RightPaneWidth, 444f),
+                GothicUiChrome.ObsidianInset,
+                new Color32(198, 184, 158, 255),
+                ppuMultiplier: 2.8f,
+                raycastTarget: false);
+            Stretch(plate);
+
+            // Left Controls Column (Movement & Combat)
+            RectTransform leftCol = CreateControlsColumn(plate, "CombatControlsColumn", "DI CHUYỂN & CHIẾN ĐẤU", 0f, 0.5f, 18f, -8f);
+            AddControlRow(leftCol, "RowMove", () => InputPromptGlyphProvider.IsGamepadActive ? "L-Stick" : "A / D", "Di chuyển");
+            AddControlRow(leftCol, "RowJump", () => InputPromptGlyphProvider.IsGamepadActive ? "A" : "Space", "Nhảy / Nhảy đôi / Bám tường");
+            AddControlRow(leftCol, "RowSlam", () => InputPromptGlyphProvider.IsGamepadActive ? "↓ + A" : "S + Space", "Đập đất / Tụt sàn");
+            AddControlRow(leftCol, "RowAttack", () => InputPromptGlyphProvider.GetKeyLabel(PromptAction.Attack), "Tấn công cận chiến");
+            AddControlRow(leftCol, "RowRoll", () => InputPromptGlyphProvider.GetKeyLabel(PromptAction.Roll), "Lăn né (bất tử)");
+
+            // Right Controls Column (Gear, Flask, Map, System)
+            RectTransform rightCol = CreateControlsColumn(plate, "SystemControlsColumn", "TRANG BỊ & HỆ THỐNG", 0.5f, 1f, 8f, -18f);
+            AddControlRow(rightCol, "RowWeapon", () => InputPromptGlyphProvider.IsGamepadActive ? "D-Pad" : "1 / 2", "Đổi Kiếm / Cung");
+            AddControlRow(rightCol, "RowFlask", () => InputPromptGlyphProvider.GetKeyLabel(PromptAction.Flask), "Bình máu hồi phục");
+            AddControlRow(rightCol, "RowInteract", () => InputPromptGlyphProvider.GetKeyLabel(PromptAction.Interact), "Tương tác / Leo xích");
+            AddControlRow(rightCol, "RowMap", () => InputPromptGlyphProvider.IsGamepadActive ? InputPromptGlyphProvider.GetKeyLabel(PromptAction.Map) : "Tab / M", "Bản đồ toàn cảnh");
+            AddControlRow(rightCol, "RowPause", () => InputPromptGlyphProvider.GetKeyLabel(PromptAction.Pause), "Tạm dừng / Đóng");
+        }
+
+        private RectTransform CreateControlsColumn(
+            Transform parent,
+            string name,
+            string heading,
+            float anchorMinX,
+            float anchorMaxX,
+            float padLeft,
+            float padRight)
+        {
+            var colGo = new GameObject(name, typeof(RectTransform), typeof(VerticalLayoutGroup));
+            colGo.transform.SetParent(parent, false);
+            var rect = (RectTransform)colGo.transform;
+            rect.anchorMin = new Vector2(anchorMinX, 0f);
+            rect.anchorMax = new Vector2(anchorMaxX, 1f);
+            rect.offsetMin = new Vector2(padLeft, 18f);
+            rect.offsetMax = new Vector2(padRight, -18f);
+
+            var layout = colGo.GetComponent<VerticalLayoutGroup>();
+            layout.spacing = 14f;
+            layout.padding = new RectOffset(6, 6, 4, 4);
+            layout.childAlignment = TextAnchor.UpperLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+
+            var headGo = new GameObject("ColumnHeading", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
+            headGo.transform.SetParent(rect, false);
+            headGo.GetComponent<LayoutElement>().preferredHeight = 32f;
+            ((RectTransform)headGo.transform).sizeDelta = new Vector2(0f, 32f);
+
+            var headText = headGo.GetComponent<Text>();
+            headText.font = GothicUiChrome.ResolveDisplayFont();
+            headText.text = heading;
+            headText.fontSize = 19;
+            headText.fontStyle = FontStyle.Bold;
+            headText.alignment = TextAnchor.MiddleLeft;
+            headText.color = GothicUiChrome.BrightGold;
+            headText.lineSpacing = 1.2f;
+            headText.raycastTarget = false;
+            AddDropShadow(headGo, new Vector2(1f, -1.5f), 0.9f);
+
+            RectTransform rule = GothicUiChrome.CreateHairlineDivider(rect, "ColumnRule", 252f, GothicUiChrome.TarnishedGold);
+            rule.gameObject.AddComponent<LayoutElement>().preferredHeight = 6f;
+
+            return rect;
+        }
+
+        private void AddControlRow(RectTransform parent, string name, Func<string> keyResolver, string actionDescription)
+        {
+            var rowGo = new GameObject(name, typeof(RectTransform), typeof(LayoutElement));
+            rowGo.transform.SetParent(parent, false);
+            var rowRect = (RectTransform)rowGo.transform;
+            rowRect.sizeDelta = new Vector2(0f, 44f);
+            rowGo.GetComponent<LayoutElement>().preferredHeight = 44f;
+
+            string initialKey = keyResolver != null ? keyResolver() : "?";
+            RectTransform badgeRect = GothicUiChrome.CreateKeycapBadge(rowRect, "Keycap", initialKey, height: 30f, fontSize: 15);
+            badgeRect.anchorMin = new Vector2(0f, 0.5f);
+            badgeRect.anchorMax = new Vector2(0f, 0.5f);
+            badgeRect.pivot = new Vector2(0f, 0.5f);
+            badgeRect.anchoredPosition = Vector2.zero;
+            badgeRect.sizeDelta = new Vector2(Mathf.Clamp(badgeRect.sizeDelta.x, 44f, 96f), 30f);
+
+            Text keyText = badgeRect.GetComponentInChildren<Text>(true);
+            if (keyText != null)
+            {
+                _dynamicKeycaps.Add(new KeycapBindingEntry
+                {
+                    KeyResolver = keyResolver,
+                    KeyText = keyText,
+                    BadgeRect = badgeRect
+                });
+            }
+
+            Text desc = CreateText(
+                "ActionLabel",
+                rowRect,
+                actionDescription,
+                GothicUiChrome.ResolveBodyFont(),
+                18,
+                FontStyle.Normal,
+                TextAnchor.MiddleLeft,
+                GothicUiChrome.Bone);
+            desc.rectTransform.anchorMin = new Vector2(0f, 0f);
+            desc.rectTransform.anchorMax = new Vector2(1f, 1f);
+            desc.rectTransform.offsetMin = new Vector2(104f, 0f);
+            desc.rectTransform.offsetMax = Vector2.zero;
+        }
+
+        private void BuildSettingsTab(RectTransform parent)
+        {
+            _settingsTabRoot = new GameObject("SettingsTabRoot", typeof(RectTransform));
+            _settingsTabRoot.transform.SetParent(parent, false);
+            Stretch((RectTransform)_settingsTabRoot.transform);
+
+            _audioSettingsPane = GothicUiChrome.BuildAudioSettingsPane(_settingsTabRoot.transform, "PauseAudioSettingsPane");
+            if (_audioSettingsPane != null && _audioSettingsPane.Root != null)
+            {
+                Stretch(_audioSettingsPane.Root);
+
+                // Compact spacing so all 5 sliders, 3 toggles, and Reset button sit comfortably inside 444px
+                // without duplicating the tab bar's "ÂM THANH & TRỢ NĂNG" heading.
+                Transform content = _audioSettingsPane.Root.Find("Content");
+                if (content is RectTransform contentRect)
+                {
+                    contentRect.offsetMin = new Vector2(22f, 12f);
+                    contentRect.offsetMax = new Vector2(-22f, -12f);
+
+                    if (contentRect.TryGetComponent(out VerticalLayoutGroup vlg))
+                    {
+                        vlg.spacing = 4f;
+                        vlg.padding = new RectOffset(2, 2, 2, 2);
+                    }
+
+                    Transform duplicateHeader = contentRect.Find("Header");
+                    if (duplicateHeader != null)
+                        duplicateHeader.gameObject.SetActive(false);
+
+                    Transform resetRow = contentRect.Find("ResetButtonRow");
+                    if (resetRow != null && resetRow.TryGetComponent(out LayoutElement resetLayout))
+                        resetLayout.preferredHeight = 48f;
+                }
+            }
+        }
+
+        private void ApplyRightPaneTabState(bool showSettings, bool moveFocus)
+        {
+            if (_controlsTabRoot != null)
+                _controlsTabRoot.SetActive(!showSettings);
+            if (_settingsTabRoot != null)
+                _settingsTabRoot.SetActive(showSettings);
+
+            UpdateTabVisual(_controlsTabButton, _controlsTabUnderline, active: !showSettings);
+            UpdateTabVisual(_settingsTabButton, _settingsTabUnderline, active: showSettings);
+
+            if (!moveFocus)
+                return;
+
+            if (showSettings && _audioSettingsPane != null && _audioSettingsPane.FirstSelectable != null)
+            {
+                _focusGuard?.SetDefaultSelection(_audioSettingsPane.FirstSelectable);
+                SelectControl(_audioSettingsPane.FirstSelectable);
+            }
+            else if (!showSettings)
+            {
+                Selectable fallback = _settingsButton != null ? _settingsButton : _resumeButton;
+                _focusGuard?.SetDefaultSelection(fallback);
+                SelectControl(fallback);
+            }
+        }
+
+        private Button PrepareActionButton(
+            RectTransform parent,
+            Button existingButton,
+            string name,
+            string label,
+            float height,
+            bool isPrimary,
+            bool isDanger)
+        {
+            Button button = existingButton;
+            if (button == null)
+            {
+                var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+                go.transform.SetParent(parent, false);
+                button = go.GetComponent<Button>();
+                button.targetGraphic = go.GetComponent<Image>();
+            }
+            else
+            {
+                button.gameObject.SetActive(true);
+                button.transform.SetParent(parent, false);
+            }
+
+            var rect = (RectTransform)button.transform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(316f, height);
+
+            var layout = button.GetComponent<LayoutElement>() ?? button.gameObject.AddComponent<LayoutElement>();
+            layout.preferredHeight = height;
+
+            // Remove legacy flat Outline so 9-slice frame shines cleanly.
+            if (button.TryGetComponent(out Outline legacyOutline))
+                legacyOutline.enabled = false;
+
+            if (button.TryGetComponent(out Image plateImg))
+            {
+                plateImg.sprite = null;
+                plateImg.color = Color.white;
+                plateImg.raycastTarget = true;
+                button.targetGraphic = plateImg;
+            }
+
+            GothicUiChrome.ApplyStandardGothicButton(button, isPrimary: isPrimary, isDanger: isDanger);
+
+            // Ensure crisp 9-slice gothic border child
+            Transform frameTransform = button.transform.Find("GothicFrame");
+            Image frameImage;
+            if (frameTransform == null)
+            {
+                var frameGo = new GameObject("GothicFrame", typeof(RectTransform), typeof(Image));
+                frameGo.transform.SetParent(button.transform, false);
+                Stretch((RectTransform)frameGo.transform);
+                frameImage = frameGo.GetComponent<Image>();
+            }
+            else
+            {
+                frameTransform.gameObject.SetActive(true);
+                frameImage = frameTransform.GetComponent<Image>();
+            }
+
+            Color frameTint = isDanger
+                ? new Color32(255, 165, 165, 255)
+                : (isPrimary ? Color.white : new Color32(224, 214, 198, 255));
+            GothicUiChrome.ApplyNineSliceFrame(frameImage, frameTint, pixelsPerUnitMultiplier: 4.0f, raycastTarget: false);
+            frameImage.fillCenter = false;
+
+            // Ensure crisp Vietnamese-capable display label
+            Text labelText = button.GetComponentInChildren<Text>(true);
+            if (labelText == null)
+            {
+                var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+                labelGo.transform.SetParent(button.transform, false);
+                labelText = labelGo.GetComponent<Text>();
+            }
+
+            labelText.gameObject.SetActive(true);
+            var labelRect = labelText.rectTransform;
+            Stretch(labelRect);
+            labelRect.offsetMin = new Vector2(14f, 4f);
+            labelRect.offsetMax = new Vector2(-14f, -4f);
+
+            labelText.font = GothicUiChrome.ResolveDisplayFont();
+            labelText.text = label;
+            labelText.fontSize = 22;
+            labelText.fontStyle = FontStyle.Bold;
+            labelText.alignment = TextAnchor.MiddleCenter;
+            labelText.resizeTextForBestFit = true;
+            labelText.resizeTextMinSize = 16;
+            labelText.resizeTextMaxSize = 22;
+            labelText.lineSpacing = 1.2f;
+            labelText.color = GothicUiChrome.BoneBright;
+            labelText.raycastTarget = false;
+            AddDropShadow(labelText.gameObject, new Vector2(1.5f, -1.5f), 0.9f);
+
+            return button;
+        }
+
+        private static Button CreateTabButton(
+            RectTransform parent,
+            string name,
+            string label,
+            float anchorMinX,
+            float anchorMaxX,
+            out Image underline)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(parent, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = new Vector2(anchorMinX, 0f);
+            rect.anchorMax = new Vector2(anchorMaxX, 1f);
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            var bg = go.GetComponent<Image>();
+            bg.color = Color.white;
+            bg.raycastTarget = true;
+
+            var button = go.GetComponent<Button>();
+            button.targetGraphic = bg;
+            button.navigation = new Navigation { mode = Navigation.Mode.Automatic };
+
+            Text text = CreateText(
+                "Label",
+                rect,
+                label,
+                GothicUiChrome.ResolveDisplayFont(),
+                19,
+                FontStyle.Bold,
+                TextAnchor.MiddleCenter,
+                GothicUiChrome.BoneBright);
+            Stretch(text.rectTransform);
+
+            var lineGo = new GameObject("ActiveUnderline", typeof(RectTransform), typeof(Image));
+            lineGo.transform.SetParent(rect, false);
+            var lineRect = (RectTransform)lineGo.transform;
+            lineRect.anchorMin = new Vector2(0f, 0f);
+            lineRect.anchorMax = new Vector2(1f, 0f);
+            lineRect.pivot = new Vector2(0.5f, 0f);
+            lineRect.anchoredPosition = Vector2.zero;
+            lineRect.sizeDelta = new Vector2(0f, 3f);
+
+            underline = lineGo.GetComponent<Image>();
+            underline.color = GothicUiChrome.BrightGold;
+            underline.raycastTarget = false;
+
+            return button;
+        }
+
+        private static void UpdateTabVisual(Button tabButton, Image underline, bool active)
+        {
+            if (tabButton == null)
+                return;
+
+            GothicUiChrome.ApplySafeButtonColors(
+                tabButton,
+                normal: active ? TabActivePlate : TabInactivePlate,
+                highlighted: TabHighlightPlate,
+                pressed: GothicUiChrome.ButtonPressedPlate,
+                disabled: TabInactivePlate,
+                fadeDuration: 0.1f);
+
+            if (underline != null)
+                underline.enabled = active;
+
+            Text label = tabButton.GetComponentInChildren<Text>(true);
+            if (label != null)
+                label.color = active ? GothicUiChrome.BrightGold : GothicUiChrome.Bone;
+        }
+
+        private void HandleInputDeviceChanged(bool _)
+        {
+            RefreshDynamicKeycaps();
+        }
+
+        private void RefreshDynamicKeycaps()
+        {
+            for (int i = 0; i < _dynamicKeycaps.Count; i++)
+            {
+                KeycapBindingEntry entry = _dynamicKeycaps[i];
+                if (entry.KeyText == null || entry.KeyResolver == null)
+                    continue;
+
+                string label = entry.KeyResolver();
+                entry.KeyText.text = label;
+                if (entry.BadgeRect != null)
+                {
+                    float width = Mathf.Clamp(Mathf.Ceil(label.Length * 9.5f + 16f), 44f, 96f);
+                    entry.BadgeRect.sizeDelta = new Vector2(width, 30f);
+                }
+            }
+
+            if (_headerHintText != null)
+            {
+                string resumeKey = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Pause);
+                string confirmKey = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Confirm);
+                _headerHintText.text = $"{confirmKey} Chọn  ·  {resumeKey} Tiếp tục";
+            }
+        }
+
+        private void SubscribeDeviceChanges()
+        {
+            if (_deviceSubscribed)
+                return;
+
+            _deviceSubscribed = true;
+            InputPromptGlyphProvider.EnsureListening();
+            InputPromptGlyphProvider.DeviceChanged += HandleInputDeviceChanged;
+        }
+
+        private void UnsubscribeDeviceChanges()
+        {
+            if (!_deviceSubscribed)
+                return;
+
+            _deviceSubscribed = false;
+            InputPromptGlyphProvider.DeviceChanged -= HandleInputDeviceChanged;
         }
 
         private bool ReloadSceneByBuildIndex(int sceneIndex, bool preserveStageEntryProgress)
@@ -595,6 +1276,25 @@ namespace DeadCells.NhaGiamGiengChuong
             }
         }
 
+        private void RestorePlayerInputIfAllowed(bool wasPaused)
+        {
+            bool isAlive = _player == null || _player.Health == null || _player.Health.IsAlive;
+            bool playerAllowsInput = _player == null ||
+                (isAlive && !_player.IsInScriptedSequence && !_player.IsInForcedLock);
+            bool runAllowsInput = !_isReloadingScene && (_run != null
+                ? (_run.IsPlaying && !_run.GameplayLocked)
+                : (_runSession == null || !_runSession.IsEnded));
+            if (wasPaused &&
+                _playerInput != null &&
+                !MenuPauseState.IsPaused &&
+                (_hitStop == null || !_hitStop.IsMenuPaused) &&
+                playerAllowsInput &&
+                runAllowsInput)
+            {
+                _playerInput.enabled = true;
+            }
+        }
+
         private void DestroyRuntimeCanvasIfOwned()
         {
             if (_runtimeCanvasRoot == null)
@@ -608,21 +1308,20 @@ namespace DeadCells.NhaGiamGiengChuong
                 DestroyImmediate(toDestroy);
         }
 
-        public void QuitGame()
+        private void ClearDynamicUiReferences()
         {
-            Resume();
-            if (QuitHandler != null)
-            {
-                QuitHandler.Invoke();
-                return;
-            }
-
-#if UNITY_EDITOR
-            if (Application.isPlaying)
-                UnityEditor.EditorApplication.isPlaying = false;
-#else
-            Application.Quit();
-#endif
+            _settingsButton = null;
+            _restartFullRunButton = null;
+            _mainMenuButton = null;
+            _controlsTabButton = null;
+            _settingsTabButton = null;
+            _controlsTabUnderline = null;
+            _settingsTabUnderline = null;
+            _controlsTabRoot = null;
+            _settingsTabRoot = null;
+            _headerHintText = null;
+            _audioSettingsPane = null;
+            _dynamicKeycaps.Clear();
         }
 
         private void Subscribe()
@@ -640,12 +1339,20 @@ namespace DeadCells.NhaGiamGiengChuong
             }
             if (_resumeButton != null)
                 _resumeButton.onClick.AddListener(OnResumeClicked);
+            if (_settingsButton != null)
+                _settingsButton.onClick.AddListener(OnSettingsClicked);
             if (_restartButton != null)
                 _restartButton.onClick.AddListener(OnRestartClicked);
             if (_restartFullRunButton != null)
                 _restartFullRunButton.onClick.AddListener(OnRestartFullRunClicked);
+            if (_mainMenuButton != null)
+                _mainMenuButton.onClick.AddListener(OnMainMenuClicked);
             if (_quitButton != null)
                 _quitButton.onClick.AddListener(OnQuitClicked);
+            if (_controlsTabButton != null)
+                _controlsTabButton.onClick.AddListener(OnControlsTabClicked);
+            if (_settingsTabButton != null)
+                _settingsTabButton.onClick.AddListener(OnSettingsTabClicked);
         }
 
         private void Unsubscribe()
@@ -663,12 +1370,20 @@ namespace DeadCells.NhaGiamGiengChuong
             }
             if (_resumeButton != null)
                 _resumeButton.onClick.RemoveListener(OnResumeClicked);
+            if (_settingsButton != null)
+                _settingsButton.onClick.RemoveListener(OnSettingsClicked);
             if (_restartButton != null)
                 _restartButton.onClick.RemoveListener(OnRestartClicked);
             if (_restartFullRunButton != null)
                 _restartFullRunButton.onClick.RemoveListener(OnRestartFullRunClicked);
+            if (_mainMenuButton != null)
+                _mainMenuButton.onClick.RemoveListener(OnMainMenuClicked);
             if (_quitButton != null)
                 _quitButton.onClick.RemoveListener(OnQuitClicked);
+            if (_controlsTabButton != null)
+                _controlsTabButton.onClick.RemoveListener(OnControlsTabClicked);
+            if (_settingsTabButton != null)
+                _settingsTabButton.onClick.RemoveListener(OnSettingsTabClicked);
         }
 
         private void OnRunFinished(LevelOutcome _) => Resume();
@@ -677,159 +1392,156 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private void OnResumeClicked() => Resume();
 
-        private void OnRestartClicked() => RestartRun();
-
-        private void OnRestartFullRunClicked() => RestartFullRun();
-
-        private void OnQuitClicked() => QuitGame();
-
-        private void BuildRuntimePauseOverlay()
+        private void OnSettingsClicked()
         {
-            Font displayFont = ResolveDisplayFont();
-            Font bodyFont = ResolveBodyFont();
+            CombatAudioHub.Play(SfxId.UiConfirm);
+            ShowSettingsTab(!_isSettingsTabOpen);
+        }
 
-            var canvasGo = new GameObject("RunPauseCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            canvasGo.transform.SetParent(transform, false);
-            _runtimeCanvasRoot = canvasGo;
+        private void OnControlsTabClicked()
+        {
+            CombatAudioHub.Play(SfxId.UiConfirm);
+            ShowSettingsTab(false);
+        }
 
-            var canvas = canvasGo.GetComponent<Canvas>();
+        private void OnSettingsTabClicked()
+        {
+            CombatAudioHub.Play(SfxId.UiConfirm);
+            ShowSettingsTab(true);
+        }
+
+        private void OnRestartClicked()
+        {
+            CombatAudioHub.Play(SfxId.UiConfirm);
+            RestartRun();
+        }
+
+        private void OnRestartFullRunClicked()
+        {
+            CombatAudioHub.Play(SfxId.UiConfirm);
+            RestartFullRun();
+        }
+
+        private void OnMainMenuClicked()
+        {
+            CombatAudioHub.Play(SfxId.UiConfirm);
+            ReturnToMainMenu();
+        }
+
+        private void OnQuitClicked()
+        {
+            CombatAudioHub.Play(SfxId.UiConfirm);
+            QuitGame();
+        }
+
+        private static void ConfigureParentCanvas(Transform descendant)
+        {
+            Canvas canvas = descendant != null ? descendant.GetComponentInParent<Canvas>(true) : null;
+            if (canvas == null)
+                return;
+
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 120;
+            canvas.sortingOrder = PauseCanvasSortingOrder;
 
-            var scaler = canvasGo.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            var backdrop = new GameObject("PauseBackdrop", typeof(RectTransform), typeof(Image));
-            backdrop.transform.SetParent(canvasGo.transform, false);
-            var backdropRt = backdrop.GetComponent<RectTransform>();
-            backdropRt.anchorMin = Vector2.zero;
-            backdropRt.anchorMax = Vector2.one;
-            backdropRt.offsetMin = Vector2.zero;
-            backdropRt.offsetMax = Vector2.zero;
-            backdrop.GetComponent<Image>().color = new Color32(6, 9, 16, 198);
-
-            bool showFullRunRestart = !string.Equals(gameObject.scene.path, RunSession.FirstStagePath, StringComparison.Ordinal);
-            float cardHeight = showFullRunRestart ? 430f : 356f;
-
-            var cardBorder = new GameObject("PauseCardBorder", typeof(RectTransform), typeof(Image));
-            cardBorder.transform.SetParent(backdrop.transform, false);
-            var borderRt = cardBorder.GetComponent<RectTransform>();
-            borderRt.anchorMin = new Vector2(0.5f, 0.5f);
-            borderRt.anchorMax = new Vector2(0.5f, 0.5f);
-            borderRt.sizeDelta = new Vector2(468f, cardHeight + 6f);
-            cardBorder.GetComponent<Image>().color = new Color32(198, 158, 76, 225);
-
-            var card = new GameObject("PauseCard", typeof(RectTransform), typeof(Image));
-            card.transform.SetParent(cardBorder.transform, false);
-            var cardRt = card.GetComponent<RectTransform>();
-            cardRt.anchorMin = Vector2.zero;
-            cardRt.anchorMax = Vector2.one;
-            cardRt.offsetMin = new Vector2(3f, 3f);
-            cardRt.offsetMax = new Vector2(-3f, -3f);
-            card.GetComponent<Image>().color = new Color32(15, 20, 31, 245);
-
-            var titleGo = new GameObject("TitleText", typeof(RectTransform), typeof(Text));
-            titleGo.transform.SetParent(card.transform, false);
-            var titleRt = titleGo.GetComponent<RectTransform>();
-            titleRt.anchorMin = new Vector2(0f, 1f);
-            titleRt.anchorMax = new Vector2(1f, 1f);
-            titleRt.pivot = new Vector2(0.5f, 1f);
-            titleRt.anchoredPosition = new Vector2(0f, -26f);
-            titleRt.sizeDelta = new Vector2(-40f, 52f);
-            var titleText = titleGo.GetComponent<Text>();
-            titleText.text = "TẠM DỪNG";
-            titleText.font = displayFont;
-            titleText.fontSize = 36;
-            titleText.fontStyle = FontStyle.Bold;
-            titleText.alignment = TextAnchor.MiddleCenter;
-            titleText.color = new Color32(236, 198, 112, 255);
-
-            float nextY = -104f;
-            _resumeButton = CreateRuntimeButton(card.transform, "ResumeButton", "Tiếp tục", bodyFont, nextY, primary: true);
-            nextY -= 72f;
-            _restartButton = CreateRuntimeButton(card.transform, "RestartStageButton", "Chơi lại màn này", bodyFont, nextY, primary: false);
-            nextY -= 72f;
-            if (showFullRunRestart)
+            if (canvas.TryGetComponent(out CanvasScaler scaler))
             {
-                _restartFullRunButton = CreateRuntimeButton(card.transform, "RestartFullRunButton", "Chơi lại từ đầu", bodyFont, nextY, primary: false);
-                nextY -= 72f;
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920f, 1080f);
+                scaler.matchWidthOrHeight = 0.5f;
             }
-            _quitButton = CreateRuntimeButton(card.transform, "QuitButton", "Thoát game", bodyFont, nextY, primary: false);
-
-            _panelRoot = backdrop;
         }
 
-        private static Button CreateRuntimeButton(
-            Transform parent,
+        private static void DetachToTempParent(Button button, Transform tempParent)
+        {
+            if (button != null && tempParent != null)
+                button.transform.SetParent(tempParent, false);
+        }
+
+        private static void ApplySafeColorsIfGraphical(Button button, bool isPrimary, bool isDanger)
+        {
+            if (button == null || button.targetGraphic == null)
+                return;
+
+            GothicUiChrome.ApplyStandardGothicButton(button, isPrimary: isPrimary, isDanger: isDanger);
+        }
+
+        private static void WireVerticalColumnNavigation(List<Selectable> ordered)
+        {
+            if (ordered == null || ordered.Count == 0)
+                return;
+
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                Selectable current = ordered[i];
+                if (current == null)
+                    continue;
+
+                var nav = new Navigation
+                {
+                    mode = Navigation.Mode.Explicit,
+                    selectOnUp = ordered[(i - 1 + ordered.Count) % ordered.Count],
+                    selectOnDown = ordered[(i + 1) % ordered.Count]
+                };
+                current.navigation = nav;
+            }
+        }
+
+        private static void SelectControl(Selectable target)
+        {
+            if (target == null || !target.gameObject.activeInHierarchy || !target.IsInteractable())
+                return;
+
+            if (EventSystem.current != null)
+                EventSystem.current.SetSelectedGameObject(target.gameObject);
+            else
+                target.Select();
+        }
+
+        private static Text CreateText(
             string name,
-            string label,
+            Transform parent,
+            string content,
             Font font,
-            float anchoredY,
-            bool primary)
+            int fontSize,
+            FontStyle fontStyle,
+            TextAnchor alignment,
+            Color color)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
             go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 1f);
-            rt.anchorMax = new Vector2(0.5f, 1f);
-            rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(0f, anchoredY);
-            rt.sizeDelta = new Vector2(360f, 56f);
 
-            var img = go.GetComponent<Image>();
-            img.color = primary ? new Color32(128, 34, 46, 240) : new Color32(28, 37, 54, 240);
-
-            var button = go.GetComponent<Button>();
-            ColorBlock colors = button.colors;
-            colors.normalColor = Color.white;
-            colors.highlightedColor = new Color32(236, 212, 160, 255);
-            colors.selectedColor = new Color32(246, 218, 152, 255);
-            colors.pressedColor = new Color32(180, 150, 102, 255);
-            button.colors = colors;
-
-            var textGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
-            textGo.transform.SetParent(go.transform, false);
-            var textRt = textGo.GetComponent<RectTransform>();
-            textRt.anchorMin = Vector2.zero;
-            textRt.anchorMax = Vector2.one;
-            textRt.offsetMin = new Vector2(12f, 4f);
-            textRt.offsetMax = new Vector2(-12f, -4f);
-
-            var text = textGo.GetComponent<Text>();
-            text.text = label;
-            text.font = font;
-            text.fontSize = 24;
-            text.fontStyle = FontStyle.Bold;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.color = new Color32(242, 244, 248, 255);
-
-            return button;
+            var text = go.GetComponent<Text>();
+            text.text = content;
+            if (font != null)
+                text.font = font;
+            text.fontSize = fontSize;
+            text.fontStyle = fontStyle;
+            text.alignment = alignment;
+            text.color = color;
+            text.lineSpacing = 1.2f;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.raycastTarget = false;
+            AddDropShadow(go, new Vector2(1.5f, -1.5f), 0.9f);
+            return text;
         }
 
-        private static Font ResolveDisplayFont()
+        private static void AddDropShadow(GameObject go, Vector2 distance, float alpha)
         {
-            Font catalogFont = HudFontCatalog.LoadDisplayFont();
-            if (catalogFont != null)
-                return catalogFont;
+            if (go == null)
+                return;
 
-#if !UNITY_WEBGL
-            s_fallbackDisplayFont ??= Font.CreateDynamicFontFromOSFont(AllowedSerifFallbacks, 32);
-#endif
-            return s_fallbackDisplayFont;
+            var shadow = go.GetComponent<Shadow>() ?? go.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, alpha);
+            shadow.effectDistance = distance;
         }
 
-        private static Font ResolveBodyFont()
+        private static void Stretch(RectTransform rect)
         {
-            Font catalogFont = HudFontCatalog.LoadBodyFont();
-            if (catalogFont != null)
-                return catalogFont;
-
-#if !UNITY_WEBGL
-            s_fallbackBodyFont ??= Font.CreateDynamicFontFromOSFont(AllowedSerifFallbacks, 24);
-#endif
-            return s_fallbackBodyFont;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
         }
     }
 }
