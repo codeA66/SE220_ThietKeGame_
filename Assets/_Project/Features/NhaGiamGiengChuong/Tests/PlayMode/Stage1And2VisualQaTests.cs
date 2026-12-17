@@ -225,6 +225,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             LevelRunController stage1Run = UnityEngine.Object.FindAnyObjectByType<LevelRunController>();
             if (stage1Run != null)
                 yield return PlayModeTestHelper.WaitForPlaying(stage1Run);
+            yield return new WaitForSeconds(0.45f);
 
             for (int i = 0; i < 4; i++)
                 yield return null;
