@@ -636,14 +636,16 @@ namespace DeadCells.Core.Tests
         [Test]
         public void AllStandaloneBc7Textures_EnforceMult4AlignmentRatchet()
         {
-            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/_Project/Art" });
+            const string artRoot = "Assets/_Project/Art";
+            const int bc7FormatValue = (int)TextureImporterFormat.BC7;
+
             var uniquePaths = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < guids.Length; i++)
+            foreach (string filePath in Directory.EnumerateFiles(artRoot, "*.meta", SearchOption.AllDirectories))
             {
-                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
-                if (!string.IsNullOrEmpty(path))
+                string assetPath = filePath.Substring(0, filePath.Length - 5).Replace('\\', '/');
+                if (File.Exists(assetPath))
                 {
-                    uniquePaths.Add(path.Replace('\\', '/'));
+                    uniquePaths.Add(assetPath);
                 }
             }
 
@@ -653,29 +655,25 @@ namespace DeadCells.Core.Tests
 
             foreach (string path in uniquePaths)
             {
-                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
-                if (importer == null)
-                {
-                    continue;
-                }
-
-                TextureImporterPlatformSettings standalone = importer.GetPlatformTextureSettings("Standalone");
-                if (!standalone.overridden || standalone.format != TextureImporterFormat.BC7)
+                if (!TryReadStandaloneBc7Meta(path + ".meta", bc7FormatValue, out int maxTextureSize, out int npotScale))
                 {
                     continue;
                 }
 
                 scannedBc7Count++;
 
-                int width;
-                int height;
-                importer.GetSourceTextureWidthAndHeight(out width, out height);
-                int maxSize = standalone.maxTextureSize > 0 ? standalone.maxTextureSize : importer.maxTextureSize;
+                int width = 0;
+                int height = 0;
+                bool readFromHeader =
+                    path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) &&
+                    TryReadPngDimensions(path, out width, out height);
+
                 bool needsImportedDimensions =
+                    !readFromHeader ||
                     width <= 0 ||
                     height <= 0 ||
-                    importer.npotScale != TextureImporterNPOTScale.None ||
-                    (maxSize > 0 && Math.Max(width, height) > maxSize);
+                    npotScale != 0 ||
+                    (maxTextureSize > 0 && Math.Max(width, height) > maxTextureSize);
 
                 if (needsImportedDimensions)
                 {
@@ -712,6 +710,99 @@ namespace DeadCells.Core.Tests
                 allOffenders.Count,
                 LegacyNonMult4Bc7Allowlist.Count,
                 $"Total non-mult-4 Standalone BC7 textures ({allOffenders.Count}) exceeded ratchet ceiling ({LegacyNonMult4Bc7Allowlist.Count}).");
+        }
+
+        private static bool TryReadStandaloneBc7Meta(string metaPath, int bc7FormatValue, out int maxTextureSize, out int npotScale)
+        {
+            maxTextureSize = 0;
+            npotScale = 0;
+
+            string text = File.ReadAllText(metaPath);
+            if (text.IndexOf("TextureImporter:", StringComparison.Ordinal) < 0 ||
+                text.IndexOf("buildTarget: Standalone", StringComparison.Ordinal) < 0)
+            {
+                return false;
+            }
+
+            bool inStandalone = false;
+            int standaloneMaxSize = 0;
+            int defaultMaxSize = 0;
+            int standaloneFormat = -1;
+            int standaloneOverridden = 0;
+
+            using (var reader = new StringReader(text))
+            {
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    string trimmed = line.Trim();
+                    if (trimmed.StartsWith("nPOTScale:", StringComparison.Ordinal))
+                    {
+                        int.TryParse(trimmed.Substring("nPOTScale:".Length).Trim(), out npotScale);
+                    }
+                    else if (!inStandalone && defaultMaxSize == 0 && trimmed.StartsWith("maxTextureSize:", StringComparison.Ordinal))
+                    {
+                        int.TryParse(trimmed.Substring("maxTextureSize:".Length).Trim(), out defaultMaxSize);
+                    }
+                    else if (trimmed.StartsWith("buildTarget:", StringComparison.Ordinal))
+                    {
+                        string target = trimmed.Substring("buildTarget:".Length).Trim();
+                        inStandalone = string.Equals(target, "Standalone", StringComparison.Ordinal);
+                    }
+                    else if (inStandalone)
+                    {
+                        if (trimmed.StartsWith("- serializedVersion:", StringComparison.Ordinal))
+                        {
+                            inStandalone = false;
+                        }
+                        else if (trimmed.StartsWith("maxTextureSize:", StringComparison.Ordinal))
+                        {
+                            int.TryParse(trimmed.Substring("maxTextureSize:".Length).Trim(), out standaloneMaxSize);
+                        }
+                        else if (trimmed.StartsWith("textureFormat:", StringComparison.Ordinal))
+                        {
+                            int.TryParse(trimmed.Substring("textureFormat:".Length).Trim(), out standaloneFormat);
+                        }
+                        else if (trimmed.StartsWith("overridden:", StringComparison.Ordinal))
+                        {
+                            int.TryParse(trimmed.Substring("overridden:".Length).Trim(), out standaloneOverridden);
+                        }
+                    }
+                }
+            }
+
+            if (standaloneOverridden != 1 || standaloneFormat != bc7FormatValue)
+            {
+                return false;
+            }
+
+            maxTextureSize = standaloneMaxSize > 0 ? standaloneMaxSize : defaultMaxSize;
+            return true;
+        }
+
+        private static bool TryReadPngDimensions(string pngPath, out int width, out int height)
+        {
+            width = 0;
+            height = 0;
+            byte[] header = new byte[24];
+            using (var fs = new FileStream(pngPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                if (fs.Read(header, 0, header.Length) < 24)
+                {
+                    return false;
+                }
+            }
+
+            if (header[0] != 0x89 || header[1] != 0x50 || header[2] != 0x4E || header[3] != 0x47 ||
+                header[4] != 0x0D || header[5] != 0x0A || header[6] != 0x1A || header[7] != 0x0A ||
+                header[12] != (byte)'I' || header[13] != (byte)'H' || header[14] != (byte)'D' || header[15] != (byte)'R')
+            {
+                return false;
+            }
+
+            width = (header[16] << 24) | (header[17] << 16) | (header[18] << 8) | header[19];
+            height = (header[20] << 24) | (header[21] << 16) | (header[22] << 8) | header[23];
+            return width > 0 && height > 0;
         }
     }
 }
