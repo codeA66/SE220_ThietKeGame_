@@ -52,7 +52,7 @@ namespace DeadCells.Player
         /// (slash VFX + sword whoosh) is opt-out: <c>HitQuery._alreadyHit</c> already stops a target
         /// taking damage twice, but the event would fire a fresh effect on every active frame.
         /// </summary>
-        public int PerformStrike(in WeaponData.Strike strike, int facing, bool emitSwingEvent = true)
+        public int PerformStrike(in WeaponData.Strike strike, int facing, bool emitSwingEvent = true, float damageMultiplier = 1f)
         {
             var bounds = _collider.bounds;
             if (emitSwingEvent)
@@ -66,11 +66,8 @@ namespace DeadCells.Player
 
             bool isCritical = strike.CanCrit;
             int damage = _stats.ScaleDamage(strike.Damage, MeleeWeapon.ScalingStat);
-            if (isCritical)
-            {
-                float mult = MeleeWeapon != null ? MeleeWeapon.CritDamageMultiplier : WeaponData.DefaultCritMultiplier;
-                damage = Mathf.Max(1, Mathf.RoundToInt(damage * mult));
-            }
+            if (damageMultiplier > 1f)
+                damage = Mathf.Max(1, Mathf.RoundToInt(damage * damageMultiplier));
 
             var info = new DamageInfo(damage, facing, strike.Knockback, strike.Stun, isCritical, _owner.gameObject);
             _anyFatalInStrike = false;
