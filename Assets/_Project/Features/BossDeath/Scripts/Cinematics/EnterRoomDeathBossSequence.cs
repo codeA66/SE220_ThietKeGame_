@@ -71,8 +71,10 @@ namespace DeadCells.BossDeath
         private const float BogSurfaceHeight = 0.45f;  // top of the ooze above the floor: everything below is clipped
         private const int BindingChainCount = 8;
         private const float BindingChainSpeed = 45f;      // units per second, faster than the in-fight grab so they land during the rise
-        private const float BindingChainFirstDelay = 0.35f;   // wait until his chest is above the bog
-        private const float BindingChainStagger = 0.05f;
+        private const float BindingChainFirstDelay = 0.05f;
+        private const float BindingChainStagger = 0.04f;
+        private const float ChainFrameInsetX = 0.96f;          // hands grab just inside the screen's side edges
+        private const float ChainDebrisSeconds = 1.6f;
         private const float FreezeFrameSeconds = 2f;
         private const float ScreamFreezeFraction = 0.55f;   // widest cloak flare, about frame 25 of the 46-frame scream
         private const float CrashZoomSeconds = 0.12f;
@@ -166,6 +168,7 @@ namespace DeadCells.BossDeath
 
         private readonly List<DeathChainEntity> _bindingChains = new List<DeathChainEntity>(BindingChainCount);
         private readonly List<GameObject> _chainAnchors = new List<GameObject>(BindingChainCount);
+        private readonly List<Vector2> _chainAnchorOffsets = new List<Vector2>(BindingChainCount); // in half-screen units
         private int _chainsGrabbed;
         private Vector2 _camPos;
         private float _camOrtho;
@@ -572,11 +575,11 @@ namespace DeadCells.BossDeath
             settings.HitStop?.Trigger(0.07f);
             settings.CameraFollow?.Shake(0.3f, 0.25f);
             SetBog(1.6f, 1f);
+            LaunchBindingChains(settings, pool + new Vector2(0f, BogSurfaceHeight));
 
             // 3. Rise: he slides up out of the ooze, clipped at its surface, as the bog drains away under him
             SetBossVisible(settings, true);
             MaskRenderer(body);
-            LaunchBindingChains(settings, new Vector2(bossSpot.x, bodyBounds.center.y));
             float depth = bodyBounds.max.y - surfaceY + 0.3f;
             BeginRise(settings, body, depth);
             bool broke = false;
@@ -726,32 +729,42 @@ namespace DeadCells.BossDeath
 
         // Death's own rotting chains shoot out of him in every direction and their hands grab the arena's walls,
         // ceiling and floor, tethering him in place. Anchors are where each ray from his chest meets the arena edge.
-        private void LaunchBindingChains(Settings settings, Vector2 chest)
+        // Death's rotting chains erupt from the bog and their hands grab the screen itself: the letterbox bars and the side
+        // edges. Each anchor is stored relative to the view, so it rides the screen edge as the camera moves and zooms.
+        private void LaunchBindingChains(Settings settings, Vector2 origin)
         {
             ReleaseBindingChains(settings);
             DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
-            if (ctx == null || settings.Bounds == null)
+            if (ctx == null || _camera == null)
             {
                 return;
             }
 
-            ArenaExtents(settings, chest, out float floorY, out float ceilingY, out float leftX, out float rightX);
-            var arena = Rect.MinMaxRect(leftX, floorY, rightX, ceilingY);
-            float turn = UnityEngine.Random.value * 360f;
+            float bar = settings.Letterbox != null ? settings.Letterbox.BarHeightFraction : BossCinematicLetterboxOverlay.DefaultBarHeightFraction;
+            float innerY = 1f - 2f * bar; // inner edge of the letterbox bars, in half-screen units
+            var frame = Rect.MinMaxRect(-ChainFrameInsetX, -innerY, ChainFrameInsetX, innerY);
+            Vector2 view = ViewCenter();
+            Vector2 half = ViewHalfExtents();
+            var from = new Vector2((origin.x - view.x) / half.x, (origin.y - view.y) / half.y);
+            from = new Vector2(Mathf.Clamp(from.x, frame.xMin * 0.9f, frame.xMax * 0.9f), Mathf.Clamp(from.y, frame.yMin * 0.9f, frame.yMax * 0.9f));
+
+            // Mostly upward and sideways, a couple down into the bottom bar
+            float turn = UnityEngine.Random.Range(-20f, 20f);
             for (int i = 0; i < BindingChainCount; i++)
             {
-                float angle = (turn + (i + UnityEngine.Random.Range(-0.3f, 0.3f)) * 360f / BindingChainCount) * Mathf.Deg2Rad;
-                var dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                float angle = (turn - 30f + (i + UnityEngine.Random.Range(-0.3f, 0.3f)) * 240f / (BindingChainCount - 1)) * Mathf.Deg2Rad;
+                Vector2 offset = RayToRectEdge(from, new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)), frame);
+                bool sideEdge = Mathf.Abs(offset.x) >= ChainFrameInsetX - 0.01f;
                 var anchor = new GameObject("IntroChainAnchor");
-                anchor.transform.position = RayToRectEdge(chest, dir, arena);
+                anchor.transform.position = view + Vector2.Scale(offset, half);
                 _chainAnchors.Add(anchor);
+                _chainAnchorOffsets.Add(offset);
 
                 DeathChainEntity chain = ctx.SpawnChain(
-                    chest,
+                    origin,
                     anchor.transform,
                     0.75f,
-                    (c, at) => OnBindingChainGrabbed(settings),
-                    grabSfx: ctx.Data != null && ctx.Data.Audio != null ? ctx.Data.Audio.ChainHookSfx : null,
+                    (c, at) => OnBindingChainGrabbed(settings, c, sideEdge),
                     playLoopSfx: false);
                 if (chain == null)
                 {
@@ -766,9 +779,45 @@ namespace DeadCells.BossDeath
             }
         }
 
-        private void OnBindingChainGrabbed(Settings settings)
+        private Vector2 ViewCenter() => _camera != null ? (Vector2)_camera.transform.position : _camPos;
+
+        private Vector2 ViewHalfExtents()
+        {
+            float h = _camera != null ? _camera.orthographicSize : _camOrtho;
+            float aspect = _camera != null ? _camera.aspect : 16f / 9f;
+            return new Vector2(h * aspect, h);
+        }
+
+        // Keeps every hand on its spot of the screen edge: as the camera pushes in, the edges close on Death
+        // and the chains shorten, so the zoom reads as the chains reeling the screen in.
+        private void UpdateChainAnchors()
+        {
+            if (_chainAnchors.Count == 0)
+            {
+                return;
+            }
+
+            Vector2 view = ViewCenter();
+            Vector2 half = ViewHalfExtents();
+            for (int i = 0; i < _chainAnchors.Count; i++)
+            {
+                if (_chainAnchors[i] != null)
+                {
+                    _chainAnchors[i].transform.position = view + Vector2.Scale(_chainAnchorOffsets[i], half);
+                }
+            }
+        }
+
+        private void OnBindingChainGrabbed(Settings settings, DeathChainEntity chain, bool sideEdge)
         {
             _chainsGrabbed++;
+
+            // The chain-wrap coil sits on the grabbed spot: upright it wraps a letterbox bar, turned it wraps a side edge
+            if (chain != null && chain.GrabHoldRenderer != null)
+            {
+                chain.GrabHoldRenderer.transform.rotation = Quaternion.Euler(0f, 0f, sideEdge ? 90f : 0f);
+            }
+
             settings.CameraFollow?.Shake(0.14f, 0.12f);
             DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
             if (ctx != null && ctx.UltiEdgeVignette != null)
@@ -781,10 +830,11 @@ namespace DeadCells.BossDeath
         {
             float tx = dir.x > 1e-4f ? (rect.xMax - from.x) / dir.x : dir.x < -1e-4f ? (rect.xMin - from.x) / dir.x : float.MaxValue;
             float ty = dir.y > 1e-4f ? (rect.yMax - from.y) / dir.y : dir.y < -1e-4f ? (rect.yMin - from.y) / dir.y : float.MaxValue;
-            return from + dir * Mathf.Max(0.5f, Mathf.Min(tx, ty));
+            return from + dir * Mathf.Max(0.05f, Mathf.Min(tx, ty));
         }
 
-        // He roars and tears free: every chain lets go at once with a burst where its hand was.
+        // He roars and tears free: each chain snaps at a random point. The half still in the bog drops back down,
+        // the half held by the screen whips outward, and every link and hand tumbles away under gravity.
         private void BreakBindingChains(Settings settings)
         {
             if (_bindingChains.Count == 0)
@@ -793,16 +843,63 @@ namespace DeadCells.BossDeath
             }
 
             DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
-            foreach (GameObject anchor in _chainAnchors)
+            if (Application.isPlaying)
             {
-                if (anchor != null)
+                foreach (DeathChainEntity chain in _bindingChains)
                 {
-                    PlayVfx(settings, VfxConfig(settings)?.ChainGrabVfx, anchor.transform.position);
+                    if (chain != null && chain.IsActive)
+                    {
+                        ShatterChain(chain);
+                    }
                 }
             }
 
             ctx?.PlaySfx(ctx.Data != null && ctx.Data.Audio != null ? ctx.Data.Audio.ChainGrabSfx : null, 0.8f);
             ReleaseBindingChains(settings);
+        }
+
+        private static void ShatterChain(DeathChainEntity chain)
+        {
+            Vector2 origin = chain.OriginPosition;
+            Vector2 tip = chain.TipPosition;
+            Vector2 axis = tip - origin;
+            float length = Mathf.Max(0.01f, axis.magnitude);
+            Vector2 along = axis / length;
+            var side = new Vector2(-along.y, along.x);
+            float breakAt = UnityEngine.Random.Range(0.35f, 0.65f);
+            Sparks.Emit(origin + axis * breakAt, 1, SparkBurst.Soul, default);
+
+            // Read once at the moment of the break, never per frame
+            foreach (SpriteRenderer piece in chain.GetComponentsInChildren<SpriteRenderer>(false))
+            {
+                if (!piece.enabled || piece.sprite == null)
+                {
+                    continue;
+                }
+
+                Vector2 at = piece.transform.position;
+                bool bogSide = Vector2.Dot(at - origin, along) / length < breakAt;
+                Vector2 velocity = bogSide
+                    ? -along * UnityEngine.Random.Range(1.5f, 4f) + Vector2.up * UnityEngine.Random.Range(1f, 3f)
+                    : along * UnityEngine.Random.Range(5f, 11f) + side * UnityEngine.Random.Range(-3f, 3f) + Vector2.up * 2f;
+
+                var go = new GameObject("ChainShard");
+                go.transform.SetPositionAndRotation(piece.transform.position, piece.transform.rotation);
+                go.transform.localScale = piece.transform.lossyScale;
+                var shard = go.AddComponent<SpriteRenderer>();
+                shard.sprite = piece.sprite;
+                shard.flipX = piece.flipX;
+                shard.flipY = piece.flipY;
+                shard.color = piece.color;
+                shard.sharedMaterial = piece.sharedMaterial;
+                shard.sortingLayerID = piece.sortingLayerID;
+                shard.sortingOrder = piece.sortingOrder;
+                var body = go.AddComponent<Rigidbody2D>();
+                body.gravityScale = 3f;
+                body.linearVelocity = velocity;
+                body.angularVelocity = UnityEngine.Random.Range(-720f, 720f);
+                UnityEngine.Object.Destroy(go, ChainDebrisSeconds);
+            }
         }
 
         private void ReleaseBindingChains(Settings settings)
@@ -822,6 +919,7 @@ namespace DeadCells.BossDeath
             }
 
             _chainAnchors.Clear();
+            _chainAnchorOffsets.Clear();
             _chainsGrabbed = 0;
             DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
             if (ctx != null && ctx.UltiEdgeVignette != null)
@@ -1089,6 +1187,7 @@ namespace DeadCells.BossDeath
             _camPos = pos;
             _camOrtho = ortho;
             settings.CameraFollow?.BeginFocusOverride(pos, CameraPathSmoothSeconds, ortho, bypassBounds: false);
+            UpdateChainAnchors();
         }
 
         // Same clamp as CameraFollow2D, widened for the largest lean so a rolled frame's corners stay inside the level.
@@ -1135,7 +1234,13 @@ namespace DeadCells.BossDeath
             _trackActive = false;
             Vector2 face = FaceOf(body, bossSpot);
             float runUp = (ctx != null && ctx.Animator != null ? ctx.Animator.CurrentClipDurationSeconds : 1.5f) * ScreamFreezeFraction;
-            await PanAsync(settings, face, baseOrtho * FreezeRunUpZoom, Mathf.Max(0.05f, runUp - CrashZoomSeconds), ct);
+            if (_bindingChains.Count > 0)
+            {
+                settings.CameraFollow?.Shake(0.22f, 0.2f);
+                ctx?.PlaySfx(ctx.Data != null && ctx.Data.Audio != null ? ctx.Data.Audio.ChainGrabSfx : null, 0.5f);
+            }
+
+            await PanAsync(settings, face, baseOrtho * FreezeRunUpZoom, Mathf.Max(0.05f, runUp - CrashZoomSeconds), ct, easeIn: true);
             if (WasSkipped)
             {
                 return;
@@ -1151,6 +1256,12 @@ namespace DeadCells.BossDeath
             _leanRoll = 0f;
             SetCameraRoll(settings, 0f);
             settings.CameraFollow?.StepCamera(0.25f); // land the zoom now: the camera stops stepping itself while time is frozen
+            UpdateChainAnchors();
+            foreach (DeathChainEntity chain in _bindingChains)
+            {
+                chain?.Tick(1f / 60f); // pin the hands to the final frame before time stops
+            }
+
             settings.HitStop?.Trigger(FreezeFrameSeconds + 1f); // ended explicitly below; the margin only keeps it from ending early
             settings.CameraFollow?.Punch(Vector2.down, 0.35f, 0.2f);
 
