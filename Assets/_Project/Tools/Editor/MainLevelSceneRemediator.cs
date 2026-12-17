@@ -22,6 +22,7 @@ namespace DeadCells.Tools.Editor
     public static class MainLevelSceneRemediator
     {
         public const string SharedPostProcessProfilePath = "Assets/_Project/Settings/DeadCells_PostProcessProfile.asset";
+        public const string GothicPostProcessProfilePath = "Assets/_Project/Settings/Bellwell_GothicDungeon_PostProcessProfile.asset";
 
         private const string MainLevelPath = "Assets/_Project/Scenes/Main_Level.unity";
         private const string PlayerHudPrefabPath = "Assets/_Project/Features/HUD/Prefabs/PlayerHUD.prefab";
@@ -30,6 +31,7 @@ namespace DeadCells.Tools.Editor
         private const string ParticlesUnlitMatPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/ParticlesUnlit.mat";
         private const string PrisonTilesDir = "Assets/_Project/Art/Environment/Prison/Tiles/";
         private const string PrisonSpritesDir = "Assets/_Project/Art/Environment/Prison/Sprites/";
+        private const string GothicTilesDir = "Assets/_Project/Art/Environment/GothicDungeon/Tiles/";
         private const string EnvMaterialsDir = EnvironmentMaterialBuilder.MaterialDirectory + "/";
         private const string ParallaxFarSpritePath = "Assets/_Project/Art/Environment/Prison/Parallax/T_Prison_ParallaxFar_Grayscale.png";
         private const string FxGlowWhitePath = "Assets/_Project/Art/VFX/ReferenceFeedback/fxGlowWhite.png";
@@ -149,6 +151,79 @@ namespace DeadCells.Tools.Editor
             return profile;
         }
 
+        public static VolumeProfile EnsureGothicPostProcessProfile()
+        {
+            if (!AssetDatabase.IsValidFolder("Assets/_Project/Settings"))
+                AssetDatabase.CreateFolder("Assets/_Project", "Settings");
+
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(GothicPostProcessProfilePath);
+            if (profile == null)
+            {
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile, GothicPostProcessProfilePath);
+            }
+
+            if (!profile.TryGet<Bloom>(out var bloom))
+                bloom = profile.Add<Bloom>(true);
+            EnsureSubAsset(bloom, profile);
+            bloom.active = true;
+            bloom.threshold.overrideState = true;
+            bloom.threshold.value = 1.05f;
+            bloom.intensity.overrideState = true;
+            bloom.intensity.value = 0.44f;
+            bloom.scatter.overrideState = true;
+            bloom.scatter.value = 0.62f;
+            EditorUtility.SetDirty(bloom);
+
+            if (!profile.TryGet<Vignette>(out var vignette))
+                vignette = profile.Add<Vignette>(true);
+            EnsureSubAsset(vignette, profile);
+            vignette.active = true;
+            vignette.intensity.overrideState = true;
+            vignette.intensity.value = 0.15f;
+            vignette.smoothness.overrideState = true;
+            vignette.smoothness.value = 0.46f;
+            vignette.color.overrideState = true;
+            vignette.color.value = new Color(16f / 255f, 10f / 255f, 26f / 255f, 1f); // #100A1A
+            EditorUtility.SetDirty(vignette);
+
+            if (!profile.TryGet<Tonemapping>(out var tone))
+                tone = profile.Add<Tonemapping>(true);
+            EnsureSubAsset(tone, profile);
+            tone.active = true;
+            tone.mode.overrideState = true;
+            tone.mode.value = TonemappingMode.ACES;
+            EditorUtility.SetDirty(tone);
+
+            if (!profile.TryGet<ColorAdjustments>(out var colorAdj))
+                colorAdj = profile.Add<ColorAdjustments>(true);
+            EnsureSubAsset(colorAdj, profile);
+            colorAdj.active = true;
+            colorAdj.postExposure.overrideState = true;
+            colorAdj.postExposure.value = 0.56f;
+            colorAdj.contrast.overrideState = true;
+            colorAdj.contrast.value = 10f;
+            colorAdj.saturation.overrideState = true;
+            colorAdj.saturation.value = 11f;
+            EditorUtility.SetDirty(colorAdj);
+
+            if (!profile.TryGet<SplitToning>(out var splitToning))
+                splitToning = profile.Add<SplitToning>(true);
+            EnsureSubAsset(splitToning, profile);
+            splitToning.active = true;
+            splitToning.shadows.overrideState = true;
+            splitToning.shadows.value = new Color(0x22 / 255f, 0x16 / 255f, 0x36 / 255f, 1f); // #221636
+            splitToning.highlights.overrideState = true;
+            splitToning.highlights.value = new Color(0xFF / 255f, 0xCA / 255f, 0x80 / 255f, 1f); // #FFCA80
+            splitToning.balance.overrideState = true;
+            splitToning.balance.value = -8f;
+            EditorUtility.SetDirty(splitToning);
+
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+            return profile;
+        }
+
         private static void EnsureSubAsset(VolumeComponent component, VolumeProfile profile)
         {
             if (component != null && !AssetDatabase.Contains(component))
@@ -244,6 +319,7 @@ namespace DeadCells.Tools.Editor
             SortingLayerSetup.EnsureDeadCellsSortingLayers();
             PrisonPropSpriteGenerator.EnsureAll();
             EnvironmentMaterialBuilder.EnsureAll();
+            GothicDungeonImporter.EnsureLitAndNormalMaps();
             CharacterLitShaderMigrator.ApplyLitHybridToCharacterMaterials();
 
             var scene = EditorSceneManager.OpenScene(MainLevelPath, OpenSceneMode.Single);
@@ -415,7 +491,8 @@ namespace DeadCells.Tools.Editor
                 EditorUtility.SetDirty(exitDoor);
             }
 
-            // 8. Resize Defeat Screen Description for 2-line Victory text and wire _heading / _description on DefeatScreen
+            // 8. Preserve Wave 1 DefeatScreen 9-slice chrome: wire _heading / _description only if missing,
+            //    and only ensure Description height >= 54px without overwriting Wave 1 layout or Frame color.
             var defeatScreen = UnityEngine.Object.FindAnyObjectByType<DefeatScreen>();
             if (defeatScreen != null)
             {
@@ -424,22 +501,31 @@ namespace DeadCells.Tools.Editor
                 var headingText = headingTransform != null ? headingTransform.GetComponent<Text>() : null;
                 var descriptionText = descriptionTransform != null ? descriptionTransform.GetComponent<Text>() : null;
 
-                if (descriptionTransform is RectTransform descRect)
+                if (descriptionTransform is RectTransform descRect && descRect.sizeDelta.y < 54f)
                 {
-                    descRect.sizeDelta = new Vector2(400f, 54f);
-                    descRect.anchoredPosition = new Vector2(0f, 4f);
+                    descRect.sizeDelta = new Vector2(Mathf.Max(descRect.sizeDelta.x, 400f), 54f);
                     EditorUtility.SetDirty(descRect);
                 }
 
                 var soDefeat = new SerializedObject(defeatScreen);
                 var headingProp = soDefeat.FindProperty("_heading");
                 var descriptionProp = soDefeat.FindProperty("_description");
-                if (headingProp != null && headingText != null)
+                bool defeatDirty = false;
+                if (headingProp != null && headingProp.objectReferenceValue == null && headingText != null)
+                {
                     headingProp.objectReferenceValue = headingText;
-                if (descriptionProp != null && descriptionText != null)
+                    defeatDirty = true;
+                }
+                if (descriptionProp != null && descriptionProp.objectReferenceValue == null && descriptionText != null)
+                {
                     descriptionProp.objectReferenceValue = descriptionText;
-                soDefeat.ApplyModifiedPropertiesWithoutUndo();
-                EditorUtility.SetDirty(defeatScreen);
+                    defeatDirty = true;
+                }
+                if (defeatDirty)
+                {
+                    soDefeat.ApplyModifiedPropertiesWithoutUndo();
+                    EditorUtility.SetDirty(defeatScreen);
+                }
             }
 
             // 9. Clear & repaint solid floors (Stone visuals + East wing stone + TM_SolidRim + TM_WallDecals)
@@ -649,7 +735,7 @@ namespace DeadCells.Tools.Editor
                 EditorUtility.SetDirty(uacd);
             }
 
-            var postProfile = EnsureSharedPostProcessProfile();
+            var postProfile = EnsureGothicPostProcessProfile();
             var globalVol = UnityEngine.Object.FindObjectsByType<Volume>(FindObjectsInactive.Include)
                 .FirstOrDefault(v => v.gameObject.name == "Global Volume" || v.isGlobal);
             if (globalVol == null)
@@ -670,16 +756,6 @@ namespace DeadCells.Tools.Editor
 
             EnsureAmbientDustMotes(particlesUnlitMat, vfxLayerId);
             BuildParallaxAndAtmosphereR4(mainCam, litMat, unlitMat, particlesUnlitMat);
-
-            if (defeatScreen != null)
-            {
-                var frameTransform = defeatScreen.transform.Find("Backdrop/Frame");
-                if (frameTransform != null && frameTransform.TryGetComponent<Image>(out var frameImage))
-                {
-                    frameImage.color = new Color(0.72f, 0.56f, 0.28f, 0.92f);
-                    EditorUtility.SetDirty(frameImage);
-                }
-            }
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
