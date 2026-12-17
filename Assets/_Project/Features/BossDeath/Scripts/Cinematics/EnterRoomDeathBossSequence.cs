@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
 using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
+using DeadCells.VFX;
 using UnityEngine;
 
 namespace DeadCells.BossDeath
@@ -12,8 +14,9 @@ namespace DeadCells.BossDeath
     /// <summary>
     /// One-shot cinematic room intro sequence owned by BossEncounterController on roomDeathTrigger
     /// (EnterRoomDeathBoss.hx choreography + AGS v4.0 Cutscene Sandbox Contract).
-    /// Supports widescreen 2.35:1 letterbox bars, sequential background -> foreground phantom shadow fly-bys,
-    /// horizontal off-screen right Boss emergence with arrival scream + title stinger, 0.6s unscaled
+    /// Supports widescreen 2.35:1 letterbox bars, chains slamming across the exits, tilted sequential background ->
+    /// foreground phantom shadow fly-bys, souls streaming from the wall corpses into a vortex that Death forms inside,
+    /// a low push-in arrival scream + title stinger, 0.6s unscaled
     /// Hold-to-Skip progress pill, atomic skip snap, smooth 0.45s gameplay camera handoff, and
     /// guaranteed cleanup + 0.5s post-cutscene grace in finally.
     /// </summary>
@@ -22,7 +25,7 @@ namespace DeadCells.BossDeath
         public const float HoldToSkipDurationSeconds = 0.6f;
         public const float PostCutsceneGraceSeconds = 0.5f;
         public const float TitleFadeDurationSeconds = 0.20f;
-        public const float DefaultEstablishingHoldSeconds = 0.35f;
+        public const float DefaultEstablishingHoldSeconds = 0.6f;
         public const float DefaultShadowFlyDurationSeconds = 0.96f;
         public const float DefaultShadowBgFlyDurationSeconds = 0.52f;
         public const float DefaultShadowPauseDurationSeconds = 0.24f;
@@ -33,10 +36,14 @@ namespace DeadCells.BossDeath
         private const float SyncStepFallbackSeconds = 0.1f;
         private const float TitleEntranceStartScale = 1.08f;
         private const float DefaultBaseOrthoSize = 7.0f;
-        private const float BossSpawnOffscreenRightOffset = 7.5f;
-        private const float BossSpawnHeightOffset = 1.8f;
+        private const float CutSmoothTime = 0.01f;
+        private const float ChainSlamSeconds = 0.55f;
+        private const float SoulCloseUpSeconds = 0.4f;
+        private const float SoulChaseSeconds = 0.55f;
+        private const float VortexPushInSeconds = 1.0f;
+        private const float IntroTiltDegrees = -3f;
 
-        private static readonly Color IntroArrivalFlashColor = new Color(0.55f, 0.92f, 1.0f, 1f);
+        private static readonly Color IntroArrivalFlashColor = new Color32(176, 110, 255, 255);
 
         public sealed class Settings
         {
@@ -49,6 +56,7 @@ namespace DeadCells.BossDeath
             public DeathArenaWall LeftArenaWall;
             public DeathArenaWall RightArenaWall;
             public Action LockBossDoor;
+            public Transform BossDoor;
             public BossHealthBarHud BossHealthBarHud;
             public CanvasGroup BossTitleCanvasGroup;
             public BossCinematicLetterboxOverlay Letterbox;
@@ -77,6 +85,9 @@ namespace DeadCells.BossDeath
             public Func<float> UnscaledDeltaTimeProvider;
         }
 
+        private readonly List<DeathChainEntity> _introChains = new List<DeathChainEntity>(4);
+        private readonly List<GameObject> _introAnchors = new List<GameObject>(4);
+        private PooledVfx _vortexLoop;
         private float _skipHoldElapsed;
 
         public bool WasSkipped { get; private set; }
@@ -119,30 +130,24 @@ namespace DeadCells.BossDeath
                     ? settings.Bounds.BossSpotPosition
                     : (settings.BossTransform != null ? (Vector2)settings.BossTransform.position : Vector2.zero);
 
-                float rightOffscreenX = settings.Bounds != null
-                    ? settings.Bounds.ArenaRightX + BossSpawnOffscreenRightOffset
-                    : bossSpot.x + 15.0f;
-                Vector2 bossStartPos = new Vector2(rightOffscreenX, bossSpot.y + BossSpawnHeightOffset);
-
-                // Stage Boss hidden off-screen right and ensure shadows start hidden before Shot C1
+                // Stage Boss hidden at its spot (it forms there out of the soul vortex) and ensure shadows start hidden
                 SetShadowsActive(settings, false);
                 SetBossVisible(settings, false);
                 if (settings.BossTransform != null)
                 {
-                    PositionBoss(settings, bossStartPos, facing: -1);
+                    PositionBoss(settings, bossSpot, facing: -1);
                 }
 
-                // Shot C1: Widescreen 2.35:1 letterbox slide-in + wide establishing glide onto cathedral altar + lock BossDoor
                 settings.Letterbox?.Show(BossCinematicLetterboxOverlay.DefaultShowDurationSeconds, showSkipPrompt: true);
                 settings.LockBossDoor?.Invoke();
-                settings.CameraFollow?.BeginFocusOverride(
-                    bossSpot + new Vector2(0f, 0.6f),
-                    smoothTime: 0.55f,
-                    targetOrthoSize: baseOrtho * 1.04f,
-                    bypassBounds: false);
-                settings.CameraFollow?.Shake(0.12f, 0.25f);
 
-                await WaitSkippableAsync(settings, settings.EstablishingHoldDurationSeconds, ct, onStep: null);
+                // Shot C1: chains slam across the door, whip-pan to chain the far wall, then pull back wide on the caged arena
+                await RunChainLockAsync(settings, bossSpot, baseOrtho, ct);
+                if (!WasSkipped)
+                {
+                    Frame(settings, bossSpot + new Vector2(0f, 0.6f), 0.9f, baseOrtho * 1.12f);
+                    await WaitSkippableAsync(settings, settings.EstablishingHoldDurationSeconds, ct, onStep: null);
+                }
 
                 // Shot C2 -> C3 -> C4: Sequential background phantom -> silent suspense beat -> foreground lens slash!
                 if (!WasSkipped)
@@ -150,18 +155,15 @@ namespace DeadCells.BossDeath
                     await RunSequentialShadowFlyByAsync(settings, bossSpot, baseOrtho, ct);
                 }
 
-                // Shot C5: Boss Death materializes off-screen right, sweeps horizontally into BossSpot, and unleashes arrival scream!
+                // Shot C5: souls tear out of the wall corpses into a vortex at the altar, then Death forms inside it
                 if (!WasSkipped)
                 {
-                    SetBossVisible(settings, true);
-                    PlayBossAnimation(settings, "idle", facing: -1);
-                    settings.CameraFollow?.BeginFocusOverride(
-                        bossSpot + new Vector2(0f, 0.3f),
-                        smoothTime: 0.45f,
-                        targetOrthoSize: baseOrtho * 0.96f,
-                        bypassBounds: false);
+                    await RunSoulGatherAsync(settings, bossSpot, baseOrtho, ct);
+                }
 
-                    await RunBossHorizontalEmergenceAsync(settings, bossStartPos, bossSpot, ct);
+                if (!WasSkipped)
+                {
+                    await RunBossFormAsync(settings, bossSpot, baseOrtho, ct);
                 }
 
                 if (!WasSkipped)
@@ -169,11 +171,9 @@ namespace DeadCells.BossDeath
                     PlayedArrivalScream = true;
                     PlayBossAnimation(settings, "scream", facing: -1);
                     settings.DeathBossController?.Context?.BurstCloakWisps(22);
-                    settings.CameraFollow?.BeginFocusOverride(
-                        bossSpot + new Vector2(0f, 0.2f),
-                        smoothTime: 0.22f,
-                        targetOrthoSize: baseOrtho * 0.88f,
-                        bypassBounds: false);
+                    PlayVfx(settings, VfxConfig(settings)?.InterphaseScreamVfx, bossSpot + new Vector2(0f, 0.6f));
+                    // Push in from low so Death looms over the frame
+                    Frame(settings, bossSpot + new Vector2(0f, -0.6f), 0.35f, baseOrtho * 0.78f);
                     settings.CameraFollow?.Shake(0.34f, 0.38f);
                     settings.ScreenFlashOverlay?.TryPulse(IntroArrivalFlashColor, 0.22f, 0.28f);
                     PlayIntroSfx(settings);
@@ -204,6 +204,13 @@ namespace DeadCells.BossDeath
                 // Slam both DeathArenaWalls shut with dust/camera shake, firing WallCloseSfx strictly once centrally
                 if (!WasSkipped)
                 {
+                    // Pan from Death across to the player as the stone walls slam shut over the chains
+                    if (settings.Player != null)
+                    {
+                        Frame(settings, (Vector2)settings.Player.transform.position + new Vector2(0f, 1f), 0.4f, baseOrtho);
+                    }
+
+                    ReleaseIntroProps();
                     CloseWallsAndDoor(settings, animateWalls: true);
                     if (PlaySfxClip(settings, settings.WallCloseSfx, 0.9f))
                     {
@@ -238,6 +245,8 @@ namespace DeadCells.BossDeath
             {
                 SetShadowsActive(settings, false);
                 SetTitleCardAlpha(settings.BossTitleCanvasGroup, 0f);
+                SetCameraRoll(settings, 0f);
+                ReleaseIntroProps();
                 BossEncounterController.ResetNonMenuHitStop(settings.HitStop);
 
                 bool snapImmediately = WasSkipped || canceled || ct.IsCancellationRequested || settings.WaitUnscaled != null;
@@ -310,6 +319,7 @@ namespace DeadCells.BossDeath
             float leftX = settings.Bounds != null ? settings.Bounds.ArenaLeftX - 5.5f : bossSpot.x - 16f;
             float rightX = settings.Bounds != null ? settings.Bounds.ArenaRightX + 5.5f : bossSpot.x + 16f;
             float bgY = bossSpot.y + 1.6f;
+            ArenaExtents(settings, bossSpot, out float floorY, out _, out _, out _);
             float fgY = bossSpot.y - 0.35f;
 
             float bgDur = Mathf.Max(0.05f, settings.ShadowBackgroundFlyDurationSeconds);
@@ -335,6 +345,11 @@ namespace DeadCells.BossDeath
                         settings.ShadowBackground.position = new Vector3(x, y, settings.ShadowBackground.position.z);
                         SetShadowAlpha(settings.ShadowBackground, Mathf.Clamp01(Mathf.Sin(progress * Mathf.PI) * 1.85f) * 0.88f);
                     }
+
+                    // Low glide along the floor trailing the phantom, slowly tilting off level
+                    float trailX = Mathf.Lerp(leftX, rightX, progress * progress * (3f - 2f * progress));
+                    Frame(settings, new Vector2(Mathf.Lerp(trailX, bossSpot.x, 0.5f), floorY + 1.8f), 0.25f, baseOrtho * 0.85f);
+                    SetCameraRoll(settings, IntroTiltDegrees * progress);
                 });
 
             SetShadowActive(settings.ShadowBackground, false);
@@ -402,30 +417,215 @@ namespace DeadCells.BossDeath
             }
         }
 
-        private async Awaitable RunBossHorizontalEmergenceAsync(
-            Settings settings,
-            Vector2 startPos,
-            Vector2 bossSpot,
-            CancellationToken ct)
+        private async Awaitable RunChainLockAsync(Settings settings, Vector2 bossSpot, float baseOrtho, CancellationToken ct)
         {
-            await WaitSkippableAsync(
-                settings,
-                settings.BossEntryDurationSeconds,
-                ct,
-                progress =>
-                {
-                    float p = Mathf.Clamp01(progress);
-                    // Quartic ease-out horizontal sweep with subtle descending cloak arc
-                    float eased = 1f - Mathf.Pow(1f - p, 4f);
-                    Vector2 pos = Vector2.Lerp(startPos, bossSpot, eased);
-                    pos.y += Mathf.Sin(p * Mathf.PI) * 0.45f;
-                    PositionBoss(settings, pos, facing: -1);
-                });
-
-            if (!WasSkipped)
+            if (WasSkipped)
             {
-                PositionBoss(settings, bossSpot, facing: -1);
+                return;
             }
+
+            ArenaExtents(settings, bossSpot, out float floorY, out float ceilingY, out float leftX, out float rightX);
+            float doorX = settings.BossDoor != null ? settings.BossDoor.position.x : leftX;
+            float farX = Mathf.Abs(doorX - leftX) < Mathf.Abs(doorX - rightX) ? rightX : leftX;
+
+            // Hard cut tight on the door as two chains cross over it
+            Frame(settings, new Vector2(doorX, floorY + 2.2f), CutSmoothTime, baseOrtho * 0.62f);
+            SpawnChainCross(settings, doorX, floorY, ceilingY);
+            await WaitSkippableAsync(settings, ChainSlamSeconds, ct, onStep: null);
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            // Whip-pan to the far wall and chain it shut too
+            Frame(settings, new Vector2(farX, floorY + 2.2f), 0.12f, baseOrtho * 0.62f);
+            SpawnChainCross(settings, farX, floorY, ceilingY);
+            await WaitSkippableAsync(settings, ChainSlamSeconds, ct, onStep: null);
+        }
+
+        private async Awaitable RunSoulGatherAsync(Settings settings, Vector2 bossSpot, float baseOrtho, CancellationToken ct)
+        {
+            ArenaExtents(settings, bossSpot, out float floorY, out _, out float leftX, out float rightX);
+            BossDeathData.BossVfxConfig vfx = VfxConfig(settings);
+            Vector2 leftWall = new Vector2(leftX + 1.2f, floorY + 2.6f);
+            Vector2 rightWall = new Vector2(rightX - 1.2f, floorY + 2.6f);
+            Vector2 vortex = bossSpot + new Vector2(0f, 0.6f);
+
+            // Hard cut to a corpse on the wall as a soul rips out of it
+            Frame(settings, leftWall, CutSmoothTime, baseOrtho * 0.55f);
+            PlayVfx(settings, vfx?.SoulScatterVfx, leftWall);
+            settings.CameraFollow?.Punch(Vector2.right, 0.25f, 0.2f);
+            await WaitSkippableAsync(settings, SoulCloseUpSeconds, ct, onStep: null);
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            // Fast pan chasing the souls to the altar while both walls bleed souls inward
+            int emitted = 0;
+            await WaitSkippableAsync(settings, SoulChaseSeconds, ct, progress =>
+            {
+                Frame(settings, Vector2.Lerp(leftWall, vortex, progress * progress), 0.06f, baseOrtho * Mathf.Lerp(0.55f, 0.75f, progress));
+                emitted = EmitSoulsUpTo(settings, vfx, emitted, Mathf.FloorToInt(progress * 8f), leftWall, rightWall, vortex);
+            });
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            // Slow, steady push-in on the tightening vortex while the tilt keeps creeping
+            _vortexLoop = PlayVfx(settings, vfx?.SoulDrainLoopVfx, vortex);
+            _vortexLoop?.SetLoop(true);
+            Frame(settings, vortex, 1.0f, baseOrtho * 0.6f);
+            emitted = 0;
+            await WaitSkippableAsync(settings, VortexPushInSeconds, ct, progress =>
+            {
+                emitted = EmitSoulsUpTo(settings, vfx, emitted, Mathf.FloorToInt(progress * 10f), leftWall, rightWall, vortex);
+                SetCameraRoll(settings, IntroTiltDegrees * (1f + progress));
+            });
+        }
+
+        private async Awaitable RunBossFormAsync(Settings settings, Vector2 bossSpot, float baseOrtho, CancellationToken ct)
+        {
+            _vortexLoop?.StopAndRelease();
+            _vortexLoop = null;
+
+            // The vortex implodes and Death steps out of it; crash-zoom out and snap level so it towers in frame
+            SetBossVisible(settings, true);
+            PositionBoss(settings, bossSpot, facing: -1);
+            PlayBossAnimation(settings, "invocation_start", facing: -1);
+            PlayVfx(settings, VfxConfig(settings)?.SoulDrainEndVfx, bossSpot + new Vector2(0f, 0.6f));
+            settings.DeathBossController?.Context?.BurstCloakWisps(22);
+            SetCameraRoll(settings, 0f);
+            Frame(settings, bossSpot + new Vector2(0f, 0.3f), 0.12f, baseOrtho * 1.02f);
+            settings.CameraFollow?.Shake(0.45f, 0.45f);
+            settings.ScreenFlashOverlay?.TryPulse(IntroArrivalFlashColor, 0.3f, 0.35f);
+            await WaitSkippableAsync(settings, settings.BossEntryDurationSeconds, ct, onStep: null);
+        }
+
+        private void SpawnChainCross(Settings settings, float x, float floorY, float ceilingY)
+        {
+            SpawnIntroChain(settings, new Vector2(x - 1.3f, ceilingY), new Vector2(x + 1.3f, floorY + 0.4f));
+            SpawnIntroChain(settings, new Vector2(x + 1.3f, ceilingY), new Vector2(x - 1.3f, floorY + 0.4f));
+        }
+
+        private void SpawnIntroChain(Settings settings, Vector2 from, Vector2 to)
+        {
+            DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
+            if (ctx == null || ctx.ChainPrefab == null)
+            {
+                return;
+            }
+
+            // The chain homes on a transform, so it flies to a throwaway anchor and holds taut there
+            var anchor = new GameObject("IntroChainAnchor");
+            anchor.transform.position = to;
+            _introAnchors.Add(anchor);
+            DeathChainEntity chain = ctx.SpawnChain(from, anchor.transform, 0.3f, (_, __) => OnIntroChainTaut(settings, ctx), playLoopSfx: false);
+            chain.SuppressGrabEffects = true;
+            _introChains.Add(chain);
+        }
+
+        private static void OnIntroChainTaut(Settings settings, DeathContext ctx)
+        {
+            settings.CameraFollow?.Punch(Vector2.down, 0.3f, 0.18f);
+            settings.CameraFollow?.Shake(0.2f, 0.22f);
+            ctx.PlaySfx(ctx.Data != null ? ctx.Data.Audio.ChainGrabSfx : null);
+        }
+
+        private void ReleaseIntroProps()
+        {
+            foreach (DeathChainEntity chain in _introChains)
+            {
+                if (chain != null)
+                {
+                    // Pooled chains are reused by Death's own chain attacks, which need their grab effects back
+                    chain.SuppressGrabEffects = false;
+                    chain.DisposeChain();
+                }
+            }
+
+            _introChains.Clear();
+            foreach (GameObject anchor in _introAnchors)
+            {
+                if (anchor == null)
+                {
+                    continue;
+                }
+
+                if (Application.isPlaying)
+                {
+                    UnityEngine.Object.Destroy(anchor);
+                }
+                else
+                {
+                    UnityEngine.Object.DestroyImmediate(anchor);
+                }
+            }
+
+            _introAnchors.Clear();
+            _vortexLoop?.StopAndRelease();
+            _vortexLoop = null;
+        }
+
+        private static int EmitSoulsUpTo(
+            Settings settings,
+            BossDeathData.BossVfxConfig vfx,
+            int emitted,
+            int target,
+            Vector2 leftWall,
+            Vector2 rightWall,
+            Vector2 vortex)
+        {
+            for (; emitted < target; emitted++)
+            {
+                Vector2 rise = new Vector2(0f, (emitted % 4) * 0.8f - 1.2f);
+                EmitSoul(settings, vfx?.SoulShardVfx, leftWall + rise, vortex);
+                EmitSoul(settings, vfx?.SoulShardVfx, rightWall - rise, vortex);
+            }
+
+            return emitted;
+        }
+
+        private static void EmitSoul(Settings settings, VfxDefinition shard, Vector2 from, Vector2 to)
+        {
+            Vector2 toVortex = to - from;
+            PooledVfx soul = PlayVfx(settings, shard, from, Mathf.Atan2(toVortex.y, toVortex.x) * Mathf.Rad2Deg);
+            soul?.SetVelocity(toVortex / 0.5f, 0f, orientToVelocity: true);
+        }
+
+        private static PooledVfx PlayVfx(Settings settings, VfxDefinition definition, Vector2 position, float angle = 0f)
+        {
+            VfxSpawner spawner = settings.DeathBossController != null && settings.DeathBossController.Context != null
+                ? settings.DeathBossController.Context.Vfx
+                : null;
+            return spawner != null && definition != null ? spawner.PlayHandle(definition, position, angle: angle) : null;
+        }
+
+        private static BossDeathData.BossVfxConfig VfxConfig(Settings settings) =>
+            settings.DeathBossController != null && settings.DeathBossController.Context != null && settings.DeathBossController.Context.Data != null
+                ? settings.DeathBossController.Context.Data.Vfx
+                : null;
+
+        private static void Frame(Settings settings, Vector2 target, float smoothTime, float orthoSize) =>
+            settings.CameraFollow?.BeginFocusOverride(target, smoothTime, orthoSize, bypassBounds: false);
+
+        // CameraFollow2D never writes rotation, so the intro owns the roll and must always reset it.
+        private static void SetCameraRoll(Settings settings, float degrees)
+        {
+            if (settings.CameraFollow != null)
+            {
+                settings.CameraFollow.transform.rotation = Quaternion.Euler(0f, 0f, degrees);
+            }
+        }
+
+        private static void ArenaExtents(Settings settings, Vector2 bossSpot, out float floorY, out float ceilingY, out float leftX, out float rightX)
+        {
+            DeathArenaBounds b = settings.Bounds;
+            floorY = b != null ? b.FloorY : bossSpot.y - 2f;
+            ceilingY = b != null ? b.CeilingY : bossSpot.y + 6f;
+            leftX = b != null ? b.ArenaLeftX : bossSpot.x - 10f;
+            rightX = b != null ? b.ArenaRightX : bossSpot.x + 10f;
         }
 
         private async Awaitable FadeTitleCardAsync(
