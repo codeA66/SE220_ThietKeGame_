@@ -13,6 +13,7 @@ namespace DeadCells.Tools.Editor
         private const string AdditiveGodRayShaderName = "DeadCells/AdditiveGodRay2D";
         private const string VertexSwayShaderName = "DeadCells/VertexSway2D";
         private const string GroundMistShaderName = "DeadCells/GroundMist2D";
+        private const string VfxBlueRampShaderName = "DeadCells/VfxBlueRamp2D";
 
         public static readonly string[] MaterialPaths =
         {
@@ -28,6 +29,16 @@ namespace DeadCells.Tools.Editor
             $"{MaterialDirectory}/Mat_GroundMist_Prison.mat",
             $"{MaterialDirectory}/Mat_RoomBanner_Sway.mat",
             $"{MaterialDirectory}/Mat_Emissive_MushroomHalo.mat"
+        };
+
+        public static readonly string[] Wave2MaterialPaths =
+        {
+            $"{MaterialDirectory}/Mat_ParallaxFar_Gothic.mat",
+            $"{MaterialDirectory}/Mat_ParallaxMid_Gothic.mat",
+            $"{MaterialDirectory}/Mat_GroundMist_Gothic.mat",
+            $"{MaterialDirectory}/Mat_Emissive_GothicBrazier.mat",
+            $"{MaterialDirectory}/Mat_Vfx_HdrAdditive.mat",
+            $"{MaterialDirectory}/Mat_Vfx_BlueBloodRamp.mat"
         };
 
         private static readonly int ColorDeepId = Shader.PropertyToID("_ColorDeep");
@@ -54,6 +65,10 @@ namespace DeadCells.Tools.Editor
 
         private static readonly int MistColorId = Shader.PropertyToID("_MistColor");
         private static readonly int NoiseScaleId = Shader.PropertyToID("_NoiseScale");
+
+        private static readonly int BlueDarkId = Shader.PropertyToID("_BlueDark");
+        private static readonly int BlueMidId = Shader.PropertyToID("_BlueMid");
+        private static readonly int BlueLightId = Shader.PropertyToID("_BlueLight");
 
         [MenuItem("Tools/DeadCells/Visual/Build Environment Materials")]
         public static void EnsureAll()
@@ -207,13 +222,87 @@ namespace DeadCells.Tools.Editor
                 updatedCount++;
             }
 
+            // Wave 2 Stage 2 GothicDungeon & Combat VFX materials (MaterialPaths[0..11] remain untouched).
+            if (EnsureParallaxMaterial(
+                    Wave2MaterialPaths[0],
+                    parallaxShader,
+                    ParseHex("#0F0A1B"),
+                    ParseHex("#24163A"),
+                    ParseHex("#472B66"),
+                    ParseHex("#8764A6"),
+                    scrollSpeed: 0.0f,
+                    litBlend: 0.0f))
+            {
+                updatedCount++;
+            }
+
+            if (EnsureParallaxMaterial(
+                    Wave2MaterialPaths[1],
+                    parallaxShader,
+                    ParseHex("#191029"),
+                    ParseHex("#331F4D"),
+                    ParseHex("#593978"),
+                    ParseHex("#9B78B8"),
+                    scrollSpeed: 0.0f,
+                    litBlend: 0.25f))
+            {
+                updatedCount++;
+            }
+
+            if (EnsureGroundMistMaterial(
+                    Wave2MaterialPaths[2],
+                    mistShader,
+                    new Color(0.66f, 0.30f, 0.44f, 0.62f),
+                    scrollSpeed: 0.035f,
+                    noiseScale: 3.2f))
+            {
+                updatedCount++;
+            }
+
+            if (EnsureEmissiveMaterial(
+                    Wave2MaterialPaths[3],
+                    emissiveShader,
+                    new Color(2.35f, 1.18f, 0.36f, 1.0f),
+                    pulseSpeed: 2.0f,
+                    pulseAmount: 0.14f,
+                    dstBlend: 10.0f))
+            {
+                updatedCount++;
+            }
+
+            if (EnsureEmissiveMaterial(
+                    Wave2MaterialPaths[4],
+                    emissiveShader,
+                    new Color(1.85f, 1.85f, 1.85f, 1.0f),
+                    pulseSpeed: 0.0f,
+                    pulseAmount: 0.0f,
+                    dstBlend: 1.0f))
+            {
+                updatedCount++;
+            }
+
+            int verifiedWave2Count = 5;
+            Shader blueRampShader = Shader.Find(VfxBlueRampShaderName);
+            if (blueRampShader != null)
+            {
+                verifiedWave2Count++;
+                if (EnsureBlueBloodRampMaterial(Wave2MaterialPaths[5], blueRampShader))
+                {
+                    updatedCount++;
+                }
+            }
+            else
+            {
+                Debug.Log($"[EnvironmentMaterialBuilder] Optional shader '{VfxBlueRampShaderName}' not yet imported; skipping '{Wave2MaterialPaths[5]}'.");
+            }
+
             if (updatedCount > 0)
             {
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
             }
 
-            Debug.Log($"[EnvironmentMaterialBuilder] Verified {MaterialPaths.Length} environment materials (created/updated: {updatedCount}).");
+            Debug.Log($"[EnvironmentMaterialBuilder] Verified {MaterialPaths.Length} Prison + {verifiedWave2Count} Wave 2 environment materials (created/updated: {updatedCount}).");
         }
 
         private static bool EnsureParallaxMaterial(
@@ -307,6 +396,20 @@ namespace DeadCells.Tools.Editor
             changed |= SetColorIfChanged(mat, MistColorId, mistColor);
             changed |= SetFloatIfChanged(mat, ScrollSpeedId, scrollSpeed);
             changed |= SetFloatIfChanged(mat, NoiseScaleId, noiseScale);
+            if (changed)
+                EditorUtility.SetDirty(mat);
+            return changed;
+        }
+
+        private static bool EnsureBlueBloodRampMaterial(string assetPath, Shader shader)
+        {
+            Material mat = GetOrCreateMaterial(assetPath, shader, out bool changed);
+            if (mat.HasProperty(BlueDarkId))
+                changed |= SetColorIfChanged(mat, BlueDarkId, new Color(0.03f, 0.15f, 0.55f, 1.0f));
+            if (mat.HasProperty(BlueMidId))
+                changed |= SetColorIfChanged(mat, BlueMidId, new Color(0.10f, 0.45f, 1.0f, 1.0f));
+            if (mat.HasProperty(BlueLightId))
+                changed |= SetColorIfChanged(mat, BlueLightId, new Color(0.62f, 0.88f, 1.0f, 1.0f));
             if (changed)
                 EditorUtility.SetDirty(mat);
             return changed;
