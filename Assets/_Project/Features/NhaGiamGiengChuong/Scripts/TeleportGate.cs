@@ -303,7 +303,13 @@ namespace DeadCells.NhaGiamGiengChuong
                 return cmp;
 
             cmp = string.Compare(a.gameObject.name, b.gameObject.name, StringComparison.Ordinal);
-            return cmp != 0 ? cmp : a.GetInstanceID().CompareTo(b.GetInstanceID());
+            if (cmp != 0)
+                return cmp;
+
+            Vector3 posA = a.transform.position;
+            Vector3 posB = b.transform.position;
+            cmp = posA.x.CompareTo(posB.x);
+            return cmp != 0 ? cmp : posA.y.CompareTo(posB.y);
         }
 
         public bool TryTeleport() => TryTeleport(Time.unscaledTime);
