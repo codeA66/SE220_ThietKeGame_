@@ -667,12 +667,28 @@ namespace DeadCells.Core.Tests
 
                 scannedBc7Count++;
 
-                Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-                Assert.IsNotNull(tex, $"Failed to load Standalone BC7 Texture2D at '{path}'.");
+                int width;
+                int height;
+                importer.GetSourceTextureWidthAndHeight(out width, out height);
+                int maxSize = standalone.maxTextureSize > 0 ? standalone.maxTextureSize : importer.maxTextureSize;
+                bool needsImportedDimensions =
+                    width <= 0 ||
+                    height <= 0 ||
+                    importer.npotScale != TextureImporterNPOTScale.None ||
+                    (maxSize > 0 && Math.Max(width, height) > maxSize);
 
-                if (tex.width % 4 != 0 || tex.height % 4 != 0)
+                if (needsImportedDimensions)
                 {
-                    string entry = $"{path} ({tex.width}x{tex.height})";
+                    Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                    Assert.IsNotNull(tex, $"Failed to load Standalone BC7 Texture2D at '{path}'.");
+                    width = tex.width;
+                    height = tex.height;
+                    Resources.UnloadAsset(tex);
+                }
+
+                if (width % 4 != 0 || height % 4 != 0)
+                {
+                    string entry = $"{path} ({width}x{height})";
                     allOffenders.Add(entry);
                     if (!LegacyNonMult4Bc7Allowlist.Contains(path))
                     {
