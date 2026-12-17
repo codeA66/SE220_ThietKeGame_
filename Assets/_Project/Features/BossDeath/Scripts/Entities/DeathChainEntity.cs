@@ -89,6 +89,8 @@ namespace DeadCells.BossDeath
         public bool AutoTickInUnityLifecycle { get; set; } = true;
         public bool SelfCleanWhenTargetDead { get; set; } = true;
         public bool SuppressGrabEffects { get; set; }
+        /// <summary>Downward sag kept after the grab, in units (0 = taut). Cleared when the chain is disposed.</summary>
+        public float GrabbedSlackUnits { get; set; }
         public bool HonorTargetInvulnerability { get; set; } = true;
         public bool EnablePassThroughHomingCutoff { get; set; } = true;
         public bool PlayLoopSfx { get; set; } = true;
@@ -366,6 +368,7 @@ namespace DeadCells.BossDeath
 
             _isDisposed = true;
             _isActive = false;
+            GrabbedSlackUnits = 0f;
             _initialized = false;
             _hasGrabbed = false;
             _onTargetGrabbed = null;
@@ -830,10 +833,13 @@ namespace DeadCells.BossDeath
             // Subtle organic downward catenary slack while extending; pulls taut straight once grabbed.
             float slackMagnitude = 0f;
             Vector2 sagNormal = Vector2.zero;
-            if (!_hasGrabbed && _extendSlackAmplitudeUnits > 0f && length > spacing)
+            float slackAmplitude = _hasGrabbed ? GrabbedSlackUnits : _extendSlackAmplitudeUnits;
+            if (slackAmplitude > 0f && length > spacing)
             {
                 float horizontalFactor = Mathf.Clamp01(Mathf.Abs(dir.x) * 1.25f);
-                slackMagnitude = Mathf.Min(_extendSlackAmplitudeUnits, length * 0.06f) * horizontalFactor;
+                slackMagnitude = _hasGrabbed
+                    ? Mathf.Min(slackAmplitude, length * 0.12f) * Mathf.Lerp(0.35f, 1f, horizontalFactor)
+                    : Mathf.Min(slackAmplitude, length * 0.06f) * horizontalFactor;
                 sagNormal = new Vector2(-dir.y, dir.x);
                 if (sagNormal.y > 0f)
                 {

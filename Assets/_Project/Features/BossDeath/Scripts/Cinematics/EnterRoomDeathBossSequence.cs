@@ -76,6 +76,7 @@ namespace DeadCells.BossDeath
         private const float ChainFrameInsetX = 0.96f;          // hands grab just inside the screen's side edges
         private const float ChainDebrisSeconds = 1.6f;
         private const float BindingChainScale = 0.65f;          // thinner than the in-fight grab chain
+        private const float BindingChainSagUnits = 1.1f;        // how far the hanging chains droop before the pull
         private const float FreezeFrameSeconds = 2f;
         private const float ScreamFreezeFraction = 0.55f;   // widest cloak flare, about frame 25 of the 46-frame scream
         private const float ScreamHoldFraction = 0.28f;     // frame 13: hunched with his hand over his face, the pose held before the scream
@@ -174,6 +175,9 @@ namespace DeadCells.BossDeath
         private readonly List<Vector2> _chainAnchorOffsets = new List<Vector2>(BindingChainCount); // in half-screen units
         private int _chainsGrabbed;
         private bool _screamHeld;
+        private bool _chainPulling;
+        private float _pullFromOrtho;
+        private float _pullToOrtho;
         private float _chainDefaultSpacing;
         private Vector2 _camPos;
         private float _camOrtho;
@@ -828,6 +832,21 @@ namespace DeadCells.BossDeath
                     _chainAnchors[i].transform.position = view + Vector2.Scale(_chainAnchorOffsets[i], half);
                 }
             }
+
+            float slack = BindingChainSagUnits;
+            if (_chainPulling)
+            {
+                float k = Mathf.InverseLerp(_pullToOrtho, _pullFromOrtho, _camOrtho);
+                slack *= k * k; // stays loose at first, then snaps taut as the pull lands
+            }
+
+            foreach (DeathChainEntity chain in _bindingChains)
+            {
+                if (chain != null)
+                {
+                    chain.GrabbedSlackUnits = slack;
+                }
+            }
         }
 
         private void OnBindingChainGrabbed(Settings settings, DeathChainEntity chain, bool sideEdge)
@@ -945,6 +964,7 @@ namespace DeadCells.BossDeath
             _chainAnchors.Clear();
             _chainAnchorOffsets.Clear();
             _chainsGrabbed = 0;
+            _chainPulling = false;
             DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
             if (ctx != null && ctx.UltiEdgeVignette != null)
             {
@@ -1258,6 +1278,9 @@ namespace DeadCells.BossDeath
             float windup = clip * ScreamHoldFraction;
             float release = clip * (ScreamWindupFraction - ScreamHoldFraction);
             float burst = clip * (ScreamFreezeFraction - ScreamWindupFraction);
+            _chainPulling = true;
+            _pullFromOrtho = _camOrtho;
+            _pullToOrtho = baseOrtho * FreezeRunUpZoom;
             if (_bindingChains.Count > 0)
             {
                 settings.CameraFollow?.Shake(0.22f, 0.2f);
