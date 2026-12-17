@@ -2,21 +2,22 @@
 
 - **Status:** In Progress
 - **Branch:** `feat/bellwell-studio-polish` (branched from `origin/main` @ `327edc17`; immutable backup at `backup/main-pre-bellwell-327edc17`)
-- **Contract:** `.stackpowers/contract.json` (`bellwell-studio-polish`, rev 2)
-- **Task Graph:** `.stackpowers/task-graph.json` (`bellwell-studio-polish-wave1-dag`)
-- **Authorization:** User explicitly approved Checkpoint #1 (Title: `Bellwell`, Keep `WallTapestry_04.png`, Execute Wave 0 & Wave 1 via `/swarm` using `D:\decompile\DeadCellsDecomp\deadcells\src` as trusted reference, branched from latest `origin/main`).
-- **Hard Exclusion:** Boss Death (`Assets/_Project/Features/BossDeath/**`, `DeathArena.unity`, `Assets/_Project/Art/Characters/Bosses/Death/**`) is strictly excluded.
+- **Contract:** `.stackpowers/contract.json` (`bellwell-studio-polish`, rev 3)
+- **Task Graph:** `.stackpowers/task-graph.json` (`bellwell-studio-polish-wave2-dag`)
+- **Authorization:** User explicitly approved Checkpoint #1 (Title: `Bellwell`, Keep `WallTapestry_04.png`, Execute Wave 0 -> Wave 1 -> Wave 2 via `/swarm` using `D:\decompile\DeadCellsDecomp\deadcells\src` as trusted reference, branched from latest `origin/main`).
+- **Hard Exclusion:** Boss Death (`Assets/_Project/Features/BossDeath/**`, `DeathArena.unity`, `Assets/_Project/Art/Characters/Bosses/Death/**`, `Assets/_Project/Art/Environment/DeathArena/**`) is strictly excluded.
 
 ## Program Waves
 - **Wave 0 (MERGED @ `327a25ea` — Prep, Governance, Decomp Blueprint & VRAM Ratchet):**
   - `W0-T01..W0-T04` all `MERGED` and independently verified (`489/489` EditMode, `verify_guardrails.py` 0 errors, `sp gate evaluate` PASS, `media check` 0 FAIL).
-- **Wave 1 (VERIFIED — Menus, MainMenu & In-Game GUI Nuclear Rebuild):**
-  - `W1-T00` (`ui-chrome-core`, `MERGED` @ `65a10f8d`): Shared `HudFontCatalog.LoadUiFrame9Slice()`, `GothicUiChrome` (zero double-tint + `AudioSettingsService` UI pane), `InputPromptGlyphProvider` (dynamic KBM/Gamepad + `LastUiCancelFrame`), `MenuFocusGuard`, and `RunFlow -> HUD` asmdef.
-  - `W1-T01` (`menu-builder`, `MERGED` @ `a5fa95a7`): Bellwell `MainMenu` + `MainMenuSceneBuilder`, unified Stage 1/2 `PauseMenuController` (Controls + Audio/Accessibility tabs), unified `ResultPanel` & `DefeatScreen`.
-  - `W1-T02` (`hud-minimap`, `MERGED` @ `fe248258`): `1920×1080` `DarkFantasyHud`, `HealthBarView` (Rally + WCAG-safe low-HP rim), `PlayerFlaskHud` (dynamic width + backlit empty bottles), `PlayerEquipmentHud`/`WeaponSlotView`/`BowAmmoView`, `GoldHud`, lag-free localized `MinimapHud`/`MinimapOverlayView`/`MinimapWorldScanner`, `ScrollUpgradeMenu`/`StatUpgradeOption`/`ScrollPickupPresentation`, and crisp outlined `DamagePopup`/`EnemyDamageNumbers`.
-  - `W1-T03` (`world-ux-tests`, `MERGED` @ `12ca2e05`): VaultA 9-slice world prompts & `LoreTablet` banners, `VisualStyleLockAndLightingAuditFixer.RunWave1UiRemediationFromCli()`, `+6` Wave 1 Studio UI EditMode tests in `RunFlowAndHudTests.cs`, and extended `Stage1And2VisualQaTests.cs` (`12` live D3D11 `16:9` + `4:3` GPU captures for all 5 menus + HUD).
-  - `W1-T04` (`coordinator` + `wave1-verifier` + read-only `code-reviewer` + read-only `visual-critic`): Serial Unity CLI asset/prefab/scene remediation (`PlayerHUD.prefab`, `HudFontCatalog.asset`, `MainMenu.unity`, `Main_Level.unity`, `NhaGiamGiengChuong.unity`), Pass 2–4 code/visual polish, `495/495` unfiltered EditMode (`0` fail/skip), `12/12` live GPU PlayMode captures (`9.0/10` avg, `LP-CODE-REVIEW: APPROVE`, `UX-FLOW: APPROVE`, `VC-VISUAL-QA`), `verify_guardrails.py` (`0` errors), and 4-step dual hash lock.
-- **Wave 2 (Planned):** Visuals, Look-Dev, Hero Flame-Head, Stage 1 Cleanup & Stage 2 GothicDungeon Overhaul.
+- **Wave 1 (MERGED & VERIFIED @ `b169e7b2` — Menus, MainMenu & In-Game GUI Nuclear Rebuild):**
+  - `W1-T00..W1-T04` all `MERGED` and independently verified (`495/495` EditMode, `1/1` GPU PlayMode `12` screens @ `9.0/10` avg, `LP-CODE-REVIEW: APPROVE`, `UX-FLOW` + `VC-VISUAL-QA: APPROVE`, `sp gate evaluate PASS`, `AGS Verify PASS FULL`, `media-receipt` `0 FAIL` `ac68e63a`).
+- **Wave 2 (IN PROGRESS — Visuals, Look-Dev, Hero Flame-Head, Stage 1 Cleanup + VRAM Padding & Stage 2 GothicDungeon Overhaul):**
+  - `W2-T01` (`hero-vfx-lookdev`): Persistent `PlayerFlameHead` + foot-lift visual alignment, zero-GC `GroundedContactShadow2D`, Unlit HDR combat VFX + gold-hot `CritSpark` + organic sculpted `BuildAscendBeam()` + `GeneratedVfx.PrewarmCommon()`, zero-ReadPixels `VfxRecolor` + `VfxBlueRamp2D.shader`, and WCAG `<= 2.2 Hz` strobe fix (`EnemyAttackStateBase`, `PaletteSwapGlow2D`).
+  - `W2-T02` (`stage1-vram-cleanup`): Stage 1 `GroundMist_R5` -> `Background/-8`, `VramTextureOptimizer` non-BossDeath BC7 mult-4 padding CLI (`74` PNGs -> `0` non-BossDeath offenders) + Stage 1 Prison mult-4 Standalone BC7/BC5, `VisualStyleLockAndLightingAuditFixer.RunWave2VisualRemediationFromCli()`, and updated `VramAndShippingBudgetTests`.
+  - `W2-T03` (`stage2-gothic-overhaul`): `GothicDungeonImporter` `Sprite-Lit-Default` + Sobel `_n.png` normal maps, 6 new Wave 2 Gothic/VFX materials in `EnvironmentMaterialBuilder`, full Stage 2 `Main_Level.unity` GothicDungeon Ossuary Cathedral overhaul + `Bellwell_GothicDungeon_PostProcessProfile`, and strengthened `MainLevelIntegrityTests`.
+  - `W2-T04` (`wave2-qa-tests`): `Wave2LookDevTests.cs` EditMode invariants + live D3D11 GPU PlayMode captures under `production/qa/evidence/wave2-lookdev/`.
+  - `W2-T05` (`coordinator` + independent `wave2-verifier` + read-only `code-reviewer` + read-only `visual-critic`): Serial Unity CLI remediation/padding/normals/prefabs/scenes, full EditMode + GPU PlayMode captures, `LP-CODE-REVIEW` + `LF-LOOKDEV-JUICE` + `VC-VISUAL-QA` sign-off, `verify_guardrails.py`, `media check all` (`0 FAIL`), and 4-step dual hash lock.
 - **Wave 3 (Planned):** Combat/Economy Rebalance, Audio Polish, Final QA & Windows x64 D3D11 Release Verification.
 
 ## Wave 1 Acceptance Criteria
