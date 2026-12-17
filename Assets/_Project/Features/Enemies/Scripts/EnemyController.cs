@@ -127,6 +127,15 @@ namespace DeadCells.Enemies
         private void OnDamaged(DamageInfo info)
         {
             _context.LastDamage = info;
+            if (!_context.TryConsumeHitStun(info, out _))
+            {
+                if (_animator != null)
+                {
+                    _animator.SetFlash(ShieldFlash);
+                    _shieldFlashUntil = Time.time + ShieldFlashTime;
+                }
+                return;
+            }
             _machine.ForceChangeState(_machine.Stun);
         }
 
@@ -134,6 +143,7 @@ namespace DeadCells.Enemies
         {
             _context.LastDamage = info;
             _machine.ForceChangeState(_machine.Dead);
+            CombatFeedbackBus.EmitEnemyDefeated(_data != null ? _data.DcId : string.Empty, _context.Bounds.center);
             LootDropper.Drop(_data, _context.Bounds.center, _context.Player, _groundMask);
             KillCounter.AddKill();
             Died?.Invoke(this);
