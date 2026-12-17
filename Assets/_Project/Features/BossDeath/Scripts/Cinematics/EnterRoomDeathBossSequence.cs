@@ -50,13 +50,15 @@ namespace DeadCells.BossDeath
         // x, y = offset from the altar; z = seconds to get there; w = seconds held looking
         private static readonly Vector4[] SearchDarts =
         {
-            new Vector4(6f, 0.35f, 0.24f, 0.08f),
-            new Vector4(-5.5f, -0.2f, 0.2f, 0.07f),
-            new Vector4(4.5f, 0.25f, 0.17f, 0.06f),
-            new Vector4(-4f, 0.1f, 0.15f, 0.06f),
-            new Vector4(2.8f, -0.15f, 0.13f, 0.05f),
-            new Vector4(-1.8f, 0.1f, 0.12f, 0.05f),
+            new Vector4(6f, 0.35f, 0.24f, SearchLookSeconds),
+            new Vector4(-5.5f, -0.2f, 0.2f, SearchLookSeconds),
+            new Vector4(4.5f, 0.25f, 0.17f, SearchLookSeconds),
+            new Vector4(-4f, 0.1f, 0.15f, SearchLookSeconds),
+            new Vector4(2.8f, -0.15f, 0.13f, SearchLookSeconds),
+            new Vector4(-1.8f, 0.1f, 0.12f, SearchLookSeconds),
         };
+        private const float SearchLookSeconds = 0.3f;       // held at each end before changing direction
+        private const float SearchStartDelaySeconds = 0.5f; // beat after the second dash before the camera starts looking around
         private const float SearchSettleSeconds = 0.2f;
         private const float FormingPlaceholderSeconds = 0.6f;
         private const float FreezeFrameSeconds = 2f;
@@ -445,7 +447,7 @@ namespace DeadCells.BossDeath
         }
 
         private static float SearchSeconds =>
-            CameraTailSeconds + SearchDartsSeconds + SearchSettleSeconds + FormingPlaceholderSeconds;
+            CameraTailSeconds + SearchStartDelaySeconds + SearchDartsSeconds + SearchSettleSeconds + FormingPlaceholderSeconds;
 
         private static float SearchDartsSeconds
         {
@@ -493,7 +495,8 @@ namespace DeadCells.BossDeath
             AddKey(settings, Mathf.Max(fgStart + fgDur * CameraStartFraction, bgStart + bgDur + CameraTailSeconds + 0.05f), new Vector2(camRight, chaseY), chase);
             AddKey(settings, fgStart + fgDur + CameraTailSeconds, new Vector2(camLeft, chaseY), chase);
 
-            float t = fgStart + fgDur + CameraTailSeconds;
+            float t = fgStart + fgDur + CameraTailSeconds + SearchStartDelaySeconds;
+            AddKey(settings, t, new Vector2(camLeft, chaseY), chase);
             foreach (Vector4 dart in SearchDarts)
             {
                 var look = new Vector2(altar.x + dart.x, altar.y + dart.y);
