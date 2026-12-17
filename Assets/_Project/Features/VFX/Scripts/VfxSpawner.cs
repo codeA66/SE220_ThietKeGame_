@@ -23,6 +23,11 @@ namespace DeadCells.VFX
                 Prewarm(definition);
         }
 
+        private void Start()
+        {
+            GeneratedVfx.PrewarmCommon(this);
+        }
+
         /// <summary>
         /// Ensures at least <see cref="VfxDefinition.PrewarmCount"/> pooled instances exist for the definition.
         /// </summary>
