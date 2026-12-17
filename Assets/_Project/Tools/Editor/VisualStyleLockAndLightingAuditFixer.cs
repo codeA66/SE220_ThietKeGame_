@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using DeadCells.Combat;
 using DeadCells.Enemies;
 using DeadCells.HUD;
 using DeadCells.Player;
@@ -29,6 +30,10 @@ namespace DeadCells.Tools.Editor
         private const string MonoFontPath = "Assets/_Project/Art/Fonts/jetbrains_mono_regular.ttf";
         private const string HudFontCatalogPath = "Assets/_Project/Features/HUD/Resources/HudFontCatalog.asset";
         private const string UiFrame9SlicePath = "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_UiFrame9Slice.png";
+        private const string ReliquaryPlinthSpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_StonePlinth.png";
+        private const string ReliquaryDaisFallbackSpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_AltarDais.png";
+        private const string SpriteLitMatPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Sprite-Lit-Default.mat";
+        private const string Stage1ReliquaryName = "I28_ReliquaryShrine_Hub";
         private const string PlayerHudPrefabPath = "Assets/_Project/Features/HUD/Prefabs/PlayerHUD.prefab";
         private const string PlayerPrefabPath = "Assets/_Project/Features/Player/Prefabs/Player.prefab";
         private const string MainMenuScenePath = "Assets/_Project/Scenes/MainMenu.unity";
@@ -95,6 +100,7 @@ namespace DeadCells.Tools.Editor
             "DeadCells/VaultAStainedGlass2D",
             "DeadCells/VfxBlueRamp2D",
             "DeadCells/UI/Scroll Focus Blur",
+            "Universal Render Pipeline/2D/Sprite-Lit-Default",
             "Universal Render Pipeline/2D/Sprite-Unlit-Default",
         };
 
@@ -1491,6 +1497,212 @@ namespace DeadCells.Tools.Editor
             }
 
             return null;
+        }
+
+        [MenuItem("Tools/DeadCells/Wave 3 Economy & Prewarm Remediator")]
+        public static void RunWave3RemediationFromCli()
+        {
+            try
+            {
+                Scene activeBefore = SceneManager.GetActiveScene();
+                string restoreScenePath = activeBefore.IsValid() ? activeBefore.path : string.Empty;
+
+                // 1. Prewarm & lock AlwaysIncludedShaders (including URP 2D Sprite-Lit-Default).
+                int shadersAdded = EnsureAlwaysIncludedAndPrewarmShaders();
+
+                // 2. Place/update Stage 1 Room G Reliquary Shrine and verify VaultA scrolls remain flush.
+                int stage1Updated = RemediateStage1Wave3ReliquaryAndScrolls();
+
+                // 3. Place/update Stage 2 Main_Level Gothic Reliquary Altar outside GothicDungeon_Cathedral_W2.
+                int stage2Updated = MainLevelSceneRemediator.EnsureWave3GothicReliquaryAltar();
+
+                AssetDatabase.SaveAssets();
+                AssetDatabase.Refresh();
+
+                if (!string.IsNullOrEmpty(restoreScenePath) && File.Exists(restoreScenePath))
+                    EditorSceneManager.OpenScene(restoreScenePath, OpenSceneMode.Single);
+
+                Debug.Log(
+                    $"[Wave3Remediator] COMPLETE shadersIncludedAdded={shadersAdded} " +
+                    $"stage1ShrineUpdated={stage1Updated} stage2AltarUpdated={stage2Updated}");
+
+                if (Application.isBatchMode)
+                    EditorApplication.Exit(0);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[Wave3Remediator] FAILED: {ex}");
+                if (Application.isBatchMode)
+                    EditorApplication.Exit(1);
+                else
+                    throw;
+            }
+        }
+
+        private static int RemediateStage1Wave3ReliquaryAndScrolls()
+        {
+            if (!File.Exists(Stage1ScenePath))
+            {
+                Debug.LogWarning($"[Wave3Remediator] Stage 1 scene not found, skipping: {Stage1ScenePath}");
+                return 0;
+            }
+
+            Type shrineType = MainLevelSceneRemediator.ResolveSanctuaryShrineType();
+            if (shrineType == null)
+                throw new InvalidOperationException(
+                    "[Wave3Remediator] Could not resolve DeadCells.NhaGiamGiengChuong.SanctuaryShrine.");
+
+            Scene scene = EditorSceneManager.OpenScene(Stage1ScenePath, OpenSceneMode.Single);
+            GameObject[] roots = scene.GetRootGameObjects();
+
+            Material litMat = AssetDatabase.LoadAssetAtPath<Material>(SpriteLitMatPath);
+            if (litMat == null)
+                throw new InvalidOperationException("Missing material: " + SpriteLitMatPath);
+
+            Sprite plinthSprite = AssetDatabase.LoadAssetAtPath<Sprite>(ReliquaryPlinthSpritePath)
+                ?? AssetDatabase.LoadAssetAtPath<Sprite>(ReliquaryDaisFallbackSpritePath);
+            if (plinthSprite == null)
+                throw new InvalidOperationException(
+                    $"Missing Reliquary plinth sprite at '{ReliquaryPlinthSpritePath}' or '{ReliquaryDaisFallbackSpritePath}'.");
+
+            Sprite frameSprite = AssetDatabase.LoadAssetAtPath<Sprite>(UiFrame9SlicePath);
+            Font displayFont = AssetDatabase.LoadAssetAtPath<Font>(DisplayFontPath);
+            UnityEngine.Object inputActions = AssetDatabase.LoadMainAssetAtPath(InputActionsAssetPath);
+
+            Transform interactionsRoot = FindTransformRecursive(roots, "Interactions");
+
+            // Idempotently remove any prior I28_ReliquaryShrine_Hub before rebuilding cleanly.
+            Transform existingShrine = FindTransformRecursive(roots, Stage1ReliquaryName);
+            while (existingShrine != null)
+            {
+                UnityEngine.Object.DestroyImmediate(existingShrine.gameObject);
+                roots = scene.GetRootGameObjects();
+                existingShrine = FindTransformRecursive(roots, Stage1ReliquaryName);
+            }
+
+            // Verified clear Room G lower floor spot (Floor_G_Lower spans x=[56..76], y=0;
+            // clear of Art_G_Barrel @ 60, Enemy_Rat_G @ 62, I2_Chain_G @ 68, I3_HealingChest @ 72).
+            var shrineGo = new GameObject(Stage1ReliquaryName);
+            if (interactionsRoot != null)
+                shrineGo.transform.SetParent(interactionsRoot, false);
+            shrineGo.transform.position = new Vector3(58.2f, 0f, 0f);
+
+            var trigger = shrineGo.AddComponent<BoxCollider2D>();
+            trigger.isTrigger = true;
+            trigger.size = new Vector2(2.6f, 2.2f);
+            trigger.offset = new Vector2(0f, 1.1f);
+
+            int defaultLayerId = SortingLayer.NameToID("Default");
+            int bgLayerId = SortingLayerSetup.GetSortingLayerId("Background");
+            int groundLayerId = SortingLayerSetup.GetSortingLayerId("Ground");
+            int actorsLayerId = SortingLayerSetup.GetSortingLayerId("Actors");
+            int vfxLayerId = SortingLayerSetup.GetSortingLayerId("VFX");
+
+            var visualGo = new GameObject("Visual");
+            visualGo.transform.SetParent(shrineGo.transform, false);
+            visualGo.transform.localPosition = new Vector3(0f, -plinthSprite.bounds.min.y, 0f);
+            visualGo.transform.localScale = Vector3.one;
+            var visualSr = visualGo.AddComponent<SpriteRenderer>();
+            visualSr.sprite = plinthSprite;
+            visualSr.sharedMaterial = litMat;
+            visualSr.sortingLayerID = groundLayerId;
+            visualSr.sortingOrder = -2;
+            visualSr.color = new Color(0.88f, 0.92f, 0.96f, 1f);
+
+            var glowGo = new GameObject("ReliquaryGlow");
+            glowGo.transform.SetParent(shrineGo.transform, false);
+            glowGo.transform.localPosition = new Vector3(0f, 1.25f, 0f);
+            var glowLight = glowGo.AddComponent<Light2D>();
+            glowLight.lightType = Light2D.LightType.Point;
+            glowLight.color = new Color(0.50f, 0.86f, 1.0f, 1f);
+            glowLight.intensity = 0.85f;
+            glowLight.pointLightInnerRadius = 0.6f;
+            glowLight.pointLightOuterRadius = 3.8f;
+            glowLight.falloffIntensity = 0.55f;
+            ConfigureGameplayLightSortingAndShadows(
+                glowLight,
+                new[] { defaultLayerId, bgLayerId, groundLayerId, actorsLayerId, vfxLayerId });
+
+            GameObject promptGo = MainLevelSceneRemediator.BuildVaultAWorldPrompt(
+                shrineGo.transform,
+                "PromptIndicator",
+                "[E] Hiến tế 3 Ngọc / 45 Vàng",
+                frameSprite,
+                displayFont,
+                vfxLayerId,
+                new Vector3(0f, 2.25f, 0f));
+            promptGo.SetActive(false);
+
+            Component shrine = shrineGo.AddComponent(shrineType);
+            PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            Health playerHealth = player != null ? (player.Health != null ? player.Health : player.GetComponent<Health>()) : null;
+            BoxCollider2D playerCol = player != null ? player.GetComponent<BoxCollider2D>() : null;
+
+            var soShrine = new SerializedObject(shrine);
+            MainLevelSceneRemediator.SetStringProp(soShrine, "_shrineId", Stage1ReliquaryName);
+            MainLevelSceneRemediator.SetIntProp(soShrine, "_gemCost", 3);
+            MainLevelSceneRemediator.SetIntProp(soShrine, "_goldCost", 45);
+            MainLevelSceneRemediator.SetIntProp(soShrine, "_maxUses", 2);
+            MainLevelSceneRemediator.SetFloatProp(soShrine, "_healFraction", 0.35f);
+            MainLevelSceneRemediator.SetFloatProp(soShrine, "_maxHpBonusFraction", 0.12f);
+            MainLevelSceneRemediator.SetBoolProp(soShrine, "_grantFlaskCharge", true);
+            MainLevelSceneRemediator.SetObjectProp(soShrine, "_player", player);
+            MainLevelSceneRemediator.SetObjectProp(soShrine, "_playerHealth", playerHealth);
+            MainLevelSceneRemediator.SetObjectProp(soShrine, "_playerCollider", playerCol);
+            MainLevelSceneRemediator.SetObjectProp(soShrine, "_triggerZone", trigger);
+            MainLevelSceneRemediator.SetObjectProp(soShrine, "_inputActions", inputActions);
+            MainLevelSceneRemediator.SetStringProp(soShrine, "_actionMapName", "Player");
+            MainLevelSceneRemediator.SetStringProp(soShrine, "_interactActionName", "Interact");
+            MainLevelSceneRemediator.SetObjectProp(soShrine, "_promptIndicator", promptGo);
+            MainLevelSceneRemediator.SetObjectProp(soShrine, "_shrineRenderer", visualSr);
+            soShrine.ApplyModifiedPropertiesWithoutUndo();
+
+            // Verify VaultA scrolls stay flush at exact MapWiringTests coordinates.
+            EnsureTransformFlushPosition(roots, "I20_Scroll_VaultA1", new Vector3(199.6f, 29f, 0f));
+            EnsureTransformFlushPosition(roots, "I21_Scroll_VaultA2", new Vector3(202.3f, 29f, 0f));
+
+            EditorUtility.SetDirty(shrineGo);
+            EditorUtility.SetDirty(shrine);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+
+            Debug.Log($"[Wave3Remediator] Placed '{Stage1ReliquaryName}' in '{Stage1ScenePath}' at (58.2, 0.0).");
+            return 1;
+        }
+
+        private static void ConfigureGameplayLightSortingAndShadows(Light2D light, int[] sortingLayerIds)
+        {
+            if (light == null)
+                return;
+
+            var so = new SerializedObject(light);
+            SerializedProperty layersProp = so.FindProperty("m_ApplyToSortingLayers");
+            if (layersProp != null && layersProp.isArray && sortingLayerIds != null)
+            {
+                layersProp.arraySize = sortingLayerIds.Length;
+                for (int i = 0; i < sortingLayerIds.Length; i++)
+                    layersProp.GetArrayElementAtIndex(i).intValue = sortingLayerIds[i];
+            }
+
+            SerializedProperty shadowsProp = so.FindProperty("m_ShadowsEnabled");
+            if (shadowsProp != null)
+                shadowsProp.boolValue = false;
+
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(light);
+        }
+
+        private static void EnsureTransformFlushPosition(GameObject[] roots, string objectName, Vector3 expectedPos)
+        {
+            Transform tr = FindTransformRecursive(roots, objectName);
+            if (tr == null)
+                return;
+
+            if ((tr.position - expectedPos).sqrMagnitude > 1e-6f)
+            {
+                tr.position = expectedPos;
+                EditorUtility.SetDirty(tr);
+            }
         }
     }
 }
