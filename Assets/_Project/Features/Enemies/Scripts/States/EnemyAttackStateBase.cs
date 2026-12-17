@@ -1,3 +1,4 @@
+using DeadCells.Core;
 using DeadCells.VFX;
 using UnityEngine;
 
@@ -20,6 +21,7 @@ namespace DeadCells.Enemies.States
         private readonly int _executeAnim;
         private Phase _phase;
         private float _phaseTimer;
+        private bool _reachedExecute;
 
         protected EnemyAttackStateBase(EnemyContext context, EnemyStateMachine machine, int skillIndex) : base(context, machine)
         {
@@ -39,15 +41,20 @@ namespace DeadCells.Enemies.States
         {
             _phase = Phase.Charge;
             _phaseTimer = 0f;
+            _reachedExecute = false;
             Ctx.SetHorizontalVelocity(0f);
             Ctx.Animator.Play(_chargeAnim);
+            CombatFeedbackBus.EmitEnemyTelegraph(Ctx.Data.DcId, (int)Skill.Kind, Ctx.Bounds.center);
             OnChargeStart();
         }
 
         public override void Exit()
         {
             Ctx.Animator.SetFlash(0f);
-            Ctx.StartSkillCooldown(_skillIndex);
+            if (_reachedExecute)
+                Ctx.StartSkillCooldown(_skillIndex);
+            else
+                Ctx.StartPartialSkillCooldown(_skillIndex, 0.35f, 0.35f);
         }
 
         public override void Tick() => Tick(Time.deltaTime);
@@ -66,8 +73,10 @@ namespace DeadCells.Enemies.States
                         Ctx.Animator.SetFlash(0f);
                         _phase = Phase.Execute;
                         _phaseTimer = 0f;
+                        _reachedExecute = true;
                         Ctx.BeginSwing();
                         Ctx.Animator.Play(_executeAnim);
+                        CombatFeedbackBus.EmitEnemyAttack(Ctx.Data.DcId, (int)Skill.Kind, Ctx.Bounds.center);
                         // The glint marks the moment the swing begins, after the glow has charged it up.
                         if (Ctx.Vfx != null)
                         {

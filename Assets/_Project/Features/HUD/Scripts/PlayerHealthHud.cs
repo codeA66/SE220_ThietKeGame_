@@ -19,6 +19,7 @@ namespace DeadCells.HUD
             }
 
             _health.Changed += Refresh;
+            _health.RallyChanged += RefreshRally;
             Refresh(_health.Current, _health.Max);
         }
 
@@ -32,9 +33,25 @@ namespace DeadCells.HUD
         private void OnDisable()
         {
             if (_health != null)
+            {
                 _health.Changed -= Refresh;
+                _health.RallyChanged -= RefreshRally;
+            }
         }
 
-        private void Refresh(int current, int max) => _view.Render(current, max);
+        private void Refresh(int current, int max)
+        {
+            if (_view == null)
+                return;
+            _view.Render(current, max);
+            if (_health != null)
+                _view.RenderRally(_health.RallyFraction);
+        }
+
+        private void RefreshRally(float rallyFraction)
+        {
+            if (_view != null)
+                _view.RenderRally(rallyFraction);
+        }
     }
 }

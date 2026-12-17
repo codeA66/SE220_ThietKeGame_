@@ -19,6 +19,7 @@ namespace DeadCells.Combat
         /// (tiled/col.tsx tilewidth=24) and sprites are imported at 32 px per unit.
         /// </summary>
         public const float CellSize = 24f / 32f;
+        public const float DefaultCritMultiplier = 1.6f;
 
         [Serializable]
         public struct Strike
@@ -102,6 +103,13 @@ namespace DeadCells.Combat
             public float RangeHeight => _rangeHeightCells * CellSize;
             public Vector2 RangeOffset => _rangeOffsetCells * CellSize;
 
+            public Strike WithCrit(bool canCrit)
+            {
+                var strike = this;
+                strike._canCrit = canCrit;
+                return strike;
+            }
+
             internal Strike ScaleImpact(float damage, float knockback)
             {
                 var strike = this;
@@ -115,9 +123,11 @@ namespace DeadCells.Combat
         [SerializeField] private Strike[] _combo;
         [SerializeField, Min(0.1f)] private float _impactVariantDamageScale = 1f;
         [SerializeField, Min(0f)] private float _impactVariantKnockbackScale = 1f;
+        [SerializeField, Min(1f)] private float _critDamageMultiplier = DefaultCritMultiplier;
 
         public CombatStat ScalingStat => _scalingStat;
         public int ComboLength => _combo.Length;
+        public float CritDamageMultiplier => _critDamageMultiplier >= 1f ? _critDamageMultiplier : DefaultCritMultiplier;
 
         public Strike GetStrike(int index) => _combo[Mathf.Clamp(index, 0, _combo.Length - 1)];
 

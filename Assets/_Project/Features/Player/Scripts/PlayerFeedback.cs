@@ -175,6 +175,7 @@ namespace DeadCells.Player
             bool dead = _health != null && !_health.IsAlive;
             TriggerFlash(dead ? 0.20f : 0.12f);
             CombatAudioHub.Play(dead ? SfxId.PlayerDeath : SfxId.PlayerHurt, 0.85f);
+            CombatFeedbackBus.EmitPlayerDamagePopup(transform.position + Vector3.up * 1.4f, info.Amount, info.Direction);
         }
 
         private void OnStaggered(int direction)

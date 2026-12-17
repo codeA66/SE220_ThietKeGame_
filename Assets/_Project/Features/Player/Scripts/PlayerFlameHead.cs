@@ -300,7 +300,7 @@ namespace DeadCells.Player
             if (_contactShadow == null)
             {
                 _contactShadow = gameObject.AddComponent<GroundedContactShadow2D>();
-                _contactShadow.Configure(transform, groundMask, new Vector2(0.84f, 0.24f), 0.56f, 5.5f);
+                _contactShadow.Configure(transform, groundMask, new Vector2(0.84f, 0.24f), 0.68f, 5.5f);
             }
             else
             {
@@ -379,7 +379,7 @@ namespace DeadCells.Player
             float eyeOffsetY = 0.14f + (breathe - 0.5f) * 0.015f;
             _eyeRenderer.transform.localPosition = new Vector3(eyeOffsetX, eyeOffsetY, 0f);
             _eyeRenderer.flipX = facing < 0;
-            _eyeRenderer.color = Color.white;
+            _eyeRenderer.color = _eyeColor;
 
             UpdateEyeGlint(dt, eyeOffsetX, eyeOffsetY, facing);
             UpdateFlameParticles(dt, justAppeared, facing, velocity);
@@ -456,7 +456,8 @@ namespace DeadCells.Player
             _eyeGlintRenderer.transform.localPosition = new Vector3(eyeOffsetX, eyeOffsetY, 0f);
             _eyeGlintRenderer.transform.localScale = Vector3.one * (0.45f + 0.85f * open);
             _eyeGlintRenderer.flipX = facing < 0;
-            _eyeGlintRenderer.color = new Color(1f, 0.92f, 0.62f, open);
+            Color glintBase = Color.Lerp(_eyeColor, Color.white, 0.55f);
+            _eyeGlintRenderer.color = new Color(glintBase.r, glintBase.g, glintBase.b, open);
         }
 
         private void UpdateFlameParticles(float dt, bool seedBurst, int facing, Vector2 velocity)
@@ -796,11 +797,11 @@ namespace DeadCells.Player
         {
             const int size = 6;
             var pixels = new Color32[size * size];
-            Color32 darkSocket = new Color32(12, 6, 18, 255);
-            Color32 goldEye = new Color32(255, 190, 0, 255);
-            Color32 whiteHot = new Color32(255, 248, 210, 255);
+            Color32 darkSocket = new Color32(12, 10, 18, 255);
+            Color32 eyeCore = new Color32(240, 240, 240, 255);
+            Color32 whiteHot = new Color32(255, 255, 255, 255);
 
-            // 1-px dark socket border framing a sharp 3x2 golden #FFBE00 Beheaded eye with hot center glint.
+            // 1-px dark socket border framing a white-core 3x2 Beheaded eye tinted at runtime by _eyeColor.
             for (int y = 1; y <= 4; y++)
             {
                 for (int x = 0; x <= 5; x++)
@@ -811,12 +812,12 @@ namespace DeadCells.Player
                 }
             }
 
-            pixels[2 * size + 1] = goldEye;
-            pixels[2 * size + 2] = goldEye;
-            pixels[2 * size + 3] = goldEye;
-            pixels[2 * size + 4] = goldEye;
+            pixels[2 * size + 1] = eyeCore;
+            pixels[2 * size + 2] = eyeCore;
+            pixels[2 * size + 3] = eyeCore;
+            pixels[2 * size + 4] = eyeCore;
             pixels[3 * size + 2] = whiteHot;
-            pixels[3 * size + 3] = goldEye;
+            pixels[3 * size + 3] = eyeCore;
 
             return BuildPixelSprite("PlayerFlameHead_Eye", size, size, pixels, new Vector2(0.5f, 0.5f));
         }

@@ -83,7 +83,7 @@ namespace DeadCells.VFX
             Transform target,
             LayerMask groundMask,
             Vector2 groundedScale,
-            float groundedAlpha = 0.56f,
+            float groundedAlpha = 0.68f,
             float maxHeightUnits = 5.5f)
         {
             _target = target != null ? target : transform;

@@ -28,7 +28,7 @@ MonoBehaviour:
   _detectRangeCells: 14
   _loseRangeCells: 18
   _maxHeightDiffCells: 10
-  _seeThroughWalls: 1
+  _seeThroughWalls: 0
   _backstepTriggerCells: 2.5
   _backstepCells: 3
   _backstepDuration: 0.35

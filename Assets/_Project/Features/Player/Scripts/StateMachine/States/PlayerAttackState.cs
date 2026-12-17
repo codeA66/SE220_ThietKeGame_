@@ -103,6 +103,8 @@ namespace DeadCells.Player.StateMachine.States
             {
                 _hitDone = true;
                 StartLunge();
+                if (!_strike.CanCrit && Ctx.ConsumePerfectDodgeCritBuff())
+                    _strike = _strike.WithCrit(true);
                 // The first active frame owns the swing event: one slash VFX and one sword whoosh.
                 int hits = Ctx.Combat.PerformStrike(_strike, Ctx.FacingDirection);
                 if (Machine.Current != this)

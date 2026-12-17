@@ -1,5 +1,6 @@
 using System;
 using DeadCells.Combat;
+using DeadCells.Core;
 using UnityEngine;
 
 namespace DeadCells.Player
@@ -63,12 +64,23 @@ namespace DeadCells.Player
                 bounds.center.x + facing * (strike.RangeWidth * 0.5f + strike.RangeOffset.x),
                 bounds.min.y + height * 0.5f + strike.RangeOffset.y);
 
+            bool isCritical = strike.CanCrit;
             int damage = _stats.ScaleDamage(strike.Damage, MeleeWeapon.ScalingStat);
-            var info = new DamageInfo(damage, facing, strike.Knockback, strike.Stun, strike.CanCrit, _owner.gameObject);
+            if (isCritical)
+            {
+                float mult = MeleeWeapon != null ? MeleeWeapon.CritDamageMultiplier : WeaponData.DefaultCritMultiplier;
+                damage = Mathf.Max(1, Mathf.RoundToInt(damage * mult));
+            }
+
+            var info = new DamageInfo(damage, facing, strike.Knockback, strike.Stun, isCritical, _owner.gameObject);
             _anyFatalInStrike = false;
             int hits = _query.Strike(center, size, info, _onTargetHit, lineOfSightOrigin: (Vector2)bounds.center);
             if (hits > 0)
+            {
                 ImpactDealt?.Invoke(hits, info.IsCritical, _anyFatalInStrike, facing);
+                if (isCritical)
+                    CombatFeedbackBus.EmitPlayerCrit(center, _anyFatalInStrike);
+            }
             return hits;
         }
 

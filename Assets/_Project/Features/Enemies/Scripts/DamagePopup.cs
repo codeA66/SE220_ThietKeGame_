@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Reflection;
+using DeadCells.Core;
 using UnityEngine;
 
 namespace DeadCells.Enemies
@@ -41,6 +42,7 @@ namespace DeadCells.Enemies
         private static MaterialPropertyBlock s_block;
         private static float s_lastSpawnUnscaledTime = -10f;
         private static int s_stackSlotIndex;
+        private static bool s_bridgeRegistered;
 
         private TextMesh _text;
         private MeshRenderer _renderer;
@@ -56,6 +58,11 @@ namespace DeadCells.Enemies
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
+            if (s_bridgeRegistered)
+            {
+                CombatFeedbackBus.PlayerDamagePopupRequested -= OnPlayerDamagePopupRequested;
+                s_bridgeRegistered = false;
+            }
             s_pool.Clear();
             s_active.Clear();
             s_liveScratch.Clear();
@@ -63,6 +70,21 @@ namespace DeadCells.Enemies
             s_block = null;
             s_lastSpawnUnscaledTime = -10f;
             s_stackSlotIndex = 0;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        public static void EnsureBridgeRegistered()
+        {
+            CombatFeedbackBus.PlayerDamagePopupRequested -= OnPlayerDamagePopupRequested;
+            CombatFeedbackBus.PlayerDamagePopupRequested += OnPlayerDamagePopupRequested;
+            s_bridgeRegistered = true;
+        }
+
+        private static void OnPlayerDamagePopupRequested(Vector3 position, int amount, int direction)
+        {
+            if (amount <= 0)
+                return;
+            SpawnPlayerDamage(position, amount, direction);
         }
 
         public static void Spawn(Vector3 position, int amount, int direction, bool critical)
@@ -101,6 +123,8 @@ namespace DeadCells.Enemies
         /// <summary>Pays the font load and glyph rasterisation up front instead of on the first hit.</summary>
         public static void Prewarm()
         {
+            EnsureBridgeRegistered();
+
             if (s_font == null)
             {
                 s_font = LoadPopupFont();
