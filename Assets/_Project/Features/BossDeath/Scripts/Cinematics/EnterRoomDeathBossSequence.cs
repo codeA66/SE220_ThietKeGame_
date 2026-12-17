@@ -41,7 +41,6 @@ namespace DeadCells.BossDeath
         private const float CutSmoothTime = 0.01f;
         // Camera paths are authored from progress; the engine's smoothing is only a light filter on top of them.
         private const float CameraPathSmoothSeconds = 0.1f;   // a little weight on top of the authored track
-        private const float CameraStartFraction = 0.3f;   // the camera only starts moving this far into a pass: that is the lag
         private const float CameraTailSeconds = 0.25f;    // the camera keeps arriving after the shadow is gone
         private const float MaxLeanDegrees = 4f;
         private const float LeanDegreesPerUnitSpeed = 0.12f;
@@ -50,14 +49,12 @@ namespace DeadCells.BossDeath
         // x, y = offset from the altar; z = seconds to get there; w = seconds held looking
         private static readonly Vector4[] SearchDarts =
         {
-            new Vector4(6f, 0.35f, 0.24f, SearchLookSeconds),
-            new Vector4(-5.5f, -0.2f, 0.2f, SearchLookSeconds),
-            new Vector4(4.5f, 0.25f, 0.17f, SearchLookSeconds),
-            new Vector4(-4f, 0.1f, 0.15f, SearchLookSeconds),
-            new Vector4(2.8f, -0.15f, 0.13f, SearchLookSeconds),
-            new Vector4(-1.8f, 0.1f, 0.12f, SearchLookSeconds),
+            new Vector4(5.5f, 0.3f, 0.24f, SearchLookSeconds),
+            new Vector4(-4.5f, -0.2f, 0.2f, SearchLookSeconds),
+            new Vector4(2.5f, 0.15f, 0.16f, SearchLookSeconds),
         };
         private const float SearchLookSeconds = 0.3f;       // held at each end before changing direction
+        private const float ShadowTurnDelaySeconds = 0.3f;  // the camera only reacts this long after the second shadow sets off the other way
         private const float SearchStartDelaySeconds = 0.5f; // beat after the second dash before the camera starts looking around
         private const float SearchSettleSeconds = 0.2f;
         private const float FormingPlaceholderSeconds = 0.6f;
@@ -492,7 +489,7 @@ namespace DeadCells.BossDeath
             AddKey(settings, Mathf.Max(bgStart + bgDur + CameraTailSeconds, passTime + 0.4f), new Vector2(camRight, chaseY), chase);
 
             float fgStart = bgStart + bgDur + pauseDur;
-            AddKey(settings, Mathf.Max(fgStart + fgDur * CameraStartFraction, bgStart + bgDur + CameraTailSeconds + 0.05f), new Vector2(camRight, chaseY), chase);
+            AddKey(settings, Mathf.Max(fgStart + ShadowTurnDelaySeconds, bgStart + bgDur + CameraTailSeconds + 0.05f), new Vector2(camRight, chaseY), chase);
             AddKey(settings, fgStart + fgDur + CameraTailSeconds, new Vector2(camLeft, chaseY), chase);
 
             float t = fgStart + fgDur + CameraTailSeconds + SearchStartDelaySeconds;
