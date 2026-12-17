@@ -42,6 +42,12 @@ namespace DeadCells.Enemies.States
                 return;
             var from = new Vector2(Ctx.Position.x + Ctx.Facing * 0.3f, Ctx.Position.y + ThrowHeight);
             Vector2 target = Ctx.Player.position;
+            Vector2 targetChest = new Vector2(target.x, target.y + 0.8f);
+            Vector2 apex = new Vector2((from.x + target.x) * 0.5f, Mathf.Max(from.y, targetChest.y) + 2.2f);
+            bool clearDirect = !Ctx.HasSolidWallBetween(from, targetChest);
+            bool clearLob = !Ctx.HasSolidWallBetween(from, apex) && !Ctx.HasSolidWallBetween(apex, targetChest);
+            if (!clearDirect && !clearLob)
+                return;
             float g = Mathf.Abs(Physics2D.gravity.y);
             int n = Skill.ProjectileCount;
             // Never throw backwards through the Grenadier's own back if the player rolled behind during windup.
