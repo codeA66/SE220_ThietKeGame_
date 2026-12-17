@@ -228,7 +228,8 @@ namespace DeadCells.Core.Tests
             }
         }
 
-        // Wave 2 target: pad/fix all legacy entries and reduce allowlist to 0
+        // Hard BossDeath/DeathArena scope exclusion (276 entries): BossDeath & DeathArena assets are strictly
+        // frozen out of Wave 2 remediation; ALL non-BossDeath Standalone BC7 textures must be 0 offenders (mult-4).
         private static readonly HashSet<string> LegacyNonMult4Bc7Allowlist = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "Assets/_Project/Art/Characters/Bosses/Death/ChainAndWall/RottingHand.png",
@@ -507,80 +508,6 @@ namespace DeadCells.Core.Tests
             "Assets/_Project/Art/Environment/DeathArena/Tiles/exitDoor-02.png",
             "Assets/_Project/Art/Environment/DeathArena/Tiles/exitDoor-03.png",
             "Assets/_Project/Art/Environment/DeathArena/Tiles/groundFoliage_0.png",
-            "Assets/_Project/Art/Environment/GothicDungeon/Textures/T_GothicDungeon_Architecture.png",
-            "Assets/_Project/Art/Environment/GothicDungeon/Textures/T_GothicDungeon_DebrisAndEffects.png",
-            "Assets/_Project/Art/Environment/GothicDungeon/Textures/T_GothicDungeon_ElementalEffects.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_00.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_01.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_02.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_03.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_04.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_05.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_06.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_07.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_08.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_09.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_10.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_11.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_12.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_13.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_14.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_15.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_16.png",
-            "Assets/_Project/Art/VFX/Explosion/explosion_17.png",
-            "Assets/_Project/Art/VFX/Movement/fx_land_00.png",
-            "Assets/_Project/Art/VFX/Movement/fx_land_01.png",
-            "Assets/_Project/Art/VFX/Movement/fx_land_02.png",
-            "Assets/_Project/Art/VFX/Movement/fx_land_03.png",
-            "Assets/_Project/Art/VFX/Movement/fx_land_04.png",
-            "Assets/_Project/Art/VFX/Movement/fx_land_05.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Blood_00.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Blood_01.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Blood_02.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Blood_03.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Blood_04.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Blood_05.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Blood_06.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Blood_07.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Blood_08.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Blood_09.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Carry_00.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Carry_01.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Carry_02.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Carry_03.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Carry_04.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Carry_05.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Carry_06.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Carry_07.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Carry_08.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Carry_09.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Carry_10.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Carry_11.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Fatal_00.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Fatal_01.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Fatal_02.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Fatal_03.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Fatal_04.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Fatal_05.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Fatal_06.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Fatal_07.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Fatal_08.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/Fatal_09.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/altarScroll3.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/altarScroll4.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/fxPixelWhite.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/fxSmallStar.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/fxStar.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/fxWhiteRay.png",
-            "Assets/_Project/Art/VFX/ReferenceFeedback/goldSpark.png",
-            "Assets/_Project/Art/VFX/Spawn/fxSlimeGround0.png",
-            "Assets/_Project/Art/VFX/Spawn/fxSlimeGround1.png",
-            "Assets/_Project/Art/VFX/Weapon/fxAtkBackstabberA_00.png",
-            "Assets/_Project/Art/VFX/Weapon/fxAtkBackstabberA_01.png",
-            "Assets/_Project/Art/VFX/Weapon/fxAtkBackstabberA_02.png",
-            "Assets/_Project/Art/VFX/Weapon/fxAtkBackstabberB_00.png",
-            "Assets/_Project/Art/VFX/Weapon/fxAtkBackstabberB_01.png",
-            "Assets/_Project/Art/VFX/Weapon/fxAtkBackstabberB_02.png",
         };
 
         [Test]
@@ -652,6 +579,7 @@ namespace DeadCells.Core.Tests
             int scannedBc7Count = 0;
             var allOffenders = new List<string>();
             var unexpectedOffenders = new List<string>();
+            var nonBossDeathOffenders = new List<string>();
 
             foreach (string path in uniquePaths)
             {
@@ -692,6 +620,14 @@ namespace DeadCells.Core.Tests
                     {
                         unexpectedOffenders.Add(entry);
                     }
+
+                    bool isBossDeathExcluded =
+                        path.StartsWith("Assets/_Project/Art/Characters/Bosses/Death/", StringComparison.OrdinalIgnoreCase) ||
+                        path.StartsWith("Assets/_Project/Art/Environment/DeathArena/", StringComparison.OrdinalIgnoreCase);
+                    if (!isBossDeathExcluded)
+                    {
+                        nonBossDeathOffenders.Add(entry);
+                    }
                 }
             }
 
@@ -699,6 +635,12 @@ namespace DeadCells.Core.Tests
                 scannedBc7Count,
                 0,
                 "Expected Standalone BC7 Texture2D assets under Assets/_Project/Art.");
+
+            Assert.AreEqual(
+                0,
+                nonBossDeathOffenders.Count,
+                $"Found {nonBossDeathOffenders.Count} non-BossDeath non-mult-4 Standalone BC7 texture(s):\n" +
+                string.Join("\n", nonBossDeathOffenders));
 
             Assert.AreEqual(
                 0,

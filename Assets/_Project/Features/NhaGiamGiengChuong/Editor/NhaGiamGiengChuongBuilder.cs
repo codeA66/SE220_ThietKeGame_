@@ -5957,7 +5957,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 ConfigureGameplayPointLight(mLight, enableVolumetric: false, volumeIntensity: 0f, addFlicker: false, phaseSeed: 0f);
             }
 
-            // 3. 9 GroundMist_R5 strips (2.8u height) on VFX/-1 (draping in front of player legs) with exact 4u interior crossfades and zero outer-bedrock overhang
+            // 3. 9 GroundMist_R5 strips (2.8u height) on Background/-8 (strictly behind Ground & Actors so low fog adds atmosphere without dulling silhouettes) with exact 4u interior crossfades and zero outer-bedrock overhang
             var mistRoot = new GameObject("GroundMist_R5");
             (string name, Vector3 pos, Vector3 scale)[] mistSpecs =
             {
@@ -5974,7 +5974,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             var mistTint = new Color(0.84f, 0.90f, 0.92f, 0.86f);
             foreach (var spec in mistSpecs)
             {
-                var strip = CreateArchFrameSprite(mistRoot, spec.name, pal.WhitePixel, spec.pos, vfxLayerId, -1, pal.MatGroundMist, mistTint);
+                var strip = CreateArchFrameSprite(mistRoot, spec.name, pal.WhitePixel, spec.pos, bgLayerId, -8, pal.MatGroundMist, mistTint);
                 strip.transform.localScale = spec.scale;
             }
 
