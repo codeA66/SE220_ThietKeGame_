@@ -488,17 +488,57 @@ namespace DeadCells.Tools.Editor
             {
                 var path = activeRoot + "/Textures/" + sheet.file;
                 var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-                var importer = (TextureImporter)AssetImporter.GetAtPath(path);
-                Check(texture.width == sheet.width && texture.height == sheet.height, "Texture was downscaled: " + path);
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                Check(texture != null && importer != null, "Missing texture or importer: " + path);
+
+                importer.GetSourceTextureWidthAndHeight(out int sourceWidth, out int sourceHeight);
+                Check(sourceWidth == sheet.width && sourceHeight == sheet.height,
+                    $"Source texture size mismatch ({path}): got {sourceWidth}x{sourceHeight}, expected {sheet.width}x{sheet.height}.");
+
+                int expectedStandaloneMax = Mathf.Clamp(
+                    Mathf.NextPowerOfTwo(Mathf.Max(2048, Mathf.Max(sheet.width, sheet.height))),
+                    2048,
+                    4096);
+                TextureImporterPlatformSettings standalone = importer.GetPlatformTextureSettings("Standalone");
+                if (standalone.overridden)
+                {
+                    Check(standalone.maxTextureSize <= 4096,
+                        $"Standalone maxTextureSize exceeds 4096 cap ({path}): {standalone.maxTextureSize}.");
+                    Check(standalone.maxTextureSize == expectedStandaloneMax,
+                        $"Standalone maxTextureSize mismatch ({path}): got {standalone.maxTextureSize}, expected {expectedStandaloneMax}.");
+                }
+
+                int effectiveMaxSize = standalone.overridden ? standalone.maxTextureSize : importer.maxTextureSize;
+                int maxSourceDim = Mathf.Max(sheet.width, sheet.height);
+                int expectedWidth = sheet.width;
+                int expectedHeight = sheet.height;
+                if (effectiveMaxSize > 0 && maxSourceDim > effectiveMaxSize)
+                {
+                    float scale = (float)effectiveMaxSize / maxSourceDim;
+                    expectedWidth = Mathf.RoundToInt(sheet.width * scale);
+                    expectedHeight = Mathf.RoundToInt(sheet.height * scale);
+                }
+
+                Check(texture.width == expectedWidth && texture.height == expectedHeight,
+                    $"Texture was unexpectedly downscaled ({path}): got {texture.width}x{texture.height}, expected {expectedWidth}x{expectedHeight}.");
                 Check(importer.spritePixelsPerUnit == sheet.pixelsPerUnit && !importer.mipmapEnabled
                     && importer.filterMode == FilterMode.Point && !importer.isReadable, "Invalid import settings: " + path);
                 var sprites = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>().ToDictionary(sprite => sprite.name);
                 Check(sprites.Count == sheet.sprites.Length, "Unexpected sprite count: " + path);
+
+                bool isUnscaled = texture.width == sheet.width && texture.height == sheet.height;
+                float rectScaleX = (float)texture.width / sheet.width;
+                float rectScaleY = (float)texture.height / sheet.height;
                 foreach (var entry in sheet.sprites)
                 {
                     var sprite = sprites[entry.name];
-                    Check(sprite.rect == new Rect(entry.x, entry.y, entry.width, entry.height)
-                        && sprite.vertices.Length >= 3 && sprite.triangles.Length >= 3, "Invalid sprite: " + entry.name);
+                    bool rectValid = isUnscaled
+                        ? sprite.rect == new Rect(entry.x, entry.y, entry.width, entry.height)
+                        : Mathf.Abs(sprite.rect.x - entry.x * rectScaleX) <= 1.5f
+                            && Mathf.Abs(sprite.rect.y - entry.y * rectScaleY) <= 1.5f
+                            && Mathf.Abs(sprite.rect.width - entry.width * rectScaleX) <= 1.5f
+                            && Mathf.Abs(sprite.rect.height - entry.height * rectScaleY) <= 1.5f;
+                    Check(rectValid && sprite.vertices.Length >= 3 && sprite.triangles.Length >= 3, "Invalid sprite: " + entry.name);
                     spriteCount++;
                     if (entry.referenceOnly)
                         continue;

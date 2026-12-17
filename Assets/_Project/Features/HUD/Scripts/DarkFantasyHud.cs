@@ -1,4 +1,5 @@
 using DeadCells.Combat;
+using DeadCells.Core;
 using DeadCells.Player;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -21,10 +22,14 @@ namespace DeadCells.HUD
         private const float LowHealthMaxPulseHz = 2.0f; // Strictly <= 2.2 Hz (WCAG 2.3.1 safe)
         private const float StatPopDuration = 0.333f;   // Dead Cells TierBar.hx 333ms pop
         private const float StatPopPeakScale = 1.8f;
+        private const float GemPopDuration = 0.22f;
 
         private static readonly Color Obsidian = GothicUiChrome.ObsidianPanel;
         private static readonly Color Gold = GothicUiChrome.TarnishedGold;
         private static readonly Color BrightGold = GothicUiChrome.BrightGold;
+        private static readonly Color GemCyan = new Color32(128, 220, 255, 255);      // Dead Cells #80DCFF (tc_ce)
+        private static readonly Color GemRim = new Color32(104, 176, 208, 255);
+        private static readonly Color GemGlint = new Color32(216, 247, 255, 255);
         private static readonly Color Bone = GothicUiChrome.Bone;
         private static readonly Color BoneBright = GothicUiChrome.BoneBright;
         private static readonly Color Crimson = GothicUiChrome.Crimson;
@@ -63,7 +68,13 @@ namespace DeadCells.HUD
         private WeaponSlotView _swordSlot;
         private WeaponSlotView _bowSlot;
         private Text _controlsHintText;
+        private Text _gemAmountText;
+        private int _lastGemBalance = -1;
+        private float _gemPopRemaining;
         private bool _deviceSubscribed;
+        private bool _walletSubscribed;
+
+        public Text GemAmountText => _gemAmountText;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -295,6 +306,8 @@ namespace DeadCells.HUD
 
             if (gold != null && gold.Amount != null)
                 StyleGold(gold);
+            else if (_rootCanvas != null)
+                EnsureGemPill(_rootCanvas.transform);
 
             if (_flaskHud != null)
                 StyleFlaskHud(_flaskHud);
@@ -334,6 +347,9 @@ namespace DeadCells.HUD
             if (gold != null && gold.Amount != null)
                 gold.Amount.font = numericFont;
 
+            if (_gemAmountText != null)
+                _gemAmountText.font = numericFont;
+
             if (_flaskHud == null)
                 _flaskHud = FindAnyObjectByType<PlayerFlaskHud>(FindObjectsInactive.Include);
             if (_flaskHud != null)
@@ -365,6 +381,7 @@ namespace DeadCells.HUD
                 s_instance = null;
             if (_runStats != null)
                 _runStats.Changed -= RenderRunStats;
+            UnsubscribeWalletChanges();
             UnsubscribeDeviceChanges();
         }
 
@@ -372,6 +389,7 @@ namespace DeadCells.HUD
         {
             UpdateLowHealthRimPulse();
             UpdateStatPopAnimations(Time.unscaledDeltaTime);
+            UpdateGemPopAnimation(Time.unscaledDeltaTime);
         }
 
         private void SubscribeDeviceChanges()
@@ -915,6 +933,150 @@ namespace DeadCells.HUD
                     amountRect.offsetMax = new Vector2(-14f, 0f);
                 }
             }
+
+            Transform gemParent = gold.transform.parent != null ? gold.transform.parent : (_rootCanvas != null ? _rootCanvas.transform : null);
+            if (gemParent != null)
+                EnsureGemPill(gemParent);
+        }
+
+        // ---------- Gem Pill (136x40 @ (-36, -92), docked 8px below Gold Pill) ----------
+
+        private void EnsureGemPill(Transform parent)
+        {
+            if (parent == null)
+                return;
+
+            Transform existing = parent.Find("GemPill");
+            GameObject pillGo = existing != null
+                ? existing.gameObject
+                : new GameObject("GemPill", typeof(RectTransform), typeof(Image));
+            if (existing == null)
+                pillGo.transform.SetParent(parent, false);
+
+            var pillRect = (RectTransform)pillGo.transform;
+            pillRect.anchorMin = Vector2.one;
+            pillRect.anchorMax = Vector2.one;
+            pillRect.pivot = Vector2.one;
+            pillRect.anchoredPosition = new Vector2(-36f, -92f);
+            pillRect.sizeDelta = new Vector2(136f, 40f);
+
+            Image pillBg = pillGo.GetComponent<Image>() ?? pillGo.AddComponent<Image>();
+            pillBg.color = Obsidian;
+            pillBg.raycastTarget = false;
+
+            EnsureNineSliceFrameOverlay(pillRect, "GothicFrame", GemRim, 6.5f, behindContent: true);
+
+            EnsureGemIcon(pillRect);
+
+            Transform amountTransform = pillRect.Find("GemAmount");
+            GameObject amountGo = amountTransform != null
+                ? amountTransform.gameObject
+                : new GameObject("GemAmount", typeof(RectTransform), typeof(Text));
+            if (amountTransform == null)
+                amountGo.transform.SetParent(pillRect, false);
+
+            var amountRect = (RectTransform)amountGo.transform;
+            amountRect.anchorMin = Vector2.zero;
+            amountRect.anchorMax = Vector2.one;
+            amountRect.pivot = new Vector2(0.5f, 0.5f);
+            amountRect.offsetMin = new Vector2(42f, 0f);
+            amountRect.offsetMax = new Vector2(-14f, 0f);
+
+            Text amountText = amountGo.GetComponent<Text>();
+            StyleText(amountText, GemCyan, NumericFont, 22);
+            amountText.alignment = TextAnchor.MiddleRight;
+            amountText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            amountText.verticalOverflow = VerticalWrapMode.Overflow;
+
+            _gemAmountText = amountText;
+            _lastGemBalance = Wallet.Gems;
+            _gemPopRemaining = 0f;
+            _gemAmountText.text = Wallet.Gems.ToString();
+            SubscribeWalletChanges();
+        }
+
+        private static void EnsureGemIcon(RectTransform pillRect)
+        {
+            Transform existingIcon = pillRect.Find("GemIcon");
+            GameObject iconGo = existingIcon != null
+                ? existingIcon.gameObject
+                : new GameObject("GemIcon", typeof(RectTransform));
+            if (existingIcon == null)
+                iconGo.transform.SetParent(pillRect, false);
+
+            var iconRect = (RectTransform)iconGo.transform;
+            iconRect.anchorMin = new Vector2(0f, 0.5f);
+            iconRect.anchorMax = new Vector2(0f, 0.5f);
+            iconRect.pivot = new Vector2(0f, 0.5f);
+            iconRect.anchoredPosition = new Vector2(12f, 0f);
+            iconRect.sizeDelta = new Vector2(20f, 20f);
+            iconRect.localRotation = Quaternion.identity;
+
+            EnsureGemFacet(iconRect, "GemBodyV", new Vector2(10f, 18f), GemCyan);
+            EnsureGemFacet(iconRect, "GemBodyH", new Vector2(16f, 10f), GemCyan);
+            EnsureGemFacet(iconRect, "GemGlint", new Vector2(6f, 10f), GemGlint);
+        }
+
+        private static void EnsureGemFacet(RectTransform parent, string name, Vector2 size, Color color)
+        {
+            Transform existing = parent.Find(name);
+            GameObject go = existing != null
+                ? existing.gameObject
+                : new GameObject(name, typeof(RectTransform), typeof(Image));
+            if (existing == null)
+                go.transform.SetParent(parent, false);
+
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = size;
+            rect.localRotation = Quaternion.identity;
+
+            Image img = go.GetComponent<Image>() ?? go.AddComponent<Image>();
+            img.color = color;
+            img.raycastTarget = false;
+        }
+
+        private void SubscribeWalletChanges()
+        {
+            if (_walletSubscribed)
+                return;
+            Wallet.Changed += OnWalletChanged;
+            _walletSubscribed = true;
+        }
+
+        private void UnsubscribeWalletChanges()
+        {
+            if (!_walletSubscribed)
+                return;
+            Wallet.Changed -= OnWalletChanged;
+            _walletSubscribed = false;
+        }
+
+        private void OnWalletChanged(int _, int gems)
+        {
+            if (_gemAmountText != null)
+                _gemAmountText.text = gems.ToString();
+
+            if (_lastGemBalance >= 0 && gems > _lastGemBalance)
+                _gemPopRemaining = GemPopDuration;
+            _lastGemBalance = gems;
+        }
+
+        private void UpdateGemPopAnimation(float unscaledDeltaTime)
+        {
+            if (_gemPopRemaining <= 0f || _gemAmountText == null)
+                return;
+
+            _gemPopRemaining = Mathf.Max(0f, _gemPopRemaining - Mathf.Max(0f, unscaledDeltaTime));
+            float t = 1f - (_gemPopRemaining / GemPopDuration);
+            float scale = 1f + 0.22f * Mathf.Sin(t * Mathf.PI);
+            _gemAmountText.transform.localScale = new Vector3(scale, scale, 1f);
+
+            if (_gemPopRemaining <= 0f)
+                _gemAmountText.transform.localScale = Vector3.one;
         }
 
         // ---------- Flask Strip (@ (36, 178)) ----------

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
 using DeadCells.Core;
@@ -8,17 +9,30 @@ using DeadCells.Player;
 using DeadCells.VFX;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 
 namespace DeadCells.NhaGiamGiengChuong
 {
     /// <summary>
-    /// Paired fast-travel stone. Auto-discovers on proximity during Playing, requires both gates
-    /// discovered before teleporting, warps Player feet to the paired gate's arrival point, and
-    /// enforces a shared cooldown across both gates to prevent bounce-back loops.
+    /// Fast-travel stone. Auto-discovers on proximity during Playing; pairs 1-to-1 when &lt;= 2 discovered gates
+    /// exist in the scene, and routes across a deterministic interconnected ring once 3+ gates are discovered.
+    /// Enforces a shared cooldown across origin and destination gates to prevent bounce-back loops.
     /// </summary>
     public sealed class TeleportGate : MonoBehaviour, IMinimapMarkerSource
     {
         public const float TeleportCooldownSeconds = 0.25f;
+
+        private static readonly List<TeleportGate> s_activeGates = new List<TeleportGate>();
+        private static readonly List<TeleportGate> s_scratch = new List<TeleportGate>();
+
+        private static readonly Comparison<TeleportGate> GateOrderComparison = CompareGateOrder;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetRegistry()
+        {
+            s_activeGates.Clear();
+            s_scratch.Clear();
+        }
 
         private static readonly SparkBurst ArrivalSparksWithFlash = new SparkBurst(
             30,
@@ -73,7 +87,7 @@ namespace DeadCells.NhaGiamGiengChuong
         public string GateId => _gateId;
         public TeleportGate PairedGate => _pairedGate;
         public bool IsDiscovered => _isDiscovered;
-        public bool CanTeleport => _isDiscovered && _pairedGate != null && _pairedGate != this && _pairedGate._isDiscovered;
+        public bool CanTeleport => _isDiscovered && ResolveDestinationGate() != null;
         public Vector2 ArrivalFeetPosition => (Vector2)transform.position + _arrivalOffset;
         public int TeleportCount => _teleportCount;
         public bool PromptVisible => _promptVisible;
@@ -133,7 +147,10 @@ namespace DeadCells.NhaGiamGiengChuong
 
             ApplyStoneSprite();
             if (isActiveAndEnabled)
+            {
+                RegisterActiveGate(this);
                 SubscribeInput();
+            }
             RefreshVisualState();
         }
 
@@ -151,17 +168,20 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private void OnEnable()
         {
+            RegisterActiveGate(this);
             SubscribeInput();
             RefreshVisualState();
         }
 
         private void OnDisable()
         {
+            UnregisterActiveGate(this);
             UnsubscribeInput();
         }
 
         private void OnDestroy()
         {
+            UnregisterActiveGate(this);
             UnsubscribeInput();
         }
 
@@ -211,6 +231,87 @@ namespace DeadCells.NhaGiamGiengChuong
                 _lockedHintIndicator.SetActive(showLockedHint);
         }
 
+        public int GetDiscoveredNetworkGates(List<TeleportGate> results)
+        {
+            if (results == null)
+                return 0;
+
+            results.Clear();
+            Scene localScene = gameObject.scene;
+            for (int i = s_activeGates.Count - 1; i >= 0; i--)
+            {
+                TeleportGate gate = s_activeGates[i];
+                if (gate == null)
+                {
+                    s_activeGates.RemoveAt(i);
+                    continue;
+                }
+
+                if (gate.isActiveAndEnabled && gate._isDiscovered && gate.gameObject.scene == localScene)
+                    results.Add(gate);
+            }
+
+            if (_isDiscovered && isActiveAndEnabled && !results.Contains(this))
+                results.Add(this);
+
+            results.Sort(GateOrderComparison);
+            return results.Count;
+        }
+
+        public TeleportGate ResolveDestinationGate()
+        {
+            if (!_isDiscovered)
+                return null;
+
+            GetDiscoveredNetworkGates(s_scratch);
+            if (s_scratch.Count <= 2)
+                return _pairedGate != null && _pairedGate != this && _pairedGate._isDiscovered ? _pairedGate : null;
+
+            int idx = s_scratch.IndexOf(this);
+            if (idx >= 0)
+            {
+                TeleportGate next = s_scratch[(idx + 1) % s_scratch.Count];
+                return next != this ? next : null;
+            }
+
+            return _pairedGate != null && _pairedGate != this && _pairedGate._isDiscovered ? _pairedGate : null;
+        }
+
+        private static void RegisterActiveGate(TeleportGate gate)
+        {
+            if (gate != null && !s_activeGates.Contains(gate))
+                s_activeGates.Add(gate);
+        }
+
+        private static void UnregisterActiveGate(TeleportGate gate)
+        {
+            if (gate != null)
+                s_activeGates.Remove(gate);
+        }
+
+        private static int CompareGateOrder(TeleportGate a, TeleportGate b)
+        {
+            if (ReferenceEquals(a, b))
+                return 0;
+            if (a == null)
+                return -1;
+            if (b == null)
+                return 1;
+
+            int cmp = string.Compare(a._gateId ?? string.Empty, b._gateId ?? string.Empty, StringComparison.Ordinal);
+            if (cmp != 0)
+                return cmp;
+
+            cmp = string.Compare(a.gameObject.name, b.gameObject.name, StringComparison.Ordinal);
+            if (cmp != 0)
+                return cmp;
+
+            Vector3 posA = a.transform.position;
+            Vector3 posB = b.transform.position;
+            cmp = posA.x.CompareTo(posB.x);
+            return cmp != 0 ? cmp : posA.y.CompareTo(posB.y);
+        }
+
         public bool TryTeleport() => TryTeleport(Time.unscaledTime);
 
         public bool TryTeleport(float currentTime)
@@ -229,21 +330,22 @@ namespace DeadCells.NhaGiamGiengChuong
             if (!_isDiscovered)
                 Discover();
 
-            if (!CanTeleport || currentTime < _cooldownUntilTime)
+            TeleportGate dest = ResolveDestinationGate();
+            if (dest == null || currentTime < _cooldownUntilTime)
                 return false;
 
             var player = ResolvePlayer();
             Transform actorTransform = player != null ? player.transform : col.transform;
 
             Vector2 currentFeet = EncounterZone.GetColliderFeet(col);
-            Vector2 delta = _pairedGate.ArrivalFeetPosition - currentFeet;
+            Vector2 delta = dest.ArrivalFeetPosition - currentFeet;
             actorTransform.position += (Vector3)delta;
             // Only the arrival: the camera snaps away, so a burst at this gate would never be on screen.
             if (Application.isPlaying)
             {
                 if (_vfx == null)
                     _vfx = UnityEngine.Object.FindAnyObjectByType<VfxSpawner>();
-                Vector2 arrival = _pairedGate.ArrivalFeetPosition;
+                Vector2 arrival = dest.ArrivalFeetPosition;
                 Vector2 burstOrigin = arrival + Vector2.up * 0.9f;
                 if (_vfx != null)
                 {
@@ -275,12 +377,12 @@ namespace DeadCells.NhaGiamGiengChuong
 
             float cooldownUntil = currentTime + TeleportCooldownSeconds;
             _cooldownUntilTime = cooldownUntil;
-            _pairedGate._cooldownUntilTime = cooldownUntil;
+            dest._cooldownUntilTime = cooldownUntil;
             _teleportCount++;
 
             RefreshVisualState();
-            _pairedGate.RefreshVisualState();
-            Teleported?.Invoke(this, _pairedGate);
+            dest.RefreshVisualState();
+            Teleported?.Invoke(this, dest);
             return true;
         }
 
