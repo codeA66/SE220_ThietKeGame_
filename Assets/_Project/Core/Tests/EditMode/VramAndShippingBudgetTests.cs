@@ -164,5 +164,66 @@ namespace DeadCells.Core.Tests
                 Assert.AreEqual(TextureImporterCompression.CompressedHQ, normStandalone.textureCompression, normalPath);
             }
         }
+
+        [Test]
+        public void Phase1ProneCorpseSprites_HaveMatchedNormals_SecondaryBinding_AndStandaloneBc7Hq()
+        {
+            const string root = "Assets/_Project/Art/Characters/Bosses/Death/CorpseProne";
+            for (int i = 0; i < 6; i++)
+            {
+                string diffusePath = $"{root}/spr_bossdeath_p1_corpse_prone_{i:00}.png";
+                string normalPath = $"{root}/spr_bossdeath_p1_corpse_prone_{i:00}_normal.png";
+
+                Texture2D diff = AssetDatabase.LoadAssetAtPath<Texture2D>(diffusePath);
+                Texture2D norm = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
+                Assert.IsNotNull(diff, $"Missing prone corpse diffuse frame: {diffusePath}");
+                Assert.IsNotNull(norm, $"Missing prone corpse normal map: {normalPath}");
+                Assert.AreEqual(0, diff.width % 4, $"Prone corpse width ({diff.width}) must be mult-4 for BC7: {diffusePath}");
+                Assert.AreEqual(0, diff.height % 4, $"Prone corpse height ({diff.height}) must be mult-4 for BC7: {diffusePath}");
+                Assert.AreEqual(diff.width, norm.width, $"Prone corpse diffuse/normal width mismatch: {diffusePath}");
+                Assert.AreEqual(diff.height, norm.height, $"Prone corpse diffuse/normal height mismatch: {diffusePath}");
+
+                var diffImp = AssetImporter.GetAtPath(diffusePath) as TextureImporter;
+                var normImp = AssetImporter.GetAtPath(normalPath) as TextureImporter;
+                Assert.IsNotNull(diffImp, diffusePath);
+                Assert.IsNotNull(normImp, normalPath);
+
+                Assert.AreEqual(TextureImporterType.Sprite, diffImp.textureType, diffusePath);
+                Assert.AreEqual(FilterMode.Point, diffImp.filterMode, diffusePath);
+                Assert.IsFalse(diffImp.mipmapEnabled, diffusePath);
+                Assert.AreEqual(32f, diffImp.spritePixelsPerUnit, 0.001f, diffusePath);
+
+                var texSettings = new TextureImporterSettings();
+                diffImp.ReadTextureSettings(texSettings);
+                Assert.AreEqual((int)SpriteAlignment.BottomCenter, texSettings.spriteAlignment, diffusePath);
+
+                TextureImporterPlatformSettings diffStandalone = diffImp.GetPlatformTextureSettings("Standalone");
+                Assert.IsTrue(diffStandalone.overridden, diffusePath);
+                Assert.AreEqual(TextureImporterCompression.CompressedHQ, diffStandalone.textureCompression, diffusePath);
+                Assert.AreEqual(TextureImporterFormat.BC7, diffStandalone.format, diffusePath);
+
+                Assert.AreEqual(TextureImporterType.NormalMap, normImp.textureType, normalPath);
+                Assert.IsFalse(normImp.convertToNormalmap, normalPath);
+                Assert.IsFalse(normImp.sRGBTexture, normalPath);
+                Assert.AreEqual(FilterMode.Point, normImp.filterMode, normalPath);
+                TextureImporterPlatformSettings normStandalone = normImp.GetPlatformTextureSettings("Standalone");
+                Assert.IsTrue(normStandalone.overridden, normalPath);
+                Assert.AreEqual(TextureImporterCompression.CompressedHQ, normStandalone.textureCompression, normalPath);
+
+                SecondarySpriteTexture[] secondary = diffImp.secondarySpriteTextures;
+                Assert.IsNotNull(secondary, diffusePath);
+                bool boundNormal = false;
+                for (int s = 0; s < secondary.Length; s++)
+                {
+                    if (secondary[s].name == "_NormalMap" && secondary[s].texture == norm)
+                    {
+                        boundNormal = true;
+                        break;
+                    }
+                }
+
+                Assert.IsTrue(boundNormal, $"Prone corpse sprite '{diffusePath}' must bind '{normalPath}' as _NormalMap.");
+            }
+        }
     }
 }

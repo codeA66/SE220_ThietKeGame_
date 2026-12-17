@@ -1100,7 +1100,7 @@ namespace DeadCells.BossDeath.Editor
 
             var orbGo = new GameObject("VitalityRemnantOrb");
             orbGo.transform.SetParent(encounter.transform, false);
-            orbGo.transform.position = new Vector3(5.85f, FloorY + 0.95f, 0f);
+            orbGo.transform.position = new Vector3(5.70f, FloorY + 1.38f, 0f);
 
             SpriteRenderer orbSr = orbGo.AddComponent<SpriteRenderer>();
             Sprite orbSprite = p2Data.Vfx.VitalityRemnantFrames.Length > 0

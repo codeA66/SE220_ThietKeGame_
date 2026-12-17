@@ -2674,8 +2674,8 @@ namespace DeadCells.BossDeath
 
             float arenaLeft = _bounds != null ? _bounds.ArenaLeftX : -12.75f;
             float floorY = _bounds != null ? _bounds.FloorY : 0f;
-            float spawnX = Mathf.Clamp(corpseX + 1.35f, arenaLeft + 2.0f, 8.75f);
-            float spawnY = floorY + 0.95f;
+            float spawnX = Mathf.Clamp(corpseX + 1.20f, arenaLeft + 2.0f, 8.75f);
+            float spawnY = floorY + 1.38f;
 
             _vitalityOrbRig ??= new VitalityRemnantOrbRig(
                 _vitalityRemnantRoot,

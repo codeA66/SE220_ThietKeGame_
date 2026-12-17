@@ -252,15 +252,102 @@ namespace DeadCells.BossDeath.Editor
             string[] pngFiles = Directory.GetFiles(fullFolder, "*.png", SearchOption.TopDirectoryOnly);
             Array.Sort(pngFiles, StringComparer.OrdinalIgnoreCase);
 
+            // Normalize legacy *_n.png corpse normals to *_normal.png via AssetDatabase.MoveAsset
+            // so AGS media-check classifies them as pbr_map (matching Phase2 *_normal.png convention).
+            bool movedAnyLegacyNormal = false;
+            for (int i = 0; i < pngFiles.Length; i++)
+            {
+                string assetPath = pngFiles[i].Substring(projectRoot.Length + 1).Replace('\\', '/');
+                if (assetPath.EndsWith("_n.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    string targetNormalPath = assetPath.Substring(0, assetPath.Length - "_n.png".Length) + "_normal.png";
+                    string moveError = AssetDatabase.MoveAsset(assetPath, targetNormalPath);
+                    if (string.IsNullOrEmpty(moveError))
+                    {
+                        movedAnyLegacyNormal = true;
+                    }
+                }
+            }
+
+            if (movedAnyLegacyNormal)
+            {
+                AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                pngFiles = Directory.GetFiles(fullFolder, "*.png", SearchOption.TopDirectoryOnly);
+                Array.Sort(pngFiles, StringComparer.OrdinalIgnoreCase);
+            }
+
+            var diffuseNormalPairs = new List<(string diffusePath, string normalPath)>();
+
             AssetDatabase.StartAssetEditing();
             try
             {
                 for (int i = 0; i < pngFiles.Length; i++)
                 {
                     string assetPath = pngFiles[i].Substring(projectRoot.Length + 1).Replace('\\', '/');
-                    if (AssetImporter.GetAtPath(assetPath) is TextureImporter importer)
+                    if (AssetImporter.GetAtPath(assetPath) is not TextureImporter importer)
                     {
-                        bool changed = false;
+                        continue;
+                    }
+
+                    bool isNormalMap =
+                        assetPath.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase) ||
+                        assetPath.EndsWith("_n.png", StringComparison.OrdinalIgnoreCase);
+                    bool changed = false;
+
+                    if (isNormalMap)
+                    {
+                        if (importer.textureType != TextureImporterType.NormalMap)
+                        {
+                            importer.textureType = TextureImporterType.NormalMap;
+                            changed = true;
+                        }
+
+                        if (importer.convertToNormalmap)
+                        {
+                            importer.convertToNormalmap = false;
+                            changed = true;
+                        }
+
+                        if (importer.sRGBTexture)
+                        {
+                            importer.sRGBTexture = false;
+                            changed = true;
+                        }
+
+                        if (importer.filterMode != FilterMode.Point)
+                        {
+                            importer.filterMode = FilterMode.Point;
+                            changed = true;
+                        }
+
+                        if (importer.mipmapEnabled)
+                        {
+                            importer.mipmapEnabled = false;
+                            changed = true;
+                        }
+
+                        if (importer.maxTextureSize != 2048)
+                        {
+                            importer.maxTextureSize = 2048;
+                            changed = true;
+                        }
+
+                        if (importer.npotScale != TextureImporterNPOTScale.None)
+                        {
+                            importer.npotScale = TextureImporterNPOTScale.None;
+                            changed = true;
+                        }
+
+                        if (importer.textureCompression != TextureImporterCompression.Uncompressed)
+                        {
+                            importer.textureCompression = TextureImporterCompression.Uncompressed;
+                            changed = true;
+                        }
+
+                        changed |= ApplyCorpsePlatformSettings(importer, isNormalMap: true);
+                    }
+                    else
+                    {
                         if (importer.textureType != TextureImporterType.Sprite)
                         {
                             importer.textureType = TextureImporterType.Sprite;
@@ -297,6 +384,24 @@ namespace DeadCells.BossDeath.Editor
                             changed = true;
                         }
 
+                        if (importer.maxTextureSize != 2048)
+                        {
+                            importer.maxTextureSize = 2048;
+                            changed = true;
+                        }
+
+                        if (importer.npotScale != TextureImporterNPOTScale.None)
+                        {
+                            importer.npotScale = TextureImporterNPOTScale.None;
+                            changed = true;
+                        }
+
+                        if (!importer.alphaIsTransparency)
+                        {
+                            importer.alphaIsTransparency = true;
+                            changed = true;
+                        }
+
                         var settings = new TextureImporterSettings();
                         importer.ReadTextureSettings(settings);
                         if (settings.spriteAlignment != (int)SpriteAlignment.BottomCenter ||
@@ -308,10 +413,23 @@ namespace DeadCells.BossDeath.Editor
                             changed = true;
                         }
 
-                        if (changed)
+                        changed |= ApplyCorpsePlatformSettings(importer, isNormalMap: false);
+
+                        string siblingNormalPath = assetPath.Substring(0, assetPath.Length - 4) + "_normal.png";
+                        if (!File.Exists(Path.Combine(projectRoot, siblingNormalPath.Replace('/', Path.DirectorySeparatorChar))))
                         {
-                            importer.SaveAndReimport();
+                            siblingNormalPath = assetPath.Substring(0, assetPath.Length - 4) + "_n.png";
                         }
+
+                        if (File.Exists(Path.Combine(projectRoot, siblingNormalPath.Replace('/', Path.DirectorySeparatorChar))))
+                        {
+                            diffuseNormalPairs.Add((assetPath, siblingNormalPath));
+                        }
+                    }
+
+                    if (changed)
+                    {
+                        importer.SaveAndReimport();
                     }
                 }
             }
@@ -321,6 +439,28 @@ namespace DeadCells.BossDeath.Editor
             }
 
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
+            if (diffuseNormalPairs.Count > 0)
+            {
+                AssetDatabase.StartAssetEditing();
+                try
+                {
+                    for (int i = 0; i < diffuseNormalPairs.Count; i++)
+                    {
+                        Texture2D normalTex = AssetDatabase.LoadAssetAtPath<Texture2D>(diffuseNormalPairs[i].normalPath);
+                        if (normalTex != null)
+                        {
+                            BindSecondaryNormalTexture(diffuseNormalPairs[i].diffusePath, normalTex);
+                        }
+                    }
+                }
+                finally
+                {
+                    AssetDatabase.StopAssetEditing();
+                }
+
+                AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            }
 
             // 1. Build 6-frame prone wind-sway loop clip and wire state "death_prone_loop" into Boss_Death.controller
             List<Sprite> proneFrames = LoadSpritesMatching(Phase1CorpseProneArtRoot, "spr_bossdeath_p1_corpse_prone_");
@@ -387,6 +527,52 @@ namespace DeadCells.BossDeath.Editor
                     EditorUtility.SetDirty(p1Data);
                 }
             }
+        }
+
+        private static bool ApplyCorpsePlatformSettings(TextureImporter importer, bool isNormalMap)
+        {
+            const int targetMaxSize = 2048;
+            TextureImporterFormat standaloneFormat = isNormalMap
+                ? TextureImporterFormat.Automatic
+                : TextureImporterFormat.BC7;
+
+            TextureImporterPlatformSettings standalone = importer.GetPlatformTextureSettings("Standalone");
+            TextureImporterPlatformSettings webgl = importer.GetPlatformTextureSettings("WebGL");
+
+            bool standaloneDirty =
+                !standalone.overridden ||
+                standalone.maxTextureSize != targetMaxSize ||
+                standalone.textureCompression != TextureImporterCompression.CompressedHQ ||
+                standalone.format != standaloneFormat ||
+                standalone.compressionQuality != 100;
+
+            bool webglDirty =
+                !webgl.overridden ||
+                webgl.maxTextureSize != targetMaxSize ||
+                webgl.textureCompression != TextureImporterCompression.CompressedHQ ||
+                webgl.format != TextureImporterFormat.Automatic ||
+                webgl.compressionQuality != 100;
+
+            if (!standaloneDirty && !webglDirty)
+            {
+                return false;
+            }
+
+            standalone.overridden = true;
+            standalone.maxTextureSize = targetMaxSize;
+            standalone.textureCompression = TextureImporterCompression.CompressedHQ;
+            standalone.format = standaloneFormat;
+            standalone.compressionQuality = 100;
+            importer.SetPlatformTextureSettings(standalone);
+
+            webgl.overridden = true;
+            webgl.maxTextureSize = targetMaxSize;
+            webgl.textureCompression = TextureImporterCompression.CompressedHQ;
+            webgl.format = TextureImporterFormat.Automatic;
+            webgl.compressionQuality = 100;
+            importer.SetPlatformTextureSettings(webgl);
+
+            return true;
         }
 
         private static Dictionary<string, object> LoadPhase2SpriteManifest()
@@ -2786,7 +2972,8 @@ namespace DeadCells.BossDeath.Editor
             for (int i = 0; i < pngs.Count; i++)
             {
                 string path = pngs[i];
-                if (path.EndsWith("_n.png", StringComparison.OrdinalIgnoreCase))
+                if (path.EndsWith("_n.png", StringComparison.OrdinalIgnoreCase) ||
+                    path.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -2849,7 +3036,8 @@ namespace DeadCells.BossDeath.Editor
             for (int i = 0; i < pngs.Count; i++)
             {
                 string path = pngs[i];
-                if (path.EndsWith("_n.png", StringComparison.OrdinalIgnoreCase))
+                if (path.EndsWith("_n.png", StringComparison.OrdinalIgnoreCase) ||
+                    path.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
