@@ -10,7 +10,7 @@ namespace DeadCells.Enemies.States
     public abstract class EnemyAttackStateBase : EnemyStateBase
     {
         private const float TelegraphGlow = 0.6f;
-        private const float TelegraphPulseHz = 8f;
+        public const float TelegraphPulseHz = 2.0f;
         protected const float ClipFps = 30f;
 
         private enum Phase { Charge, Execute, Recover }
@@ -59,8 +59,8 @@ namespace DeadCells.Enemies.States
             switch (_phase)
             {
                 case Phase.Charge:
-                    bool on = Mathf.Repeat(_phaseTimer * TelegraphPulseHz, 1f) < 0.5f;
-                    Ctx.Animator.SetFlash(on ? TelegraphGlow : 0f, Ctx.Data.GlowColor);
+                    float flash = Mathf.Lerp(0.18f, TelegraphGlow, 0.5f + 0.5f * Mathf.Sin(_phaseTimer * TelegraphPulseHz * Mathf.PI * 2f));
+                    Ctx.Animator.SetFlash(flash, Ctx.Data.GlowColor);
                     if (_phaseTimer >= Skill.Charge)
                     {
                         Ctx.Animator.SetFlash(0f);
