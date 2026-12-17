@@ -599,10 +599,11 @@ namespace DeadCells.Tools.Editor
                     eastStone.SetTile(new Vector3Int(x, y, 0), dirtTile);
             }
 
-            var gothicFloorTint = new Color(0.84f, 0.80f, 0.92f, 1f);
+            var gothicFloorTint = new Color(0.95f, 0.91f, 1.00f, 1f);
+            var gothicRimTint = new Color(1.00f, 0.97f, 1.00f, 1f);
             westStone.color = gothicFloorTint;
             eastStone.color = gothicFloorTint;
-            solidRim.color = gothicFloorTint;
+            solidRim.color = gothicRimTint;
 
             westStone.RefreshAllTiles();
             eastStone.RefreshAllTiles();
@@ -848,7 +849,8 @@ namespace DeadCells.Tools.Editor
 
             var bannerSwayMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_Banner_Sway.mat");
             var roomBannerSwayMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_RoomBanner_Sway.mat");
-            var godRayMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_GodRay_Additive.mat");
+            var moonlightRayMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_GodRay_Moonlight.mat");
+            var hdrAdditiveMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_Vfx_HdrAdditive.mat");
             var mushroomMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_Emissive_Mushroom.mat");
             var mushroomHaloMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_Emissive_MushroomHalo.mat");
             var exitGlowMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_Emissive_Exit.mat");
@@ -936,23 +938,30 @@ namespace DeadCells.Tools.Editor
                 }
             }
 
-            // Swaying wall banners on solid piers / arch header (Mat_Banner_Sway for single-piece, Mat_RoomBanner_Sway for 3-piece)
+            // Swaying wall banners on solid piers / arch header (weathered Gothic crimson-plum tint, clean non-mixel scale)
             var bannerBig = LoadSpriteRequired(PrisonSpritesDir + "bannerBig_00.png");
             var bannerTop = LoadSpriteRequired(PrisonSpritesDir + "bannerRoomTop_00.png");
             var bannerTiled = LoadSpriteRequired(PrisonSpritesDir + "bannerRoomTiled_00.png");
             var bannerBot = LoadSpriteRequired(PrisonSpritesDir + "bannerRoomBot_00.png");
+            var gothicBannerTint = new Color(0.58f, 0.24f, 0.42f, 0.88f);
 
-            CreateDressingSprite(root, "BannerBig_4", bannerBig, new Vector3(4f, 6.2f, 0f), bgLayerId, -12, bannerSwayMat, Color.white);
-            CreateDressingSprite(root, "BannerBig_48", bannerBig, new Vector3(48f, 6.2f, 0f), bgLayerId, -12, bannerSwayMat, Color.white);
-            var bannerBig92 = CreateDressingSprite(root, "BannerBig_92", bannerBig, new Vector3(95.2f, 9.10f, 0f), bgLayerId, -12, bannerSwayMat, Color.white);
+            var bannerBig4 = CreateDressingSprite(root, "BannerBig_4", bannerBig, new Vector3(4f, 5.8f, 0f), bgLayerId, -12, bannerSwayMat, gothicBannerTint);
+            bannerBig4.transform.localScale = new Vector3(0.62f, 0.62f, 1f);
+            EditorUtility.SetDirty(bannerBig4.transform);
+
+            var bannerBig48 = CreateDressingSprite(root, "BannerBig_48", bannerBig, new Vector3(48f, 5.8f, 0f), bgLayerId, -12, bannerSwayMat, gothicBannerTint);
+            bannerBig48.transform.localScale = new Vector3(0.62f, 0.62f, 1f);
+            EditorUtility.SetDirty(bannerBig48.transform);
+
+            var bannerBig92 = CreateDressingSprite(root, "BannerBig_92", bannerBig, new Vector3(95.2f, 9.10f, 0f), bgLayerId, -12, bannerSwayMat, gothicBannerTint);
             bannerBig92.transform.localScale = new Vector3(0.78f, 0.78f, 1f);
             EditorUtility.SetDirty(bannerBig92.transform);
 
-            CreateVerticalRoomBanner(root, "RoomBanner_23", 23.5f, 7.6f, bannerTop, bannerTiled, bannerBot, bgLayerId, -12, roomBannerSwayMat);
-            CreateVerticalRoomBanner(root, "RoomBanner_61", 60.6f, 7.6f, bannerTop, bannerTiled, bannerBot, bgLayerId, -12, roomBannerSwayMat);
-            CreateVerticalRoomBanner(root, "RoomBanner_84", 84.0f, 7.6f, bannerTop, bannerTiled, bannerBot, bgLayerId, -12, roomBannerSwayMat);
+            CreateVerticalRoomBanner(root, "RoomBanner_23", 23.5f, 7.6f, bannerTop, bannerTiled, bannerBot, bgLayerId, -12, roomBannerSwayMat, gothicBannerTint);
+            CreateVerticalRoomBanner(root, "RoomBanner_61", 60.6f, 7.6f, bannerTop, bannerTiled, bannerBot, bgLayerId, -12, roomBannerSwayMat, gothicBannerTint);
+            CreateVerticalRoomBanner(root, "RoomBanner_84", 84.0f, 7.6f, bannerTop, bannerTiled, bannerBot, bgLayerId, -12, roomBannerSwayMat, gothicBannerTint);
 
-            // Low rubble only (floorjunk_6..9_00, <= 0.62u), grounded near pillars & walls
+            // Low rubble only (floorjunk_6..9_00, <= 0.62u), tinted to dark gothic stone rubble
             var lowRubble = new[]
             {
                 LoadSpriteRequired(PrisonSpritesDir + "floorjunk_6_00.png"),
@@ -960,7 +969,7 @@ namespace DeadCells.Tools.Editor
                 LoadSpriteRequired(PrisonSpritesDir + "floorjunk_8_00.png"),
                 LoadSpriteRequired(PrisonSpritesDir + "floorjunk_9_00.png"),
             };
-            var junkTint = new Color(0.78f, 0.80f, 0.82f, 1f);
+            var junkTint = new Color(0.52f, 0.48f, 0.64f, 0.85f);
             float[] junkAnchors = { 2f, 14f, 30f, 52f, 70f, 95f };
             for (int i = 0; i < junkAnchors.Length; i++)
             {
@@ -972,14 +981,15 @@ namespace DeadCells.Tools.Editor
                 CreateDressingSprite(root, $"FloorJunk_{i}_B", spB, new Vector3(x + 0.65f, floorTop - spB.bounds.min.y, 0f), groundLayerId, -8, litMat, junkTint);
             }
 
-            // Re-aligned additive God-rays strictly below paired windows (Mat_GodRay_Additive)
+            // Re-aligned cool 7600K silver-blue moonlight additive God-rays strictly below paired windows (opposing 3400K warm braziers)
             var godRaySprite = LoadSpriteRequired(PrisonSpritesDir + "godraysArcheTriainingRoom_00.png");
+            var moonlightRayTint = new Color(0.76f, 0.90f, 1.00f, 1.00f);
             for (int i = 0; i < PrisonWindowGodRayCoords.Length; i++)
             {
                 var coord = PrisonWindowGodRayCoords[i];
                 var rayPos = new Vector3(coord.x + 0.55f, coord.y - 1.25f, 0f);
-                var go = CreateDressingSprite(root, $"GodRay_{i}", godRaySprite, rayPos, vfxLayerId, 10, godRayMat, Color.white);
-                go.transform.localScale = new Vector3(0.42f, 0.48f, 1f);
+                var go = CreateDressingSprite(root, $"GodRay_{i}", godRaySprite, rayPos, vfxLayerId, 10, moonlightRayMat, moonlightRayTint);
+                go.transform.localScale = new Vector3(0.46f, 0.58f, 1f);
                 go.transform.localRotation = Quaternion.Euler(0f, 0f, -18f);
                 EditorUtility.SetDirty(go.transform);
             }
@@ -1064,18 +1074,42 @@ namespace DeadCells.Tools.Editor
                 EditorUtility.SetDirty(fillLight);
             }
 
-            // Exit Door back-glow (Mat_Emissive_Exit raised & trimmed to clear floor top crevices)
+            // Exit Door back-glow + luminous additive doorway portal beacon on Ground/-9..-8 (in front of opaque Door art interior, behind Actors)
             var exitBackGlow = CreateDressingSprite(
                 root,
                 "ExitDoor_BackGlow",
                 fxGlowSprite,
-                new Vector3(108f, 2.55f, 0f),
+                new Vector3(108f, 2.85f, 0f),
                 bgLayerId,
                 -11,
                 exitGlowMat,
-                new Color(1f, 0.90f, 0.62f, 0.52f));
+                new Color(1f, 0.90f, 0.62f, 0.72f));
             exitBackGlow.transform.localScale = new Vector3(1.40f, 1.40f, 1f);
             EditorUtility.SetDirty(exitBackGlow.transform);
+
+            var exitPortalBeacon = CreateDressingSprite(
+                root,
+                "ExitDoor_PortalBeacon",
+                fxGlowSprite,
+                new Vector3(108f, 1.62f, 0f),
+                groundLayerId,
+                -9,
+                hdrAdditiveMat,
+                new Color(1f, 0.76f, 0.30f, 0.94f));
+            exitPortalBeacon.transform.localScale = new Vector3(0.74f, 0.88f, 1f);
+            EditorUtility.SetDirty(exitPortalBeacon.transform);
+
+            var exitPortalCore = CreateDressingSprite(
+                root,
+                "ExitDoor_PortalCore",
+                fxGlowSprite,
+                new Vector3(108f, 1.48f, 0f),
+                groundLayerId,
+                -8,
+                hdrAdditiveMat,
+                new Color(1f, 0.92f, 0.60f, 0.92f));
+            exitPortalCore.transform.localScale = new Vector3(0.42f, 0.76f, 1f);
+            EditorUtility.SetDirty(exitPortalCore.transform);
 
             // Power Scroll emissive halos (Mat_Emissive_Scroll) parented under _icon so Reveal(true) hides them
             var scrolls = UnityEngine.Object.FindObjectsByType<PowerScrollPickup>(FindObjectsInactive.Include)
@@ -1140,55 +1174,58 @@ namespace DeadCells.Tools.Editor
             rootGo.transform.localScale = Vector3.one;
             var root = rootGo.transform;
 
-            var trimTint = new Color(0.82f, 0.78f, 0.90f, 1f);
-            var archTint = new Color(0.92f, 0.88f, 0.96f, 1f);
-            var pillarTint = new Color(0.96f, 0.94f, 1.00f, 1f);
+            var trimTint = new Color(0.54f, 0.50f, 0.70f, 1f);
+            var archTint = new Color(0.90f, 0.86f, 0.98f, 1f);
+            var pillarTint = new Color(0.94f, 0.90f, 1.00f, 1f);
 
+            // Grounded Lit+Normal-Mapped GothicDungeon cathedral architecture:
+            // Zero floating sky arches or ceiling bricks, zero platform/statue/Exit-Door flank collisions,
+            // and cool dark-slate trims free of chartreuse moss clash.
             var placements = new (string name, string tileRelPath, float x, float yOrOffset, bool groundToFloor, int order, Color tint)[]
             {
-                // Zone A: Cathedral Entrance Vestibule (x = 0..15, floorTop = 0)
+                // Zone A: Cathedral Entrance Vestibule (x = 0..15, floorTop = 0; Starter Sword @ 8, Bow @ 11)
                 ("GothicArch_Entrance_0", "Architecture/Arch_001.asset", 2.4f, 0f, true, -15, archTint),
-                ("GothicWindow_Entrance_0", "Architecture/GothicWindow_001.asset", 9.2f, 5.2f, false, -15, archTint),
-                ("GothicPillar_Entrance_0", "Architecture/Pillar_001.asset", 14.2f, 0f, true, -14, pillarTint),
-                ("GothicBalustrade_Entrance_0", "Architecture/Balustrade_003.asset", 9.0f, 0f, true, -14, pillarTint),
-                ("GothicWallTrim_Entrance_0", "Terrain/WallTrim_001.asset", 9.2f, 8.6f, false, -16, trimTint),
+                ("GothicWindow_Entrance_0", "Architecture/GothicWindow_001.asset", 9.6f, 4.9f, false, -15, archTint),
+                ("GothicPillar_Entrance_0", "Architecture/Pillar_001.asset", 14.4f, 0f, true, -14, pillarTint),
+                ("GothicBalustrade_Entrance_0", "Architecture/Balustrade_003.asset", 13.0f, 0f, true, -14, pillarTint),
+                ("GothicWallTrim_Entrance_0", "Terrain/WallTrim_001.asset", 5.8f, 0f, true, -16, trimTint),
 
-                // Zone B: West Cloister & Carved Arch Bays 0-1 (x = 15..51)
-                ("GothicArch_Bay0", "Architecture/Arch_002.asset", 19.0f, 10.6f, false, -15, archTint),
-                ("GothicWindow_West_0", "Architecture/GothicWindow_002.asset", 28.5f, 5.4f, false, -15, archTint),
+                // Zone B: West Cloister & Carved Arch Bays 0-1 (x = 15..51; every arch grounded cleanly on floor)
+                ("GothicArch_Bay0", "Architecture/Arch_002.asset", 19.0f, 0f, true, -15, archTint),
+                ("GothicWindow_West_0", "Architecture/GothicWindow_002.asset", 28.5f, 4.9f, false, -15, archTint),
                 ("GothicBalustrade_West_0", "Architecture/Balustrade_002.asset", 21.5f, 0f, true, -14, pillarTint),
                 ("GothicPillar_West_0", "Architecture/Pillar_002.asset", 29.2f, 0f, true, -14, pillarTint),
-                ("GothicArch_Bay1", "Architecture/Arch_003.asset", 33.0f, 10.6f, false, -15, archTint),
+                ("GothicArch_Bay1", "Architecture/Arch_003.asset", 33.0f, 0f, true, -15, archTint),
                 ("GothicStatue_West_0", "Nature/Statue_007.asset", 32.5f, 0f, true, -15, archTint),
-                ("GothicWindow_StepTerrace", "Architecture/GothicWindow_003.asset", 40.5f, 6.8f, false, -15, archTint),
+                ("GothicWindow_StepTerrace", "Architecture/GothicWindow_003.asset", 40.5f, 6.2f, false, -15, archTint),
                 ("GothicPillar_Terrace_0", "Architecture/Pillar_003.asset", 42.2f, 0f, true, -14, pillarTint),
                 ("GothicBalustrade_West_1", "Architecture/Balustrade_005.asset", 48.2f, 0f, true, -14, pillarTint),
-                ("GothicStoneDetail_West_0", "Architecture/StoneDetail_001.asset", 28.5f, 9.2f, false, -16, trimTint),
+                ("GothicStoneDetail_West_0", "Architecture/StoneDetail_001.asset", 28.5f, 0f, true, -16, trimTint),
 
-                // Zone C: Archive Cathedral Gallery & Lower Crypt (x = 52..94)
-                ("GothicArch_Bay2", "Architecture/Arch_001.asset", 56.0f, 11.2f, false, -15, archTint),
-                ("GothicWindow_Gallery_0", "Architecture/GothicWindow_004.asset", 65.5f, 6.2f, false, -15, archTint),
+                // Zone C: Archive Cathedral Gallery & Lower Crypt (x = 52..94; every arch grounded cleanly on floor)
+                ("GothicArch_Bay2", "Architecture/Arch_001.asset", 56.0f, 0f, true, -15, archTint),
+                ("GothicWindow_Gallery_0", "Architecture/GothicWindow_004.asset", 66.4f, 5.6f, false, -15, archTint),
                 ("GothicBalustrade_Gallery_0", "Architecture/Balustrade_001.asset", 63.5f, 0f, true, -14, pillarTint),
                 ("GothicPillar_Gallery_0", "Architecture/Pillar_004.asset", 67.2f, 0f, true, -14, pillarTint),
-                ("GothicArch_Bay3", "Architecture/Arch_004.asset", 72.5f, 11.4f, false, -15, archTint),
+                ("GothicArch_Bay3", "Architecture/Arch_004.asset", 72.5f, 0f, true, -15, archTint),
                 ("GothicStatue_Crypt_0", "Nature/Statue_001.asset", 75.5f, 0f, true, -15, archTint),
-                ("GothicWindow_Archive_0", "Architecture/GothicWindow_005.asset", 81.5f, 7.6f, false, -15, archTint),
+                ("GothicWindow_Archive_0", "Architecture/GothicWindow_005.asset", 82.0f, 6.4f, false, -15, archTint),
                 ("GothicBalustrade_Crypt_0", "Architecture/Balustrade_002.asset", 81.5f, 0f, true, -14, pillarTint),
                 ("GothicPillar_Crypt_0", "Architecture/Pillar_005.asset", 85.4f, 0f, true, -14, pillarTint),
-                ("GothicArch_Bay4", "Architecture/Arch_005.asset", 89.5f, 11.4f, false, -15, archTint),
+                ("GothicArch_Bay4", "Architecture/Arch_005.asset", 89.5f, 0f, true, -15, archTint),
                 ("GothicBalustrade_Crypt_1", "Architecture/Balustrade_006.asset", 89.5f, 0f, true, -14, pillarTint),
-                ("GothicWallTrim_Gallery_0", "Terrain/WallTrim_002.asset", 65.5f, 10.0f, false, -16, trimTint),
-                ("GothicStoneDetail_Gallery_0", "Architecture/StoneDetail_003.asset", 81.5f, 10.6f, false, -16, trimTint),
+                ("GothicWallTrim_Gallery_0", "Terrain/WallTrim_002.asset", 50.8f, 0f, true, -16, trimTint),
+                ("GothicStoneDetail_Gallery_0", "Architecture/StoneDetail_003.asset", 81.5f, 0f, true, -16, trimTint),
 
-                // Zone D: Exit Cathedral Sanctuary (x = 94..111, floorTop = 0)
-                ("GothicWindow_Sanctuary_0", "Architecture/GothicWindow_006.asset", 100.2f, 6.2f, false, -15, archTint),
-                ("GothicArch_Sanctuary_Exit", "Architecture/Arch_001.asset", 108.0f, 3.8f, false, -14, archTint),
+                // Zone D: Exit Cathedral Sanctuary (x = 94..111, floorTop = 0; Return platform @ 91..97, Exit Guard @ 100.5, Lantern @ 102.2, Door art spans [103.0..113.0])
+                ("GothicWindow_Sanctuary_0", "Architecture/GothicWindow_006.asset", 102.4f, 6.6f, false, -15, archTint),
+                ("GothicArch_Sanctuary_Exit", "Architecture/Arch_001.asset", 108.0f, 0f, true, -14, archTint),
                 ("GothicPillar_Sanctuary_L", "Architecture/Pillar_006.asset", 105.6f, 0f, true, -14, pillarTint),
                 ("GothicPillar_Sanctuary_R", "Architecture/Pillar_007.asset", 110.4f, 0f, true, -14, pillarTint),
-                ("GothicStatue_Sanctuary_0", "Nature/Statue_007.asset", 95.8f, 0f, true, -15, archTint),
-                ("GothicBalustrade_Sanctuary_0", "Architecture/Balustrade_007.asset", 102.6f, 0f, true, -14, pillarTint),
-                ("GothicWallTrim_Sanctuary_0", "Terrain/WallTrim_003.asset", 108.0f, 7.2f, false, -16, trimTint),
-                ("GothicStoneDetail_Sanctuary_0", "Architecture/StoneDetail_004.asset", 104.0f, 8.2f, false, -16, trimTint),
+                ("GothicStatue_Sanctuary_0", "Nature/Statue_007.asset", 99.6f, 0f, true, -15, archTint),
+                ("GothicBalustrade_Sanctuary_0", "Architecture/Balustrade_007.asset", 97.4f, 0f, true, -14, pillarTint),
+                ("GothicWallTrim_Sanctuary_0", "Architecture/Balustrade_002.asset", 99.2f, 0f, true, -16, trimTint),
+                ("GothicStoneDetail_Sanctuary_0", "Architecture/StoneDetail_001.asset", 102.0f, 0f, true, -16, trimTint),
             };
 
             for (int i = 0; i < placements.Length; i++)
@@ -1212,31 +1249,85 @@ namespace DeadCells.Tools.Editor
                 EditorUtility.SetDirty(go.transform);
             }
 
-            // Cool 7600K moonlight-amethyst window rim lights (targetSortingLayers & NormalMapQuality locked in BuildParallaxAndAtmosphereR4)
+            var existingMoonRays = decorationParent != null
+                ? decorationParent.Find("GothicDungeon_MoonRays_W2")?.gameObject
+                : GameObject.Find("GothicDungeon_MoonRays_W2");
+            if (existingMoonRays != null)
+                UnityEngine.Object.DestroyImmediate(existingMoonRays);
+
+            var moonRaysRootGo = new GameObject("GothicDungeon_MoonRays_W2");
+            if (decorationParent != null)
+                moonRaysRootGo.transform.SetParent(decorationParent, false);
+            moonRaysRootGo.transform.localPosition = Vector3.zero;
+            moonRaysRootGo.transform.localRotation = Quaternion.identity;
+            moonRaysRootGo.transform.localScale = Vector3.one;
+
+            // Cool 7600K silver-blue moonlight window shafts & rim lights directly anchored to the Gothic pointed windows
+            int vfxLayerId = SortingLayerSetup.GetSortingLayerId("VFX");
+            var moonlightRayMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_GodRay_Moonlight.mat");
+            var godRaySprite = LoadSpriteRequired(PrisonSpritesDir + "godraysArcheTriainingRoom_00.png");
+            var moonRayColor = new Color(0.76f, 0.90f, 1.00f, 1.00f);
+
             Vector3[] moonWindowPositions =
             {
-                new Vector3(9.2f, 5.4f, 0f),
-                new Vector3(28.5f, 5.6f, 0f),
-                new Vector3(40.5f, 7.0f, 0f),
-                new Vector3(65.5f, 6.4f, 0f),
-                new Vector3(100.2f, 6.4f, 0f),
+                new Vector3(9.6f, 5.0f, 0f),
+                new Vector3(28.5f, 5.0f, 0f),
+                new Vector3(40.5f, 6.4f, 0f),
+                new Vector3(66.4f, 5.8f, 0f),
+                new Vector3(102.4f, 6.8f, 0f),
             };
 
             for (int i = 0; i < moonWindowPositions.Length; i++)
             {
+                Vector3 wp = moonWindowPositions[i];
                 var lightGo = new GameObject($"GothicWindowMoonLight_{i}");
                 lightGo.transform.SetParent(root, false);
-                lightGo.transform.position = moonWindowPositions[i];
+                lightGo.transform.position = wp;
                 var wLight = lightGo.AddComponent<Light2D>();
                 wLight.lightType = Light2D.LightType.Point;
-                wLight.color = new Color(0.56f, 0.68f, 1.0f, 1f);
-                wLight.intensity = 0.78f;
-                wLight.pointLightInnerRadius = 0.8f;
-                wLight.pointLightOuterRadius = 5.4f;
-                wLight.falloffIntensity = 0.52f;
+                wLight.color = new Color(0.48f, 0.72f, 1.0f, 1f);
+                wLight.intensity = 0.92f;
+                wLight.pointLightInnerRadius = 1.6f;
+                wLight.pointLightOuterRadius = 8.4f;
+                wLight.falloffIntensity = 0.40f;
                 wLight.enabled = true;
                 EditorUtility.SetDirty(lightGo);
                 EditorUtility.SetDirty(wLight);
+
+                var rayGo = CreateDressingSprite(
+                    moonRaysRootGo.transform,
+                    $"GothicMoonRay_{i}",
+                    godRaySprite,
+                    new Vector3(wp.x + 0.45f, wp.y - 1.45f, 0f),
+                    vfxLayerId,
+                    9,
+                    moonlightRayMat,
+                    moonRayColor);
+                rayGo.transform.localScale = new Vector3(0.48f, 0.64f, 1f);
+                rayGo.transform.localRotation = Quaternion.Euler(0f, 0f, -16f);
+                EditorUtility.SetDirty(rayGo.transform);
+            }
+            EditorUtility.SetDirty(moonRaysRootGo);
+
+            // Cool-lavender floor-grazing ambient rim fills so walkable stone floors and contact shadows never crush into #000000
+            float[] floorFillXs = { 8.0f, 22.0f, 36.0f, 52.0f, 70.0f, 88.0f, 102.0f };
+            for (int i = 0; i < floorFillXs.Length; i++)
+            {
+                float fx = floorFillXs[i];
+                float floorTop = GetFloorTop(Mathf.RoundToInt(fx));
+                var fillGo = new GameObject($"GothicFloorFillLight_{i}");
+                fillGo.transform.SetParent(root, false);
+                fillGo.transform.position = new Vector3(fx, floorTop + 1.85f, 0f);
+                var fLight = fillGo.AddComponent<Light2D>();
+                fLight.lightType = Light2D.LightType.Point;
+                fLight.color = new Color(0.64f, 0.68f, 0.96f, 1f);
+                fLight.intensity = 0.88f;
+                fLight.pointLightInnerRadius = 1.8f;
+                fLight.pointLightOuterRadius = 9.2f;
+                fLight.falloffIntensity = 0.48f;
+                fLight.enabled = true;
+                EditorUtility.SetDirty(fillGo);
+                EditorUtility.SetDirty(fLight);
             }
 
             EditorUtility.SetDirty(rootGo);
@@ -1420,12 +1511,15 @@ namespace DeadCells.Tools.Editor
             Vector3 wpSize = whitePixelSprite.bounds.size;
             var mistSpans = new (string name, float centerX, float width, float centerY, float height)[]
             {
-                ("Mist_LowerWest", 21.5f, 13f, 0.0f, 2.0f),
-                ("Mist_LowerEast", 81.0f, 26f, 0.0f, 2.0f),
+                ("Mist_Entrance", 7.5f, 15f, 0.85f, 2.2f),
+                ("Mist_LowerWest", 21.5f, 14f, -0.05f, 2.2f),
+                ("Mist_MidHall", 56.0f, 22f, 0.85f, 2.2f),
+                ("Mist_LowerEast", 81.0f, 26f, -0.05f, 2.2f),
+                ("Mist_ExitHall", 103.0f, 16f, 0.85f, 2.2f),
             };
             foreach (var span in mistSpans)
             {
-                var strip = CreateDressingSprite(mistRoot.transform, span.name, whitePixelSprite, new Vector3(span.centerX, span.centerY, 0f), bgLayerId, -8, groundMistMat, Color.white);
+                var strip = CreateDressingSprite(mistRoot.transform, span.name, whitePixelSprite, new Vector3(span.centerX, span.centerY, 0f), bgLayerId, -8, groundMistMat, new Color(1f, 0.92f, 0.96f, 0.96f));
                 strip.transform.localScale = new Vector3(span.width / wpSize.x, span.height / wpSize.y, 1f);
                 EditorUtility.SetDirty(strip.transform);
             }
@@ -1451,8 +1545,8 @@ namespace DeadCells.Tools.Editor
             {
                 if (light.lightType == Light2D.LightType.Global)
                 {
-                    light.intensity = 0.56f;
-                    light.color = new Color(0.68f, 0.64f, 0.84f, 1f);
+                    light.intensity = 0.58f;
+                    light.color = new Color(0.76f, 0.72f, 0.94f, 1f);
                     SetLightSortingLayers(light, allLayerIds);
                     EditorUtility.SetDirty(light);
                     continue;
@@ -1468,10 +1562,11 @@ namespace DeadCells.Tools.Editor
                     light.transform.parent != null &&
                     light.transform.parent.name == "Exit Door")
                 {
-                    light.intensity = 1.45f;
-                    light.pointLightInnerRadius = 1.2f;
-                    light.pointLightOuterRadius = 7.0f;
-                    light.falloffIntensity = 0.40f;
+                    light.color = new Color(1.0f, 0.76f, 0.42f, 1f);
+                    light.intensity = 1.95f;
+                    light.pointLightInnerRadius = 1.5f;
+                    light.pointLightOuterRadius = 8.4f;
+                    light.falloffIntensity = 0.36f;
                 }
 
                 if (IsPrimaryLanternLight(light))
@@ -1587,6 +1682,12 @@ namespace DeadCells.Tools.Editor
                     goName.Contains("window", StringComparison.OrdinalIgnoreCase))
                 {
                     sr.sortingLayerID = bgLayerId;
+                    if (!goName.StartsWith("Gothic", StringComparison.Ordinal))
+                    {
+                        sr.color = goName.Contains("window", StringComparison.OrdinalIgnoreCase)
+                            ? new Color(0.46f, 0.54f, 0.78f, 0.82f)
+                            : new Color(0.58f, 0.52f, 0.74f, 1f);
+                    }
                     EditorUtility.SetDirty(sr);
                 }
                 else if (goName.StartsWith("Board", StringComparison.Ordinal) ||
@@ -1597,6 +1698,10 @@ namespace DeadCells.Tools.Editor
                          goName == "Floating icon")
                 {
                     sr.sortingLayerID = groundLayerId;
+                    if (goName.StartsWith("Board", StringComparison.Ordinal))
+                        sr.color = new Color(0.54f, 0.48f, 0.64f, 1f);
+                    else if (goName == "Door art")
+                        sr.color = new Color(0.56f, 0.50f, 0.72f, 1f);
                     EditorUtility.SetDirty(sr);
                 }
                 else if (rootName == "Systems" && IsDescendantOfAny(sr.transform, "Scroll cinematic", "Enemy health"))
@@ -1905,16 +2010,17 @@ namespace DeadCells.Tools.Editor
             Sprite botSprite,
             int sortingLayerId,
             int sortingOrder,
-            Material material)
+            Material material,
+            Color tint)
         {
             float y = topY;
-            var topGo = CreateDressingSprite(parent, baseName + "_Top", topSprite, new Vector3(x, y - topSprite.bounds.max.y, 0f), sortingLayerId, sortingOrder, material, Color.white);
+            var topGo = CreateDressingSprite(parent, baseName + "_Top", topSprite, new Vector3(x, y - topSprite.bounds.max.y, 0f), sortingLayerId, sortingOrder, material, tint);
             topGo.AddComponent<VertexSwayPin2D>().Configure(topY, 4.0f, true);
             y -= topSprite.bounds.size.y;
-            var midGo = CreateDressingSprite(parent, baseName + "_Mid", tiledSprite, new Vector3(x, y - tiledSprite.bounds.max.y, 0f), sortingLayerId, sortingOrder, material, Color.white);
+            var midGo = CreateDressingSprite(parent, baseName + "_Mid", tiledSprite, new Vector3(x, y - tiledSprite.bounds.max.y, 0f), sortingLayerId, sortingOrder, material, tint);
             midGo.AddComponent<VertexSwayPin2D>().Configure(topY, 4.0f, true);
             y -= tiledSprite.bounds.size.y;
-            var botGo = CreateDressingSprite(parent, baseName + "_Bot", botSprite, new Vector3(x, y - botSprite.bounds.max.y, 0f), sortingLayerId, sortingOrder, material, Color.white);
+            var botGo = CreateDressingSprite(parent, baseName + "_Bot", botSprite, new Vector3(x, y - botSprite.bounds.max.y, 0f), sortingLayerId, sortingOrder, material, tint);
             botGo.AddComponent<VertexSwayPin2D>().Configure(topY, 4.0f, true);
         }
 

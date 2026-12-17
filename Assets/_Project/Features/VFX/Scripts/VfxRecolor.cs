@@ -16,10 +16,10 @@ namespace DeadCells.VFX
         private static readonly int BlueLightId = Shader.PropertyToID("_BlueLight");
         private static readonly int HdrScaleId = Shader.PropertyToID("_HdrScale");
 
-        // The blue ramp (sRGB), dark to bright: deep blue shadows, a strong mid blue, pale blue highlights.
-        private static readonly Color BlueDark = new Color(0.03f, 0.15f, 0.55f);
-        private static readonly Color BlueMid = new Color(0.10f, 0.45f, 1f);
-        private static readonly Color BlueLight = new Color(0.62f, 0.88f, 1f);
+        // Saturated cobalt-cyan blood ramp calibrated for Linear HDR + ACES (deep navy backing, rich cobalt body, cyan highlight tips).
+        private static readonly Color BlueDark = new Color(0.015f, 0.06f, 0.28f);
+        private static readonly Color BlueMid = new Color(0.05f, 0.30f, 0.88f);
+        private static readonly Color BlueLight = new Color(0.20f, 0.78f, 1.0f);
 
         private static readonly Dictionary<VfxDefinition, VfxDefinition> Cache = new Dictionary<VfxDefinition, VfxDefinition>();
         private static readonly List<Object> OwnedObjects = new List<Object>();

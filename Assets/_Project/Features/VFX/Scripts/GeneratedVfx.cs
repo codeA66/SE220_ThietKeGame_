@@ -680,7 +680,8 @@ namespace DeadCells.VFX
                     float head = 4f * reach + sparkSpeed[i] * travel;
                     float tail = head - Mathf.Lerp(10f, 2f, t) * reach;
                     float drop = t * t * 6f;
-                    Color32 color = f < 2 ? White : f < 4 ? warm : tip;
+                    // Bold gold/amber sparks even on frames 0-1 so HDR CritSpark reads with rich #FFBE00 -> #FF7020 ramp (never chalk-white pancake).
+                    Color32 color = f < 3 ? warm : tip;
                     pixels.Line(c + Mathf.Cos(sparkAngle[i]) * tail, c + Mathf.Sin(sparkAngle[i]) * tail - drop,
                         c + Mathf.Cos(sparkAngle[i]) * head, c + Mathf.Sin(sparkAngle[i]) * head - drop,
                         color, f < 3 ? 0.6f : 0f);
@@ -690,23 +691,30 @@ namespace DeadCells.VFX
                 {
                     float length = (34f + f * 10f) * reach;
                     float width = Mathf.Max(0.6f, (5f - f * 1.4f) * reach);
-                    Color32 body = f == 0 ? White : warm;
-                    pixels.Lens(c, c, tilt, length, width, body);
+                    // Outer ember halo + rich gold main flare + tight hot-white specular pin (preserves gold/ember color under ACES).
+                    pixels.Lens(c, c, tilt, length * 1.12f, Mathf.Max(1.0f, width * 1.32f), tip);
+                    pixels.Lens(c, c, tilt, length * 0.96f, width, warm);
                     if (f < 3)
-                        pixels.Lens(c, c, tilt, length * 0.8f, Mathf.Max(0.5f, width * 0.35f), White);
+                        pixels.Lens(c, c, tilt, length * 0.52f, Mathf.Max(0.5f, width * 0.28f), White);
                     if (f < 2)
                     {
-                        pixels.Lens(c, c, tilt + Mathf.PI * 0.5f, length * 0.4f, width * 0.6f, White);
+                        pixels.Lens(c, c, tilt + Mathf.PI * 0.5f, length * 0.44f, width * 0.65f, tip);
+                        pixels.Lens(c, c, tilt + Mathf.PI * 0.5f, length * 0.36f, width * 0.44f, warm);
                         if (cross)
                         {
-                            pixels.Lens(c, c, tilt + Mathf.PI * 0.25f, length * 0.55f, width * 0.5f, White);
-                            pixels.Lens(c, c, tilt - Mathf.PI * 0.25f, length * 0.55f, width * 0.5f, White);
+                            pixels.Lens(c, c, tilt + Mathf.PI * 0.25f, length * 0.60f, width * 0.58f, tip);
+                            pixels.Lens(c, c, tilt - Mathf.PI * 0.25f, length * 0.60f, width * 0.58f, tip);
+                            pixels.Lens(c, c, tilt + Mathf.PI * 0.25f, length * 0.48f, width * 0.38f, warm);
+                            pixels.Lens(c, c, tilt - Mathf.PI * 0.25f, length * 0.48f, width * 0.38f, warm);
                         }
                     }
                 }
 
                 if (f < 2)
-                    pixels.Disc(c, c, (6f - f * 2.5f) * reach, White);
+                {
+                    pixels.Disc(c, c, (4.8f - f * 1.8f) * reach, warm);
+                    pixels.Disc(c, c, (2.4f - f * 1.0f) * reach, White);
+                }
 
                 pixels.Dissolve(Mathf.Clamp01((t - 0.55f) / 0.45f));
                 frames[f] = pixels.ToSprite(new Vector2(0.5f, 0.5f), LowerSquash);

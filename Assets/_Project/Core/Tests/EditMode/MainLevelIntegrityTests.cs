@@ -894,15 +894,27 @@ namespace DeadCells.Core.Tests
 
                 var diffuseImp = AssetImporter.GetAtPath(diffusePath) as TextureImporter;
                 var normalImp = AssetImporter.GetAtPath(normalPath) as TextureImporter;
+                var diffuseTex = AssetDatabase.LoadAssetAtPath<Texture2D>(diffusePath);
                 var normalTex = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
                 Assert.IsNotNull(diffuseImp, $"Missing TextureImporter for '{diffusePath}'.");
                 Assert.IsNotNull(normalImp, $"Missing TextureImporter for '{normalPath}'.");
+                Assert.IsNotNull(diffuseTex, $"Failed to load diffuse Texture2D '{diffusePath}'.");
                 Assert.IsNotNull(normalTex, $"Failed to load normal map Texture2D '{normalPath}'.");
 
                 diffuseImp.GetSourceTextureWidthAndHeight(out int dw, out int dh);
                 normalImp.GetSourceTextureWidthAndHeight(out int nw, out int nh);
-                Assert.AreEqual(dw, nw, $"Normal width mismatch for '{normalPath}'.");
-                Assert.AreEqual(dh, nh, $"Normal height mismatch for '{normalPath}'.");
+                Assert.AreEqual(dw, nw, $"Normal source width mismatch for '{normalPath}'.");
+                Assert.AreEqual(dh, nh, $"Normal source height mismatch for '{normalPath}'.");
+                Assert.AreEqual(diffuseTex.width, normalTex.width, $"Imported diffuse/normal width mismatch for '{normalPath}'.");
+                Assert.AreEqual(diffuseTex.height, normalTex.height, $"Imported diffuse/normal height mismatch for '{normalPath}'.");
+
+                TextureImporterPlatformSettings diffuseStandalone = diffuseImp.GetPlatformTextureSettings("Standalone");
+                TextureImporterPlatformSettings normalStandaloneCheck = normalImp.GetPlatformTextureSettings("Standalone");
+                if (diffuseStandalone.overridden && normalStandaloneCheck.overridden)
+                {
+                    Assert.AreEqual(diffuseStandalone.maxTextureSize, normalStandaloneCheck.maxTextureSize,
+                        $"Standalone maxTextureSize mismatch between diffuse '{diffusePath}' and normal '{normalPath}'.");
+                }
 
                 Assert.AreEqual(TextureImporterType.NormalMap, normalImp.textureType, normalPath);
                 Assert.IsFalse(normalImp.convertToNormalmap, normalPath);

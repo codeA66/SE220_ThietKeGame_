@@ -5971,7 +5971,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
                 ("Mist_RoomQ", new Vector3(-65f, 17.4f, 0f), new Vector3(74f * 24f, 2.8f * 24f, 1f)),  // [-102..-28] overlaps K on [-32..-28]
                 ("Mist_RoomT", new Vector3(89f, 41.4f, 0f), new Vector3(102f * 24f, 2.8f * 24f, 1f)),  // [38..140] flush wall-to-wall across T
             };
-            var mistTint = new Color(0.84f, 0.90f, 0.92f, 0.86f);
+            var mistTint = new Color(0.42f, 0.60f, 0.62f, 0.84f);
             foreach (var spec in mistSpecs)
             {
                 var strip = CreateArchFrameSprite(mistRoot, spec.name, pal.WhitePixel, spec.pos, bgLayerId, -8, pal.MatGroundMist, mistTint);

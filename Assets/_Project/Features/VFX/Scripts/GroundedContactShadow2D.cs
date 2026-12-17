@@ -26,12 +26,12 @@ namespace DeadCells.VFX
         [SerializeField] private LayerMask _groundMask;
         [SerializeField] private Vector2 _groundedScale = new Vector2(1.05f, 0.36f);
         [Range(0f, 1f)]
-        [SerializeField] private float _groundedAlpha = 0.56f;
+        [SerializeField] private float _groundedAlpha = 0.68f;
         [Min(0.25f)]
         [SerializeField] private float _maxHeightUnits = 5.5f;
-        [SerializeField] private Color _shadowTint = new Color(0.03f, 0.04f, 0.08f, 1f);
+        [SerializeField] private Color _shadowTint = new Color(0.02f, 0.02f, 0.06f, 1f);
 
-        private readonly RaycastHit2D[] _hitBuffer = new RaycastHit2D[2];
+        private readonly RaycastHit2D[] _hitBuffer = new RaycastHit2D[8];
         private ContactFilter2D _groundFilter;
         private bool _filterInitialized;
 
@@ -163,11 +163,14 @@ namespace DeadCells.VFX
             if (_shadowRenderer == null)
                 return;
 
-            if (_target == null || !_target.gameObject.activeInHierarchy || IsMenuPaused() || IsTargetDead())
+            if (_target == null || !_target.gameObject.activeInHierarchy || IsTargetDead())
             {
                 _shadowRenderer.enabled = false;
                 return;
             }
+
+            if (IsMenuPaused())
+                return;
 
             if (!_filterInitialized)
                 RebuildGroundFilter();
@@ -178,7 +181,7 @@ namespace DeadCells.VFX
             Vector2 rayOrigin = new Vector2(targetPos.x, targetPos.y + RayOriginLift);
             float rayDistance = _maxHeightUnits + RayOriginLift;
 
-            // Unity 6 zero-GC raycast into cached 2-slot buffer (triggers excluded via ContactFilter2D).
+            // Unity 6 zero-GC raycast into cached 8-slot buffer (triggers excluded via ContactFilter2D).
             int hitCount = Physics2D.Raycast(rayOrigin, Vector2.down, _groundFilter, _hitBuffer, rayDistance);
             bool foundGround = false;
             RaycastHit2D bestHit = default;

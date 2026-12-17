@@ -343,7 +343,7 @@ namespace DeadCells.Tools.Editor
             var importer = AssetImporter.GetAtPath(normalPath) as TextureImporter;
             Check(importer != null, "Missing TextureImporter for GothicDungeon normal map: " + normalPath);
 
-            int targetMaxSize = Mathf.Clamp(Mathf.NextPowerOfTwo(Mathf.Max(2048, Mathf.Max(width, height))), 2048, 8192);
+            int targetMaxSize = Mathf.Clamp(Mathf.NextPowerOfTwo(Mathf.Max(2048, Mathf.Max(width, height))), 2048, 4096);
             int webglMaxSize = Mathf.Min(targetMaxSize, 4096);
 
             TextureImporterPlatformSettings standalone = importer.GetPlatformTextureSettings("Standalone");

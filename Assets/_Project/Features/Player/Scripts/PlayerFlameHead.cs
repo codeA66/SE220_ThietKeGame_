@@ -60,12 +60,12 @@ namespace DeadCells.Player
         [SerializeField] private float _visualFootLiftY = 0.0625f;
 
         [Header("Neck Anchor & Palette")]
-        [SerializeField] private Vector2 _standingNeckOffset = new Vector2(0.05f, 1.32f);
-        [SerializeField] private Vector2 _crouchNeckOffset = new Vector2(0.11f, 0.90f);
-        [SerializeField] private Color _plumeBaseColor = new Color(0.094f, 0.071f, 0.133f, 0.96f);
-        [SerializeField] private Color _flameCoreColor = new Color(0.86f, 0.98f, 1.0f, 1.0f);
-        [SerializeField] private Color _flameGoldColor = new Color(1.0f, 0.745f, 0.0f, 1.0f);
-        [SerializeField] private Color _flameEmberColor = new Color(1.0f, 0.44f, 0.08f, 1.0f);
+        [SerializeField] private Vector2 _standingNeckOffset = new Vector2(0.05f, 1.38f);
+        [SerializeField] private Vector2 _crouchNeckOffset = new Vector2(0.11f, 0.94f);
+        [SerializeField] private Color _plumeBaseColor = new Color(0.16f, 0.07f, 0.16f, 0.98f);
+        [SerializeField] private Color _flameCoreColor = new Color(0.22f, 0.92f, 0.86f, 1.0f);
+        [SerializeField] private Color _flameGoldColor = new Color(1.0f, 0.32f, 0.10f, 1.0f);
+        [SerializeField] private Color _flameEmberColor = new Color(0.84f, 0.12f, 0.24f, 1.0f);
         [SerializeField] private Color _eyeColor = new Color(1.0f, 0.745f, 0.0f, 1.0f);
 
         private PlayerContext _context;
@@ -323,14 +323,8 @@ namespace DeadCells.Player
                 return false;
 
             IPlayerState currentState = _controller != null ? _controller.CurrentState : null;
-            if (currentState is PlayerSpawnState)
-            {
-                // Stay completely hidden while PlayerSpawnHead is dropping/hopping to the neck.
-                if (_context == null || !_context.SpawnHeadArrived)
-                    return false;
-            }
-
-            if (currentState is PlayerRollState ||
+            if (currentState is PlayerSpawnState ||
+                currentState is PlayerRollState ||
                 currentState is PlayerChokeState ||
                 currentState is PlayerDeadState)
                 return false;
@@ -371,22 +365,21 @@ namespace DeadCells.Player
             if (dt > 0f)
                 _elapsed += dt;
 
-            // Gentle WCAG-safe breathing pulse (< 2 Hz) on the dark obsidian-indigo plume core.
+            // Gentle WCAG-safe breathing pulse (< 2 Hz) on the backlit Beheaded flame crown core.
             float breathe = 0.5f + 0.5f * Mathf.Sin(_elapsed * 1.75f * Mathf.PI * 2f);
-            float coreScaleX = Mathf.Lerp(0.94f, 1.06f, breathe);
-            float coreScaleY = Mathf.Lerp(0.96f, 1.10f, 1f - breathe);
-            _corePlumeRenderer.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+            float coreScaleX = Mathf.Lerp(0.95f, 1.08f, breathe);
+            float coreScaleY = Mathf.Lerp(0.98f, 1.14f, 1f - breathe);
+            _corePlumeRenderer.transform.localPosition = new Vector3(0f, 0.06f, 0f);
             _corePlumeRenderer.transform.localScale = new Vector3(coreScaleX, coreScaleY, 1f);
-            _corePlumeRenderer.color = _plumeBaseColor;
+            _corePlumeRenderer.color = Color.white;
             _corePlumeRenderer.flipX = facing < 0;
 
-            // Crisp golden Beheaded pixel eye tracking facing direction cleanly.
-            float eyeOffsetX = 0.075f * facing;
-            float eyeOffsetY = 0.045f + (breathe - 0.5f) * 0.015f;
+            // Crisp dark-socketed #FFBE00 Beheaded pixel eye tracking facing direction cleanly above flame wisps.
+            float eyeOffsetX = 0.09f * facing;
+            float eyeOffsetY = 0.14f + (breathe - 0.5f) * 0.015f;
             _eyeRenderer.transform.localPosition = new Vector3(eyeOffsetX, eyeOffsetY, 0f);
             _eyeRenderer.flipX = facing < 0;
-            float eyePulse = 0.92f + 0.08f * Mathf.Sin(_elapsed * 2.0f * Mathf.PI * 2f);
-            _eyeRenderer.color = new Color(_eyeColor.r * eyePulse, _eyeColor.g * eyePulse, _eyeColor.b * eyePulse, 1f);
+            _eyeRenderer.color = Color.white;
 
             UpdateEyeGlint(dt, eyeOffsetX, eyeOffsetY, facing);
             UpdateFlameParticles(dt, justAppeared, facing, velocity);
@@ -471,9 +464,21 @@ namespace DeadCells.Player
             bool moving = velocity.sqrMagnitude > 0.25f;
             if (seedBurst)
             {
-                SpawnDarkPlumeParticle(facing, velocity);
-                SpawnAdditiveFlameParticle(facing, velocity);
-                SpawnAdditiveFlameParticle(facing, velocity);
+                for (int s = 0; s < 3; s++)
+                {
+                    SpawnDarkPlumeParticle(facing, velocity);
+                    SpawnAdditiveFlameParticle(facing, velocity);
+                }
+                // Pre-age initial burst slightly so first rendered frame already displays a full rising flame crown.
+                for (int i = 0; i < TotalParticleCount; i++)
+                {
+                    if (_particles[i].Active)
+                    {
+                        float seedAge = _particles[i].Lifetime * NextRange(0.12f, 0.45f);
+                        _particles[i].Age = seedAge;
+                        _particles[i].LocalPos += _particles[i].Velocity * (seedAge * 0.65f);
+                    }
+                }
             }
 
             if (dt > 0f)
@@ -569,13 +574,13 @@ namespace DeadCells.Player
             ref FlameParticle p = ref _particles[idx];
             p.Active = true;
             p.IsAdditive = true;
-            p.LocalPos = new Vector2(NextRange(-0.08f, 0.08f) - facing * 0.01f, NextRange(0.04f, 0.18f));
-            p.Velocity = new Vector2(trailX + NextRange(-0.35f, 0.35f), NextRange(0.85f, 1.85f));
+            p.LocalPos = new Vector2(NextRange(-0.11f, 0.11f) - facing * 0.02f, NextRange(0.10f, 0.24f));
+            p.Velocity = new Vector2(trailX + NextRange(-0.32f, 0.32f), NextRange(1.05f, 2.05f));
             p.Age = 0f;
-            p.Lifetime = NextRange(0.24f, 0.46f);
-            p.StartScale = NextRange(0.55f, 1.05f);
-            p.EndScale = 0.18f;
-            p.BaseAlpha = NextRange(0.60f, 0.90f);
+            p.Lifetime = NextRange(0.28f, 0.52f);
+            p.StartScale = NextRange(0.75f, 1.25f);
+            p.EndScale = 0.22f;
+            p.BaseAlpha = NextRange(0.72f, 0.96f);
             p.Phase = NextRange(0f, 6.283185f);
             p.Tint = tint;
         }
@@ -616,9 +621,9 @@ namespace DeadCells.Player
             _rigTransform = _rigRoot.transform;
             _rigTransform.SetParent(transform, false);
 
-            _corePlumeRenderer = CreateChildRenderer("FlameCore", _rigTransform, s_plumeSprite, darkMat, actorsLayerId, 1);
-            _eyeRenderer = CreateChildRenderer("FlameEye", _rigTransform, s_eyeSprite, additiveMat, vfxLayerId, 2);
-            _eyeGlintRenderer = CreateChildRenderer("FlameEyeGlint", _rigTransform, s_glintSprite, additiveMat, vfxLayerId, 3);
+            _corePlumeRenderer = CreateChildRenderer("FlameCore", _rigTransform, s_plumeSprite, darkMat, actorsLayerId, 2);
+            _eyeRenderer = CreateChildRenderer("FlameEye", _rigTransform, s_eyeSprite, darkMat, vfxLayerId, 3);
+            _eyeGlintRenderer = CreateChildRenderer("FlameEyeGlint", _rigTransform, s_glintSprite, additiveMat, vfxLayerId, 4);
             _eyeGlintRenderer.enabled = false;
 
             _particleRenderers = new SpriteRenderer[TotalParticleCount];
@@ -718,79 +723,100 @@ namespace DeadCells.Player
 
         private static (Texture2D, Sprite) CreatePlumeCoreSprite()
         {
-            const int w = 14;
-            const int h = 16;
+            const int w = 20;
+            const int h = 24;
             var pixels = new Color32[w * h];
             float cx = (w - 1) * 0.5f;
-            float cy = 5.5f;
+            float cy = 7.5f;
+
+            // Backlit Beheaded flame crown: deep obsidian-plum interior framed by vivid crimson-ember & cyan-teal lower rim
+            // so the head silhouette reads unmistakably against both pitch-dark dungeon masonry and bright glass pods.
+            Color32 darkCore = new Color32(28, 12, 34, 250);
+            Color32 midCrimson = new Color32(196, 36, 52, 245);
+            Color32 outerEmber = new Color32(255, 92, 34, 245);
+            Color32 coolBaseRim = new Color32(58, 226, 212, 225);
 
             for (int y = 0; y < h; y++)
             {
                 for (int x = 0; x < w; x++)
                 {
-                    float dx = (x - cx) / 5.2f;
-                    float dy = (y - cy) / (y >= cy ? 8.2f : 5.0f);
-                    // Slight upward teardrop pinch toward the crown of the flame head.
-                    float pinch = y > cy ? 1f + ((y - cy) / 10f) * 0.65f : 1f;
+                    float sway = y > cy ? Mathf.Sin((y - cy) * 0.45f) * 1.15f : 0f;
+                    float dx = (x - (cx + sway)) / 7.4f;
+                    float dy = (y - cy) / (y >= cy ? 14.5f : 6.5f);
+                    float pinch = y > cy ? 1f + ((y - cy) / 15f) * 0.95f : 1f;
                     float dist = Mathf.Sqrt(dx * dx * pinch * pinch + dy * dy);
                     if (dist <= 1f)
                     {
-                        byte alpha = dist < 0.78f ? (byte)255 : (byte)175;
-                        pixels[y * w + x] = new Color32(255, 255, 255, alpha);
+                        Color32 col;
+                        if (dist < 0.58f && y < 14)
+                            col = darkCore;
+                        else if (dist < 0.80f)
+                            col = midCrimson;
+                        else
+                            col = y < 8 ? coolBaseRim : outerEmber;
+
+                        if (dist > 0.90f)
+                            col.a = 180;
+                        pixels[y * w + x] = col;
                     }
                 }
             }
 
-            return BuildPixelSprite("PlayerFlameHead_Core", w, h, pixels, new Vector2(0.5f, 0.34f));
+            return BuildPixelSprite("PlayerFlameHead_Core", w, h, pixels, new Vector2(0.5f, 0.26f));
         }
 
         private static (Texture2D, Sprite) CreateFlameWispSprite()
         {
-            const int w = 8;
-            const int h = 10;
+            const int w = 10;
+            const int h = 14;
             var pixels = new Color32[w * h];
             float cx = (w - 1) * 0.5f;
-            float cy = 3.5f;
+            float cy = 4.5f;
 
             for (int y = 0; y < h; y++)
             {
                 for (int x = 0; x < w; x++)
                 {
-                    float dx = (x - cx) / 3.0f;
-                    float dy = (y - cy) / (y >= cy ? 5.6f : 3.2f);
-                    float pinch = y > cy ? 1f + ((y - cy) / 6f) * 0.8f : 1f;
+                    float dx = (x - cx) / 3.8f;
+                    float dy = (y - cy) / (y >= cy ? 8.2f : 4.0f);
+                    float pinch = y > cy ? 1f + ((y - cy) / 8.5f) * 0.9f : 1f;
                     float dist = Mathf.Sqrt(dx * dx * pinch * pinch + dy * dy);
                     if (dist <= 1f)
                     {
-                        byte alpha = dist < 0.65f ? (byte)255 : (byte)160;
+                        byte alpha = dist < 0.65f ? (byte)255 : (byte)165;
                         pixels[y * w + x] = new Color32(255, 255, 255, alpha);
                     }
                 }
             }
 
-            return BuildPixelSprite("PlayerFlameHead_Wisp", w, h, pixels, new Vector2(0.5f, 0.35f));
+            return BuildPixelSprite("PlayerFlameHead_Wisp", w, h, pixels, new Vector2(0.5f, 0.30f));
         }
 
         private static (Texture2D, Sprite) CreateEyeSprite()
         {
-            const int size = 4;
+            const int size = 6;
             var pixels = new Color32[size * size];
-            Color32 solid = new Color32(255, 255, 255, 255);
-            Color32 edge = new Color32(255, 255, 255, 165);
+            Color32 darkSocket = new Color32(12, 6, 18, 255);
+            Color32 goldEye = new Color32(255, 190, 0, 255);
+            Color32 whiteHot = new Color32(255, 248, 210, 255);
 
-            // Crisp 2x2 bright core with 4 cardinal soft halo pixels.
-            pixels[1 * size + 1] = solid;
-            pixels[1 * size + 2] = solid;
-            pixels[2 * size + 1] = solid;
-            pixels[2 * size + 2] = solid;
-            pixels[0 * size + 1] = edge;
-            pixels[0 * size + 2] = edge;
-            pixels[3 * size + 1] = edge;
-            pixels[3 * size + 2] = edge;
-            pixels[1 * size + 0] = edge;
-            pixels[2 * size + 0] = edge;
-            pixels[1 * size + 3] = edge;
-            pixels[2 * size + 3] = edge;
+            // 1-px dark socket border framing a sharp 3x2 golden #FFBE00 Beheaded eye with hot center glint.
+            for (int y = 1; y <= 4; y++)
+            {
+                for (int x = 0; x <= 5; x++)
+                {
+                    bool corner = (x == 0 || x == 5) && (y == 1 || y == 4);
+                    if (!corner)
+                        pixels[y * size + x] = darkSocket;
+                }
+            }
+
+            pixels[2 * size + 1] = goldEye;
+            pixels[2 * size + 2] = goldEye;
+            pixels[2 * size + 3] = goldEye;
+            pixels[2 * size + 4] = goldEye;
+            pixels[3 * size + 2] = whiteHot;
+            pixels[3 * size + 3] = goldEye;
 
             return BuildPixelSprite("PlayerFlameHead_Eye", size, size, pixels, new Vector2(0.5f, 0.5f));
         }

@@ -1336,7 +1336,7 @@ namespace DeadCells.Tools.Editor
                     shadow = root.AddComponent<GroundedContactShadow2D>();
 
                 LayerMask groundMask = ResolveGroundMaskFromController(root.GetComponent<PlayerController>());
-                shadow.Configure(root.transform, groundMask, new Vector2(0.64f, 0.14f), 0.56f, 5.5f);
+                shadow.Configure(root.transform, groundMask, new Vector2(0.86f, 0.20f), 0.68f, 5.5f);
 
                 EditorUtility.SetDirty(flameHead);
                 EditorUtility.SetDirty(shadow);
@@ -1371,7 +1371,7 @@ namespace DeadCells.Tools.Editor
                         shadow = root.AddComponent<GroundedContactShadow2D>();
 
                     LayerMask groundMask = ResolveGroundMaskFromController(root.GetComponent<EnemyController>());
-                    shadow.Configure(root.transform, groundMask, groundedScale, 0.56f, 5.5f);
+                    shadow.Configure(root.transform, groundMask, groundedScale, 0.68f, 5.5f);
 
                     EditorUtility.SetDirty(shadow);
                     PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
@@ -1431,13 +1431,21 @@ namespace DeadCells.Tools.Editor
                     ? sr.sortingLayerID != bgLayerId
                     : !string.Equals(sr.sortingLayerName, "Background", StringComparison.Ordinal);
 
-                if (needsLayer || sr.sortingOrder != -8)
+                Color targetMistTint = new Color(0.42f, 0.60f, 0.62f, 0.84f);
+                bool needsTint =
+                    Mathf.Abs(sr.color.r - targetMistTint.r) > 0.01f ||
+                    Mathf.Abs(sr.color.g - targetMistTint.g) > 0.01f ||
+                    Mathf.Abs(sr.color.b - targetMistTint.b) > 0.01f ||
+                    Mathf.Abs(sr.color.a - targetMistTint.a) > 0.01f;
+
+                if (needsLayer || sr.sortingOrder != -8 || needsTint)
                 {
                     if (bgLayerId != 0)
                         sr.sortingLayerID = bgLayerId;
                     else
                         sr.sortingLayerName = "Background";
                     sr.sortingOrder = -8;
+                    sr.color = targetMistTint;
                     EditorUtility.SetDirty(sr);
                     moved++;
                 }

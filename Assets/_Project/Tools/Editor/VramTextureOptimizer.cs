@@ -540,7 +540,7 @@ namespace DeadCells.Tools.Editor
                     }
 
                     importer.GetSourceTextureWidthAndHeight(out int srcW, out int srcH);
-                    int targetMaxSize = Mathf.Max(srcW, srcH) > 2048 ? 4096 : Mathf.Max(2048, importer.maxTextureSize);
+                    int targetMaxSize = Mathf.Clamp(Mathf.NextPowerOfTwo(Mathf.Max(2048, Mathf.Max(srcW, srcH))), 2048, 4096);
                     if (importer.maxTextureSize < targetMaxSize)
                     {
                         importer.maxTextureSize = targetMaxSize;
@@ -666,7 +666,7 @@ namespace DeadCells.Tools.Editor
                         continue;
                     }
 
-                    int targetMaxSize = Mathf.Max(srcW, srcH) > 2048 ? 4096 : Mathf.Max(2048, importer.maxTextureSize);
+                    int targetMaxSize = Mathf.Clamp(Mathf.NextPowerOfTwo(Mathf.Max(2048, Mathf.Max(srcW, srcH))), 2048, 4096);
                     TextureImporterFormat standaloneFormat =
                         isNormalMap ? TextureImporterFormat.Automatic : TextureImporterFormat.BC7;
 

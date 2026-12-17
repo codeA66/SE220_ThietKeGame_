@@ -497,7 +497,27 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 // Shot 02: Stage 1 Corridor B live HDR CritSpark, HitSpark, and GPU-recolored Blue ContactBlood.
                 PlacePlayer(stage1Player, new Vector3(20.5f, 0.05f, 0f));
                 yield return new WaitForFixedUpdate();
-                FrameCameraAndParallax(stage1Cam, stage1Parallax, new Vector3(25.0f, 2.8f, -10f), 6.4f);
+                // Shot 02: Stage 1 Corridor B mid-impact melee crit VFX (gold HDR CritSpark + HitSpark + saturated cobalt VfxBlueRamp2D blood) directly on a live enemy torso.
+                EnemyController[] stage1Enemies = UnityEngine.Object.FindObjectsByType<EnemyController>(FindObjectsInactive.Exclude);
+                EnemyController corridorTarget = null;
+                float bestCorridorDist = float.PositiveInfinity;
+                for (int i = 0; i < stage1Enemies.Length; i++)
+                {
+                    EnemyController e = stage1Enemies[i];
+                    if (e == null || e.transform.position.x < 16f || e.transform.position.x > 36f || Mathf.Abs(e.transform.position.y) > 2.5f)
+                        continue;
+                    float dist = Mathf.Abs(e.transform.position.x - 24f);
+                    if (dist < bestCorridorDist)
+                    {
+                        bestCorridorDist = dist;
+                        corridorTarget = e;
+                    }
+                }
+
+                Vector3 targetPos = corridorTarget != null ? corridorTarget.transform.position : new Vector3(24.5f, 0.05f, 0f);
+                PlacePlayer(stage1Player, new Vector3(targetPos.x - 1.55f, targetPos.y, 0f));
+                yield return new WaitForFixedUpdate();
+                FrameCameraAndParallax(stage1Cam, stage1Parallax, new Vector3(targetPos.x - 0.35f, targetPos.y + 2.4f, -10f), 5.6f);
                 yield return null;
 
                 AssertActiveEnemyContactShadows("Wave2/Stage1Corridor");
@@ -507,14 +527,24 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 VfxDefinition blueBlood = VfxRecolor.Blue(contactBlood);
                 Assert.IsNotNull(blueBlood, "[Wave2/Stage1Corridor] VfxRecolor.Blue(contactBlood) returned null.");
 
-                Vector3 vfxAnchor = stage1Player.transform.position + new Vector3(2.2f, 0.95f, 0f);
-                stage1VfxSpawner.Play(GeneratedVfx.CritSpark, vfxAnchor);
-                stage1VfxSpawner.Play(GeneratedVfx.HitSpark, vfxAnchor + new Vector3(0.55f, 0.15f, 0f));
-                stage1VfxSpawner.Play(blueBlood, vfxAnchor + new Vector3(1.05f, -0.10f, 0f));
+                Vector3 impactPos = targetPos + new Vector3(-0.15f, 0.95f, 0f);
+                PooledVfx critHandle = stage1VfxSpawner.PlayHandle(GeneratedVfx.CritSpark, impactPos + new Vector3(-0.28f, 0.14f, 0f), flipX: false, angle: -8f, scale: 1.12f);
+                PooledVfx hitHandle = stage1VfxSpawner.PlayHandle(GeneratedVfx.HitSpark, impactPos + new Vector3(0.02f, 0.24f, 0f), flipX: false, angle: 16f, scale: 0.92f);
+                PooledVfx bloodHandle = stage1VfxSpawner.PlayHandle(blueBlood, impactPos + new Vector3(0.48f, 0.08f, 0f), flipX: false, angle: 6f, scale: 1.40f);
+                PooledVfx bloodSprayHandle = stage1VfxSpawner.PlayHandle(blueBlood, impactPos + new Vector3(0.92f, -0.06f, 0f), flipX: false, angle: -14f, scale: 1.28f);
+                // Calibrated playback so batchmode frames settle cleanly on peak gold/ember CritSpark + cobalt VfxBlueRamp2D blood without occlusion.
+                critHandle?.SetSpeedMultiplier(0.16f);
+                hitHandle?.SetSpeedMultiplier(0.16f);
+                bloodHandle?.SetSpeedMultiplier(0.18f);
+                bloodSprayHandle?.SetSpeedMultiplier(0.18f);
 
-                // Step 2 frames so peak HDR spark and blue blood frames render live on GPU.
                 yield return null;
                 yield return null;
+
+                Assert.IsTrue(critHandle != null && critHandle.IsPlaying, "[Wave2/Stage1Corridor] CritSpark must still be active on peak capture frame.");
+                Assert.IsTrue(hitHandle != null && hitHandle.IsPlaying, "[Wave2/Stage1Corridor] HitSpark must still be active on peak capture frame.");
+                Assert.IsTrue(bloodHandle != null && bloodHandle.IsPlaying, "[Wave2/Stage1Corridor] VfxRecolor.Blue blood must still be active on peak capture frame.");
+                Assert.IsTrue(bloodSprayHandle != null && bloodSprayHandle.IsPlaying, "[Wave2/Stage1Corridor] Secondary VfxRecolor.Blue blood spray must be active on peak capture frame.");
 
                 string shot02 = Path.Combine(wave2Dir, "02_stage1_corridor_combat_hdr_vfx.png");
                 RenderPlayModeFrameToPng(stage1Cam, shot02, CaptureWidth, CaptureHeight);
@@ -523,7 +553,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 stage1VfxSpawner.ReleaseAllActive();
                 yield return null;
 
-                // Shot 03: Stage 1 Room_VaultA sanctuary lighting, WallTapestry_04 integrity, and FlameHead.
+                // Shot 03: Stage 1 Room_VaultA sanctuary lighting, WallTapestry_04 integrity, full hero + contact shadow clear of HUD bar.
                 Transform roomsRoot = FindTransformInActiveScene("Rooms");
                 GameObject vaultRoom = roomsRoot != null ? roomsRoot.Find("Room_VaultA")?.gameObject : null;
                 GameObject parallaxRoot = FindTransformInActiveScene("Prison_Parallax_R5")?.gameObject;
@@ -539,7 +569,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
 
                     PlacePlayer(stage1Player, new Vector3(187.5f, 29.05f, 0f));
                     yield return new WaitForFixedUpdate();
-                    FrameCameraAndParallax(stage1Cam, stage1Parallax, new Vector3(191.0f, 35.8f, -10f), 6.2f);
+                    FrameCameraAndParallax(stage1Cam, stage1Parallax, new Vector3(191.0f, 33.4f, -10f), 6.2f);
                     yield return null;
 
                     Transform tapestryTr = FindTransformRecursive(vaultRoom.transform, "WallTapestry_04");
@@ -642,10 +672,10 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 RenderPlayModeFrameToPng(stage2Cam, shot04, CaptureWidth, CaptureHeight);
                 AssertValidCapturedPng(shot04);
 
-                // Shot 05: Stage 2 CarvedArchBay Mid-Corridor.
-                PlacePlayer(stage2Player, new Vector3(54.5f, 0.05f, 0f));
+                // Shot 05: Stage 2 CarvedArchBay Mid-Corridor (open Floor 45 stone lane clear of Gallery stairs at x=56.5 & far-left enemy crop).
+                PlacePlayer(stage2Player, new Vector3(50.2f, 0.05f, 0f));
                 yield return new WaitForFixedUpdate();
-                FrameCameraAndParallax(stage2Cam, stage2Parallax, new Vector3(56.5f, 3.2f, -10f), 6.8f);
+                FrameCameraAndParallax(stage2Cam, stage2Parallax, new Vector3(54.8f, 2.7f, -10f), 6.2f);
                 yield return null;
 
                 string shot05 = Path.Combine(wave2Dir, "05_stage2_gothic_archbay_corridor.png");
@@ -653,9 +683,9 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 AssertValidCapturedPng(shot05);
 
                 // Shot 06: Stage 2 East Wing Exit Cathedral Sanctuary.
-                PlacePlayer(stage2Player, new Vector3(99.0f, 0.05f, 0f));
+                PlacePlayer(stage2Player, new Vector3(98.5f, 0.05f, 0f));
                 yield return new WaitForFixedUpdate();
-                FrameCameraAndParallax(stage2Cam, stage2Parallax, new Vector3(102.0f, 3.0f, -10f), 6.6f);
+                FrameCameraAndParallax(stage2Cam, stage2Parallax, new Vector3(102.5f, 2.8f, -10f), 6.2f);
                 yield return null;
 
                 string shot06 = Path.Combine(wave2Dir, "06_stage2_gothic_exit_cathedral.png");

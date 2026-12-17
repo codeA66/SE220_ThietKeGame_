@@ -31,6 +31,8 @@ namespace DeadCells.Tools.Editor
             $"{MaterialDirectory}/Mat_Emissive_MushroomHalo.mat"
         };
 
+        public const string MoonlightGodRayMaterialPath = MaterialDirectory + "/Mat_GodRay_Moonlight.mat";
+
         public static readonly string[] Wave2MaterialPaths =
         {
             $"{MaterialDirectory}/Mat_ParallaxFar_Gothic.mat",
@@ -252,7 +254,7 @@ namespace DeadCells.Tools.Editor
             if (EnsureGroundMistMaterial(
                     Wave2MaterialPaths[2],
                     mistShader,
-                    new Color(0.66f, 0.30f, 0.44f, 0.62f),
+                    new Color(0.76f, 0.34f, 0.54f, 0.68f),
                     scrollSpeed: 0.035f,
                     noiseScale: 3.2f))
             {
@@ -281,7 +283,17 @@ namespace DeadCells.Tools.Editor
                 updatedCount++;
             }
 
-            int verifiedWave2Count = 5;
+            if (EnsureGodRayMaterial(
+                    MoonlightGodRayMaterialPath,
+                    godRayShader,
+                    new Color(0.28f, 0.56f, 1.00f, 0.48f),
+                    scrollSpeed: 0.12f,
+                    shimmerStrength: 0.22f))
+            {
+                updatedCount++;
+            }
+
+            int verifiedWave2Count = 6;
             Shader blueRampShader = Shader.Find(VfxBlueRampShaderName);
             if (blueRampShader != null)
             {
@@ -405,11 +417,11 @@ namespace DeadCells.Tools.Editor
         {
             Material mat = GetOrCreateMaterial(assetPath, shader, out bool changed);
             if (mat.HasProperty(BlueDarkId))
-                changed |= SetColorIfChanged(mat, BlueDarkId, new Color(0.03f, 0.15f, 0.55f, 1.0f));
+                changed |= SetColorIfChanged(mat, BlueDarkId, new Color(0.015f, 0.06f, 0.28f, 1.0f));
             if (mat.HasProperty(BlueMidId))
-                changed |= SetColorIfChanged(mat, BlueMidId, new Color(0.10f, 0.45f, 1.0f, 1.0f));
+                changed |= SetColorIfChanged(mat, BlueMidId, new Color(0.05f, 0.30f, 0.88f, 1.0f));
             if (mat.HasProperty(BlueLightId))
-                changed |= SetColorIfChanged(mat, BlueLightId, new Color(0.62f, 0.88f, 1.0f, 1.0f));
+                changed |= SetColorIfChanged(mat, BlueLightId, new Color(0.20f, 0.78f, 1.0f, 1.0f));
             if (changed)
                 EditorUtility.SetDirty(mat);
             return changed;
