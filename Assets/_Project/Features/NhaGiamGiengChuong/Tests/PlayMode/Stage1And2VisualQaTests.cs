@@ -5,9 +5,12 @@ using System.IO;
 using System.Reflection;
 using DeadCells.CameraSystem;
 using DeadCells.Core.Audio;
+using DeadCells.Enemies;
 using DeadCells.HUD;
 using DeadCells.Player;
+using DeadCells.Player.StateMachine.States;
 using DeadCells.RunFlow;
+using DeadCells.VFX;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -32,6 +35,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
         private const string EvidenceRelativeDir = "production/qa/evidence/stage1-stage2";
         private const string Wave1EvidenceRelativeDir = "production/qa/evidence/wave1-ui";
         private const string Wave1ModalRawRelativeDir = "Logs/wave1-ui-modals";
+        private const string Wave2EvidenceRelativeDir = "production/qa/evidence/wave2-lookdev";
 
         public override void TearDown()
         {
@@ -424,6 +428,350 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             string outcomesContact = Path.Combine(wave1Dir, "06_wave1_scroll_map_outcomes_contact.png");
             Write2x2ContactSheet(outcomesContact, shot07, shot08, shot09, shot12);
             AssertValidCapturedPng(outcomesContact);
+        }
+
+        [UnityTest]
+        public IEnumerator Wave2_VisualLookDevAndStage2Gothic_LiveGpuCaptures()
+        {
+            string wave2Dir = EnsureEvidenceDirectory(Wave2EvidenceRelativeDir);
+
+            // ------------------------------------------------------------------
+            // 1. Stage 1 (NhaGiamGiengChuong): Entrance FlameHead + Shadows,
+            //    Corridor B HDR Combat VFX + Blue Blood, VaultA Sanctuary
+            // ------------------------------------------------------------------
+            yield return LoadSceneSafe("NhaGiamGiengChuong", "Assets/_Project/Scenes/NhaGiamGiengChuong.unity");
+            LevelRunController stage1Run = UnityEngine.Object.FindAnyObjectByType<LevelRunController>();
+            if (stage1Run != null)
+                yield return PlayModeTestHelper.WaitForPlaying(stage1Run);
+            yield return new WaitForSeconds(0.45f);
+
+            for (int i = 0; i < 4; i++)
+                yield return null;
+            yield return new WaitForFixedUpdate();
+            yield return null;
+
+            Camera stage1Cam = Camera.main ?? UnityEngine.Object.FindAnyObjectByType<Camera>();
+            CameraFollow2D stage1CamFollow = stage1Cam != null ? stage1Cam.GetComponent<CameraFollow2D>() : null;
+            PlayerController stage1Player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            VfxSpawner stage1VfxSpawner = UnityEngine.Object.FindAnyObjectByType<VfxSpawner>();
+            ParallaxLayer2D[] stage1Parallax = UnityEngine.Object.FindObjectsByType<ParallaxLayer2D>(FindObjectsInactive.Include);
+
+            Assert.IsNotNull(stage1Cam, "[Wave2/Stage1] Main Camera missing.");
+            Assert.IsNotNull(stage1Player, "[Wave2/Stage1] PlayerController missing.");
+            Assert.IsNotNull(stage1VfxSpawner, "[Wave2/Stage1] VfxSpawner missing.");
+            AssertZeroBannedFonts("Wave2/NhaGiamGiengChuong");
+
+            PlayerFlameHead stage1FlameHead = stage1Player.GetComponent<PlayerFlameHead>();
+            Assert.IsNotNull(stage1FlameHead, "[Wave2/Stage1] PlayerFlameHead component missing on Player.");
+
+            GroundedContactShadow2D stage1PlayerShadow = stage1Player.GetComponent<GroundedContactShadow2D>();
+            Assert.IsNotNull(stage1PlayerShadow, "[Wave2/Stage1] GroundedContactShadow2D component missing on Player.");
+
+            AssertGroundMistSortsOnBackgroundMinus8("GroundMist_R5", "Wave2/Stage1");
+
+            if (stage1CamFollow != null)
+                stage1CamFollow.enabled = false;
+
+            var stage1Saved = BindOverlayCanvasesToCamera(stage1Cam);
+            try
+            {
+                // Shot 01: Stage 1 Entrance steady-state with FlameHead & grounded contact shadow.
+                PlacePlayer(stage1Player, new Vector3(4.5f, 0.05f, 0f));
+                yield return new WaitForFixedUpdate();
+                yield return null;
+                FrameCameraAndParallax(stage1Cam, stage1Parallax, new Vector3(8.5f, 2.8f, -10f), 6.4f);
+                yield return null;
+
+                Assert.IsTrue(stage1FlameHead.IsFlameVisible,
+                    "[Wave2/Stage1Entrance] PlayerFlameHead.IsFlameVisible must be true after spawn intro settles.");
+                Assert.IsNotNull(stage1PlayerShadow.ShadowRenderer,
+                    "[Wave2/Stage1Entrance] Player GroundedContactShadow2D.ShadowRenderer must be created.");
+                Assert.IsTrue(stage1PlayerShadow.ShadowRenderer.enabled,
+                    "[Wave2/Stage1Entrance] Player GroundedContactShadow2D.ShadowRenderer must be enabled while grounded.");
+                AssertZeroBannedFonts("Wave2/Stage1Entrance");
+
+                string shot01 = Path.Combine(wave2Dir, "01_stage1_entrance_flamehead_shadows.png");
+                RenderPlayModeFrameToPng(stage1Cam, shot01, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot01);
+
+                // Shot 02: Stage 1 Corridor B live HDR CritSpark, HitSpark, and GPU-recolored Blue ContactBlood.
+                PlacePlayer(stage1Player, new Vector3(20.5f, 0.05f, 0f));
+                yield return new WaitForFixedUpdate();
+                FrameCameraAndParallax(stage1Cam, stage1Parallax, new Vector3(25.0f, 2.8f, -10f), 6.4f);
+                yield return null;
+
+                AssertActiveEnemyContactShadows("Wave2/Stage1Corridor");
+
+                VfxDefinition contactBlood = LoadContactBloodDefinition();
+                Assert.IsNotNull(contactBlood, "[Wave2/Stage1Corridor] ContactBlood VfxDefinition could not be resolved.");
+                VfxDefinition blueBlood = VfxRecolor.Blue(contactBlood);
+                Assert.IsNotNull(blueBlood, "[Wave2/Stage1Corridor] VfxRecolor.Blue(contactBlood) returned null.");
+
+                Vector3 vfxAnchor = stage1Player.transform.position + new Vector3(2.2f, 0.95f, 0f);
+                stage1VfxSpawner.Play(GeneratedVfx.CritSpark, vfxAnchor);
+                stage1VfxSpawner.Play(GeneratedVfx.HitSpark, vfxAnchor + new Vector3(0.55f, 0.15f, 0f));
+                stage1VfxSpawner.Play(blueBlood, vfxAnchor + new Vector3(1.05f, -0.10f, 0f));
+
+                // Step 2 frames so peak HDR spark and blue blood frames render live on GPU.
+                yield return null;
+                yield return null;
+
+                string shot02 = Path.Combine(wave2Dir, "02_stage1_corridor_combat_hdr_vfx.png");
+                RenderPlayModeFrameToPng(stage1Cam, shot02, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot02);
+
+                stage1VfxSpawner.ReleaseAllActive();
+                yield return null;
+
+                // Shot 03: Stage 1 Room_VaultA sanctuary lighting, WallTapestry_04 integrity, and FlameHead.
+                Transform roomsRoot = FindTransformInActiveScene("Rooms");
+                GameObject vaultRoom = roomsRoot != null ? roomsRoot.Find("Room_VaultA")?.gameObject : null;
+                GameObject parallaxRoot = FindTransformInActiveScene("Prison_Parallax_R5")?.gameObject;
+                Assert.IsNotNull(vaultRoom, "[Wave2/Stage1VaultA] Room_VaultA must exist under Rooms.");
+
+                bool prevVaultActive = vaultRoom.activeSelf;
+                bool prevParallaxActive = parallaxRoot != null && parallaxRoot.activeSelf;
+                try
+                {
+                    vaultRoom.SetActive(true);
+                    if (parallaxRoot != null)
+                        parallaxRoot.SetActive(false);
+
+                    PlacePlayer(stage1Player, new Vector3(187.5f, 29.05f, 0f));
+                    yield return new WaitForFixedUpdate();
+                    FrameCameraAndParallax(stage1Cam, stage1Parallax, new Vector3(191.0f, 35.8f, -10f), 6.2f);
+                    yield return null;
+
+                    Transform tapestryTr = FindTransformRecursive(vaultRoom.transform, "WallTapestry_04");
+                    Assert.IsNotNull(tapestryTr, "[Wave2/Stage1VaultA] WallTapestry_04 missing in Room_VaultA.");
+                    SpriteRenderer tapestrySr = tapestryTr.GetComponent<SpriteRenderer>();
+                    Assert.IsNotNull(tapestrySr, "[Wave2/Stage1VaultA] WallTapestry_04 SpriteRenderer missing.");
+                    Assert.IsTrue(tapestrySr.enabled && tapestrySr.sprite != null,
+                        "[Wave2/Stage1VaultA] WallTapestry_04 renderer must remain enabled with its sprite intact.");
+                    Assert.IsTrue(stage1FlameHead.IsFlameVisible,
+                        "[Wave2/Stage1VaultA] PlayerFlameHead must remain visible inside Room_VaultA.");
+
+                    string shot03 = Path.Combine(wave2Dir, "03_stage1_vaulta_sanctuary.png");
+                    RenderPlayModeFrameToPng(stage1Cam, shot03, CaptureWidth, CaptureHeight);
+                    AssertValidCapturedPng(shot03);
+                }
+                finally
+                {
+                    vaultRoom.SetActive(prevVaultActive);
+                    if (parallaxRoot != null)
+                        parallaxRoot.SetActive(prevParallaxActive);
+                }
+            }
+            finally
+            {
+                stage1VfxSpawner.ReleaseAllActive();
+                RestoreOverlayCanvases(stage1Saved);
+                if (stage1CamFollow != null)
+                    stage1CamFollow.enabled = true;
+            }
+
+            // ------------------------------------------------------------------
+            // 2. Stage 2 (Main_Level): GothicDungeon Cathedral Entrance,
+            //    CarvedArchBay Mid-Corridor, and East Wing Exit Sanctuary
+            // ------------------------------------------------------------------
+            yield return LoadSceneSafe("Main_Level", "Assets/_Project/Scenes/Main_Level.unity");
+            for (int i = 0; i < 4; i++)
+                yield return null;
+
+            PlayerController stage2Player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            Assert.IsNotNull(stage2Player, "[Wave2/Stage2] PlayerController missing.");
+            yield return WaitForPlayerAwake(stage2Player, 15f);
+            yield return new WaitForFixedUpdate();
+            yield return null;
+
+            Camera stage2Cam = Camera.main ?? UnityEngine.Object.FindAnyObjectByType<Camera>();
+            CameraFollow2D stage2CamFollow = stage2Cam != null ? stage2Cam.GetComponent<CameraFollow2D>() : null;
+            ParallaxLayer2D[] stage2Parallax = UnityEngine.Object.FindObjectsByType<ParallaxLayer2D>(FindObjectsInactive.Include);
+
+            Assert.IsNotNull(stage2Cam, "[Wave2/Stage2] Main Camera missing.");
+            AssertZeroBannedFonts("Wave2/Main_Level");
+
+            PlayerFlameHead stage2FlameHead = stage2Player.GetComponent<PlayerFlameHead>();
+            Assert.IsNotNull(stage2FlameHead, "[Wave2/Stage2] PlayerFlameHead component missing on Player.");
+
+            GroundedContactShadow2D stage2PlayerShadow = stage2Player.GetComponent<GroundedContactShadow2D>();
+            Assert.IsNotNull(stage2PlayerShadow, "[Wave2/Stage2] GroundedContactShadow2D component missing on Player.");
+
+            AssertGroundMistSortsOnBackgroundMinus8("GroundMist_R4", "Wave2/Stage2");
+
+            Transform cathedralRoot = FindTransformInActiveScene("GothicDungeon_Cathedral_W2");
+            Assert.IsNotNull(cathedralRoot, "[Wave2/Stage2] GothicDungeon_Cathedral_W2 container missing in Main_Level.");
+            Assert.IsTrue(cathedralRoot.gameObject.activeInHierarchy,
+                "[Wave2/Stage2] GothicDungeon_Cathedral_W2 must be active in hierarchy.");
+
+            SpriteRenderer[] gothicRenderers = cathedralRoot.GetComponentsInChildren<SpriteRenderer>(false);
+            int litGothicCount = 0;
+            for (int i = 0; i < gothicRenderers.Length; i++)
+            {
+                SpriteRenderer sr = gothicRenderers[i];
+                if (sr != null && sr.enabled && sr.sharedMaterial != null && sr.sharedMaterial.shader != null &&
+                    sr.sharedMaterial.shader.name.IndexOf("Lit", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    litGothicCount++;
+                }
+            }
+            Assert.GreaterOrEqual(litGothicCount, 20,
+                $"[Wave2/Stage2] GothicDungeon_Cathedral_W2 must have >= 20 active Lit Gothic renderers, found {litGothicCount}.");
+
+            if (stage2CamFollow != null)
+                stage2CamFollow.enabled = false;
+
+            var stage2Saved = BindOverlayCanvasesToCamera(stage2Cam);
+            try
+            {
+                // Shot 04: Stage 2 Gothic Cathedral Entrance.
+                Vector3 spawnPos = stage2Player.transform.position;
+                FrameCameraAndParallax(stage2Cam, stage2Parallax, new Vector3(spawnPos.x + 3.5f, spawnPos.y + 2.2f, -10f), 6.6f);
+                yield return null;
+
+                Assert.IsTrue(stage2FlameHead.isActiveAndEnabled && stage2FlameHead.IsFlameVisible,
+                    "[Wave2/Stage2Entrance] PlayerFlameHead must be active and visible in Main_Level.");
+                Assert.IsNotNull(stage2PlayerShadow.ShadowRenderer,
+                    "[Wave2/Stage2Entrance] Player GroundedContactShadow2D.ShadowRenderer missing.");
+                Assert.IsTrue(stage2PlayerShadow.ShadowRenderer.enabled,
+                    "[Wave2/Stage2Entrance] Player GroundedContactShadow2D must be enabled while grounded.");
+                AssertActiveEnemyContactShadows("Wave2/Stage2Entrance");
+                AssertZeroBannedFonts("Wave2/Stage2Entrance");
+
+                string shot04 = Path.Combine(wave2Dir, "04_stage2_gothic_entrance.png");
+                RenderPlayModeFrameToPng(stage2Cam, shot04, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot04);
+
+                // Shot 05: Stage 2 CarvedArchBay Mid-Corridor.
+                PlacePlayer(stage2Player, new Vector3(54.5f, 0.05f, 0f));
+                yield return new WaitForFixedUpdate();
+                FrameCameraAndParallax(stage2Cam, stage2Parallax, new Vector3(56.5f, 3.2f, -10f), 6.8f);
+                yield return null;
+
+                string shot05 = Path.Combine(wave2Dir, "05_stage2_gothic_archbay_corridor.png");
+                RenderPlayModeFrameToPng(stage2Cam, shot05, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot05);
+
+                // Shot 06: Stage 2 East Wing Exit Cathedral Sanctuary.
+                PlacePlayer(stage2Player, new Vector3(99.0f, 0.05f, 0f));
+                yield return new WaitForFixedUpdate();
+                FrameCameraAndParallax(stage2Cam, stage2Parallax, new Vector3(102.0f, 3.0f, -10f), 6.6f);
+                yield return null;
+
+                string shot06 = Path.Combine(wave2Dir, "06_stage2_gothic_exit_cathedral.png");
+                RenderPlayModeFrameToPng(stage2Cam, shot06, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot06);
+            }
+            finally
+            {
+                RestoreOverlayCanvases(stage2Saved);
+                if (stage2CamFollow != null)
+                    stage2CamFollow.enabled = true;
+            }
+        }
+
+        private static IEnumerator WaitForPlayerAwake(PlayerController player, float timeoutSeconds)
+        {
+            Assert.IsNotNull(player, "PlayerController missing when waiting for awake state.");
+            bool waitedForSpawn = player.CurrentState == null || player.CurrentState is PlayerSpawnState;
+            float deadline = Time.realtimeSinceStartup + timeoutSeconds;
+            while (player != null && (player.CurrentState == null || player.CurrentState is PlayerSpawnState))
+            {
+                if (Time.realtimeSinceStartup > deadline)
+                    Assert.Fail($"Timed out waiting for PlayerController to leave PlayerSpawnState (state={player.CurrentState?.GetType().Name}).");
+                yield return null;
+            }
+
+            if (waitedForSpawn)
+                yield return new WaitForSeconds(0.45f);
+        }
+
+        private static Transform FindTransformInActiveScene(string exactName)
+        {
+            Scene activeScene = SceneManager.GetActiveScene();
+            if (!activeScene.IsValid())
+                return null;
+
+            GameObject[] roots = activeScene.GetRootGameObjects();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i] == null)
+                    continue;
+                Transform found = FindTransformRecursive(roots[i].transform, exactName);
+                if (found != null)
+                    return found;
+            }
+
+            return null;
+        }
+
+        private static Transform FindTransformRecursive(Transform current, string exactName)
+        {
+            if (current == null)
+                return null;
+            if (string.Equals(current.name, exactName, StringComparison.Ordinal))
+                return current;
+
+            for (int i = 0; i < current.childCount; i++)
+            {
+                Transform found = FindTransformRecursive(current.GetChild(i), exactName);
+                if (found != null)
+                    return found;
+            }
+
+            return null;
+        }
+
+        private static void AssertGroundMistSortsOnBackgroundMinus8(string mistRootName, string contextLabel)
+        {
+            Transform mistRoot = FindTransformInActiveScene(mistRootName);
+            Assert.IsNotNull(mistRoot, $"[{contextLabel}] Ground mist container '{mistRootName}' missing.");
+
+            SpriteRenderer[] renderers = mistRoot.GetComponentsInChildren<SpriteRenderer>(true);
+            Assert.Greater(renderers.Length, 0, $"[{contextLabel}] '{mistRootName}' must contain SpriteRenderer strips.");
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                SpriteRenderer sr = renderers[i];
+                Assert.IsNotNull(sr, $"[{contextLabel}] Null SpriteRenderer under '{mistRootName}'.");
+                Assert.AreEqual("Background", sr.sortingLayerName,
+                    $"[{contextLabel}] '{mistRootName}/{sr.gameObject.name}' must sort on 'Background', got '{sr.sortingLayerName}'.");
+                Assert.AreEqual(-8, sr.sortingOrder,
+                    $"[{contextLabel}] '{mistRootName}/{sr.gameObject.name}' must use sortingOrder -8, got {sr.sortingOrder}.");
+            }
+        }
+
+        private static void AssertActiveEnemyContactShadows(string contextLabel)
+        {
+            EnemyController[] enemies = UnityEngine.Object.FindObjectsByType<EnemyController>(FindObjectsInactive.Exclude);
+            Assert.Greater(enemies.Length, 0, $"[{contextLabel}] Expected at least one active EnemyController in scene.");
+
+            int enabledShadows = 0;
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                EnemyController enemy = enemies[i];
+                if (enemy == null)
+                    continue;
+
+                GroundedContactShadow2D shadow = enemy.GetComponent<GroundedContactShadow2D>();
+                Assert.IsNotNull(shadow, $"[{contextLabel}] Active enemy '{enemy.gameObject.name}' is missing GroundedContactShadow2D.");
+                if (shadow.ShadowRenderer != null && shadow.ShadowRenderer.enabled)
+                    enabledShadows++;
+            }
+
+            Assert.GreaterOrEqual(enabledShadows, 1,
+                $"[{contextLabel}] Expected at least one active enemy GroundedContactShadow2D renderer enabled.");
+        }
+
+        private static VfxDefinition LoadContactBloodDefinition()
+        {
+#if UNITY_EDITOR
+            VfxDefinition asset = UnityEditor.AssetDatabase.LoadAssetAtPath<VfxDefinition>(
+                "Assets/_Project/Features/VFX/Data/Vfx_ContactBlood.asset");
+            if (asset != null)
+                return asset;
+#endif
+            return GeneratedVfx.PlayerBloodMist;
         }
 
         private static IEnumerator LoadSceneSafe(string sceneName, string sceneAssetPath)
