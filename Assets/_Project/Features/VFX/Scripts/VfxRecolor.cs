@@ -186,10 +186,18 @@ namespace DeadCells.VFX
                 {
                     Color32 c = srcPixels[srcRowOffset + x];
                     float peak = Mathf.Max(c.r, Mathf.Max(c.g, c.b)) / 255f;
-                    float value = srcIsLinear ? Mathf.LinearToGammaSpace(peak) : peak;
-                    Color ramp = value < 0.55f
-                        ? Color.Lerp(BlueDark, BlueMid, value / 0.55f)
-                        : Color.Lerp(BlueMid, BlueLight, (value - 0.55f) / 0.45f);
+                    float linearPeak = srcIsLinear ? peak : Mathf.GammaToLinearSpace(peak);
+                    float v = linearPeak > 1e-4f ? Mathf.Clamp01(Mathf.Pow(linearPeak, 0.72f)) : 0f;
+                    Color ramp;
+                    if (v < 0.76f)
+                    {
+                        ramp = Color.Lerp(BlueDark, BlueMid, v / 0.76f);
+                    }
+                    else
+                    {
+                        float highT = (v - 0.76f) / 0.24f;
+                        ramp = Color.Lerp(BlueMid, BlueLight, highT * highT);
+                    }
                     data[dstRowOffset + x] = new Color32(
                         (byte)Mathf.RoundToInt(Mathf.Clamp01(ramp.r) * 255f),
                         (byte)Mathf.RoundToInt(Mathf.Clamp01(ramp.g) * 255f),
