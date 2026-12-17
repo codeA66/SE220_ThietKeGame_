@@ -96,12 +96,12 @@ All audio files conform to [design/art/style-bible.yaml](../art/style-bible.yaml
 
 | Path / Asset Family | Measured Files | Provenance | Mix Bus | Windows Standalone `AudioImporter` Rule |
 | :--- | :---: | :--- | :--- | :--- |
-| `Assets/_Project/Audio/Resources/MasterAudioMixer.mixer` | `1` `.mixer` | `Custom/Procedural` | 5-Bus (`Master`, `Music`, `SFX_Gameplay`, `SFX_UI`, `VO`, `Ambience`) | Native Unity `AudioMixer` |
+| `Assets/_Project/Audio/Resources/MasterAudioMixer.mixer` | `1` `.mixer` | `Custom/Procedural` | 6-Bus (`Master` + 5 sub-buses: `Music`, `SFX_Gameplay`, `SFX_UI`, `VO`, `Ambience`) | Native Unity `AudioMixer` |
 | `Assets/_Project/Audio/ReferenceFeedback/` (`gold_1`, `hit_blood`, `hit_blood_stack`, `pick_power`, `pick_scroll_breakglass`, `pick_weapon`) | `6` `.wav` | `Study Reference` | `SFX_Gameplay` / `SFX_UI` | `DecompressOnLoad` (`preloadAudioData = true`), `44.1 kHz` PCM16, peaks `-12.77` to `-3.19 dBFS` |
 | `Assets/_Project/Features/NhaGiamGiengChuong/Audio/music_vaulta_sanctuary_*.ogg` (`intro`, `loop`) | `2` `.ogg` | `Custom/Procedural` (original composition; CC-BY-3.0 / MIT-CC0 soundfonts) | `Music` | `Streaming` (Vorbis `0.7`), `44.1 kHz`, `-16.0 LUFS` / `-1.2 dBTP` |
 | `Assets/_Project/Features/NhaGiamGiengChuong/Audio/amb_vaulta_*.ogg` (`cathedral_loop`, `candle_crackle_loop`) & `RoomAmbient_VaultA.wav` | `2` `.ogg`, `1` `.wav` | `Custom/Procedural` | `Ambience` | `Streaming` (`cathedral_loop`, `RoomAmbient_VaultA`) / `CompressedInMemory` (`candle_crackle_loop` 3D mono), `44.1 kHz` |
 | `Assets/_Project/Features/NhaGiamGiengChuong/Audio/sfx_vaulta_*.wav` (`secret_reveal_01`, `passage_enter_01`, `passage_exit_01`, `inscription_open_01`, `inscription_close_01`) | `5` `.wav` | `Custom/Procedural` | `SFX_Gameplay` / `SFX_UI` | `DecompressOnLoad` PCM16, `44.1 kHz`, peaks `-6.2` to `-3.2 dBFS` |
-| `Assets/_Project/Core/Scripts/Audio/ProceduralSfxLibrary.cs` | `25` `SfxId` + `1` drone (runtime DSP) | `Custom/Procedural` | `SFX_Gameplay` / `SFX_UI` / `Ambience` | Runtime mono `22050 Hz` PCM prewarmed via `PrewarmAll()` |
+| `Assets/_Project/Core/Scripts/Audio/ProceduralSfxLibrary.cs` | `26` `SfxId` (`0..25`) + `1` drone (runtime DSP) | `Custom/Procedural` | `SFX_Gameplay` / `SFX_UI` / `Ambience` | Runtime mono `22050 Hz` PCM prewarmed via `PrewarmAll()` |
 
 ---
 
