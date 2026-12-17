@@ -1,0 +1,28 @@
+{
+  "days": 2,
+  "max_inflation_rate": 0.35,
+  "min_sink_ratio": 0.75,
+  "cohorts": [
+    {
+      "name": "stage1_prison_gold_run",
+      "count": 50,
+      "daily_faucet": 240,
+      "daily_sink": 215,
+      "jitter": 0.10
+    },
+    {
+      "name": "stage2_gothic_gold_run",
+      "count": 50,
+      "daily_faucet": 210,
+      "daily_sink": 195,
+      "jitter": 0.10
+    },
+    {
+      "name": "run_gem_reliquary_sink",
+      "count": 40,
+      "daily_faucet": 8,
+      "daily_sink": 7.2,
+      "jitter": 0.10
+    }
+  ]
+}
