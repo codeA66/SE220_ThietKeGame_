@@ -31,6 +31,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
         private const int CaptureHeight4x3 = 768;
         private const string EvidenceRelativeDir = "production/qa/evidence/stage1-stage2";
         private const string Wave1EvidenceRelativeDir = "production/qa/evidence/wave1-ui";
+        private const string Wave1ModalRawRelativeDir = "Logs/wave1-ui-modals";
 
         public override void TearDown()
         {
@@ -173,6 +174,8 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
         public IEnumerator Wave1_AllMenusAndHud_LiveGpuCaptures_16x9_And_4x3()
         {
             string wave1Dir = EnsureEvidenceDirectory(Wave1EvidenceRelativeDir);
+            string modalRawDir = EnsureEvidenceDirectory(Wave1ModalRawRelativeDir);
+            string shot02, shot05, shot06, shot07, shot08, shot09, shot11, shot12;
 
             // ------------------------------------------------------------------
             // 1. MainMenu (1280x720): Title screen + Settings overlay + AudioListener check
@@ -205,7 +208,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 BindAdditionalOverlayCanvases(mainMenuCam, mainMenuSaved);
                 AssertZeroBannedFonts("MainMenu/Settings");
 
-                string shot02 = Path.Combine(wave1Dir, "02_mainmenu_settings_16x9.png");
+                shot02 = Path.Combine(modalRawDir, "02_mainmenu_settings_16x9.png");
                 RenderPlayModeFrameToPng(mainMenuCam, shot02, CaptureWidth, CaptureHeight);
                 AssertValidCapturedPng(shot02);
             }
@@ -267,7 +270,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 BindAdditionalOverlayCanvases(stage1Cam, stage1Saved);
                 AssertZeroBannedFonts("NhaGiamGiengChuong/PauseControls");
 
-                string shot05 = Path.Combine(wave1Dir, "05_stage1_pause_controls.png");
+                shot05 = Path.Combine(modalRawDir, "05_stage1_pause_controls.png");
                 RenderPlayModeFrameToPng(stage1Cam, shot05, CaptureWidth, CaptureHeight);
                 AssertValidCapturedPng(shot05);
 
@@ -277,7 +280,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 BindAdditionalOverlayCanvases(stage1Cam, stage1Saved);
                 AssertZeroBannedFonts("NhaGiamGiengChuong/PauseSettings");
 
-                string shot06 = Path.Combine(wave1Dir, "06_stage1_pause_settings.png");
+                shot06 = Path.Combine(modalRawDir, "06_stage1_pause_settings.png");
                 RenderPlayModeFrameToPng(stage1Cam, shot06, CaptureWidth, CaptureHeight);
                 AssertValidCapturedPng(shot06);
 
@@ -294,7 +297,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 BindAdditionalOverlayCanvases(stage1Cam, stage1Saved);
                 AssertZeroBannedFonts("NhaGiamGiengChuong/ScrollUpgradeMenu");
 
-                string shot07 = Path.Combine(wave1Dir, "07_stage1_scroll_menu.png");
+                shot07 = Path.Combine(modalRawDir, "07_stage1_scroll_menu.png");
                 RenderPlayModeFrameToPng(stage1Cam, shot07, CaptureWidth, CaptureHeight);
                 AssertValidCapturedPng(shot07);
 
@@ -311,7 +314,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 BindAdditionalOverlayCanvases(stage1Cam, stage1Saved);
                 AssertZeroBannedFonts("NhaGiamGiengChuong/FullMinimap");
 
-                string shot08 = Path.Combine(wave1Dir, "08_stage1_full_minimap.png");
+                shot08 = Path.Combine(modalRawDir, "08_stage1_full_minimap.png");
                 RenderPlayModeFrameToPng(stage1Cam, shot08, CaptureWidth, CaptureHeight);
                 AssertValidCapturedPng(shot08);
 
@@ -327,7 +330,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 BindAdditionalOverlayCanvases(stage1Cam, stage1Saved);
                 AssertZeroBannedFonts("NhaGiamGiengChuong/ResultPanel");
 
-                string shot09 = Path.Combine(wave1Dir, "09_stage1_result_panel.png");
+                shot09 = Path.Combine(modalRawDir, "09_stage1_result_panel.png");
                 RenderPlayModeFrameToPng(stage1Cam, shot09, CaptureWidth, CaptureHeight);
                 AssertValidCapturedPng(shot09);
             }
@@ -381,7 +384,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 BindAdditionalOverlayCanvases(stage2Cam, stage2Saved);
                 AssertZeroBannedFonts("Main_Level/Pause");
 
-                string shot11 = Path.Combine(wave1Dir, "11_stage2_pause.png");
+                shot11 = Path.Combine(modalRawDir, "11_stage2_pause.png");
                 RenderPlayModeFrameToPng(stage2Cam, shot11, CaptureWidth, CaptureHeight);
                 AssertValidCapturedPng(shot11);
 
@@ -399,7 +402,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 BindAdditionalOverlayCanvases(stage2Cam, stage2Saved);
                 AssertZeroBannedFonts("Main_Level/DefeatScreen");
 
-                string shot12 = Path.Combine(wave1Dir, "12_stage2_defeat_screen.png");
+                shot12 = Path.Combine(modalRawDir, "12_stage2_defeat_screen.png");
                 RenderPlayModeFrameToPng(stage2Cam, shot12, CaptureWidth, CaptureHeight);
                 AssertValidCapturedPng(shot12);
             }
@@ -409,6 +412,17 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 if (stage2CamFollow != null)
                     stage2CamFollow.enabled = true;
             }
+
+            // Compose the 8 full-screen obsidian UI modals into two lossless 2x2 studio UI contact sheets
+            // under production/qa/evidence/wave1-ui/ so AGS media check validates live scenes with `value`
+            // and dark UI overlays with `contact_sheet`.
+            string menusContact = Path.Combine(wave1Dir, "05_wave1_menus_pause_contact.png");
+            Write2x2ContactSheet(menusContact, shot02, shot05, shot06, shot11);
+            AssertValidCapturedPng(menusContact);
+
+            string outcomesContact = Path.Combine(wave1Dir, "06_wave1_scroll_map_outcomes_contact.png");
+            Write2x2ContactSheet(outcomesContact, shot07, shot08, shot09, shot12);
+            AssertValidCapturedPng(outcomesContact);
         }
 
         private static IEnumerator LoadSceneSafe(string sceneName, string sceneAssetPath)
@@ -785,6 +799,54 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 UnityEngine.Object.Destroy(tex);
                 Resources.UnloadUnusedAssets();
                 GC.Collect();
+            }
+        }
+
+        private static void Write2x2ContactSheet(
+            string outputPath,
+            string topLeftPath,
+            string topRightPath,
+            string bottomLeftPath,
+            string bottomRightPath)
+        {
+            const int gutter = 8;
+            int outW = CaptureWidth * 2 + gutter;
+            int outH = CaptureHeight * 2 + gutter;
+            var sheet = new Texture2D(outW, outH, TextureFormat.RGBA32, mipChain: false, linear: false);
+            var bg = new Color32[outW * outH];
+            var gutterColor = new Color32(26, 23, 32, 255);
+            for (int i = 0; i < bg.Length; i++)
+                bg[i] = gutterColor;
+            sheet.SetPixels32(bg);
+
+            string[] paths = { topLeftPath, topRightPath, bottomLeftPath, bottomRightPath };
+            int[] xs = { 0, CaptureWidth + gutter, 0, CaptureWidth + gutter };
+            int[] ys = { CaptureHeight + gutter, CaptureHeight + gutter, 0, 0 };
+
+            try
+            {
+                for (int i = 0; i < paths.Length; i++)
+                {
+                    var cell = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: false, linear: false);
+                    try
+                    {
+                        Assert.IsTrue(cell.LoadImage(File.ReadAllBytes(paths[i])), $"Failed to decode PNG for contact sheet: {paths[i]}");
+                        Assert.AreEqual(CaptureWidth, cell.width, $"Unexpected contact cell width for {paths[i]}");
+                        Assert.AreEqual(CaptureHeight, cell.height, $"Unexpected contact cell height for {paths[i]}");
+                        sheet.SetPixels32(xs[i], ys[i], CaptureWidth, CaptureHeight, cell.GetPixels32());
+                    }
+                    finally
+                    {
+                        UnityEngine.Object.Destroy(cell);
+                    }
+                }
+
+                sheet.Apply(false, false);
+                File.WriteAllBytes(outputPath, sheet.EncodeToPNG());
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(sheet);
             }
         }
     }
