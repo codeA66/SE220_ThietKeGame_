@@ -56,5 +56,19 @@ namespace DeadCells.VFX
             _unlit = true;
             return this;
         }
+
+        /// <summary>Assigns a material override on a runtime-built definition and returns it.</summary>
+        public VfxDefinition WithMaterialOverride(Material material)
+        {
+            _materialOverride = material;
+            return this;
+        }
+
+        /// <summary>Assigns a colour tint on a runtime-built definition and returns it.</summary>
+        public VfxDefinition WithTint(Color tint)
+        {
+            _tint = tint;
+            return this;
+        }
     }
 }
