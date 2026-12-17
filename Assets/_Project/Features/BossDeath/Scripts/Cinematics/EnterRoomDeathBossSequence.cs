@@ -78,7 +78,8 @@ namespace DeadCells.BossDeath
         private const float BindingChainScale = 0.65f;          // thinner than the in-fight grab chain
         private const float FreezeFrameSeconds = 2f;
         private const float ScreamFreezeFraction = 0.55f;   // widest cloak flare, about frame 25 of the 46-frame scream
-        private const float ScreamWindupFraction = 0.37f;   // crouched wind-up runs to about frame 17, then the scream bursts open
+        private const float ScreamHoldFraction = 0.28f;     // frame 13: hunched with his hand over his face, the pose held before the scream
+        private const float ScreamWindupFraction = 0.37f;   // frame 17: the hand comes away and the scream bursts open
         private const float ScreamHoldSeconds = 0.45f;      // he holds the crouch, chains taut, before the scream bursts out
         private const float FreezeRunUpZoom = 0.6f;         // where the chain pull lands by the end of the wind-up
         private const float FreezeZoom = 0.28f;             // the punch-in between the scream opening and the freeze
@@ -1254,7 +1255,8 @@ namespace DeadCells.BossDeath
             _trackActive = false;
             Vector2 face = FaceOf(body, bossSpot);
             float clip = ctx != null && ctx.Animator != null ? ctx.Animator.CurrentClipDurationSeconds : 1.5f;
-            float windup = clip * ScreamWindupFraction;
+            float windup = clip * ScreamHoldFraction;
+            float release = clip * (ScreamWindupFraction - ScreamHoldFraction);
             float burst = clip * (ScreamFreezeFraction - ScreamWindupFraction);
             if (_bindingChains.Count > 0)
             {
@@ -1268,7 +1270,7 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            // Held breath: the crouch freezes in place, the chains strain and the camera creeps in a touch
+            // Held breath: he freezes with his hand over his face, the chains strain and the camera creeps in a touch
             _screamHeld = true;
             ctx?.Animator?.SetAnimSpeed(0.01f);
             await WaitSkippableAsync(
@@ -1277,11 +1279,18 @@ namespace DeadCells.BossDeath
                 ct,
                 p =>
                 {
-                    PathShot(settings, face, baseOrtho * Mathf.Lerp(FreezeRunUpZoom, FreezeRunUpZoom * 0.93f, Smooth(p)), Time.unscaledDeltaTime);
+                    PathShot(settings, face, baseOrtho * Mathf.Lerp(FreezeRunUpZoom, FreezeRunUpZoom * 0.9f, Smooth(p)), Time.unscaledDeltaTime);
                     settings.CameraFollow?.Shake(0.03f + 0.05f * p, 0.08f);
                 });
             ctx?.Animator?.SetAnimSpeed(1f);
             _screamHeld = false;
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            // The hand comes away from his face
+            await PanAsync(settings, face, baseOrtho * FreezeRunUpZoom * 0.9f, Mathf.Max(0.05f, release), ct);
             if (WasSkipped)
             {
                 return;
