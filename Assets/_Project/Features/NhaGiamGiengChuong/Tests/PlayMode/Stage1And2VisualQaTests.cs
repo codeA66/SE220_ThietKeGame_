@@ -191,7 +191,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             var mainMenuSaved = BindOverlayCanvasesToCamera(mainMenuCam);
             try
             {
-                yield return null;
+                yield return WaitForActiveRootCanvasGroupsOpaque(1.2f);
                 string shot01 = Path.Combine(wave1Dir, "01_mainmenu_16x9.png");
                 RenderPlayModeFrameToPng(mainMenuCam, shot01, CaptureWidth, CaptureHeight);
                 AssertValidCapturedPng(shot01);
@@ -200,7 +200,7 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 Assert.IsNotNull(settingsBtn, "[Wave1/MainMenu] Settings button not found by name or label.");
                 settingsBtn.onClick.Invoke();
                 yield return null;
-                yield return null;
+                yield return WaitForActiveRootCanvasGroupsOpaque(0.6f);
 
                 BindAdditionalOverlayCanvases(mainMenuCam, mainMenuSaved);
                 AssertZeroBannedFonts("MainMenu/Settings");
@@ -569,19 +569,60 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
         private static GameObject RevealDefeatScreenForCapture(DefeatScreen defeatScreen)
         {
             FieldInfo panelField = typeof(DefeatScreen).GetField("_panel", BindingFlags.Instance | BindingFlags.NonPublic);
-            MethodInfo revealPanel = typeof(DefeatScreen).GetMethod(
+            MethodInfo revealPanel3 = typeof(DefeatScreen).GetMethod(
                 "RevealPanel",
                 BindingFlags.Instance | BindingFlags.NonPublic,
                 binder: null,
-                types: new[] { typeof(string), typeof(string) },
+                types: new[] { typeof(string), typeof(string), typeof(bool) },
                 modifiers: null);
+            MethodInfo revealPanel2 = revealPanel3 == null
+                ? typeof(DefeatScreen).GetMethod(
+                    "RevealPanel",
+                    BindingFlags.Instance | BindingFlags.NonPublic,
+                    binder: null,
+                    types: new[] { typeof(string), typeof(string) },
+                    modifiers: null)
+                : null;
 
-            if (revealPanel != null)
-                revealPanel.Invoke(defeatScreen, new object[] { DefeatScreen.DefeatHeadingText, DefeatScreen.DefeatDescriptionText });
+            if (revealPanel3 != null)
+                revealPanel3.Invoke(defeatScreen, new object[] { DefeatScreen.DefeatHeadingText, DefeatScreen.DefeatDescriptionText, false });
+            else if (revealPanel2 != null)
+                revealPanel2.Invoke(defeatScreen, new object[] { DefeatScreen.DefeatHeadingText, DefeatScreen.DefeatDescriptionText });
             else if (panelField?.GetValue(defeatScreen) is GameObject fallbackPanel)
                 fallbackPanel.SetActive(true);
 
             return panelField?.GetValue(defeatScreen) as GameObject;
+        }
+
+        private static IEnumerator WaitForActiveRootCanvasGroupsOpaque(float maxWaitSeconds)
+        {
+            yield return null;
+            float deadline = Time.realtimeSinceStartup + maxWaitSeconds;
+            while (Time.realtimeSinceStartup < deadline)
+            {
+                bool anyFading = false;
+                CanvasGroup[] groups = UnityEngine.Object.FindObjectsByType<CanvasGroup>(FindObjectsInactive.Exclude);
+                for (int i = 0; i < groups.Length; i++)
+                {
+                    CanvasGroup cg = groups[i];
+                    if (cg == null || !cg.gameObject.activeInHierarchy)
+                        continue;
+
+                    bool isRootOrTopPanel = cg.GetComponent<Canvas>() != null ||
+                                            cg.transform.parent == null ||
+                                            cg.transform.parent.GetComponent<Canvas>() != null;
+                    if (isRootOrTopPanel && cg.alpha < 0.99f)
+                    {
+                        anyFading = true;
+                        break;
+                    }
+                }
+
+                if (!anyFading)
+                    yield break;
+
+                yield return null;
+            }
         }
 
         private static IEnumerator WaitForPanelOpaque(GameObject panelRoot, float maxWaitSeconds)
