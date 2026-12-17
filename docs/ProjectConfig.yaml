@@ -1,15 +1,15 @@
-# ProjectConfig — SE220 Dead Cells-like
-# The AI's primary context snapshot for this project. Created via /uw-cmd-setup-project.
+# ProjectConfig — Bellwell (SE220 Academic Game Design Project)
+# The AI's primary context snapshot for this project. Verified against ProjectSettings/ProjectVersion.txt & Packages/manifest.json.
 
-project_name: "SE220_ThietKeGame_"
-genre: "2D roguelite action-platformer (Dead Cells-like)"
-target_platforms: [Windows, WebGL]
+project_name: "Bellwell (SE220_ThietKeGame_)"
+genre: "2D roguelite action-platformer (Dead Cells-inspired academic study)"
+target_platforms: [Windows]       # StandaloneWindows64 (Direct3D 11) ONLY; WebGL dropped
 
 # Unity
 unity_version: "6000.6.9f1"
-render_pipeline: "URP"            # URP 2D renderer
-scripting_backend: "Mono"         # Mono for fast iteration; switch to IL2CPP for release builds
-ui_system: "UGUI"                 # UGUI (template default, simplest for a course project)
+render_pipeline: "URP"            # URP 2D renderer (Direct3D 11, Linear HDR + ACES)
+scripting_backend: "Mono"         # Mono with ManagedStrippingLevel.Low for Windows x64 academic builds
+ui_system: "UGUI"                 # UGUI (1920x1080 unified reference + VaultA 9-slice Gothic kit)
 folder_strategy: "feature-based"
 networking: "none"
 async_pattern: "Awaitable"
@@ -19,15 +19,21 @@ use_ecs_dots: false
 architecture_pattern: "so-first"
 di_framework: "none"
 
-# Packages (name: version)
+# Packages (name: version — verified against Packages/manifest.json)
 packages:
   com.unity.inputsystem: "1.20.1"
   com.unity.2d.tilemap.extras: "9.0.1"
   com.unity.2d.animation: "16.0.1"
+  com.unity.2d.sprite: "1.0.0"
+  com.unity.2d.tilemap: "1.0.0"
   com.unity.render-pipelines.universal: "17.6.0"
+  com.unity.ugui: "2.6.0"
+  com.unity.test-framework: "1.8.0"
 
-# Third-Party
-third_party: []
+# Third-Party (see THIRD_PARTY_NOTICES.md for SIL OFL 1.1 fonts & SE220 academic notice)
+third_party:
+  - "Crimson Pro (SIL OFL 1.1)"
+  - "JetBrains Mono (SIL OFL 1.1)"
 
 # Game Feel Middleware
 feel_tools:
@@ -42,7 +48,7 @@ visual_plugins:
 
 # MCP Integrations
 mcp:
-  unity_mcp: true       # Unity AI Assistant relay (com.unity.ai.assistant)
+  unity_mcp: true       # Unity AI Assistant relay (com.unity.ai.assistant 2.20.0-pre.2)
   github_mcp: false
   linear_mcp: false
   notion_mcp: false
@@ -53,9 +59,9 @@ documentation: "Markdown"
 ai_mode: "guided"
 prompt_logging: false
 
-# Assets
-# Assets/_ThirdParty/DeadCells/ holds extracted Dead Cells sprites/audio (© Motion Twin).
-# It is git-ignored and used for study/prototype only.
+# Assets & Compliance
+# Strictly non-commercial SE220 university coursework; see THIRD_PARTY_NOTICES.md and design/assets/asset-manifest.md.
+# Assets/_ThirdParty/DeadCells/ is git-ignored and used for local academic study only.
 
 rule_overrides:
   allow_ugui: true
