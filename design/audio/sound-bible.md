@@ -1,13 +1,13 @@
-# Sound Bible: SE220_ThietKeGame_
+# Sound Bible: Bellwell (`SE220_ThietKeGame_`)
 
-> **AGS v4.0 Audio Specification** · **Engine:** Unity `6000.6.9f1` (Native `AudioMixer` + `DeadCells.Core.Audio`) · **Genre:** `roguelike-arpg` (2D Gothic Action-Platformer) · **Target Platforms:** `Windows (Standalone)`, `WebGL` · **Style Bible Anchor:** [style-bible.yaml](../art/style-bible.yaml) (`audio.*`, lines 55–63)
+> **AGS v4.0 Audio Specification** · **Title:** **Bellwell** (`SE220_ThietKeGame_`) · **Engine:** Unity `6000.6.9f1` (Native `AudioMixer` + `DeadCells.Core.Audio`) · **Genre:** `roguelike-arpg` (2D Gothic Action-Platformer) · **Target Platforms:** `Windows (Standalone)`, `WebGL` · **Style Bible Anchor:** [style-bible.yaml](../art/style-bible.yaml) (`audio.*`, lines 60–68)
 
 ---
 
 ## 1. Audio Vision
 
 ### Sonic Identity
-`SE220_ThietKeGame_` sounds like cold gothic stonework under pressure: razor-crisp steel slashes, percussive parry rings, and damp subterranean resonance cut sharply against an ominous, dark-fantasy orchestral-synth score. Combat cues sit decisively in front of the mix so players read lethal enemy windups and hit confirmations within a single frame, while ambient room beds breathe quietly in the low-mid background without masking footsteps or boss telegraphs.
+**Bellwell** (`SE220_ThietKeGame_`) sounds like cold gothic stonework under pressure: razor-crisp steel slashes, percussive parry rings, bronze bellwell tolls, and damp subterranean resonance cut sharply against an ominous, dark-fantasy baroque-industrial orchestral-synth score. Combat cues sit decisively in front of the mix so players read lethal enemy windups and hit confirmations within a single frame, while ambient room beds breathe quietly in the low-mid background without masking footsteps or boss telegraphs.
 
 ### Audio Pillars
 1. **Frame-Accurate Combat Clarity**: Every player swing, parry, dodge, arrow release, and enemy telegraph resolves within `<= 25 ms` onset (`leading_silence_ms <= 25 ms`, preloaded `< 2s` SFX) and cuts cleanly through music via strict priority tiers and bus headroom.
@@ -38,10 +38,11 @@
 ### Adaptive Music System
 | Game State | Music / Bed Behavior | Transition Rule |
 | :--- | :--- | :--- |
-| **Stage 1 — NhaGiamGiengChuong (Exploration)** | Subtle dungeon ambient drone (`CombatAudioHub` procedural bed at `0.18` gain); `VaultA` sanctuary crossfades into bespoke `RoomAmbient_VaultA.wav` (`Ambience` bus) while suppressing procedural drone via `CombatAudioHub.SetProceduralAmbientEnabled(false)` / `FadeAmbient(0f, 0.5f)`. | Smooth `0.5s` unscaled crossfade on chamber entry/exit. |
-| **Stage 2 — Main_Level (Traversal & Skirmish)** | Dungeon ambient bed (`Ambience` bus) supporting foreground combat SFX; future biome BGM track routes strictly to `Music` bus (`-16 LUFS`). | `1.5s` crossfade between exploration and high-tension states. |
-| **Stage 3 — DeathArena (Pre-Boss Entrance)** | Bespoke `death_arena_amb.ogg` (`Ambience` bus, `-30.0 LUFS` measured atmospheric bed); procedural drone suppressed so zero double-bed mud occurs. | Ducks cleanly as boss intro cue (`rtc_death_intro.wav`) enters. |
-| **Stage 3 — DeathArena (Boss Active Combat)** | Horizontal transition from `DeathArena_intro.ogg` (`8.28s`, `-22.7 LUFS` swell) into seamless `DeathArena_loop.ogg` (`182.07s`, `-16.1 LUFS`, `-2.6 dBTP`) scheduled on the hardware DSP clock (`AudioSettings.dspTime`). | Sample-accurate `PlayScheduled(dspStart + (double)introClip.samples / introClip.frequency)` — never frame-polled `Update()` float drift. |
+| **Title Screen — `MainMenu`** | `BiomeAudioDirector` streams `Music/mus_mainmenu_bellwell_loop.ogg` (`26.667s`, `72 BPM 4/4` D minor bronze bellwell motif + low dark cello + cathedral organ pad, `-16.50 LUFS`, `-4.5 dBTP`, playback gain `0.42`, `Music` bus). | Smooth `1.2s` unscaled fade-in on scene load; stops cleanly on transition. |
+| **Stage 1 — `NhaGiamGiengChuong` (Exploration & VaultA Sanctuary)** | `BiomeAudioDirector` streams `Music/mus_prison_explore_loop.ogg` (`32.000s`, `90 BPM 4/4` D minor baroque-industrial cello ostinato + harpsichord lead + muted chain percussion + dark pad, `-16.00 LUFS`, `-4.7 dBTP`, playback gain `0.38`, `Music` bus) layered over subtle dungeon drone (`CombatAudioHub` procedural bed at `0.18` gain). Entering `VaultA` sanctuary ducks `BiomeMusicSource` smoothly to `0.0` over `0.5s` unscaled time whenever `!CombatAudioHub.IsProceduralAmbientEnabled` or `CombatAudioHub.AmbientMultiplier < 0.05` while VaultA plays its bespoke `music_vaulta_sanctuary_*` + `RoomAmbient_VaultA.wav` sanctuary score. | Smooth `0.5s` unscaled duck/restore on VaultA sanctuary entry/exit; `1.2s` unscaled entry fade on scene load. |
+| **Stage 2 — `Main_Level` (Gothic Cathedral Traversal & Skirmish)** | `BiomeAudioDirector` streams `Music/mus_gothic_cathedral_loop.ogg` (`30.000s`, `96 BPM 4/4` C# minor gothic pipe organ + bowed contrabass ostinato + solemn brass swells + liturgical chimes, `-16.00 LUFS`, `-4.2 dBTP`, playback gain `0.40`, `Music` bus) paired with `Music/amb_gothic_cathedral_loop.ogg` (`18.000s`, cold gothic cathedral air + resonant stone wind + muted brazier crackle, `-22.50 LUFS`, `-10.6 dBTP`, playback gain `0.32`, `Ambience` bus). Suppresses `CombatAudioHub` procedural drone while active and restores `SetProceduralAmbientEnabled(true)` cleanly on exit/`OnDestroy`. | Smooth `1.2s` unscaled crossfade on scene activation; guaranteed procedural ambient restoration on teardown. |
+| **Stage 3 — `DeathArena` (Pre-Boss Entrance)** | **Strict `BiomeAudioDirector` no-op** (`IsDeathArenaScene`). Bespoke `death_arena_amb.ogg` (`Ambience` bus, `-30.0 LUFS` measured atmospheric bed); procedural drone managed strictly by BossDeath encounter controller so zero double-bed mud occurs. | Ducks cleanly as boss intro cue (`rtc_death_intro.wav`) enters. |
+| **Stage 3 — `DeathArena` (Boss Active Combat)** | Horizontal transition from `DeathArena_intro.ogg` (`8.28s`, `-22.7 LUFS` swell) into seamless `DeathArena_loop.ogg` (`182.07s`, `-16.1 LUFS`, `-2.6 dBTP`) scheduled on the hardware DSP clock (`AudioSettings.dspTime`). | Sample-accurate `PlayScheduled(dspStart + (double)introClip.samples / introClip.frequency)` — never frame-polled `Update()` float drift. |
 | **Boss Defeat / Victory Cutscene** | Boss combat music fades out cleanly (`0.5s–0.8s`) as defeat begins; `rtc_death_die1/2.wav` and `jingle_boss_win.wav` play unobstructed without hard-cutting mid-beat. | Fade-out before defeat cues; return to quiet ambience post-modal. |
 | **Pause Menu (`PauseMenuController`)** | `AudioSettingsService.SetPauseDucked(true)` attenuates `Music` (`-12 dB`, `0.25x`), `Ambience` (`-14 dB`, `0.20x`), `VO` (`-12 dB`), and pauses/mutes `SFX_Gameplay` while keeping `SFX_UI` at `0 dB` (`UiConfirm` / `UiCancel`). | Immediate state transition on pause open/resume + guaranteed `OnDestroy` restore. |
 
@@ -70,11 +71,11 @@ Master  [MasterVol | Ceiling: -1.0 dBTP]
 | Bus Group | Exposed Mixer Parameter | PlayerPrefs Key | Target Loudness / Peak | Pause Attenuation | Content Routed |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `Master` | `MasterVol` | `Audio.MasterVolume` | `-1.0 dBTP` ceiling | `0 dB` (global mute overrides all) | Sum of all 5 child buses |
-| `Music` | `MusicVol` | `Audio.MusicVolume` | `-16.0 LUFS` integrated | `-12.0 dB` (`0.25x` linear) | `MusicIntroSource`, `MusicLoopSource`, future stage BGM |
-| `SFX_Gameplay` | `SfxVol` | `Audio.SfxVolume` | `-3.0 dBFS` short peak | Paused / `-80 dB` (`0.0x`) | `CombatAudioHub` gameplay pool, Boss/Enemy/Trap/Door/Pickup `AudioSource`s, and `DeathBossController.HitImpactSfxSource` |
+| `Music` | `MusicVol` | `Audio.MusicVolume` | `-16.0 LUFS` integrated | `-12.0 dB` (`0.25x` linear) | `BiomeAudioDirector.BiomeMusicSource` (`MainMenu`, `NhaGiamGiengChuong`, `Main_Level`), `VaultA` sanctuary score, `DeathArena` `MusicIntroSource` / `MusicLoopSource` |
+| `SFX_Gameplay` | `SfxVol` | `Audio.SfxVolume` | `-3.0 dBFS` short peak | Paused / `-80 dB` (`0.0x`) | `CombatAudioHub` gameplay pool, `EnemyAudioFeedback` (`CombatFeedbackBus` enemy telegraphs/attacks/deaths, crit chime, rally heal), Boss/Enemy/Trap/Door/Pickup `AudioSource`s, and `DeathBossController.HitImpactSfxSource` |
 | `SFX_UI` | `UiVol` | `Audio.UiVolume` | `-6.0 dBFS` hover / `-3.0 dBFS` confirm | `0 dB` (`1.0x`, always responsive) | `UiHover`, `UiConfirm`, `UiCancel`, `Scroll cinematic` UI reveals |
 | `VO` | `VoVol` | `Audio.VoVolume` | `-16.0 LUFS` integrated | `-12.0 dB` (`0.25x` linear) | Boss dialogue/screams/narration barks (reserved bus) |
-| `Ambience` | `AmbienceVol` | `Audio.AmbienceVolume` | `-22.0 LUFS` integrated | `-14.0 dB` (`0.20x` linear) | `CombatAudioHub` AmbientLoop, `ArenaAmbienceSource`, `VaultA_ChamberAudio` |
+| `Ambience` | `AmbienceVol` | `Audio.AmbienceVolume` | `-22.0 LUFS` integrated | `-14.0 dB` (`0.20x` linear) | `CombatAudioHub` AmbientLoop, `BiomeAudioDirector.BiomeAmbienceSource` (`Main_Level` cathedral bed), `ArenaAmbienceSource`, `VaultA_ChamberAudio` |
 
 ### Logarithmic Volume Math & Runtime Binding
 - All UI volume sliders (`linear` in `[0.0, 1.0]`) convert via:
@@ -106,18 +107,22 @@ When all `8` pooled voices are simultaneously active, `CombatAudioHub.AcquireVoi
 | **Normal** | `1` | Steals `Low` or oldest `Normal` | `BowDraw`, `ArrowHit`, `Jump`, `AirJump`, `Roll`, `WallJump`, `ChestHeal`, `SwitchDoorOpen`, `TeleportWarp`, `GrenadeBounce`, Enemy Hit, Gold Pickup |
 | **Low** | `0` | Stolen first (quietest/oldest) | `Land`, `FootstepStone`, `UiHover`, Debris / Environmental Folleys |
 
-### Silent-Action Verb Coverage Audit
+### Silent-Action Verb Coverage Audit (**100% Wired — Wave 3 Complete**)
 | Gameplay / UI Verb | Wired Trigger / Audio Event | Status |
 | :--- | :--- | :--- |
 | Player Melee (`SwordSlash1/2/3`) | `CombatAudioHub.Play(SfxId.SwordSlash*)` | Wired |
 | Player Bow (`BowDraw`, `BowRelease`, `ArrowHit`) | `CombatAudioHub.Play(SfxId.Bow*)` / `ArrowHit` | Wired |
 | Player Movement (`Jump`, `AirJump`, `WallJump`, `Land`, `Roll`, `StompImpact`) | `CombatAudioHub.Play(SfxId.*)` | Wired |
-| Player Footsteps (`FootstepStone`) | `SfxId.FootstepStone` synthesized & prewarmed in `ProceduralSfxLibrary` | Available for locomotion hook |
-| Player Damage / Defense (`PlayerHurt`, `PlayerDeath`, `ShieldClang`, `PerfectDodge`) | `CombatAudioHub.Play(SfxId.*)` (`Critical` priority) | Wired |
-| Enemy Hit & Fatal Defeat | `EnemyImpactFeedback` -> `CombatAudioHub.PlayClip` (`hit_blood.wav` / `hit_blood_stack.wav`) | Wired (guarded) |
+| Player Footsteps (`FootstepStone`) | `SfxId.FootstepStone` (`AudioPriority.Low`, prewarmed in `ProceduralSfxLibrary`; Wave 3 locomotion cadence hook via `CombatAudioHub.Play(SfxId.FootstepStone)`) | Wired |
+| Player Damage / Defense (`PlayerHurt`, `PlayerDeath`, `ShieldClang`, `PerfectDodge`, `FlaskDrink`) | `CombatAudioHub.Play(SfxId.*)` (`Critical` priority + HDR music micro-duck) | Wired |
+| Player Critical Hit & Rally Heal | `CombatFeedbackBus.PlayerCritLanded` / `PlayerRallyHealed` -> `EnemyAudioFeedback` -> `CombatAudioHub.PlayClip` (`sfx_combat_crit_chime_01.wav`, `sfx_combat_rally_heal_01.wav`) + Vietnamese captions (`"[Đòn chí mạng]"`, `"[Hồi máu phản công]"`) | Wired |
+| Enemy Telegraphs (All 5 Archetypes) | `CombatFeedbackBus.EnemyTelegraphTriggered` -> `EnemyAudioFeedback` -> `CombatAudioHub.PlayClip` (`sfx_enemy_telegraph_01.wav`, `Critical` priority, archetype pitch offset, world pan, caption `"[Địch chuẩn bị tấn công]"`) | Wired |
+| Enemy Attacks (`Zombie` claw/lunge, `Rat` pounce, `Shield` dash, `Archer` shoot, `Grenadier` throw) | `CombatFeedbackBus.EnemyAttackExecuted` -> `EnemyAudioFeedback` -> `CombatAudioHub.PlayClip` (`sfx_enemy_*_01.wav`, `High` priority, world pan) | Wired |
+| Enemy Hit & Fatal Defeat | `EnemyImpactFeedback` (`hit_blood.wav` / `hit_blood_stack.wav`) + `CombatFeedbackBus.EnemyDefeated` -> `EnemyAudioFeedback` (`sfx_enemy_death_01.wav`, `High` priority, caption `"[Hạ gục kẻ địch]"`) | Wired (guarded) |
 | Item / Gold / Weapon Pickup | `ItemPickupFeedback` -> `CombatAudioHub.PlayClip` (`gold_1.wav` / `pick_weapon.wav`) | Wired (guarded) |
 | World Interactables (`ChestHeal`, `SwitchDoorOpen`, `TeleportWarp`, `Scroll`) | `CombatAudioHub.Play` + `ScrollPickupPresentation` (`SFX_UI`) | Wired |
-| Pause / Menu UI (`UiConfirm`, `UiCancel`, `UiHover`) | `PauseMenuController` -> `CombatAudioHub.Play(SfxId.UiConfirm / UiCancel)`; `UiHover` ready | Wired |
+| Pause / Menu UI (`UiConfirm`, `UiCancel`, `UiHover`) | `PauseMenuController` / `MainMenu` -> `CombatAudioHub.Play(SfxId.UiConfirm / UiCancel / UiHover)` | Wired |
+| Biome BGM & Ambience (`MainMenu`, `NhaGiamGiengChuong`, `Main_Level`) | `BiomeAudioDirector` -> `mus_mainmenu_bellwell_loop.ogg`, `mus_prison_explore_loop.ogg` (VaultA-ducking), `mus_gothic_cathedral_loop.ogg` + `amb_gothic_cathedral_loop.ogg` (strict `DeathArena` no-op) | Wired |
 | Boss Death Telegraphs, Cuts, Hit Impacts & Cinematics | `BossDeath` `AudioSource`s (including `DeathBossController.HitImpactSfxSource` -> `MasterAudioMixer` `SFX_Gameplay`) wired to `SFX_Gameplay` / `Music` / `Ambience` via `AudioMixerAndMasteringBuilder` & runtime mixer binding | Wired |
 
 ---
@@ -134,13 +139,14 @@ When all `8` pooled voices are simultaneously active, `CombatAudioHub.AcquireVoi
 | **Procedural Core SFX** | `< 0.4s` (`ProceduralSfxLibrary`) | Deterministic mono PCM synthesized & prewarmed via `PrewarmAll()`; static cache cleared on `SubsystemRegistration` | Non-silent, zero NaN/Inf, `< 0.95` linear (`<= 0.68` on new UI/footstep clips) | Runtime `AudioClip`, `22050 Hz` mono |
 
 ### Unity `AudioImporter` Streaming vs Memory Policy (Standalone vs WebGL)
-Configured idempotently by `Assets/_Project/Tools/Editor/AudioMixerAndMasteringBuilder.cs`:
+Configured idempotently by `Assets/_Project/Tools/Editor/AudioMixerAndMasteringBuilder.cs` (`RunAllFromCli()` for full project, or `RunWave3NonBossDeathAudioFromCli()` for non-BossDeath assets without opening `DeathArena.unity` or touching BossDeath prefabs):
 
 | Asset Group | Standalone (Windows) | WebGL | `loadInBackground` | Rationale |
 | :--- | :--- | :--- | :---: | :--- |
+| **Wave 3 Enemy & Combat Feedback SFX (`Assets/_Project/Audio/Resources/Enemies/*.wav`, 10 files)** | `DecompressOnLoad` (`PCM`), `preloadAudioData = true` | `DecompressOnLoad` (`ADPCM`), `preloadAudioData = true` | `false` | Zero frame-1 decode latency on telegraphs, enemy attacks, crits, and rally heals |
 | **Short Latency-Critical SFX (`< 2s`, `ReferenceFeedback/*.wav`, short Boss SFX, `sfx_vaulta_*.wav`)** | `DecompressOnLoad` (ADPCM / PCM), `preloadAudioData = true` | `DecompressOnLoad` / `CompressedInMemory`, `preloadAudioData = true` | `false` | Zero first-hit decode latency in combat (never `Streaming`) |
 | **Medium Cues & Non-Streaming Boss SFX (`2s–12s`: Boss ability/cinematic WAVs incl. `LoopChain.wav`, `soulUltimate_release.wav`, `rtc_death_intro.wav`, `rtc_death_die2.wav`, `DeathArena_intro.ogg`, and mono 3D `amb_vaulta_candle_crackle_loop.ogg`)** | `CompressedInMemory` (Vorbis `0.75`), `preloadAudioData = true` | `CompressedInMemory` (Vorbis `0.75`), `preloadAudioData = true` | `false` | Keeps RAM low without disk-seek stalls on combat/cutscene SFX |
-| **Long Music & Ambience Streams (strictly 6 files: `DeathArena_loop.ogg`, `death_arena_amb.ogg`, `RoomAmbient_VaultA.wav`, `amb_vaulta_cathedral_loop.ogg`, `music_vaulta_sanctuary_intro.ogg`, `music_vaulta_sanctuary_loop.ogg`)** | **`Streaming`** (Vorbis `0.7`), `preloadAudioData = true` | **`CompressedInMemory`** (Vorbis `0.7`), `preloadAudioData = true` | `true` | Standalone `Streaming` applies strictly to these 6 long music/ambience streams (not short/medium Boss SFX), preventing sync hitches on Windows while avoiding WebAudio streaming issues on WebGL |
+| **Long Music & Ambience Streams (Wave 3 `Assets/_Project/Audio/Resources/Music/*.ogg` [4 files] + `DeathArena_loop.ogg`, `death_arena_amb.ogg`, `RoomAmbient_VaultA.wav`, `amb_vaulta_cathedral_loop.ogg`, `music_vaulta_sanctuary_intro.ogg`, `music_vaulta_sanctuary_loop.ogg`)** | **`Streaming`** (Vorbis `0.7`), `preloadAudioData = true` | **`CompressedInMemory`** (Vorbis `0.7`), `preloadAudioData = true` | `true` | Disk streaming on Standalone prevents sync hitches and caps RAM, while WebGL `CompressedInMemory` avoids WebAudio streaming stalls |
 
 ### WebGL Autoplay Policy Unlock
 Browsers suspend WebAudio `AudioContext` until the first user gesture. `CombatAudioHub.Update()` monitors the first key, mouse click, or touch via zero-dependency `Unity.InputSystem` reflection (with `#if ENABLE_LEGACY_INPUT_MANAGER` fallback) and invokes `AudioSettingsService.NotifyUserGesture()`, which reapplies mixer parameters and cleanly resumes any suspended looping ambient `AudioSource`.
@@ -179,7 +185,32 @@ All newly authored audio assets MUST follow 4-segment snake_case naming:
 | `Assets/_Project/Features/NhaGiamGiengChuong/Audio/sfx_vaulta_*.wav` (5 files: `secret_reveal_01`, `passage_enter_01`, `passage_exit_01`, `inscription_open_01`, `inscription_close_01`) | `SFX_Gameplay` / `SFX_UI` | `44100 Hz` | Peaks `-6.2` to `-3.2 dBFS` (`0` > `-3.0 dBFS`); `DecompressOnLoad` PCM (`preloadAudioData=true`; playback gains `0.50–0.62`) | `project-authored` (DMCA-safe; `VaultA_SfxAudio` -> `SFX_Gameplay`, `VaultA_UiAudio` -> `SFX_UI`) |
 | `Assets/_Project/Audio/ReferenceFeedback/*.wav` (6 files) | `SFX_Gameplay` / `SFX_UI` | `44100 Hz` | Peaks `-12.77` to `-3.19 dBFS` (`0` > `-3.0 dBFS`) | `prototype-reference` (study/academic; mastered via `MasterAudioAssets.ps1`) |
 | `Assets/_Project/Features/BossDeath/Audio/*.wav` (23 files) | `SFX_Gameplay` / `VO` | `44100 Hz` | Peaks `-11.13` to `-3.16 dBFS` (`0` > `-3.0 dBFS`) | `prototype-reference` (study/academic; mastered via `MasterAudioAssets.ps1`) |
-| `DeadCells.Core.Audio.ProceduralSfxLibrary` (25 `SfxId` + `Ambient_DungeonDrone`) | `SFX_Gameplay` / `SFX_UI` / `Ambience` | `22050 Hz` | Non-silent mono deterministic PCM, seamless 4s loop | `human-authored-procedural` (100% original DSP C#) |
+| `DeadCells.Core.Audio.ProceduralSfxLibrary` (26 `SfxId` + `Ambient_DungeonDrone`) | `SFX_Gameplay` / `SFX_UI` / `Ambience` | `22050 Hz` | Non-silent mono deterministic PCM, seamless 4s loop | `human-authored-procedural` (100% original DSP C#) |
+
+### Wave 3 Studio Audio Polish Asset Telemetry (`tools/GenerateWave3AudioAssets.py`, seed `42`)
+> **Per-File Gate Verdict (`ags media check audio <file> --no-receipt`):** **`14/14 PASS`, `0 FAIL`, `0 WARN`** · **Provenance:** 100% original DMCA-safe dark gothic baroque-industrial synthesis (`tools/GenerateWave3AudioAssets.py`, pure Python stdlib + `ffmpeg`) · **Sample Rate:** `14/14` at `44100 Hz`
+
+#### Wave 3 Short Combat SFX (`44100 Hz`, Mono 16-bit PCM WAV, `60 Hz` HPF, 4-Zone Layered)
+| Asset Path | Bus | Duration | Peak (`dBFS`) | RMS (`dBFS`) | Leading Silence | Loop Seam | `ags media check` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `Assets/_Project/Audio/Resources/Enemies/sfx_enemy_telegraph_01.wav` | `SFX_Gameplay` (`Critical`) | `320.0 ms` | `-3.50 dBFS` | `-18.19 dBFS` | `0.11 ms` | `0.0000` | `PASS` (`0 WARN`) |
+| `Assets/_Project/Audio/Resources/Enemies/sfx_enemy_zombie_claw_01.wav` | `SFX_Gameplay` (`High`) | `280.0 ms` | `-3.80 dBFS` | `-22.18 dBFS` | `0.11 ms` | `0.0000` | `PASS` (`0 WARN`) |
+| `Assets/_Project/Audio/Resources/Enemies/sfx_enemy_zombie_lunge_01.wav` | `SFX_Gameplay` (`High`) | `380.0 ms` | `-3.80 dBFS` | `-16.46 dBFS` | `0.11 ms` | `0.0000` | `PASS` (`0 WARN`) |
+| `Assets/_Project/Audio/Resources/Enemies/sfx_enemy_rat_pounce_01.wav` | `SFX_Gameplay` (`High`) | `240.0 ms` | `-4.20 dBFS` | `-18.09 dBFS` | `0.09 ms` | `0.0000` | `PASS` (`0 WARN`) |
+| `Assets/_Project/Audio/Resources/Enemies/sfx_enemy_shield_dash_01.wav` | `SFX_Gameplay` (`High`) | `420.0 ms` | `-3.60 dBFS` | `-18.79 dBFS` | `0.23 ms` | `0.0000` | `PASS` (`0 WARN`) |
+| `Assets/_Project/Audio/Resources/Enemies/sfx_enemy_archer_shoot_01.wav` | `SFX_Gameplay` (`High`) | `280.0 ms` | `-4.00 dBFS` | `-19.78 dBFS` | `0.11 ms` | `0.0000` | `PASS` (`0 WARN`) |
+| `Assets/_Project/Audio/Resources/Enemies/sfx_enemy_grenadier_throw_01.wav` | `SFX_Gameplay` (`High`) | `340.0 ms` | `-4.00 dBFS` | `-18.44 dBFS` | `0.09 ms` | `0.0000` | `PASS` (`0 WARN`) |
+| `Assets/_Project/Audio/Resources/Enemies/sfx_enemy_death_01.wav` | `SFX_Gameplay` (`High`) | `460.0 ms` | `-3.60 dBFS` | `-19.52 dBFS` | `0.11 ms` | `0.0000` | `PASS` (`0 WARN`) |
+| `Assets/_Project/Audio/Resources/Enemies/sfx_combat_crit_chime_01.wav` | `SFX_Gameplay` (`High`) | `420.0 ms` | `-3.40 dBFS` | `-21.56 dBFS` | `0.11 ms` | `0.0000` | `PASS` (`0 WARN`) |
+| `Assets/_Project/Audio/Resources/Enemies/sfx_combat_rally_heal_01.wav` | `SFX_Gameplay` (`Normal`) | `360.0 ms` | `-4.40 dBFS` | `-17.89 dBFS` | `0.11 ms` | `0.0000` | `PASS` (`0 WARN`) |
+
+#### Wave 3 Seamless Gothic Music & Ambience Loops (`44100 Hz`, Stereo OGG Vorbis `-q:a 6`, EBU R128 Calibrated)
+| Asset Path | Bus | Duration / Tempo | Integrated (`LUFS`) | True Peak (`dBTP`) | Decoded Peak (`dBFS`) | Decoded Loop Seam | `ags media check` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `Assets/_Project/Audio/Resources/Music/mus_mainmenu_bellwell_loop.ogg` | `Music` | `26.667 s` (`72 BPM`, 8 bars 4/4, D minor) | `-16.50 LUFS` | `-4.50 dBTP` | `-4.54 dBFS` | `0.00525` | `PASS` (`0 WARN`) |
+| `Assets/_Project/Audio/Resources/Music/mus_prison_explore_loop.ogg` | `Music` | `32.000 s` (`90 BPM`, 12 bars 4/4, D minor) | `-16.00 LUFS` | `-4.70 dBTP` | `-4.74 dBFS` | `0.00241` | `PASS` (`0 WARN`) |
+| `Assets/_Project/Audio/Resources/Music/mus_gothic_cathedral_loop.ogg` | `Music` | `30.000 s` (`96 BPM`, 12 bars 4/4, C# minor) | `-16.00 LUFS` | `-4.20 dBTP` | `-4.22 dBFS` | `0.00510` | `PASS` (`0 WARN`) |
+| `Assets/_Project/Audio/Resources/Music/amb_gothic_cathedral_loop.ogg` | `Ambience` | `18.000 s` (3-layer stone air + arch wind + brazier) | `-22.50 LUFS` | `-10.60 dBTP` | `-10.58 dBFS` | `0.00198` | `PASS` (`0 WARN`) |
 
 ---
 
