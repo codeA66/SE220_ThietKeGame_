@@ -59,10 +59,24 @@ namespace DeadCells.HUD
 
         private void OnSlotUpdated(PlayerWeaponSlot slot)
         {
-            _swordSlot.Render(_weapons.Owns(PlayerWeaponSlot.Sword), _weapons.Equipped == PlayerWeaponSlot.Sword);
-            _swordSlot.SetIconTint(_weapons.SwordVariant == MeleeVariant.Impact ? ImpactSwordTint : null);
-            _bowSlot.Render(_weapons.Owns(PlayerWeaponSlot.Bow), _weapons.Equipped == PlayerWeaponSlot.Bow);
-            _bowSlot.SetIconTint(_weapons.BowVariant == RangedVariant.Shortstring ? ShortstringBowTint : null);
+            bool ownsSword = _weapons.Owns(PlayerWeaponSlot.Sword);
+            bool impactSword = ownsSword && _weapons.SwordVariant == MeleeVariant.Impact;
+            _swordSlot.Render(ownsSword, _weapons.Equipped == PlayerWeaponSlot.Sword);
+            _swordSlot.SetIconTint(impactSword ? ImpactSwordTint : null);
+            _swordSlot.SetWeaponDetails(
+                impactSword ? "Trọng Kiếm" : "Kiếm",
+                impactSword ? "[NẶNG]" : string.Empty,
+                impactSword ? ImpactSwordTint : GothicUiChrome.BrightGold);
+
+            bool ownsBow = _weapons.Owns(PlayerWeaponSlot.Bow);
+            bool shortstringBow = ownsBow && _weapons.BowVariant == RangedVariant.Shortstring;
+            _bowSlot.Render(ownsBow, _weapons.Equipped == PlayerWeaponSlot.Bow);
+            _bowSlot.SetIconTint(shortstringBow ? ShortstringBowTint : null);
+            _bowSlot.SetWeaponDetails(
+                shortstringBow ? "Đoản Cung" : "Cung",
+                shortstringBow ? "[NHANH]" : string.Empty,
+                shortstringBow ? ShortstringBowTint : GothicUiChrome.BrightGold);
+
             RenderAmmo(_bow.Ammo, _bow.Data.AmmoCapacity);
         }
 
