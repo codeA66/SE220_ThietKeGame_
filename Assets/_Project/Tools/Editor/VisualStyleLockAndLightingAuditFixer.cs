@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using DeadCells.HUD;
+using DeadCells.RunFlow;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -23,6 +25,12 @@ namespace DeadCells.Tools.Editor
         private const string BodyFontPath = "Assets/_Project/Art/Fonts/crimson_pro_regular.ttf";
         private const string MonoFontPath = "Assets/_Project/Art/Fonts/jetbrains_mono_regular.ttf";
         private const string HudFontCatalogPath = "Assets/_Project/Features/HUD/Resources/HudFontCatalog.asset";
+        private const string UiFrame9SlicePath = "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_UiFrame9Slice.png";
+        private const string PlayerHudPrefabPath = "Assets/_Project/Features/HUD/Prefabs/PlayerHUD.prefab";
+        private const string MainMenuScenePath = "Assets/_Project/Scenes/MainMenu.unity";
+        private const string Stage1ScenePath = "Assets/_Project/Scenes/NhaGiamGiengChuong.unity";
+        private const string Stage2ScenePath = "Assets/_Project/Scenes/Main_Level.unity";
+        private const string InputActionsAssetPath = "Assets/_Project/Settings/Input/InputSystem_Actions.inputactions";
         private const string Renderer2DAssetPath = "Assets/Settings/Renderer2D.asset";
         private const string GraphicsSettingsPath = "ProjectSettings/GraphicsSettings.asset";
         private const string PrewarmCollectionPath = "Assets/_Project/Settings/PrewarmShaders.shadervariants";
@@ -507,6 +515,694 @@ namespace DeadCells.Tools.Editor
                 // Ignore pass types or keywords not declared on a specific URP 2D shader.
             }
             return false;
+        }
+
+        [MenuItem("Tools/DeadCells/Wave 1 UI Studio Remediator")]
+        public static void RunWave1UiRemediationFromCli()
+        {
+            Font displayFont = AssetDatabase.LoadAssetAtPath<Font>(DisplayFontPath);
+            Font bodyFont = AssetDatabase.LoadAssetAtPath<Font>(BodyFontPath);
+            Font monoFont = AssetDatabase.LoadAssetAtPath<Font>(MonoFontPath);
+            Sprite frameSprite = AssetDatabase.LoadAssetAtPath<Sprite>(UiFrame9SlicePath);
+
+            if (displayFont == null || bodyFont == null || monoFont == null)
+                throw new InvalidOperationException(
+                    $"[Wave1UiRemediator] Missing curated OFL fonts: display={displayFont != null}, body={bodyFont != null}, mono={monoFont != null}");
+            if (frameSprite == null)
+                throw new InvalidOperationException(
+                    $"[Wave1UiRemediator] Missing shared 9-slice sprite at '{UiFrame9SlicePath}'.");
+
+            Scene activeBefore = SceneManager.GetActiveScene();
+            string restoreScenePath = activeBefore.IsValid() ? activeBefore.path : string.Empty;
+
+            // 1. Bind VaultA_UiFrame9Slice.png into HudFontCatalog.asset (and guarantee curated fonts).
+            bool catalogUpdated = BindHudFontCatalogFrame(displayFont, bodyFont, monoFont, frameSprite);
+
+            // 2. Migrate PlayerHUD.prefab root CanvasScaler to 1920x1080 (ScaleWithScreenSize, match 0.5).
+            bool playerHudMigrated = MigratePlayerHudCanvasScaler(PlayerHudPrefabPath);
+
+            // 3. Remediate MainMenu.unity via MainMenuSceneBuilder.CreateFromCli() reflection or direct fallback.
+            bool mainMenuRemediated = RemediateMainMenuScene();
+
+            // 4. Remediate Stage 1 (NhaGiamGiengChuong.unity) and Stage 2 (Main_Level.unity).
+            //    Strictly excludes DeathArena.unity, Features/BossDeath/**, and WallTapestry_04.png.
+            int eventSystemsFixed = 0;
+            int defeatScreensFixed = 0;
+            int worldCanvasesUpgraded = 0;
+            int fontsFixed = 0;
+
+            RemediateGameplaySceneForWave1(
+                Stage1ScenePath,
+                upgradeLegacyWorldCanvases: true,
+                remediateDefeatScreen: false,
+                frameSprite,
+                displayFont,
+                bodyFont,
+                monoFont,
+                ref eventSystemsFixed,
+                ref defeatScreensFixed,
+                ref worldCanvasesUpgraded,
+                ref fontsFixed);
+
+            RemediateGameplaySceneForWave1(
+                Stage2ScenePath,
+                upgradeLegacyWorldCanvases: false,
+                remediateDefeatScreen: true,
+                frameSprite,
+                displayFont,
+                bodyFont,
+                monoFont,
+                ref eventSystemsFixed,
+                ref defeatScreensFixed,
+                ref worldCanvasesUpgraded,
+                ref fontsFixed);
+
+            // 5. Persist assets & restore previous active scene.
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            if (!string.IsNullOrEmpty(restoreScenePath) && File.Exists(restoreScenePath))
+                EditorSceneManager.OpenScene(restoreScenePath, OpenSceneMode.Single);
+
+            Debug.Log(
+                $"[Wave1UiRemediator] COMPLETE catalogUpdated={catalogUpdated} playerHudMigrated={playerHudMigrated} " +
+                $"mainMenuRemediated={mainMenuRemediated} eventSystemsFixed={eventSystemsFixed} " +
+                $"defeatScreensFixed={defeatScreensFixed} worldCanvasesUpgraded={worldCanvasesUpgraded} fontsFixed={fontsFixed}");
+        }
+
+        private static bool BindHudFontCatalogFrame(Font displayFont, Font bodyFont, Font monoFont, Sprite frameSprite)
+        {
+            var catalog = AssetDatabase.LoadAssetAtPath<HudFontCatalog>(HudFontCatalogPath);
+            if (catalog == null)
+            {
+                Debug.LogWarning($"[Wave1UiRemediator] HudFontCatalog missing at '{HudFontCatalogPath}'.");
+                return false;
+            }
+
+            bool dirty = false;
+            if (catalog.DisplayFont != displayFont || catalog.BodyFont != bodyFont || catalog.MonoFont != monoFont)
+            {
+                catalog.ConfigureFonts(displayFont, bodyFont, monoFont);
+                dirty = true;
+            }
+
+            if (catalog.UiFrame9Slice != frameSprite)
+            {
+                catalog.ConfigureUiFrame9Slice(frameSprite);
+                dirty = true;
+            }
+
+            if (dirty)
+                EditorUtility.SetDirty(catalog);
+
+            return dirty;
+        }
+
+        private static bool MigratePlayerHudCanvasScaler(string prefabPath)
+        {
+            if (!File.Exists(prefabPath))
+            {
+                Debug.LogWarning($"[Wave1UiRemediator] PlayerHUD prefab missing: {prefabPath}");
+                return false;
+            }
+
+            GameObject root = PrefabUtility.LoadPrefabContents(prefabPath);
+            if (root == null)
+                return false;
+
+            bool changed = false;
+            try
+            {
+                CanvasScaler scaler = root.GetComponent<CanvasScaler>() ?? root.GetComponentInChildren<CanvasScaler>(true);
+                if (scaler != null && EnforceUnifiedCanvasScaler(scaler))
+                    changed = true;
+
+                if (changed)
+                    PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            return changed;
+        }
+
+        private static bool EnforceUnifiedCanvasScaler(CanvasScaler scaler)
+        {
+            if (scaler == null)
+                return false;
+
+            bool changed = false;
+            if (scaler.uiScaleMode != CanvasScaler.ScaleMode.ScaleWithScreenSize)
+            {
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                changed = true;
+            }
+
+            Vector2 targetRes = new Vector2(1920f, 1080f);
+            if ((scaler.referenceResolution - targetRes).sqrMagnitude > 0.0001f)
+            {
+                scaler.referenceResolution = targetRes;
+                changed = true;
+            }
+
+            if (Mathf.Abs(scaler.matchWidthOrHeight - 0.5f) > 0.0001f)
+            {
+                scaler.matchWidthOrHeight = 0.5f;
+                changed = true;
+            }
+
+            if (changed)
+                EditorUtility.SetDirty(scaler);
+
+            return changed;
+        }
+
+        private static bool RemediateMainMenuScene()
+        {
+            if (TryInvokeMainMenuSceneBuilderFromCli())
+                return true;
+
+            if (!File.Exists(MainMenuScenePath))
+            {
+                Debug.LogWarning($"[Wave1UiRemediator] MainMenu scene missing: {MainMenuScenePath}");
+                return false;
+            }
+
+            Scene scene = EditorSceneManager.OpenScene(MainMenuScenePath, OpenSceneMode.Single);
+            GameObject[] roots = scene.GetRootGameObjects();
+            bool dirty = false;
+
+            // Ensure Main Camera has an AudioListener so MainMenu UI SFX/audio settings are audible.
+            Camera mainCam = null;
+            for (int i = 0; i < roots.Length && mainCam == null; i++)
+            {
+                if (roots[i] == null)
+                    continue;
+
+                Camera[] cams = roots[i].GetComponentsInChildren<Camera>(true);
+                for (int c = 0; c < cams.Length; c++)
+                {
+                    if (cams[c] != null && (cams[c].CompareTag("MainCamera") || cams[c].gameObject.name == "Main Camera"))
+                    {
+                        mainCam = cams[c];
+                        break;
+                    }
+                }
+            }
+
+            if (mainCam == null)
+            {
+                for (int i = 0; i < roots.Length && mainCam == null; i++)
+                    mainCam = roots[i] != null ? roots[i].GetComponentInChildren<Camera>(true) : null;
+            }
+
+            if (mainCam != null && mainCam.GetComponent<AudioListener>() == null)
+            {
+                mainCam.gameObject.AddComponent<AudioListener>();
+                EditorUtility.SetDirty(mainCam.gameObject);
+                dirty = true;
+            }
+
+            // Ensure EventSystem InputSystemUIInputModule binds InputSystem_Actions.inputactions & deselectOnBackgroundClick = false.
+            UnityEngine.Object inputActionsAsset = AssetDatabase.LoadMainAssetAtPath(InputActionsAssetPath);
+            UnityEngine.Object[] inputSubAssets = inputActionsAsset != null
+                ? AssetDatabase.LoadAllAssetsAtPath(InputActionsAssetPath)
+                : null;
+
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i] == null)
+                    continue;
+
+                MonoBehaviour[] behaviours = roots[i].GetComponentsInChildren<MonoBehaviour>(true);
+                for (int b = 0; b < behaviours.Length; b++)
+                {
+                    MonoBehaviour mb = behaviours[b];
+                    if (mb == null)
+                        continue;
+
+                    string typeName = mb.GetType().FullName ?? mb.GetType().Name;
+                    if (typeName == "UnityEngine.InputSystem.UI.InputSystemUIInputModule" ||
+                        mb.GetType().Name == "InputSystemUIInputModule")
+                    {
+                        if (RemediateInputSystemUiModule(mb, inputActionsAsset, inputSubAssets))
+                            dirty = true;
+                    }
+                    else if (typeName == "DeadCells.MainMenu.MainMenu")
+                    {
+                        var so = new SerializedObject(mb);
+                        SerializedProperty titleProp = so.FindProperty("_title");
+                        if (titleProp != null && !string.Equals(titleProp.stringValue, "BELLWELL", StringComparison.Ordinal))
+                        {
+                            titleProp.stringValue = "BELLWELL";
+                            so.ApplyModifiedPropertiesWithoutUndo();
+                            EditorUtility.SetDirty(mb);
+                            dirty = true;
+                        }
+                    }
+                }
+            }
+
+            if (dirty)
+            {
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
+
+            return dirty;
+        }
+
+        private static bool TryInvokeMainMenuSceneBuilderFromCli()
+        {
+            const string builderTypeName = "DeadCells.MainMenu.Editor.MainMenuSceneBuilder";
+            Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
+            for (int i = 0; i < assemblies.Length; i++)
+            {
+                Type builderType = assemblies[i].GetType(builderTypeName, throwOnError: false);
+                if (builderType == null)
+                    continue;
+
+                MethodInfo method = builderType.GetMethod(
+                    "CreateFromCli",
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static,
+                    binder: null,
+                    types: Type.EmptyTypes,
+                    modifiers: null);
+
+                if (method != null)
+                {
+                    method.Invoke(null, null);
+                    Debug.Log("[Wave1UiRemediator] Invoked DeadCells.MainMenu.Editor.MainMenuSceneBuilder.CreateFromCli().");
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool RemediateInputSystemUiModule(
+            MonoBehaviour uiModule,
+            UnityEngine.Object inputActionsAsset,
+            UnityEngine.Object[] inputSubAssets)
+        {
+            var so = new SerializedObject(uiModule);
+            bool changed = false;
+
+            SerializedProperty deselectProp = so.FindProperty("m_DeselectOnBackgroundClick");
+            if (deselectProp != null && deselectProp.boolValue)
+            {
+                deselectProp.boolValue = false;
+                changed = true;
+            }
+
+            if (inputActionsAsset != null)
+            {
+                SerializedProperty actionsProp = so.FindProperty("m_ActionsAsset");
+                if (actionsProp != null && actionsProp.objectReferenceValue != inputActionsAsset)
+                {
+                    actionsProp.objectReferenceValue = inputActionsAsset;
+                    changed = true;
+
+                    TryBindUiInputActionRef(so, "m_PointAction", inputSubAssets, "UI/Point");
+                    TryBindUiInputActionRef(so, "m_MoveAction", inputSubAssets, "UI/Navigate");
+                    TryBindUiInputActionRef(so, "m_SubmitAction", inputSubAssets, "UI/Submit");
+                    TryBindUiInputActionRef(so, "m_CancelAction", inputSubAssets, "UI/Cancel");
+                    TryBindUiInputActionRef(so, "m_LeftClickAction", inputSubAssets, "UI/Click");
+                    TryBindUiInputActionRef(so, "m_MiddleClickAction", inputSubAssets, "UI/MiddleClick");
+                    TryBindUiInputActionRef(so, "m_RightClickAction", inputSubAssets, "UI/RightClick");
+                    TryBindUiInputActionRef(so, "m_ScrollWheelAction", inputSubAssets, "UI/ScrollWheel");
+                    TryBindUiInputActionRef(so, "m_TrackedDevicePositionAction", inputSubAssets, "UI/TrackedDevicePosition");
+                    TryBindUiInputActionRef(so, "m_TrackedDeviceOrientationAction", inputSubAssets, "UI/TrackedDeviceOrientation");
+                }
+            }
+
+            if (changed)
+            {
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(uiModule);
+            }
+
+            return changed;
+        }
+
+        private static void TryBindUiInputActionRef(
+            SerializedObject so,
+            string propertyName,
+            UnityEngine.Object[] subAssets,
+            string actionSubAssetName)
+        {
+            if (subAssets == null)
+                return;
+
+            SerializedProperty prop = so.FindProperty(propertyName);
+            if (prop == null)
+                return;
+
+            for (int i = 0; i < subAssets.Length; i++)
+            {
+                UnityEngine.Object candidate = subAssets[i];
+                if (candidate != null &&
+                    string.Equals(candidate.name, actionSubAssetName, StringComparison.Ordinal) &&
+                    candidate.GetType().Name == "InputActionReference")
+                {
+                    prop.objectReferenceValue = candidate;
+                    return;
+                }
+            }
+        }
+
+        private static void RemediateGameplaySceneForWave1(
+            string scenePath,
+            bool upgradeLegacyWorldCanvases,
+            bool remediateDefeatScreen,
+            Sprite frameSprite,
+            Font displayFont,
+            Font bodyFont,
+            Font monoFont,
+            ref int eventSystemsFixed,
+            ref int defeatScreensFixed,
+            ref int worldCanvasesUpgraded,
+            ref int fontsFixed)
+        {
+            if (!File.Exists(scenePath))
+            {
+                Debug.LogWarning($"[Wave1UiRemediator] Scene not found, skipping: {scenePath}");
+                return;
+            }
+
+            Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+            GameObject[] roots = scene.GetRootGameObjects();
+            bool dirty = false;
+
+            // 1. Ensure InputSystemUIInputModule disables deselectOnBackgroundClick.
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i] == null)
+                    continue;
+
+                MonoBehaviour[] behaviours = roots[i].GetComponentsInChildren<MonoBehaviour>(true);
+                for (int b = 0; b < behaviours.Length; b++)
+                {
+                    MonoBehaviour mb = behaviours[b];
+                    if (mb == null)
+                        continue;
+
+                    string typeName = mb.GetType().FullName ?? mb.GetType().Name;
+                    if (typeName == "UnityEngine.InputSystem.UI.InputSystemUIInputModule" ||
+                        mb.GetType().Name == "InputSystemUIInputModule")
+                    {
+                        if (RemediateInputSystemUiModule(mb, inputActionsAsset: null, inputSubAssets: null))
+                        {
+                            eventSystemsFixed++;
+                            dirty = true;
+                        }
+                    }
+                }
+            }
+
+            // 2. Remediate Stage 2 DefeatScreen (1920x1080 CanvasScaler, sortingOrder 130, hide PlayerHUD).
+            if (remediateDefeatScreen)
+            {
+                for (int i = 0; i < roots.Length; i++)
+                {
+                    if (roots[i] == null)
+                        continue;
+
+                    DefeatScreen[] screens = roots[i].GetComponentsInChildren<DefeatScreen>(true);
+                    for (int s = 0; s < screens.Length; s++)
+                    {
+                        if (RemediateDefeatScreenComponent(screens[s]))
+                        {
+                            defeatScreensFixed++;
+                            dirty = true;
+                        }
+                    }
+                }
+            }
+
+            // 3. Upgrade legacy non-VaultA world-space PromptIndicator / LoreBanner canvases in-place.
+            if (upgradeLegacyWorldCanvases)
+            {
+                int upgraded = UpgradeLegacyWorldPromptAndLoreCanvases(roots, frameSprite, displayFont, bodyFont, monoFont);
+                if (upgraded > 0)
+                {
+                    worldCanvasesUpgraded += upgraded;
+                    dirty = true;
+                }
+            }
+
+            // 4. Guarantee zero banned fonts remain on the scene.
+            int replacedFonts = ReplaceBannedFontsInRoots(roots, displayFont, bodyFont, monoFont);
+            if (replacedFonts > 0)
+            {
+                fontsFixed += replacedFonts;
+                dirty = true;
+            }
+
+            if (dirty)
+            {
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
+        }
+
+        private static bool RemediateDefeatScreenComponent(DefeatScreen defeatScreen)
+        {
+            if (defeatScreen == null)
+                return false;
+
+            bool changed = false;
+
+            CanvasScaler scaler = defeatScreen.GetComponent<CanvasScaler>() ?? defeatScreen.GetComponentInParent<CanvasScaler>();
+            if (scaler != null && EnforceUnifiedCanvasScaler(scaler))
+                changed = true;
+
+            Canvas rootCanvas = defeatScreen.GetComponent<Canvas>() ?? defeatScreen.GetComponentInParent<Canvas>();
+            if (rootCanvas != null && rootCanvas.sortingOrder != 130)
+            {
+                rootCanvas.sortingOrder = 130;
+                EditorUtility.SetDirty(rootCanvas);
+                changed = true;
+            }
+
+            var so = new SerializedObject(defeatScreen);
+            SerializedProperty hideHudProp = so.FindProperty("_hidePlayerHudWhenShown");
+            if (hideHudProp != null && !hideHudProp.boolValue)
+            {
+                hideHudProp.boolValue = true;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(defeatScreen);
+                changed = true;
+            }
+
+            return changed;
+        }
+
+        private static int UpgradeLegacyWorldPromptAndLoreCanvases(
+            GameObject[] roots,
+            Sprite frameSprite,
+            Font displayFont,
+            Font bodyFont,
+            Font monoFont)
+        {
+            int upgraded = 0;
+
+            for (int r = 0; r < roots.Length; r++)
+            {
+                if (roots[r] == null)
+                    continue;
+
+                Canvas[] canvases = roots[r].GetComponentsInChildren<Canvas>(true);
+                for (int c = 0; c < canvases.Length; c++)
+                {
+                    Canvas canvas = canvases[c];
+                    if (canvas == null || canvas.renderMode != RenderMode.WorldSpace)
+                        continue;
+
+                    if (IsInsideVaultARoom(canvas.transform))
+                        continue;
+
+                    string goName = canvas.gameObject.name;
+                    bool isPrompt = string.Equals(goName, "PromptIndicator", StringComparison.Ordinal) ||
+                                    string.Equals(goName, "LockedPromptIndicator", StringComparison.Ordinal) ||
+                                    string.Equals(goName, "FullHealthFeedback", StringComparison.Ordinal);
+                    bool isLoreBanner = string.Equals(goName, "LoreBanner", StringComparison.Ordinal);
+
+                    if (!isPrompt && !isLoreBanner)
+                        continue;
+
+                    // Skip canvases that already have a VaultA-grade OuterGoldFrame 9-slice.
+                    Transform existingOuterFrame = canvas.transform.Find("OuterGoldFrame");
+                    Image existingOuterImage = existingOuterFrame != null ? existingOuterFrame.GetComponent<Image>() : null;
+                    bool hasOuterGoldFrame = existingOuterImage != null &&
+                                             existingOuterImage.sprite == frameSprite &&
+                                             existingOuterImage.type == Image.Type.Sliced;
+
+                    bool canvasDirty = false;
+
+                    if (canvas.GetComponent<CanvasGroup>() == null)
+                    {
+                        CanvasGroup group = canvas.gameObject.AddComponent<CanvasGroup>();
+                        group.alpha = 1f;
+                        group.blocksRaycasts = false;
+                        group.interactable = false;
+                        EditorUtility.SetDirty(group);
+                        canvasDirty = true;
+                    }
+
+                    if (!hasOuterGoldFrame)
+                    {
+                        Transform backdropTr = canvas.transform.Find("Backdrop");
+                        Image backdropImg = backdropTr != null ? backdropTr.GetComponent<Image>() : null;
+                        if (backdropImg == null)
+                        {
+                            Image[] images = canvas.GetComponentsInChildren<Image>(true);
+                            for (int i = 0; i < images.Length; i++)
+                            {
+                                if (images[i] != null && !string.Equals(images[i].gameObject.name, "Border", StringComparison.Ordinal))
+                                {
+                                    backdropImg = images[i];
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (backdropImg != null)
+                        {
+                            float targetPpu = isLoreBanner ? 2.78f : 4.85f;
+                            Color targetTint = isLoreBanner ? new Color(1f, 1f, 1f, 0.97f) : new Color(1f, 1f, 1f, 0.96f);
+
+                            bool imageChanged = false;
+                            if (backdropImg.sprite != frameSprite)
+                            {
+                                backdropImg.sprite = frameSprite;
+                                imageChanged = true;
+                            }
+
+                            if (backdropImg.type != Image.Type.Sliced)
+                            {
+                                backdropImg.type = Image.Type.Sliced;
+                                imageChanged = true;
+                            }
+
+                            if (!backdropImg.fillCenter)
+                            {
+                                backdropImg.fillCenter = true;
+                                imageChanged = true;
+                            }
+
+                            if (Mathf.Abs(backdropImg.pixelsPerUnitMultiplier - targetPpu) > 0.01f)
+                            {
+                                backdropImg.pixelsPerUnitMultiplier = targetPpu;
+                                imageChanged = true;
+                            }
+
+                            if (backdropImg.color != targetTint)
+                            {
+                                backdropImg.color = targetTint;
+                                imageChanged = true;
+                            }
+
+                            if (backdropImg.raycastTarget)
+                            {
+                                backdropImg.raycastTarget = false;
+                                imageChanged = true;
+                            }
+
+                            if (backdropImg.transform is RectTransform backdropRect)
+                            {
+                                if (backdropRect.offsetMin != Vector2.zero || backdropRect.offsetMax != Vector2.zero)
+                                {
+                                    backdropRect.anchorMin = Vector2.zero;
+                                    backdropRect.anchorMax = Vector2.one;
+                                    backdropRect.offsetMin = Vector2.zero;
+                                    backdropRect.offsetMax = Vector2.zero;
+                                    EditorUtility.SetDirty(backdropRect);
+                                    imageChanged = true;
+                                }
+                            }
+
+                            if (imageChanged)
+                            {
+                                EditorUtility.SetDirty(backdropImg);
+                                canvasDirty = true;
+                            }
+                        }
+
+                        if (isLoreBanner)
+                        {
+                            Transform legacyBorder = canvas.transform.Find("Border");
+                            if (legacyBorder != null && legacyBorder.gameObject.activeSelf)
+                            {
+                                legacyBorder.gameObject.SetActive(false);
+                                EditorUtility.SetDirty(legacyBorder.gameObject);
+                                canvasDirty = true;
+                            }
+                        }
+                    }
+
+                    Text[] texts = canvas.GetComponentsInChildren<Text>(true);
+                    for (int t = 0; t < texts.Length; t++)
+                    {
+                        Text uiText = texts[t];
+                        if (uiText == null)
+                            continue;
+
+                        Font expectedFont = ResolveWorldCanvasFont(uiText, isLoreBanner, displayFont, bodyFont, monoFont);
+                        if (uiText.font != expectedFont)
+                        {
+                            uiText.font = expectedFont;
+                            EditorUtility.SetDirty(uiText);
+                            canvasDirty = true;
+                        }
+
+                        if (uiText.GetComponent<Shadow>() == null)
+                        {
+                            Shadow shadow = uiText.gameObject.AddComponent<Shadow>();
+                            shadow.effectColor = new Color(0f, 0f, 0f, 0.92f);
+                            shadow.effectDistance = new Vector2(1.2f, -1.2f);
+                            EditorUtility.SetDirty(shadow);
+                            canvasDirty = true;
+                        }
+                    }
+
+                    if (canvasDirty)
+                        upgraded++;
+                }
+            }
+
+            return upgraded;
+        }
+
+        private static bool IsInsideVaultARoom(Transform tr)
+        {
+            for (Transform cur = tr; cur != null; cur = cur.parent)
+            {
+                if (cur.name.IndexOf("VaultA", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
+        }
+
+        private static Font ResolveWorldCanvasFont(Text uiText, bool isLoreBanner, Font displayFont, Font bodyFont, Font monoFont)
+        {
+            string name = uiText.gameObject.name;
+            if (name.IndexOf("Keycap", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("Glyph", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return monoFont;
+            }
+
+            if (isLoreBanner)
+            {
+                if (name.IndexOf("Title", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return displayFont;
+                return bodyFont;
+            }
+
+            return displayFont;
         }
     }
 }
