@@ -64,7 +64,10 @@ namespace DeadCells.MainMenu.Editor
             camera.backgroundColor = CameraClearColor;
             camera.allowHDR = true;
 
-            Type uacdType = Type.GetType("UnityEngine.Rendering.Universal.UniversalAdditionalCameraData, Unity.RenderPipelines.Universal.Runtime");
+            Type uacdType = ResolveUrpType(
+                "UnityEngine.Rendering.Universal.UniversalAdditionalCameraData",
+                "Unity.RenderPipelines.Universal.Runtime",
+                "Unity.RenderPipelines.Universal.2D.Runtime");
             if (uacdType != null)
             {
                 Component uacd = cameraObject.AddComponent(uacdType);
@@ -74,7 +77,9 @@ namespace DeadCells.MainMenu.Editor
                 so.ApplyModifiedPropertiesWithoutUndo();
             }
 
-            Type volumeType = Type.GetType("UnityEngine.Rendering.Volume, Unity.RenderPipelines.Core.Runtime");
+            Type volumeType = ResolveUrpType(
+                "UnityEngine.Rendering.Volume",
+                "Unity.RenderPipelines.Core.Runtime");
             UnityEngine.Object profile = AssetDatabase.LoadMainAssetAtPath(PostProcessProfilePath);
             if (volumeType != null && profile != null)
             {
@@ -265,9 +270,15 @@ namespace DeadCells.MainMenu.Editor
 
         private static void BuildUrp2DLights(Transform parent)
         {
-            Type light2DType = Type.GetType("UnityEngine.Rendering.Universal.Light2D, Unity.RenderPipelines.Universal.Runtime");
+            Type light2DType = ResolveUrpType(
+                "UnityEngine.Rendering.Universal.Light2D",
+                "Unity.RenderPipelines.Universal.2D.Runtime",
+                "Unity.RenderPipelines.Universal.Runtime");
             if (light2DType == null)
+            {
+                Debug.LogWarning("[MainMenuSceneBuilder] URP 2D Light2D type not found; skipping MainMenu 2D lighting.");
                 return;
+            }
 
             var lightsRoot = CreateGroup("Lighting2D", parent);
 
@@ -391,9 +402,24 @@ namespace DeadCells.MainMenu.Editor
             go.transform.position = position;
 
             Component light = go.AddComponent(light2DType);
+
+            // Set Light2D.lightType via reflected LightType enum ("Global" / "Point") so Unity 6 URP 2D
+            // always configures the exact enum value regardless of internal serialization changes.
+            var lightTypeProp = light2DType.GetProperty("lightType", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+            if (lightTypeProp != null && lightTypeProp.PropertyType.IsEnum)
+            {
+                string enumName = lightTypeValue == 4 ? "Global" : "Point";
+                if (Enum.IsDefined(lightTypeProp.PropertyType, enumName))
+                {
+                    object parsed = Enum.Parse(lightTypeProp.PropertyType, enumName);
+                    lightTypeProp.SetValue(light, parsed);
+                }
+            }
+
             var so = new SerializedObject(light);
 
-            SetIntProperty(so, "m_LightType", lightTypeValue);
+            if (lightTypeProp == null)
+                SetIntProperty(so, "m_LightType", lightTypeValue);
             SetColorProperty(so, "m_Color", color);
             SetFloatProperty(so, "m_Intensity", intensity);
             SetFloatProperty(so, "m_FalloffIntensity", falloffIntensity);
@@ -457,6 +483,28 @@ namespace DeadCells.MainMenu.Editor
         private static Material LoadMaterial(string fileName)
         {
             return AssetDatabase.LoadAssetAtPath<Material>(EnvMaterialsDir + fileName);
+        }
+
+        private static Type ResolveUrpType(string fullTypeName, params string[] preferredAssemblies)
+        {
+            if (preferredAssemblies != null)
+            {
+                for (int i = 0; i < preferredAssemblies.Length; i++)
+                {
+                    Type candidate = Type.GetType($"{fullTypeName}, {preferredAssemblies[i]}", throwOnError: false);
+                    if (candidate != null)
+                        return candidate;
+                }
+            }
+
+            foreach (System.Reflection.Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type found = assembly.GetType(fullTypeName, throwOnError: false);
+                if (found != null)
+                    return found;
+            }
+
+            return null;
         }
 
         private static void SetBoolProperty(SerializedObject so, string name, bool value)
