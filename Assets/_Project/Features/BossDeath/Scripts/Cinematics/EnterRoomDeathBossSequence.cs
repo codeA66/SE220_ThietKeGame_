@@ -46,10 +46,18 @@ namespace DeadCells.BossDeath
         private const float MaxLeanDegrees = 4f;
         private const float LeanDegreesPerUnitSpeed = 0.12f;
         private const float LeanResponse = 10f;          // how fast the lean catches up with the camera speed, per second
-        private const float SearchSweepUnits = 4.5f;
-        private const float SearchLookHoldSeconds = 0.3f;
-        private const float SearchPanSeconds = 0.55f;
-        private const float SearchReturnSeconds = 0.45f;
+        // Frantic search: quick darts that alternate sides, each a little shorter and faster, with a split-second look at each end.
+        // x, y = offset from the altar; z = seconds to get there; w = seconds held looking
+        private static readonly Vector4[] SearchDarts =
+        {
+            new Vector4(6f, 0.35f, 0.24f, 0.08f),
+            new Vector4(-5.5f, -0.2f, 0.2f, 0.07f),
+            new Vector4(4.5f, 0.25f, 0.17f, 0.06f),
+            new Vector4(-4f, 0.1f, 0.15f, 0.06f),
+            new Vector4(2.8f, -0.15f, 0.13f, 0.05f),
+            new Vector4(-1.8f, 0.1f, 0.12f, 0.05f),
+        };
+        private const float SearchSettleSeconds = 0.2f;
         private const float FormingPlaceholderSeconds = 0.6f;
         private const float FreezeFrameSeconds = 2f;
         private const float ScreamFreezeFraction = 0.55f;   // widest cloak flare, about frame 25 of the 46-frame scream
@@ -437,7 +445,21 @@ namespace DeadCells.BossDeath
         }
 
         private static float SearchSeconds =>
-            SearchLookHoldSeconds + SearchPanSeconds + SearchLookHoldSeconds + SearchReturnSeconds + FormingPlaceholderSeconds;
+            CameraTailSeconds + SearchDartsSeconds + SearchSettleSeconds + FormingPlaceholderSeconds;
+
+        private static float SearchDartsSeconds
+        {
+            get
+            {
+                float total = 0f;
+                foreach (Vector4 dart in SearchDarts)
+                {
+                    total += dart.z + dart.w;
+                }
+
+                return total;
+            }
+        }
 
         // Keys line up with the beats' own durations. The camera starts each chase late and arrives after the shadow
         // is gone (the lag), and holds are keys with the same pose so the camera eases through them instead of stopping dead.
@@ -471,13 +493,17 @@ namespace DeadCells.BossDeath
             AddKey(settings, Mathf.Max(fgStart + fgDur * CameraStartFraction, bgStart + bgDur + CameraTailSeconds + 0.05f), new Vector2(camRight, chaseY), chase);
             AddKey(settings, fgStart + fgDur + CameraTailSeconds, new Vector2(camLeft, chaseY), chase);
 
-            float t = fgStart + fgDur + CameraTailSeconds + SearchLookHoldSeconds;
-            AddKey(settings, t, new Vector2(camLeft, altar.y), search);
-            t += SearchPanSeconds;
-            AddKey(settings, t, new Vector2(altar.x + SearchSweepUnits, altar.y), search);
-            t += SearchLookHoldSeconds;
-            AddKey(settings, t, new Vector2(altar.x + SearchSweepUnits, altar.y), search);
-            t = Mathf.Max(t + SearchReturnSeconds, fgStart + fgDur + SearchSeconds - FormingPlaceholderSeconds);
+            float t = fgStart + fgDur + CameraTailSeconds;
+            foreach (Vector4 dart in SearchDarts)
+            {
+                var look = new Vector2(altar.x + dart.x, altar.y + dart.y);
+                t += dart.z;
+                AddKey(settings, t, look, search);
+                t += dart.w;
+                AddKey(settings, t, look, search);
+            }
+
+            t += SearchSettleSeconds;
             AddKey(settings, t, altar, search);
             AddKey(settings, fgStart + fgDur + SearchSeconds, altar, baseOrtho * 0.9f); // placeholder hold creeps in a touch
 
