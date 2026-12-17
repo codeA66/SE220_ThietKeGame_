@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
@@ -7,6 +8,7 @@ using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.VFX;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace DeadCells.BossDeath
 {
@@ -33,10 +35,13 @@ namespace DeadCells.BossDeath
         public const float DefaultTitleHoldDurationSeconds = 0.72f;
         public const float DefaultWallLockDurationSeconds = 0.38f;
         private const float SyncStepFallbackSeconds = 0.1f;
-        private const float TitleEntranceStartScale = 1.08f;
         private const float DefaultBaseOrthoSize = 7.0f;
         private const float CutSmoothTime = 0.01f;
-        private const float FreezeFrameSeconds = 0.5f;
+        private const float BgTrackLagSeconds = 0.5f;
+        private const float FgTrackLagSeconds = 0.35f;
+        private const float SearchSweepUnits = 4.5f;
+        private const float FormingPlaceholderSeconds = 0.6f;
+        private const float FreezeFrameSeconds = 1.4f;
         private const float FreezeAnimSpeed = 0.01f;
         private const float IntroTiltDegrees = -3f;
 
@@ -81,6 +86,20 @@ namespace DeadCells.BossDeath
             public Func<float> UnscaledDeltaTimeProvider;
         }
 
+        private sealed class OverlayRow
+        {
+            public RectTransform Rect;
+            public float Direction;
+            public float Speed;
+            public float Period;
+        }
+
+        private readonly List<OverlayRow> _overlayRows = new List<OverlayRow>(8);
+        private GameObject _nameOverlay;
+        private CanvasGroup _nameOverlayGroup;
+        private RectTransform _titleCard;
+        private Vector2 _titleCardHome;
+        private float _overlayWidth;
         private float _skipHoldElapsed;
 
         public bool WasSkipped { get; private set; }
@@ -144,6 +163,12 @@ namespace DeadCells.BossDeath
                     await RunSequentialShadowFlyByAsync(settings, bossSpot, baseOrtho, ct);
                 }
 
+                // Shot C4b: the camera searches left and right for where he went, then holds on the empty altar
+                if (!WasSkipped)
+                {
+                    await RunSearchAsync(settings, bossSpot, baseOrtho, ct);
+                }
+
                 // Shot C5: Death appears at the altar, the camera snaps level and punches in, and the frame freezes on him
                 if (!WasSkipped)
                 {
@@ -164,25 +189,14 @@ namespace DeadCells.BossDeath
                     StartMusicOnce(settings, skipIntro: false);
                 }
 
-                // Shot C6: Ornate gothic BossTitleCard ("DEATH / Tử Thần") reveal + hold + fade
+                // Shot C6: the scream plays out while the camera holds tight on Death
                 if (!WasSkipped)
                 {
-                    await FadeTitleCardAsync(settings, 0f, 1f, settings.TitleFadeDurationSeconds, ct);
-                }
-
-                if (!WasSkipped)
-                {
-                    settings.CameraFollow?.BeginFocusOverride(
-                        bossSpot + new Vector2(0f, 0.2f),
-                        smoothTime: 0.60f,
-                        targetOrthoSize: baseOrtho * 0.94f,
-                        bypassBounds: false);
-                    await WaitSkippableAsync(settings, settings.TitleHoldDurationSeconds, ct, onStep: null);
-                }
-
-                if (!WasSkipped)
-                {
-                    await FadeTitleCardAsync(settings, 1f, 0f, settings.TitleFadeDurationSeconds, ct);
+                    await WaitSkippableAsync(
+                        settings,
+                        settings.TitleHoldDurationSeconds + 2f * settings.TitleFadeDurationSeconds,
+                        ct,
+                        onStep: null);
                 }
 
                 // Slam both DeathArenaWalls shut with dust/camera shake, firing WallCloseSfx strictly once centrally
@@ -229,6 +243,7 @@ namespace DeadCells.BossDeath
                 SetShadowsActive(settings, false);
                 SetTitleCardAlpha(settings.BossTitleCanvasGroup, 0f);
                 SetCameraRoll(settings, 0f);
+                ReleaseNameOverlay();
                 BossEncounterController.ResetNonMenuHitStop(settings.HitStop);
 
                 bool snapImmediately = WasSkipped || canceled || ct.IsCancellationRequested || settings.WaitUnscaled != null;
@@ -330,7 +345,7 @@ namespace DeadCells.BossDeath
 
                     // The camera tracks the phantom left to right and leans into the motion
                     float sweep = progress * progress * (3f - 2f * progress);
-                    Frame(settings, new Vector2(Mathf.Lerp(leftX, rightX, sweep), floorY + 1.8f), 0.12f, baseOrtho * 0.85f);
+                    Frame(settings, new Vector2(Mathf.Lerp(leftX, rightX, sweep), floorY + 1.8f), BgTrackLagSeconds, baseOrtho * 0.85f);
                     SetCameraRoll(settings, Mathf.Lerp(-IntroTiltDegrees, IntroTiltDegrees, sweep));
                 });
 
@@ -381,7 +396,7 @@ namespace DeadCells.BossDeath
                             settings.ShadowForeground.position = new Vector3(x, y, settings.ShadowForeground.position.z);
                             SetShadowAlpha(settings.ShadowForeground, Mathf.Clamp01(Mathf.Sin(progress * Mathf.PI) * 2.2f) * 0.94f);
                             // Whip back right to left, leaning the other way
-                            Frame(settings, new Vector2(x, fgY + 1.4f), 0.1f, baseOrtho * 0.8f);
+                            Frame(settings, new Vector2(x, fgY + 1.4f), FgTrackLagSeconds, baseOrtho * 0.8f);
                             SetCameraRoll(settings, Mathf.Lerp(IntroTiltDegrees, -IntroTiltDegrees, eased));
                         }
                     });
@@ -402,18 +417,218 @@ namespace DeadCells.BossDeath
             }
         }
 
+        private async Awaitable RunSearchAsync(Settings settings, Vector2 bossSpot, float baseOrtho, CancellationToken ct)
+        {
+            Vector2 altar = bossSpot + new Vector2(0f, 0.4f);
+            float ortho = baseOrtho * 0.95f;
+
+            Frame(settings, altar + Vector2.left * SearchSweepUnits, 0.28f, ortho);
+            await WaitSkippableAsync(settings, 0.55f, ct, p => SetCameraRoll(settings, Mathf.Lerp(IntroTiltDegrees, -IntroTiltDegrees, p)));
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            Frame(settings, altar + Vector2.right * SearchSweepUnits, 0.28f, ortho);
+            await WaitSkippableAsync(settings, 0.7f, ct, p => SetCameraRoll(settings, Mathf.Lerp(-IntroTiltDegrees, IntroTiltDegrees, p)));
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            // Placeholder hold on the empty altar: Death's forming effect goes here later
+            Frame(settings, altar, 0.3f, ortho);
+            await WaitSkippableAsync(settings, FormingPlaceholderSeconds, ct, p => SetCameraRoll(settings, Mathf.Lerp(IntroTiltDegrees, 0f, p)));
+        }
+
         private async Awaitable RunBossAppearAsync(Settings settings, Vector2 bossSpot, float baseOrtho, CancellationToken ct)
         {
             SetBossVisible(settings, true);
             PositionBoss(settings, bossSpot, facing: -1);
             // Near-zero animation speed holds the first frame while the camera punches in
             PlayBossAnimation(settings, "scream", facing: -1, speed: FreezeAnimSpeed);
-            settings.DeathBossController?.Context?.BurstCloakWisps(22);
             SetCameraRoll(settings, 0f);
             Frame(settings, bossSpot + new Vector2(0f, 0.3f), 0.08f, baseOrtho * 0.6f);
             settings.CameraFollow?.Punch(Vector2.down, 0.4f, 0.2f);
             settings.ScreenFlashOverlay?.TryPulse(IntroArrivalFlashColor, 0.3f, 0.35f);
-            await WaitSkippableAsync(settings, FreezeFrameSeconds, ct, onStep: null);
+
+            BuildNameOverlay(settings);
+            await WaitSkippableAsync(settings, FreezeFrameSeconds, ct, progress => AnimateNameOverlay(settings, progress));
+            ReleaseNameOverlay();
+            SetTitleCardAlpha(settings.BossTitleCanvasGroup, 0f);
+        }
+
+        // Runtime UGUI under the title card's own Canvas: no scene edits, and the chain links reuse the boss chain's sprites.
+        private void BuildNameOverlay(Settings settings)
+        {
+            ReleaseNameOverlay();
+            CanvasGroup titleGroup = settings.BossTitleCanvasGroup;
+            Canvas canvas = titleGroup != null ? titleGroup.GetComponentInParent<Canvas>() : null;
+            if (canvas == null)
+            {
+                return;
+            }
+
+            var canvasRect = (RectTransform)canvas.transform;
+            _overlayWidth = Mathf.Max(1f, canvasRect.rect.width);
+            float height = Mathf.Max(1f, canvasRect.rect.height);
+
+            _nameOverlay = new GameObject("IntroNameOverlay", typeof(RectTransform), typeof(CanvasGroup));
+            var root = (RectTransform)_nameOverlay.transform;
+            root.SetParent(canvasRect, false);
+            root.anchorMin = Vector2.zero;
+            root.anchorMax = Vector2.one;
+            root.offsetMin = Vector2.zero;
+            root.offsetMax = Vector2.zero;
+            root.SetSiblingIndex(titleGroup.transform.GetSiblingIndex()); // behind the title card
+            _nameOverlayGroup = _nameOverlay.GetComponent<CanvasGroup>();
+            _nameOverlayGroup.alpha = 0f;
+            _nameOverlayGroup.blocksRaycasts = false;
+            _nameOverlayGroup.interactable = false;
+
+            var tint = new GameObject("Tint", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            tint.transform.SetParent(root, false);
+            Stretch((RectTransform)tint.transform);
+            tint.color = new Color(0.04f, 0.0f, 0.08f, 0.6f);
+            tint.raycastTarget = false;
+
+            // Huge ghost-name streaks sliding across in opposing directions
+            Font font = titleGroup.GetComponentInChildren<Text>() != null
+                ? titleGroup.GetComponentInChildren<Text>().font
+                : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            AddNameRow(root, font, height * 0.20f, height * 0.17f, dir: -1f, speed: 0.55f, alpha: 0.16f);
+            AddNameRow(root, font, 0f, height * 0.17f, dir: 1f, speed: 0.4f, alpha: 0.10f);
+            AddNameRow(root, font, -height * 0.20f, height * 0.17f, dir: -1f, speed: 0.7f, alpha: 0.16f);
+
+            // Chain rows above and below, scrolling against each other
+            var links = settings.DeathBossController != null && settings.DeathBossController.Context != null && settings.DeathBossController.Context.ChainPrefab != null
+                ? settings.DeathBossController.Context.ChainPrefab.LinkSprites
+                : null;
+            if (links != null && links.Count > 0)
+            {
+                AddChainRow(root, links, height * 0.40f, height * 0.085f, dir: 1f, speed: 1.0f);
+                AddChainRow(root, links, height * 0.31f, height * 0.06f, dir: -1f, speed: 1.4f);
+                AddChainRow(root, links, -height * 0.31f, height * 0.06f, dir: 1f, speed: 1.4f);
+                AddChainRow(root, links, -height * 0.40f, height * 0.085f, dir: -1f, speed: 1.0f);
+            }
+
+            _titleCard = titleGroup.transform as RectTransform;
+            _titleCardHome = _titleCard != null ? _titleCard.anchoredPosition : Vector2.zero;
+        }
+
+        private void AddNameRow(RectTransform root, Font font, float y, float fontSize, float dir, float speed, float alpha)
+        {
+            var go = new GameObject("NameStreak", typeof(RectTransform), typeof(Text));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(root, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(_overlayWidth * 4f, fontSize * 1.3f);
+            rect.anchoredPosition = new Vector2(0f, y);
+            var text = go.GetComponent<Text>();
+            text.font = font;
+            text.fontSize = Mathf.RoundToInt(fontSize);
+            text.fontStyle = FontStyle.Bold;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.color = new Color(0.78f, 0.55f, 1f, alpha);
+            text.text = "DEATH      DEATH      DEATH      DEATH      DEATH      DEATH";
+            text.raycastTarget = false;
+            _overlayRows.Add(new OverlayRow { Rect = rect, Direction = dir, Speed = _overlayWidth * speed, Period = 0f });
+        }
+
+        private void AddChainRow(RectTransform root, IReadOnlyList<Sprite> links, float y, float linkSize, float dir, float speed)
+        {
+            var rowGo = new GameObject("ChainRow", typeof(RectTransform));
+            var row = (RectTransform)rowGo.transform;
+            row.SetParent(root, false);
+            row.anchorMin = row.anchorMax = new Vector2(0.5f, 0.5f);
+            row.anchoredPosition = new Vector2(0f, y);
+
+            float spacing = linkSize * 0.8f;
+            int pattern = links.Count;
+            float period = spacing * pattern;
+            int count = Mathf.CeilToInt((_overlayWidth + period * 2f) / spacing);
+            for (int i = 0; i < count; i++)
+            {
+                var link = new GameObject("Link", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                link.transform.SetParent(row, false);
+                var linkRect = (RectTransform)link.transform;
+                linkRect.sizeDelta = new Vector2(linkSize, linkSize);
+                linkRect.anchoredPosition = new Vector2((i - count / 2) * spacing, 0f);
+                link.sprite = links[i % pattern];
+                link.preserveAspect = true;
+                link.raycastTarget = false;
+            }
+
+            _overlayRows.Add(new OverlayRow { Rect = row, Direction = dir, Speed = _overlayWidth * speed, Period = period });
+        }
+
+        private void AnimateNameOverlay(Settings settings, float progress)
+        {
+            if (_nameOverlay != null)
+            {
+                float edge = Mathf.Min(1f, progress / 0.1f, (1f - progress) / 0.12f);
+                _nameOverlayGroup.alpha = Mathf.Clamp01(edge);
+                foreach (OverlayRow row in _overlayRows)
+                {
+                    float offset = row.Direction * row.Speed * progress;
+                    // Chain rows wrap each pattern repeat so the scroll never runs out of links
+                    row.Rect.anchoredPosition = new Vector2(row.Period > 0f ? offset % row.Period : offset, row.Rect.anchoredPosition.y);
+                }
+            }
+
+            // The title card slams in from the right, holds, then tears off to the left
+            if (_titleCard != null)
+            {
+                float x = 0f;
+                if (progress < 0.2f)
+                {
+                    float k = progress / 0.2f;
+                    x = Mathf.Pow(1f - k, 3f) * _overlayWidth;
+                }
+                else if (progress > 0.8f)
+                {
+                    float k = (progress - 0.8f) / 0.2f;
+                    x = -k * k * k * _overlayWidth;
+                }
+
+                _titleCard.anchoredPosition = _titleCardHome + new Vector2(x, 0f);
+                SetTitleCardVisual(settings.BossTitleCanvasGroup, 1f, 1f);
+            }
+        }
+
+        private void ReleaseNameOverlay()
+        {
+            if (_titleCard != null)
+            {
+                _titleCard.anchoredPosition = _titleCardHome;
+                _titleCard = null;
+            }
+
+            if (_nameOverlay != null)
+            {
+                if (Application.isPlaying)
+                {
+                    UnityEngine.Object.Destroy(_nameOverlay);
+                }
+                else
+                {
+                    UnityEngine.Object.DestroyImmediate(_nameOverlay);
+                }
+
+                _nameOverlay = null;
+                _nameOverlayGroup = null;
+            }
+
+            _overlayRows.Clear();
+        }
+
+        private static void Stretch(RectTransform rect)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
         }
 
         private static PooledVfx PlayVfx(Settings settings, VfxDefinition definition, Vector2 position, float angle = 0f)
@@ -448,44 +663,6 @@ namespace DeadCells.BossDeath
             ceilingY = b != null ? b.CeilingY : bossSpot.y + 6f;
             leftX = b != null ? b.ArenaLeftX : bossSpot.x - 10f;
             rightX = b != null ? b.ArenaRightX : bossSpot.x + 10f;
-        }
-
-        private async Awaitable FadeTitleCardAsync(
-            Settings settings,
-            float fromAlpha,
-            float toAlpha,
-            float duration,
-            CancellationToken ct)
-        {
-            if (settings.BossTitleCanvasGroup == null)
-            {
-                await WaitSkippableAsync(settings, duration, ct, onStep: null);
-                return;
-            }
-
-            bool isFadeIn = toAlpha > fromAlpha;
-            SetTitleCardVisual(settings.BossTitleCanvasGroup, fromAlpha, isFadeIn ? TitleEntranceStartScale : 1f);
-            await WaitSkippableAsync(
-                settings,
-                duration,
-                ct,
-                progress =>
-                {
-                    float alpha = Mathf.Lerp(fromAlpha, toAlpha, progress);
-                    float scale = 1f;
-                    if (isFadeIn)
-                    {
-                        float eased = 1f - Mathf.Pow(1f - Mathf.Clamp01(progress), 3f);
-                        scale = Mathf.Lerp(TitleEntranceStartScale, 1f, eased);
-                    }
-
-                    SetTitleCardVisual(settings.BossTitleCanvasGroup, alpha, scale);
-                });
-
-            if (!WasSkipped)
-            {
-                SetTitleCardVisual(settings.BossTitleCanvasGroup, toAlpha, 1f);
-            }
         }
 
         private async Awaitable WaitSkippableAsync(
