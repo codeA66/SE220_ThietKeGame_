@@ -79,6 +79,7 @@ namespace DeadCells.BossDeath
         private const float FreezeFrameSeconds = 2f;
         private const float ScreamFreezeFraction = 0.55f;   // widest cloak flare, about frame 25 of the 46-frame scream
         private const float ScreamWindupFraction = 0.37f;   // crouched wind-up runs to about frame 17, then the scream bursts open
+        private const float ScreamHoldSeconds = 0.45f;      // he holds the crouch, chains taut, before the scream bursts out
         private const float FreezeRunUpZoom = 0.6f;         // where the chain pull lands by the end of the wind-up
         private const float FreezeZoom = 0.28f;             // the punch-in between the scream opening and the freeze
         private const float FreezePullBackZoom = 0.5f;
@@ -171,6 +172,7 @@ namespace DeadCells.BossDeath
         private readonly List<GameObject> _chainAnchors = new List<GameObject>(BindingChainCount);
         private readonly List<Vector2> _chainAnchorOffsets = new List<Vector2>(BindingChainCount); // in half-screen units
         private int _chainsGrabbed;
+        private bool _screamHeld;
         private float _chainDefaultSpacing;
         private Vector2 _camPos;
         private float _camOrtho;
@@ -311,6 +313,12 @@ namespace DeadCells.BossDeath
                 ReleaseNameOverlay();
                 ReleaseBindingChains(settings);
                 ReleaseForming();
+                if (_screamHeld)
+                {
+                    settings.DeathBossController?.Context?.Animator?.SetAnimSpeed(1f);
+                    _screamHeld = false;
+                }
+
                 _trackActive = false;
                 BossEncounterController.ResetNonMenuHitStop(settings.HitStop);
 
@@ -1235,14 +1243,10 @@ namespace DeadCells.BossDeath
             SetBossVisible(settings, true);
             PositionBoss(settings, bossSpot, facing: -1);
 
-            // He appears mid-scream: the roar, wisps, flash and music all start here
+            // He crouches into the scream's wind-up; the roar, flash and burst wait for the scream to open
             PlayedArrivalScream = true;
             PlayBossAnimation(settings, "scream", facing: -1);
             ctx?.BurstCloakWisps(22);
-            PlayVfx(settings, VfxConfig(settings)?.InterphaseScreamVfx, bossSpot + new Vector2(0f, 0.6f));
-            settings.CameraFollow?.Shake(0.34f, 0.38f);
-            settings.ScreenFlashOverlay?.TryPulse(IntroArrivalFlashColor, 0.3f, 0.35f);
-            PlayIntroSfx(settings);
             StartMusicOnce(settings, skipIntro: false);
 
             // The chains reel the camera in while he crouches into the wind-up, then it punches in closer as the scream
@@ -1264,7 +1268,30 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            settings.CameraFollow?.Shake(0.3f, 0.25f);
+            // Held breath: the crouch freezes in place, the chains strain and the camera creeps in a touch
+            _screamHeld = true;
+            ctx?.Animator?.SetAnimSpeed(0.01f);
+            await WaitSkippableAsync(
+                settings,
+                ScreamHoldSeconds,
+                ct,
+                p =>
+                {
+                    PathShot(settings, face, baseOrtho * Mathf.Lerp(FreezeRunUpZoom, FreezeRunUpZoom * 0.93f, Smooth(p)), Time.unscaledDeltaTime);
+                    settings.CameraFollow?.Shake(0.03f + 0.05f * p, 0.08f);
+                });
+            ctx?.Animator?.SetAnimSpeed(1f);
+            _screamHeld = false;
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            // The scream bursts out: roar, flash, the scream wave, then the punch-in
+            PlayVfx(settings, VfxConfig(settings)?.InterphaseScreamVfx, bossSpot + new Vector2(0f, 0.6f));
+            settings.ScreenFlashOverlay?.TryPulse(IntroArrivalFlashColor, 0.3f, 0.35f);
+            PlayIntroSfx(settings);
+            settings.CameraFollow?.Shake(0.34f, 0.38f);
             await PanAsync(settings, FaceOf(body, bossSpot), baseOrtho * FreezeZoom, Mathf.Max(0.05f, burst), ct, easeOut: true);
             if (WasSkipped)
             {
