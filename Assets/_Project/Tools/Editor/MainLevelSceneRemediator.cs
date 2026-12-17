@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using DeadCells.CameraSystem;
+using DeadCells.Combat;
 using DeadCells.Currency;
 using DeadCells.Enemies;
 using DeadCells.HUD;
@@ -35,6 +36,12 @@ namespace DeadCells.Tools.Editor
         private const string EnvMaterialsDir = EnvironmentMaterialBuilder.MaterialDirectory + "/";
         private const string ParallaxFarSpritePath = "Assets/_Project/Art/Environment/Prison/Parallax/T_Prison_ParallaxFar_Grayscale.png";
         private const string FxGlowWhitePath = "Assets/_Project/Art/VFX/ReferenceFeedback/fxGlowWhite.png";
+        private const string ReliquaryPlinthSpritePath = PrisonSpritesDir + "VaultA_StonePlinth.png";
+        private const string ReliquaryDaisFallbackSpritePath = PrisonSpritesDir + "VaultA_AltarDais.png";
+        private const string UiFrame9SlicePath = PrisonSpritesDir + "VaultA_UiFrame9Slice.png";
+        private const string DisplayFontPath = "Assets/_Project/Art/Fonts/crimson_pro_bold.ttf";
+        private const string InputActionsAssetPath = "Assets/_Project/Settings/Input/InputSystem_Actions.inputactions";
+        private const string Stage2ReliquaryName = "Stage2_GothicReliquaryAltar";
         private const string PlankLeftPath = PrisonSpritesDir + "woodenPlatform_left_00.png";
         private const string PlankRightPath = PrisonSpritesDir + "woodenPlatform_right_00.png";
 
@@ -2370,6 +2377,259 @@ namespace DeadCells.Tools.Editor
             }
 
             Debug.Log($"[R4_GPU_VERIFY] Initialized lights={lightsInit} shadowCasters={shadowsInit} before GPU render.");
+        }
+
+        [MenuItem("Tools/DeadCells/Scenes/Ensure Wave 3 Stage 2 Gothic Reliquary Altar")]
+        public static int EnsureWave3GothicReliquaryAltar()
+        {
+            if (!System.IO.File.Exists(MainLevelPath))
+            {
+                Debug.LogWarning($"[Wave3Remediator] Stage 2 scene not found: {MainLevelPath}");
+                return 0;
+            }
+
+            Type shrineType = ResolveSanctuaryShrineType();
+            if (shrineType == null)
+                throw new InvalidOperationException(
+                    "[Wave3Remediator] Could not resolve DeadCells.NhaGiamGiengChuong.SanctuaryShrine.");
+
+            Scene scene = EditorSceneManager.OpenScene(MainLevelPath, OpenSceneMode.Single);
+            var litMat = AssetDatabase.LoadAssetAtPath<Material>(SpriteLitMatPath);
+            if (litMat == null)
+                throw new InvalidOperationException("Missing material: " + SpriteLitMatPath);
+
+            Sprite plinthSprite = AssetDatabase.LoadAssetAtPath<Sprite>(ReliquaryPlinthSpritePath)
+                ?? AssetDatabase.LoadAssetAtPath<Sprite>(ReliquaryDaisFallbackSpritePath);
+            if (plinthSprite == null)
+                throw new InvalidOperationException(
+                    $"Missing Reliquary plinth sprite at '{ReliquaryPlinthSpritePath}' or '{ReliquaryDaisFallbackSpritePath}'.");
+
+            Sprite frameSprite = AssetDatabase.LoadAssetAtPath<Sprite>(UiFrame9SlicePath);
+            Font displayFont = AssetDatabase.LoadAssetAtPath<Font>(DisplayFontPath);
+            UnityEngine.Object inputActions = AssetDatabase.LoadMainAssetAtPath(InputActionsAssetPath);
+
+            // Idempotently remove any existing Stage2_GothicReliquaryAltar (strictly outside GothicDungeon_Cathedral_W2).
+            GameObject[] roots = scene.GetRootGameObjects();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i] != null && string.Equals(roots[i].name, Stage2ReliquaryName, StringComparison.Ordinal))
+                    UnityEngine.Object.DestroyImmediate(roots[i]);
+            }
+
+            // Mid-nave Stage 2 cathedral floor span (45..68, floorTop = 0), framed under Arch Bay #2 [52..60],
+            // clear of Enemy_Shield (48.5), GlowingMushroom (51.0), FloorJunk (52.0), and East Wing encounters (74+).
+            const float shrineX = 58.0f;
+            float shrineFloorY = GetFloorTop(Mathf.RoundToInt(shrineX));
+            var altarGo = new GameObject(Stage2ReliquaryName);
+            altarGo.transform.position = new Vector3(shrineX, shrineFloorY, 0f);
+
+            var trigger = altarGo.AddComponent<BoxCollider2D>();
+            trigger.isTrigger = true;
+            trigger.size = new Vector2(2.6f, 2.2f);
+            trigger.offset = new Vector2(0f, 1.1f);
+
+            int defaultLayerId = SortingLayer.NameToID("Default");
+            int bgLayerId = SortingLayerSetup.GetSortingLayerId("Background");
+            int groundLayerId = SortingLayerSetup.GetSortingLayerId("Ground");
+            int actorsLayerId = SortingLayerSetup.GetSortingLayerId("Actors");
+            int vfxLayerId = SortingLayerSetup.GetSortingLayerId("VFX");
+
+            var visualGo = new GameObject("Visual");
+            visualGo.transform.SetParent(altarGo.transform, false);
+            visualGo.transform.localPosition = new Vector3(0f, -plinthSprite.bounds.min.y, 0f);
+            visualGo.transform.localScale = Vector3.one;
+            var visualSr = visualGo.AddComponent<SpriteRenderer>();
+            visualSr.sprite = plinthSprite;
+            visualSr.sharedMaterial = litMat;
+            visualSr.sortingLayerID = groundLayerId;
+            visualSr.sortingOrder = -2;
+            visualSr.color = new Color(0.86f, 0.90f, 0.98f, 1f);
+
+            var glowGo = new GameObject("ReliquaryGlow");
+            glowGo.transform.SetParent(altarGo.transform, false);
+            glowGo.transform.localPosition = new Vector3(0f, 1.25f, 0f);
+            var glowLight = glowGo.AddComponent<Light2D>();
+            glowLight.lightType = Light2D.LightType.Point;
+            glowLight.color = new Color(0.50f, 0.86f, 1.0f, 1f);
+            glowLight.intensity = 0.85f;
+            glowLight.pointLightInnerRadius = 0.6f;
+            glowLight.pointLightOuterRadius = 3.8f;
+            glowLight.falloffIntensity = 0.55f;
+            SetLightSortingLayers(glowLight, new[] { defaultLayerId, bgLayerId, groundLayerId, actorsLayerId, vfxLayerId });
+            var soGlow = new SerializedObject(glowLight);
+            SerializedProperty shadowsProp = soGlow.FindProperty("m_ShadowsEnabled");
+            if (shadowsProp != null)
+            {
+                shadowsProp.boolValue = false;
+                soGlow.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            GameObject promptGo = BuildVaultAWorldPrompt(
+                altarGo.transform,
+                "PromptIndicator",
+                "[E] Hiến tế 3 Ngọc / 55 Vàng",
+                frameSprite,
+                displayFont,
+                vfxLayerId,
+                new Vector3(0f, 2.25f, 0f));
+            promptGo.SetActive(false);
+
+            Component shrine = altarGo.AddComponent(shrineType);
+            PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            Health playerHealth = player != null ? (player.Health != null ? player.Health : player.GetComponent<Health>()) : null;
+            BoxCollider2D playerCol = player != null ? player.GetComponent<BoxCollider2D>() : null;
+
+            var soShrine = new SerializedObject(shrine);
+            SetStringProp(soShrine, "_shrineId", Stage2ReliquaryName);
+            SetIntProp(soShrine, "_gemCost", 3);
+            SetIntProp(soShrine, "_goldCost", 55);
+            SetIntProp(soShrine, "_maxUses", 2);
+            SetFloatProp(soShrine, "_healFraction", 0.35f);
+            SetFloatProp(soShrine, "_maxHpBonusFraction", 0.12f);
+            SetBoolProp(soShrine, "_grantFlaskCharge", true);
+            SetObjectProp(soShrine, "_player", player);
+            SetObjectProp(soShrine, "_playerHealth", playerHealth);
+            SetObjectProp(soShrine, "_playerCollider", playerCol);
+            SetObjectProp(soShrine, "_triggerZone", trigger);
+            SetObjectProp(soShrine, "_inputActions", inputActions);
+            SetStringProp(soShrine, "_actionMapName", "Player");
+            SetStringProp(soShrine, "_interactActionName", "Interact");
+            SetObjectProp(soShrine, "_promptIndicator", promptGo);
+            SetObjectProp(soShrine, "_shrineRenderer", visualSr);
+            soShrine.ApplyModifiedPropertiesWithoutUndo();
+
+            EditorUtility.SetDirty(altarGo);
+            EditorUtility.SetDirty(shrine);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+
+            Debug.Log($"[Wave3Remediator] Placed '{Stage2ReliquaryName}' in '{MainLevelPath}' at ({shrineX:F1}, {shrineFloorY:F1}).");
+            return 1;
+        }
+
+        internal static Type ResolveSanctuaryShrineType()
+        {
+            const string qualifiedName = "DeadCells.NhaGiamGiengChuong.SanctuaryShrine, NhaGiamGiengChuong";
+            Type resolved = Type.GetType(qualifiedName, throwOnError: false);
+            if (resolved != null)
+                return resolved;
+
+            const string fullName = "DeadCells.NhaGiamGiengChuong.SanctuaryShrine";
+            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+            for (int i = 0; i < assemblies.Length; i++)
+            {
+                resolved = assemblies[i].GetType(fullName, throwOnError: false);
+                if (resolved != null)
+                    return resolved;
+            }
+
+            return null;
+        }
+
+        internal static GameObject BuildVaultAWorldPrompt(
+            Transform parent,
+            string name,
+            string labelText,
+            Sprite frameSprite,
+            Font displayFont,
+            int sortingLayerId,
+            Vector3 localPosition)
+        {
+            var promptGo = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
+            promptGo.transform.SetParent(parent, false);
+            promptGo.transform.localPosition = localPosition;
+            promptGo.transform.localScale = new Vector3(0.01f, 0.01f, 1f);
+
+            var rect = (RectTransform)promptGo.transform;
+            rect.sizeDelta = new Vector2(332f, 58f);
+
+            var canvas = promptGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.overrideSorting = true;
+            canvas.sortingLayerID = sortingLayerId;
+            canvas.sortingOrder = 25;
+
+            var group = promptGo.GetComponent<CanvasGroup>();
+            group.alpha = 1f;
+            group.blocksRaycasts = false;
+            group.interactable = false;
+
+            var frameGo = new GameObject("OuterGoldFrame", typeof(RectTransform), typeof(Image));
+            frameGo.transform.SetParent(promptGo.transform, false);
+            var frameRect = (RectTransform)frameGo.transform;
+            frameRect.anchorMin = Vector2.zero;
+            frameRect.anchorMax = Vector2.one;
+            frameRect.offsetMin = Vector2.zero;
+            frameRect.offsetMax = Vector2.zero;
+
+            var frameImg = frameGo.GetComponent<Image>();
+            frameImg.sprite = frameSprite;
+            frameImg.type = frameSprite != null ? Image.Type.Sliced : Image.Type.Simple;
+            frameImg.fillCenter = true;
+            frameImg.pixelsPerUnitMultiplier = 4.85f;
+            frameImg.color = frameSprite != null ? new Color(1f, 1f, 1f, 0.96f) : GothicUiChrome.ObsidianPanel;
+            frameImg.raycastTarget = false;
+
+            var textGo = new GameObject("ActionLabel", typeof(RectTransform), typeof(Text), typeof(Shadow));
+            textGo.transform.SetParent(promptGo.transform, false);
+            var textRect = (RectTransform)textGo.transform;
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(16f, 6f);
+            textRect.offsetMax = new Vector2(-16f, -6f);
+
+            var text = textGo.GetComponent<Text>();
+            if (displayFont != null)
+                text.font = displayFont;
+            text.text = labelText;
+            text.fontSize = 20;
+            text.fontStyle = FontStyle.Bold;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = GothicUiChrome.BrightGold;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.raycastTarget = false;
+
+            var shadow = textGo.GetComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.92f);
+            shadow.effectDistance = new Vector2(1.2f, -1.2f);
+
+            return promptGo;
+        }
+
+        internal static void SetStringProp(SerializedObject so, string propName, string value)
+        {
+            SerializedProperty prop = so.FindProperty(propName);
+            if (prop != null)
+                prop.stringValue = value;
+        }
+
+        internal static void SetIntProp(SerializedObject so, string propName, int value)
+        {
+            SerializedProperty prop = so.FindProperty(propName);
+            if (prop != null)
+                prop.intValue = value;
+        }
+
+        internal static void SetFloatProp(SerializedObject so, string propName, float value)
+        {
+            SerializedProperty prop = so.FindProperty(propName);
+            if (prop != null)
+                prop.floatValue = value;
+        }
+
+        internal static void SetBoolProp(SerializedObject so, string propName, bool value)
+        {
+            SerializedProperty prop = so.FindProperty(propName);
+            if (prop != null)
+                prop.boolValue = value;
+        }
+
+        internal static void SetObjectProp(SerializedObject so, string propName, UnityEngine.Object value)
+        {
+            SerializedProperty prop = so.FindProperty(propName);
+            if (prop != null)
+                prop.objectReferenceValue = value;
         }
     }
 }
