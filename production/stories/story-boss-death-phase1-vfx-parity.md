@@ -1,6 +1,6 @@
 # Story: Boss Death Phase 1 — Visual & VFX Parity Fix (Original Dead Cells Alignment)
 
-- **Status:** In Progress — Merged onto `plan/new-boss-death` & Deep-Reviewed (Checkpoint #2 Playtest Pending `Accept`)
+- **Status:** Complete (Merged to main via PR #45/#51; historical playtest record preserved)
 - **Worktree:** `D:/thietkegame` (merged from `D:/thietkegame/.fortress-workspaces/boss-death-phase1-vfx-fix`)
 - **Branch:** `plan/new-boss-death` (merged `fix/boss-death-phase1-vfx-parity` @ `fb3cf8f5` + `feat/boss-death-phase2` @ `67e9a7b0` + OST V4 stems; backup preserved at `backup/plan-new-boss-death-pre-merge-33c46179`)
 - **Authorization:** User explicitly authorized worktree creation and full visual/VFX parity remediation via `/goal` + `/swarm`.
