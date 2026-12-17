@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using DeadCells.Combat;
 using DeadCells.Core;
+using DeadCells.Core.Audio;
 using DeadCells.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -34,8 +35,8 @@ namespace DeadCells.HUD
         [SerializeField, Min(0.25f)] private float _cellSize = 0.5f;
         [Tooltip("Visible cells shown in the corner minimap window.")]
         [SerializeField] private Vector2Int _cornerCells = new Vector2Int(72, 44);
-        [Tooltip("Corner minimap viewport size in 1920x1080 reference pixels (exact 4x of 72x44).")]
-        [SerializeField] private Vector2 _cornerPanelSize = new Vector2(288f, 176f);
+        [Tooltip("Corner minimap viewport size in 1920x1080 reference pixels (fits 324x236 gothic frame).")]
+        [SerializeField] private Vector2 _cornerPanelSize = new Vector2(308f, 188f);
         [Tooltip("Fog-of-war reveal ellipse radii around the player in world units.")]
         [SerializeField] private Vector2 _revealRadius = new Vector2(12f, 7.5f);
         [SerializeField, Min(0.03f)] private float _refreshInterval = 0.1f;
@@ -65,6 +66,22 @@ namespace DeadCells.HUD
         private bool _ownsPause;
         private bool _ownsHitStopPause;
         private bool _disabledPlayerInput;
+        private bool _deviceSubscribed;
+
+        private int _geometryRevision;
+        private bool _cornerHasUploaded;
+        private Vector2Int _lastCornerOrigin;
+        private int _lastCornerExploredCount = -1;
+        private int _lastCornerMarkerHash;
+        private int _lastCornerPulseBucket = -1;
+        private int _lastCornerGeometryRev = -1;
+
+        private bool _fullHasUploaded;
+        private Vector2Int _lastFullOrigin;
+        private int _lastFullExploredCount = -1;
+        private int _lastFullMarkerHash;
+        private int _lastFullPulseBucket = -1;
+        private int _lastFullGeometryRev = -1;
 
         public static MinimapHud Active => s_active;
         public static bool IsAnyFullMapOpen => s_active != null && s_active.IsFullMapOpen;
@@ -103,6 +120,7 @@ namespace DeadCells.HUD
             Vector2Int minCell = s_active._mapData.WorldToCell(worldBounds.min);
             Vector2Int maxCell = s_active._mapData.WorldToCell(worldBounds.max);
             s_active._mapData.InvalidateSamples(minCell.x - 1, minCell.y - 1, maxCell.x + 1, maxCell.y + 1);
+            s_active._geometryRevision++;
             s_active._nextRefresh = 0f;
         }
 
@@ -140,6 +158,8 @@ namespace DeadCells.HUD
         private void OnEnable()
         {
             s_active = this;
+            InputPromptGlyphProvider.EnsureListening();
+            SubscribeDeviceChanges();
         }
 
         private void Start()
@@ -209,6 +229,7 @@ namespace DeadCells.HUD
         {
             if (s_active == this)
                 s_active = null;
+            UnsubscribeDeviceChanges();
             ReleaseMenuPause();
         }
 
@@ -216,9 +237,31 @@ namespace DeadCells.HUD
         {
             if (s_active == this)
                 s_active = null;
+            UnsubscribeDeviceChanges();
             ReleaseMenuPause();
             DestroyTexture(_cornerTexture);
             DestroyTexture(_fullTexture);
+        }
+
+        private void SubscribeDeviceChanges()
+        {
+            if (_deviceSubscribed)
+                return;
+            InputPromptGlyphProvider.DeviceChanged += OnInputDeviceChanged;
+            _deviceSubscribed = true;
+        }
+
+        private void UnsubscribeDeviceChanges()
+        {
+            if (!_deviceSubscribed)
+                return;
+            InputPromptGlyphProvider.DeviceChanged -= OnInputDeviceChanged;
+            _deviceSubscribed = false;
+        }
+
+        private void OnInputDeviceChanged(bool _)
+        {
+            _view?.RefreshInputPrompts();
         }
 
         public void ToggleFullMap()
@@ -234,14 +277,18 @@ namespace DeadCells.HUD
                 return;
 
             _view.SetFullMapOpen(open);
+            CombatAudioHub.Play(open ? SfxId.UiConfirm : SfxId.UiCancel);
+
             if (open)
             {
+                _fullHasUploaded = false;
                 AcquireMenuPause();
                 RevealAndRender(Time.unscaledTime);
                 CenterFullMapOnPlayer();
             }
             else
             {
+                _cornerHasUploaded = false;
                 ReleaseMenuPause();
             }
         }
@@ -264,12 +311,15 @@ namespace DeadCells.HUD
                 (gp != null && gp.startButton.wasPressedThisFrame))
             {
                 LastEscapeCloseFrame = Time.frameCount;
+                InputPromptGlyphProvider.ConsumeUiCancelFrame();
                 SetFullMapOpen(false);
                 return;
             }
 
             if (gp != null && gp.buttonEast.wasPressedThisFrame)
             {
+                LastEscapeCloseFrame = Time.frameCount;
+                InputPromptGlyphProvider.ConsumeUiCancelFrame();
                 SetFullMapOpen(false);
                 return;
             }
@@ -292,15 +342,32 @@ namespace DeadCells.HUD
                 if (kb.equalsKey.wasPressedThisFrame || kb.numpadPlusKey.wasPressedThisFrame)
                 {
                     _view.AdjustZoom(KeyZoomStep);
-                    _view.UpdateStatusText(_mapData.ExploredOpenCellCount);
+                    _view.UpdateStatusText(_mapData.ExploredOpenCellCount, ComputeExplorationPercent());
                 }
                 else if (kb.minusKey.wasPressedThisFrame || kb.numpadMinusKey.wasPressedThisFrame)
                 {
                     _view.AdjustZoom(-KeyZoomStep);
-                    _view.UpdateStatusText(_mapData.ExploredOpenCellCount);
+                    _view.UpdateStatusText(_mapData.ExploredOpenCellCount, ComputeExplorationPercent());
                 }
 
                 if (kb.rKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)
+                    CenterFullMapOnPlayer();
+            }
+
+            if (gp != null)
+            {
+                Vector2 stick = gp.leftStick.ReadValue();
+                if (stick.sqrMagnitude > 0.04f)
+                    _view.Pan(new Vector2(-stick.x, -stick.y) * (PanKeyboardSpeed * dt));
+
+                float zoomAxis = gp.rightTrigger.ReadValue() - gp.leftTrigger.ReadValue();
+                if (Mathf.Abs(zoomAxis) > 0.15f)
+                {
+                    _view.AdjustZoom(zoomAxis * 2.4f * dt);
+                    _view.UpdateStatusText(_mapData.ExploredOpenCellCount, ComputeExplorationPercent());
+                }
+
+                if (gp.buttonSouth.wasPressedThisFrame)
                     CenterFullMapOnPlayer();
             }
 
@@ -311,7 +378,7 @@ namespace DeadCells.HUD
                 if (Mathf.Abs(scrollY) > 0.01f)
                 {
                     _view.AdjustZoom(Mathf.Sign(scrollY) * ScrollZoomStep);
-                    _view.UpdateStatusText(_mapData.ExploredOpenCellCount);
+                    _view.UpdateStatusText(_mapData.ExploredOpenCellCount, ComputeExplorationPercent());
                 }
 
                 if (mouse.leftButton.isPressed)
@@ -329,30 +396,59 @@ namespace DeadCells.HUD
         private void RevealAndRender(float now)
         {
             Vector2 playerCenter = (Vector2)_target.position + Vector2.up * 0.75f;
-            _mapData.RevealAround(playerCenter, _revealRadius.x, _revealRadius.y, _scanner.SampleCell);
+            int newlyRevealed = _mapData.RevealAround(playerCenter, _revealRadius.x, _revealRadius.y, _scanner.SampleCell);
             _scanner.CollectMarkers(_player, _markers, now);
 
-            float pulse = 0.5f + 0.5f * Mathf.Sin(now * 5.5f);
+            // Smooth <= 2.0 Hz pulse quantized into 10 buckets so idle frames skip redundant GPU texture uploads.
+            float pulse = 0.5f + 0.5f * Mathf.Sin(now * (2f * Mathf.PI * 1.4f));
+            int pulseBucket = Mathf.RoundToInt(pulse * 10f);
             Vector2Int playerCell = _mapData.WorldToCell(playerCenter);
+            int exploredCount = _mapData.ExploredOpenCellCount;
+            int markerHash = ComputeMarkerSignature();
 
             if (!_view.IsFullMapOpen)
             {
                 int originX = playerCell.x - _cornerCells.x / 2;
                 int originY = playerCell.y - _cornerCells.y / 2;
-                _mapData.RenderWindow(_cornerPixels, _cornerCells.x, _cornerCells.y, originX, originY, _markers, pulse);
-                _cornerTexture.SetPixels32(_cornerPixels);
-                _cornerTexture.Apply(false);
-                _view.UpdateCornerTexture(_cornerTexture);
+                var origin = new Vector2Int(originX, originY);
+
+                bool dirty = !_cornerHasUploaded ||
+                             newlyRevealed > 0 ||
+                             origin != _lastCornerOrigin ||
+                             exploredCount != _lastCornerExploredCount ||
+                             markerHash != _lastCornerMarkerHash ||
+                             pulseBucket != _lastCornerPulseBucket ||
+                             _geometryRevision != _lastCornerGeometryRev;
+
+                if (dirty)
+                {
+                    _mapData.RenderWindow(_cornerPixels, _cornerCells.x, _cornerCells.y, originX, originY, _markers, pulseBucket * 0.1f);
+                    _cornerTexture.SetPixels32(_cornerPixels);
+                    _cornerTexture.Apply(false);
+                    _view.UpdateCornerTexture(_cornerTexture);
+
+                    _cornerHasUploaded = true;
+                    _lastCornerOrigin = origin;
+                    _lastCornerExploredCount = exploredCount;
+                    _lastCornerMarkerHash = markerHash;
+                    _lastCornerPulseBucket = pulseBucket;
+                    _lastCornerGeometryRev = _geometryRevision;
+                }
             }
             else
             {
-                RenderFullMapTexture(playerCell, pulse);
+                RenderFullMapTexture(playerCell, pulseBucket, markerHash, exploredCount, newlyRevealed > 0);
             }
 
-            _view.UpdateStatusText(_mapData.ExploredOpenCellCount);
+            _view.UpdateStatusText(exploredCount, ComputeExplorationPercent());
         }
 
-        private void RenderFullMapTexture(Vector2Int playerCell, float pulse)
+        private void RenderFullMapTexture(
+            Vector2Int playerCell,
+            int pulseBucket,
+            int markerHash,
+            int exploredCount,
+            bool newlyRevealed)
         {
             Vector2Int min = _mapData.HasExploredBounds ? _mapData.ExploredMin : playerCell;
             Vector2Int max = _mapData.HasExploredBounds ? _mapData.ExploredMax : playerCell;
@@ -379,7 +475,8 @@ namespace DeadCells.HUD
             else
                 _fullOriginY = desiredMinY;
 
-            if (_fullTexture == null || _fullWidth != desiredWidth || _fullHeight != desiredHeight)
+            bool resized = _fullTexture == null || _fullWidth != desiredWidth || _fullHeight != desiredHeight;
+            if (resized)
             {
                 DestroyTexture(_fullTexture);
                 _fullWidth = desiredWidth;
@@ -388,10 +485,62 @@ namespace DeadCells.HUD
                 _fullPixels = new Color32[_fullWidth * _fullHeight];
             }
 
-            _mapData.RenderWindow(_fullPixels, _fullWidth, _fullHeight, _fullOriginX, _fullOriginY, _markers, pulse);
+            var origin = new Vector2Int(_fullOriginX, _fullOriginY);
+            bool dirty = !_fullHasUploaded ||
+                         resized ||
+                         newlyRevealed ||
+                         origin != _lastFullOrigin ||
+                         exploredCount != _lastFullExploredCount ||
+                         markerHash != _lastFullMarkerHash ||
+                         pulseBucket != _lastFullPulseBucket ||
+                         _geometryRevision != _lastFullGeometryRev;
+
+            if (!dirty)
+                return;
+
+            _mapData.RenderWindow(_fullPixels, _fullWidth, _fullHeight, _fullOriginX, _fullOriginY, _markers, pulseBucket * 0.1f);
             _fullTexture.SetPixels32(_fullPixels);
             _fullTexture.Apply(false);
             _view.UpdateFullTexture(_fullTexture, _fullWidth, _fullHeight);
+
+            _fullHasUploaded = true;
+            _lastFullOrigin = origin;
+            _lastFullExploredCount = exploredCount;
+            _lastFullMarkerHash = markerHash;
+            _lastFullPulseBucket = pulseBucket;
+            _lastFullGeometryRev = _geometryRevision;
+        }
+
+        private int ComputeMarkerSignature()
+        {
+            unchecked
+            {
+                int hash = 17;
+                hash = hash * 31 + _markers.Count;
+                for (int i = 0; i < _markers.Count; i++)
+                {
+                    MinimapMarker m = _markers[i];
+                    Vector2Int cell = _mapData.WorldToCell(m.WorldPosition);
+                    hash = hash * 31 + (int)m.Kind;
+                    hash = hash * 31 + cell.x;
+                    hash = hash * 31 + cell.y;
+                }
+                return hash;
+            }
+        }
+
+        private int ComputeExplorationPercent()
+        {
+            if (_mapData == null)
+                return 0;
+
+            int explored = _mapData.ExploredOpenCellCount;
+            if (explored <= 0)
+                return 0;
+
+            int estimatedTotal = _scanner != null ? _scanner.EstimatedTotalOpenCells : 1200;
+            int denominator = Mathf.Max(explored, Mathf.Max(1, estimatedTotal));
+            return Mathf.Clamp(Mathf.RoundToInt(100f * explored / denominator), 1, 100);
         }
 
         private void CenterFullMapOnPlayer()
