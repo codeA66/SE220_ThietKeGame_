@@ -1,12 +1,15 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace DeadCells.HUD
 {
     /// <summary>
-    /// Builds and manages the Dead Cells-inspired uGUI minimap hierarchy:
-    /// a translucent bottom-right corner frame (anchored above Run stats when present)
-    /// and a toggleable fullscreen map overlay with zoom, pan, biome header, and icon legend.
+    /// Builds and manages the Bellwell Gothic uGUI minimap hierarchy:
+    /// a translucent 324x236 bottom-right corner frame (0px overhang above Run stats)
+    /// and a toggleable 86%x84% fullscreen map overlay with zoom, pan, localized biome header,
+    /// dynamic KBM/Gamepad controls, and a 2-row 8-item Vietnamese legend.
+    /// Every Graphic under MinimapCanvas keeps raycastTarget = false.
     /// </summary>
     public sealed class MinimapOverlayView
     {
@@ -14,32 +17,36 @@ namespace DeadCells.HUD
         private const float ReferenceHeight = 1080f;
         private const float MinZoom = 1.0f;
         private const float MaxZoom = 5.0f;
+        private const float CornerTotalWidth = 324f;
+        private const float CornerTotalHeight = 236f;
 
-        private static readonly Color FrameOuter = new Color32(12, 17, 28, 238);
-        private static readonly Color FrameInnerBorder = new Color32(176, 138, 64, 230);
-        private static readonly Color MapBackdrop = new Color32(13, 10, 14, 220);
-        private static readonly Color OverlayScrim = new Color32(5, 8, 16, 226);
-        private static readonly Color AccentGold = new Color32(198, 158, 76, 255);
-        private static readonly Color TextPrimary = new Color32(226, 236, 244, 255);
-        private static readonly Color TextMuted = new Color32(142, 184, 208, 230);
-
-        private static Font s_displayFont;
-        private static Font s_bodyFont;
-        private static Font s_monoFont;
+        private static readonly Color CornerBackdrop = new Color32(13, 10, 14, 122); // ~0.48 alpha (Dead Cells floor)
+        private static readonly Color FullBackdrop = new Color32(13, 10, 14, 236);
+        private static readonly Color OverlayScrim = new Color32(6, 5, 10, 224);
+        private static readonly Color HeaderBarFill = new Color32(18, 15, 22, 242);
+        private static readonly Color LegendBarFill = new Color32(15, 12, 19, 242);
+        private static readonly Color ViewportFill = new Color32(8, 10, 16, 224);
+        private static readonly Color AccentGold = GothicUiChrome.BrightGold;
+        private static readonly Color TarnishedGold = GothicUiChrome.TarnishedGold;
+        private static readonly Color TextPrimary = GothicUiChrome.BoneBright;
+        private static readonly Color TextMuted = GothicUiChrome.MutedAsh;
 
         private readonly Canvas _canvas;
         private readonly GameObject _cornerRoot;
-        private readonly UnityEngine.UI.RawImage _cornerImage;
-        private readonly UnityEngine.UI.Text _cornerStatusText;
+        private readonly RawImage _cornerImage;
+        private readonly Text _cornerHintText;
+        private readonly Text _cornerStatusText;
         private readonly GameObject _fullRoot;
         private readonly RectTransform _fullViewport;
         private readonly RectTransform _fullMapRect;
-        private readonly UnityEngine.UI.RawImage _fullImage;
-        private readonly UnityEngine.UI.Text _fullHeaderMeta;
+        private readonly RawImage _fullImage;
+        private readonly Text _fullHeaderMeta;
+        private readonly Text _fullControlsText;
 
         private float _zoom = 2.5f;
         private Vector2 _panOffset;
         private Vector2Int _fullTextureSize;
+        private int _lastPercent;
 
         public bool IsFullMapOpen => _fullRoot != null && _fullRoot.activeSelf;
         public float Zoom => _zoom;
@@ -52,16 +59,17 @@ namespace DeadCells.HUD
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             _canvas.sortingOrder = 15;
 
-            var scaler = canvasGo.AddComponent<UnityEngine.UI.CanvasScaler>();
-            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(ReferenceWidth, ReferenceHeight);
             scaler.matchWidthOrHeight = 0.5f;
 
             BuildCornerPanel(canvasGo.transform, cornerTexture, cornerMapSize,
-                out _cornerRoot, out _cornerImage, out _cornerStatusText);
+                out _cornerRoot, out _cornerImage, out _cornerHintText, out _cornerStatusText);
             BuildFullOverlay(canvasGo.transform,
-                out _fullRoot, out _fullViewport, out _fullMapRect, out _fullImage, out _fullHeaderMeta);
+                out _fullRoot, out _fullViewport, out _fullMapRect, out _fullImage, out _fullHeaderMeta, out _fullControlsText);
 
+            RefreshInputPrompts();
             _fullRoot.SetActive(false);
         }
 
@@ -78,7 +86,10 @@ namespace DeadCells.HUD
             _fullRoot.SetActive(open);
             _canvas.sortingOrder = open ? 50 : 15;
             if (open)
+            {
+                RefreshInputPrompts();
                 ResetCameraToCenter();
+            }
         }
 
         public void UpdateCornerTexture(Texture2D texture)
@@ -101,11 +112,40 @@ namespace DeadCells.HUD
 
         public void UpdateStatusText(int exploredCells)
         {
-            string meta = $"{exploredCells} CELLS";
+            int fallbackPercent = exploredCells <= 0
+                ? 0
+                : Mathf.Clamp(Mathf.RoundToInt(exploredCells * 100f / 1200f), 1, 100);
+            UpdateStatusText(exploredCells, fallbackPercent);
+        }
+
+        public void UpdateStatusText(int exploredCells, int explorationPercent)
+        {
+            _lastPercent = Mathf.Clamp(explorationPercent, 0, 100);
             if (_cornerStatusText != null)
-                _cornerStatusText.text = meta;
+                _cornerStatusText.text = $"{_lastPercent}%";
             if (_fullHeaderMeta != null)
-                _fullHeaderMeta.text = $"{FormatBiomeTitle()}   •   {meta}   •   ZOOM {_zoom:0.0}x";
+                _fullHeaderMeta.text = $"{FormatBiomeTitle()}  ·  {_lastPercent}% KHÁM PHÁ  ·  {_zoom:0.0}x";
+        }
+
+        public void RefreshInputPrompts()
+        {
+            if (_cornerHintText != null)
+            {
+                string mapKey = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Map);
+                _cornerHintText.text = $"{mapKey} BẢN ĐỒ";
+            }
+
+            if (_fullControlsText != null)
+            {
+                if (InputPromptGlyphProvider.IsGamepadActive)
+                {
+                    _fullControlsText.text = "[View/B] Đóng  ·  [LT/RT] Phóng  ·  [L-Stick] Di chuyển  ·  [A] Về giữa";
+                }
+                else
+                {
+                    _fullControlsText.text = "[Tab/Esc] Đóng  ·  [Cuộn/+-] Phóng  ·  [Kéo/WASD] Di chuyển  ·  [R] Về giữa";
+                }
+            }
         }
 
         public void AdjustZoom(float delta)
@@ -115,6 +155,7 @@ namespace DeadCells.HUD
                 return;
             _zoom = next;
             ApplyPanAndZoom();
+            UpdateStatusText(0, _lastPercent);
         }
 
         public void Pan(Vector2 deltaReferencePixels)
@@ -159,74 +200,58 @@ namespace DeadCells.HUD
             Texture2D cornerTexture,
             Vector2 cornerMapSize,
             out GameObject cornerRoot,
-            out UnityEngine.UI.RawImage mapImage,
-            out UnityEngine.UI.Text statusText)
+            out RawImage mapImage,
+            out Text hintText,
+            out Text statusText)
         {
-            const float pad = 6f;
             const float footerHeight = 32f;
-            Vector2 totalSize = new Vector2(cornerMapSize.x + pad * 2f, cornerMapSize.y + pad * 2f + footerHeight);
-
-            // Place bottom-right just like Dead Cells, neatly above the Run stats strip when present.
-            float bottomOffset = HasBottomRightStatsStrip() ? 132f : 28f;
+            float totalWidth = Mathf.Max(CornerTotalWidth, cornerMapSize.x + 16f);
+            float totalHeight = Mathf.Max(CornerTotalHeight, cornerMapSize.y + footerHeight + 16f);
+            // Exact 0px horizontal overhang over 324x66 Stat Cards @ (-36, 36): corner sits at (-36, 114).
+            float bottomOffset = HasBottomRightStatsStrip() ? 114f : 36f;
 
             RectTransform outer = CreateRect("CornerMinimap", parent);
             outer.anchorMin = new Vector2(1f, 0f);
             outer.anchorMax = new Vector2(1f, 0f);
             outer.pivot = new Vector2(1f, 0f);
-            outer.anchoredPosition = new Vector2(-28f, bottomOffset);
-            outer.sizeDelta = totalSize;
-            AddImage(outer.gameObject, FrameOuter);
+            outer.anchoredPosition = new Vector2(-36f, bottomOffset);
+            outer.sizeDelta = new Vector2(totalWidth, totalHeight);
+            AddImage(outer.gameObject, CornerBackdrop);
             cornerRoot = outer.gameObject;
 
-            RectTransform rim = CreateRect("CyanRim", outer);
-            Stretch(rim, 2f, 2f, 2f, 2f);
-            AddImage(rim.gameObject, FrameInnerBorder);
-
-            RectTransform inner = CreateRect("Backdrop", rim);
-            Stretch(inner, 2f, 2f, 2f, 2f);
-            AddImage(inner.gameObject, MapBackdrop);
-
-            RectTransform mapRect = CreateRect("MapTexture", inner);
-            mapRect.anchorMin = new Vector2(0.5f, 1f);
-            mapRect.anchorMax = new Vector2(0.5f, 1f);
-            mapRect.pivot = new Vector2(0.5f, 1f);
-            mapRect.anchoredPosition = new Vector2(0f, -2f);
-            mapRect.sizeDelta = cornerMapSize;
-            mapImage = mapRect.gameObject.AddComponent<UnityEngine.UI.RawImage>();
+            RectTransform mapRect = CreateRect("MapTexture", outer);
+            Stretch(mapRect, 8f, footerHeight + 6f, 8f, 8f);
+            mapImage = mapRect.gameObject.AddComponent<RawImage>();
             mapImage.texture = cornerTexture;
             mapImage.raycastTarget = false;
 
-            // Subtle divider line above footer strip.
-            RectTransform divider = CreateRect("FooterDivider", inner);
+            // Hairline footer separator inside the 9-slice frame.
+            RectTransform divider = CreateRect("FooterDivider", outer);
             divider.anchorMin = new Vector2(0f, 0f);
             divider.anchorMax = new Vector2(1f, 0f);
             divider.pivot = new Vector2(0.5f, 0f);
-            divider.anchoredPosition = new Vector2(0f, footerHeight);
-            divider.sizeDelta = new Vector2(0f, 1f);
-            AddImage(divider.gameObject, new Color(0.69f, 0.54f, 0.25f, 0.62f));
+            divider.anchoredPosition = new Vector2(0f, footerHeight + 5f);
+            divider.sizeDelta = new Vector2(-16f, 1f);
+            AddImage(divider.gameObject, new Color(TarnishedGold.r, TarnishedGold.g, TarnishedGold.b, 0.58f));
 
-            // Compact footer: [TAB/M] BẢN ĐỒ on left, explored counter on right (>= 19px on 1920x1080 scaler).
-            RectTransform hintRect = CreateRect("HintLabel", inner);
+            RectTransform hintRect = CreateRect("HintLabel", outer);
             hintRect.anchorMin = new Vector2(0f, 0f);
-            hintRect.anchorMax = new Vector2(0.56f, 0f);
+            hintRect.anchorMax = new Vector2(0.68f, 0f);
             hintRect.pivot = new Vector2(0f, 0f);
-            hintRect.anchoredPosition = new Vector2(8f, 1f);
-            hintRect.sizeDelta = new Vector2(0f, footerHeight - 2f);
-            AddText(hintRect.gameObject, "[TAB/M] BẢN ĐỒ", 19, TextMuted, TextAnchor.MiddleLeft, ResolveMonoFont());
+            hintRect.anchoredPosition = new Vector2(12f, 6f);
+            hintRect.sizeDelta = new Vector2(0f, footerHeight - 4f);
+            hintText = AddText(hintRect.gameObject, "[Tab] BẢN ĐỒ", 17, TextMuted, TextAnchor.MiddleLeft, GothicUiChrome.ResolveMonoFont());
 
-            RectTransform statusRect = CreateRect("StatusLabel", inner);
-            statusRect.anchorMin = new Vector2(0.5f, 0f);
+            RectTransform statusRect = CreateRect("StatusLabel", outer);
+            statusRect.anchorMin = new Vector2(0.68f, 0f);
             statusRect.anchorMax = new Vector2(1f, 0f);
             statusRect.pivot = new Vector2(1f, 0f);
-            statusRect.anchoredPosition = new Vector2(-8f, 1f);
-            statusRect.sizeDelta = new Vector2(0f, footerHeight - 2f);
-            statusText = AddText(statusRect.gameObject, string.Empty, 19, AccentGold, TextAnchor.MiddleRight, ResolveMonoFont());
+            statusRect.anchoredPosition = new Vector2(-12f, 6f);
+            statusRect.sizeDelta = new Vector2(0f, footerHeight - 4f);
+            statusText = AddText(statusRect.gameObject, "0%", 18, AccentGold, TextAnchor.MiddleRight, GothicUiChrome.ResolveMonoFont());
 
-            // Four subtle gold diamond corner ornaments matching DarkFantasyHud.
-            AddCornerDiamond(outer, new Vector2(0f, 1f), 9f);
-            AddCornerDiamond(outer, new Vector2(1f, 1f), 9f);
-            AddCornerDiamond(outer, new Vector2(0f, 0f), 9f);
-            AddCornerDiamond(outer, new Vector2(1f, 0f), 9f);
+            // 9-slice Gothic frame overlay (non-blocking).
+            AddNineSliceFrame(outer, TarnishedGold, 3.0f);
         }
 
         private static void BuildFullOverlay(
@@ -234,59 +259,59 @@ namespace DeadCells.HUD
             out GameObject fullRoot,
             out RectTransform viewportRect,
             out RectTransform mapRect,
-            out UnityEngine.UI.RawImage mapImage,
-            out UnityEngine.UI.Text headerMeta)
+            out RawImage mapImage,
+            out Text headerMeta,
+            out Text controlsText)
         {
             RectTransform scrim = CreateRect("FullMapOverlay", parent);
             Stretch(scrim, 0f, 0f, 0f, 0f);
             AddImage(scrim.gameObject, OverlayScrim);
             fullRoot = scrim.gameObject;
 
-            // Main gothic map window centered on screen.
+            // Centered 86% x 84% gothic map window.
             RectTransform window = CreateRect("Window", scrim);
-            window.anchorMin = new Vector2(0.08f, 0.08f);
-            window.anchorMax = new Vector2(0.92f, 0.92f);
+            window.anchorMin = new Vector2(0.07f, 0.08f);
+            window.anchorMax = new Vector2(0.93f, 0.92f);
             window.offsetMin = Vector2.zero;
             window.offsetMax = Vector2.zero;
-            AddImage(window.gameObject, FrameOuter);
+            AddImage(window.gameObject, FullBackdrop);
 
-            RectTransform rim = CreateRect("WindowRim", window);
-            Stretch(rim, 3f, 3f, 3f, 3f);
-            AddImage(rim.gameObject, FrameInnerBorder);
-
-            RectTransform body = CreateRect("WindowBody", rim);
-            Stretch(body, 2f, 2f, 2f, 2f);
-            AddImage(body.gameObject, MapBackdrop);
-
-            // Header bar.
-            RectTransform header = CreateRect("Header", body);
+            // Header bar (Title 0.00..0.52, Controls 0.54..1.00 — strictly non-overlapping).
+            RectTransform header = CreateRect("Header", window);
             header.anchorMin = new Vector2(0f, 1f);
             header.anchorMax = new Vector2(1f, 1f);
             header.pivot = new Vector2(0.5f, 1f);
-            header.anchoredPosition = Vector2.zero;
-            header.sizeDelta = new Vector2(0f, 58f);
-            AddImage(header.gameObject, new Color32(14, 22, 36, 240));
+            header.anchoredPosition = new Vector2(0f, -6f);
+            header.sizeDelta = new Vector2(-12f, 60f);
+            AddImage(header.gameObject, HeaderBarFill);
 
             RectTransform titleRect = CreateRect("Title", header);
             titleRect.anchorMin = new Vector2(0f, 0f);
-            titleRect.anchorMax = new Vector2(0.48f, 1f);
-            titleRect.offsetMin = new Vector2(18f, 0f);
-            titleRect.offsetMax = Vector2.zero;
-            headerMeta = AddText(titleRect.gameObject, FormatBiomeTitle(), 26, TextPrimary, TextAnchor.MiddleLeft, ResolveDisplayFont());
+            titleRect.anchorMax = new Vector2(0.52f, 1f);
+            titleRect.offsetMin = new Vector2(20f, 0f);
+            titleRect.offsetMax = new Vector2(-8f, 0f);
+            headerMeta = AddText(titleRect.gameObject, FormatBiomeTitle(), 24, TextPrimary, TextAnchor.MiddleLeft, GothicUiChrome.ResolveDisplayFont());
+            headerMeta.resizeTextForBestFit = true;
+            headerMeta.resizeTextMinSize = 18;
+            headerMeta.resizeTextMaxSize = 24;
+            headerMeta.horizontalOverflow = HorizontalWrapMode.Wrap;
 
             RectTransform controlsRect = CreateRect("Controls", header);
-            controlsRect.anchorMin = new Vector2(0.44f, 0f);
+            controlsRect.anchorMin = new Vector2(0.54f, 0f);
             controlsRect.anchorMax = new Vector2(1f, 1f);
-            controlsRect.offsetMin = Vector2.zero;
-            controlsRect.offsetMax = new Vector2(-18f, 0f);
-            AddText(controlsRect.gameObject, "[TAB/M/ESC] Close   [Scroll/+-] Zoom   [Drag/WASD] Pan   [R] Center",
-                20, TextMuted, TextAnchor.MiddleRight, ResolveBodyFont());
+            controlsRect.offsetMin = new Vector2(8f, 0f);
+            controlsRect.offsetMax = new Vector2(-20f, 0f);
+            controlsText = AddText(controlsRect.gameObject, string.Empty, 18, TextMuted, TextAnchor.MiddleRight, GothicUiChrome.ResolveBodyFont());
+            controlsText.resizeTextForBestFit = true;
+            controlsText.resizeTextMinSize = 14;
+            controlsText.resizeTextMaxSize = 18;
+            controlsText.horizontalOverflow = HorizontalWrapMode.Wrap;
 
-            // Clipped map viewport between header and legend footer.
-            viewportRect = CreateRect("Viewport", body);
-            Stretch(viewportRect, 12f, 60f, 12f, 64f);
-            viewportRect.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
-            AddImage(viewportRect.gameObject, new Color32(6, 10, 18, 220));
+            // Clipped map viewport between header (66px top) and 2-row legend footer (84px bottom).
+            viewportRect = CreateRect("Viewport", window);
+            Stretch(viewportRect, 14f, 88f, 14f, 72f);
+            viewportRect.gameObject.AddComponent<RectMask2D>();
+            AddImage(viewportRect.gameObject, ViewportFill);
 
             mapRect = CreateRect("ExploredMap", viewportRect);
             mapRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -294,68 +319,155 @@ namespace DeadCells.HUD
             mapRect.pivot = new Vector2(0.5f, 0.5f);
             mapRect.anchoredPosition = Vector2.zero;
             mapRect.sizeDelta = new Vector2(256f, 160f);
-            mapImage = mapRect.gameObject.AddComponent<UnityEngine.UI.RawImage>();
+            mapImage = mapRect.gameObject.AddComponent<RawImage>();
             mapImage.raycastTarget = false;
 
-            // Legend bar at bottom.
-            RectTransform legend = CreateRect("Legend", body);
+            // Clean 2-row 8-item wrapped Vietnamese legend (zero overflow at 16:9, 16:10, and 4:3).
+            RectTransform legend = CreateRect("Legend", window);
             legend.anchorMin = new Vector2(0f, 0f);
             legend.anchorMax = new Vector2(1f, 0f);
             legend.pivot = new Vector2(0.5f, 0f);
-            legend.anchoredPosition = Vector2.zero;
-            legend.sizeDelta = new Vector2(0f, 52f);
-            AddImage(legend.gameObject, new Color32(12, 18, 30, 240));
+            legend.anchoredPosition = new Vector2(0f, 6f);
+            legend.sizeDelta = new Vector2(-12f, 78f);
+            AddImage(legend.gameObject, LegendBarFill);
 
-            var layout = legend.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-            layout.padding = new RectOffset(16, 16, 8, 8);
-            layout.spacing = 10f;
-            layout.childAlignment = TextAnchor.MiddleCenter;
-            layout.childControlWidth = false;
-            layout.childControlHeight = false;
-            layout.childForceExpandWidth = false;
-            layout.childForceExpandHeight = false;
+            var vlg = legend.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(24, 24, 6, 6);
+            vlg.spacing = 4f;
+            vlg.childAlignment = TextAnchor.MiddleCenter;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = true;
 
-            AddLegendItem(legend, MinimapMapData.ColorPlayerCore, "You");
-            AddLegendItem(legend, MinimapMapData.ColorEnemy, "Enemy");
-            AddLegendItem(legend, MinimapMapData.ColorScroll, "Scroll");
-            AddLegendItem(legend, MinimapMapData.ColorWeapon, "Weapon");
-            AddLegendItem(legend, MinimapMapData.ColorChest, "Chest");
-            AddLegendItem(legend, MinimapMapData.ColorClimbable, "Chain");
-            AddLegendItem(legend, MinimapMapData.ColorOneWay, "Platform");
-            AddLegendItem(legend, MinimapMapData.ColorExit, "Exit open");
-            AddLegendItem(legend, MinimapMapData.ColorExitLocked, "Exit locked");
-            AddLegendItem(legend, MinimapMapData.ColorTeleport, "Portal ready");
-            AddLegendItem(legend, MinimapMapData.ColorTeleportLocked, "Portal locked");
-            AddLegendItem(legend, MinimapMapData.ColorTeleportUnvisited, "Portal unvisited");
+            RectTransform row1 = CreateLegendRow(legend, "LegendRow1");
+            AddLegendItem(row1, "Bạn", LegendGlyphKind.Player);
+            AddLegendItem(row1, "Kẻ địch", LegendGlyphKind.Enemy);
+            AddLegendItem(row1, "Cuộn sức mạnh", LegendGlyphKind.Scroll);
+            AddLegendItem(row1, "Vũ khí / Rương", LegendGlyphKind.WeaponOrChest);
 
-            AddCornerDiamond(window, new Vector2(0f, 1f), 14f);
-            AddCornerDiamond(window, new Vector2(1f, 1f), 14f);
-            AddCornerDiamond(window, new Vector2(0f, 0f), 14f);
-            AddCornerDiamond(window, new Vector2(1f, 0f), 14f);
+            RectTransform row2 = CreateLegendRow(legend, "LegendRow2");
+            AddLegendItem(row2, "Dây / Sàn", LegendGlyphKind.ChainOrPlatform);
+            AddLegendItem(row2, "Lối ra", LegendGlyphKind.Exit);
+            AddLegendItem(row2, "Cổng dịch chuyển", LegendGlyphKind.Portal);
+            AddLegendItem(row2, "Cổng khóa", LegendGlyphKind.LockedGate);
+
+            AddNineSliceFrame(window, Color.white, 2.2f);
         }
 
-        private static void AddLegendItem(Transform parent, Color32 swatchColor, string label)
+        private enum LegendGlyphKind
+        {
+            Player,
+            Enemy,
+            Scroll,
+            WeaponOrChest,
+            ChainOrPlatform,
+            Exit,
+            Portal,
+            LockedGate
+        }
+
+        private static RectTransform CreateLegendRow(Transform parent, string name)
+        {
+            RectTransform row = CreateRect(name, parent);
+            var hlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 16f;
+            hlg.childAlignment = TextAnchor.MiddleLeft;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = true;
+            hlg.childForceExpandHeight = true;
+            return row;
+        }
+
+        private static void AddLegendItem(Transform parent, string label, LegendGlyphKind glyphKind)
         {
             RectTransform item = CreateRect($"Legend_{label}", parent);
-            const float swatchWidth = 14f;
-            const float labelGap = 8f;
-            var hlg = item.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-            hlg.spacing = labelGap;
+            var hlg = item.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 10f;
             hlg.childAlignment = TextAnchor.MiddleLeft;
             hlg.childControlWidth = false;
             hlg.childControlHeight = false;
             hlg.childForceExpandWidth = false;
             hlg.childForceExpandHeight = false;
 
-            RectTransform swatch = CreateRect("Swatch", item);
-            swatch.sizeDelta = new Vector2(swatchWidth, swatchWidth);
-            AddImage(swatch.gameObject, swatchColor);
+            BuildDistinctGlyphSwatch(item, glyphKind);
 
             RectTransform textRect = CreateRect("Label", item);
-            var text = AddText(textRect.gameObject, label, 20, TextPrimary, TextAnchor.MiddleLeft, ResolveBodyFont());
-            float textWidth = Mathf.Ceil(text.preferredWidth) + 2f;
-            textRect.sizeDelta = new Vector2(textWidth, 28f);
-            item.sizeDelta = new Vector2(swatchWidth + labelGap + textWidth, 30f);
+            textRect.sizeDelta = new Vector2(220f, 28f);
+            Text text = AddText(textRect.gameObject, label, 18, TextPrimary, TextAnchor.MiddleLeft, GothicUiChrome.ResolveBodyFont());
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = 14;
+            text.resizeTextMaxSize = 18;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+        }
+
+        // Color + distinct shape swatch primitives (100% raycastTarget = false, zero missing Unicode glyphs).
+        private static void BuildDistinctGlyphSwatch(Transform parent, LegendGlyphKind kind)
+        {
+            RectTransform box = CreateRect("Glyph", parent);
+            box.sizeDelta = new Vector2(18f, 18f);
+
+            switch (kind)
+            {
+                case LegendGlyphKind.Player:
+                    AddImage(box.gameObject, MinimapMapData.ColorPlayerPulse);
+                    AddInsetPart(box, "Core", 4f, 4f, 4f, 4f, MinimapMapData.ColorPlayerCore);
+                    break;
+
+                case LegendGlyphKind.Enemy:
+                    AddImage(box.gameObject, MinimapMapData.ColorEnemyRim);
+                    AddInsetPart(box, "Core", 3f, 3f, 3f, 3f, MinimapMapData.ColorEnemy);
+                    break;
+
+                case LegendGlyphKind.Scroll:
+                    AddInsetPart(box, "Body", 3f, 1f, 3f, 1f, MinimapMapData.ColorScroll);
+                    AddInsetPart(box, "Seal", 6f, 6f, 6f, 6f, MinimapMapData.ColorScrollCore);
+                    break;
+
+                case LegendGlyphKind.WeaponOrChest:
+                    AddInsetPart(box, "WeaponHalf", 1f, 2f, 10f, 2f, MinimapMapData.ColorWeapon);
+                    AddInsetPart(box, "ChestHalf", 10f, 2f, 1f, 2f, MinimapMapData.ColorChest);
+                    break;
+
+                case LegendGlyphKind.ChainOrPlatform:
+                    AddInsetPart(box, "ChainBar", 3f, 1f, 11f, 1f, MinimapMapData.ColorClimbable);
+                    AddInsetPart(box, "PlatformBar", 8f, 7f, 1f, 7f, MinimapMapData.ColorOneWay);
+                    break;
+
+                case LegendGlyphKind.Exit:
+                    AddImage(box.gameObject, MinimapMapData.ColorExit);
+                    AddInsetPart(box, "Doorway", 4f, 2f, 4f, 5f, MinimapMapData.ColorExitCore);
+                    break;
+
+                case LegendGlyphKind.Portal:
+                    AddImage(box.gameObject, MinimapMapData.ColorTeleport);
+                    AddInsetPart(box, "VoidRing", 3f, 3f, 3f, 3f, ViewportFill);
+                    AddInsetPart(box, "CenterStar", 6f, 6f, 6f, 6f, MinimapMapData.ColorPlayerCore);
+                    break;
+
+                case LegendGlyphKind.LockedGate:
+                    AddImage(box.gameObject, MinimapMapData.ColorExitLocked);
+                    AddInsetPart(box, "InnerDark", 3f, 3f, 3f, 3f, ViewportFill);
+                    AddInsetPart(box, "CrossBar", 2f, 7f, 2f, 7f, MinimapMapData.ColorExitLocked);
+                    break;
+            }
+        }
+
+        private static void AddInsetPart(RectTransform parent, string name, float left, float bottom, float right, float top, Color color)
+        {
+            RectTransform part = CreateRect(name, parent);
+            Stretch(part, left, bottom, right, top);
+            AddImage(part.gameObject, color);
+        }
+
+        private static void AddNineSliceFrame(RectTransform parent, Color tint, float ppuMultiplier)
+        {
+            RectTransform frame = CreateRect("GothicFrame", parent);
+            Stretch(frame, 0f, 0f, 0f, 0f);
+            Image frameImg = frame.gameObject.AddComponent<Image>();
+            GothicUiChrome.ApplyNineSliceFrame(frameImg, tint, ppuMultiplier, raycastTarget: false);
+            frameImg.fillCenter = false;
         }
 
         private static bool HasBottomRightStatsStrip()
@@ -367,29 +479,13 @@ namespace DeadCells.HUD
         private static string FormatBiomeTitle()
         {
             string sceneName = SceneManager.GetActiveScene().name;
-            if (string.IsNullOrEmpty(sceneName) || sceneName == "Main_Level")
-                return "PRISONERS' QUARTERS";
-            return sceneName.Replace('_', ' ').ToUpperInvariant();
-        }
-
-        private static void AddCornerDiamond(RectTransform parent, Vector2 anchor, float size)
-        {
-            RectTransform outer = CreateRect("CornerDiamond", parent);
-            outer.anchorMin = anchor;
-            outer.anchorMax = anchor;
-            outer.pivot = new Vector2(0.5f, 0.5f);
-            outer.anchoredPosition = Vector2.zero;
-            outer.sizeDelta = new Vector2(size, size);
-            outer.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            AddImage(outer.gameObject, AccentGold);
-
-            RectTransform core = CreateRect("Core", outer);
-            core.anchorMin = new Vector2(0.5f, 0.5f);
-            core.anchorMax = new Vector2(0.5f, 0.5f);
-            core.pivot = new Vector2(0.5f, 0.5f);
-            core.anchoredPosition = Vector2.zero;
-            core.sizeDelta = new Vector2(size * 0.45f, size * 0.45f);
-            AddImage(core.gameObject, FrameOuter);
+            return sceneName switch
+            {
+                "NhaGiamGiengChuong" => "NGỤC GIẾNG CHUÔNG",
+                "Main_Level" => "HẦM NGỤC TẦNG HAI",
+                "Sandbox_Player" => "SÂN TẬP",
+                _ => "HẦM NGỤC BELLWELL"
+            };
         }
 
         private static RectTransform CreateRect(string name, Transform parent)
@@ -409,15 +505,15 @@ namespace DeadCells.HUD
             rect.offsetMax = new Vector2(-right, -top);
         }
 
-        private static UnityEngine.UI.Image AddImage(GameObject go, Color color)
+        private static Image AddImage(GameObject go, Color color)
         {
-            var image = go.AddComponent<UnityEngine.UI.Image>();
+            var image = go.AddComponent<Image>();
             image.color = color;
             image.raycastTarget = false;
             return image;
         }
 
-        private static UnityEngine.UI.Text AddText(
+        private static Text AddText(
             GameObject go,
             string content,
             int size,
@@ -425,8 +521,8 @@ namespace DeadCells.HUD
             TextAnchor alignment,
             Font font = null)
         {
-            var text = go.AddComponent<UnityEngine.UI.Text>();
-            text.font = font != null ? font : ResolveBodyFont();
+            var text = go.AddComponent<Text>();
+            text.font = font != null ? font : GothicUiChrome.ResolveBodyFont();
             text.fontSize = size;
             text.fontStyle = FontStyle.Bold;
             text.color = color;
@@ -436,58 +532,10 @@ namespace DeadCells.HUD
             text.raycastTarget = false;
             text.text = content;
 
-            var shadow = go.AddComponent<UnityEngine.UI.Shadow>();
+            var shadow = go.AddComponent<Shadow>();
             shadow.effectColor = new Color(0f, 0f, 0f, 0.9f);
             shadow.effectDistance = new Vector2(1.2f, -1.2f);
             return text;
-        }
-
-        private static Font ResolveDisplayFont()
-        {
-            if (s_displayFont == null)
-            {
-                s_displayFont = HudFontCatalog.LoadDisplayFont() ?? LoadCuratedFallback("Assets/_Project/Art/Fonts/crimson_pro_bold.ttf", 24);
-            }
-            return s_displayFont;
-        }
-
-        private static Font ResolveBodyFont()
-        {
-            if (s_bodyFont == null)
-            {
-                s_bodyFont = HudFontCatalog.LoadBodyFont() ?? LoadCuratedFallback("Assets/_Project/Art/Fonts/crimson_pro_regular.ttf", 20);
-            }
-            return s_bodyFont;
-        }
-
-        private static Font ResolveMonoFont()
-        {
-            if (s_monoFont == null)
-            {
-                s_monoFont = HudFontCatalog.LoadMonoFont() ?? LoadCuratedFallback("Assets/_Project/Art/Fonts/jetbrains_mono_regular.ttf", 19);
-            }
-            return s_monoFont;
-        }
-
-        private static Font LoadCuratedFallback(string editorAssetPath, int size)
-        {
-#if UNITY_EDITOR
-            Font editorFont = UnityEditor.AssetDatabase.LoadAssetAtPath<Font>(editorAssetPath);
-            if (editorFont != null)
-                return editorFont;
-#endif
-            Font catalogFallback = HudFontCatalog.LoadBodyFont() ?? HudFontCatalog.LoadDisplayFont() ?? HudFontCatalog.LoadMonoFont();
-            if (catalogFallback != null)
-                return catalogFallback;
-
-            try
-            {
-                return Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Palatino Linotype", "Cambria" }, size);
-            }
-            catch
-            {
-                return null;
-            }
         }
     }
 }
