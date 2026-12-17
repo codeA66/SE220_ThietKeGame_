@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using System.Threading;
 using DeadCells.CameraSystem;
 using DeadCells.Combat;
@@ -38,7 +40,7 @@ namespace DeadCells.BossDeath
         private const float DefaultBaseOrthoSize = 7.0f;
         private const float CutSmoothTime = 0.01f;
         // Camera paths are authored from progress; the engine's smoothing is only a light filter on top of them.
-        private const float CameraPathSmoothSeconds = 0.03f;
+        private const float CameraPathSmoothSeconds = 0.1f;   // a little weight on top of the authored track
         private const float CameraStartFraction = 0.3f;   // the camera only starts moving this far into a pass: that is the lag
         private const float CameraTailSeconds = 0.25f;    // the camera keeps arriving after the shadow is gone
         private const float MaxLeanDegrees = 4f;
@@ -51,7 +53,7 @@ namespace DeadCells.BossDeath
         private const float FormingPlaceholderSeconds = 0.6f;
         private const float FreezeFrameSeconds = 2f;
         private const float ScreamFreezeFraction = 0.55f;   // widest cloak flare, about frame 25 of the 46-frame scream
-        private const float FreezeZoomStart = 0.95f;
+        private const float CrashZoomSeconds = 0.12f;
         private const float FreezeRunUpZoom = 0.6f;
         private const float FreezeZoom = 0.38f;
         private const float FreezePullBackZoom = 0.5f;
@@ -117,6 +119,19 @@ namespace DeadCells.BossDeath
         private Text _nameText;
         private Text _subText;
         private float _overlayWidth;
+        private struct CamKey
+        {
+            public float Time;
+            public Vector3 Pose; // x, y, ortho size
+        }
+
+        // One continuous camera track runs under every beat from the establishing shot to the empty-altar hold,
+        // so moves flow into each other instead of each beat starting and stopping its own move.
+        private readonly List<CamKey> _track = new List<CamKey>(16);
+        private float _trackTime;
+        private bool _trackActive;
+        private readonly RectTransform[] _subRules = new RectTransform[2];
+        private float _subRuleLength;
         private Camera _camera;
         private Vector2 _camPos;
         private float _camOrtho;
@@ -178,8 +193,8 @@ namespace DeadCells.BossDeath
                 settings.Letterbox?.Show(BossCinematicLetterboxOverlay.DefaultShowDurationSeconds, showSkipPrompt: true);
                 settings.LockBossDoor?.Invoke();
 
-                // Shot C1: wide establishing shot of the sealed arena
-                Frame(settings, bossSpot + new Vector2(0f, 0.6f), 0.9f, baseOrtho * 1.12f);
+                // Shot C1: wide establishing shot of the sealed arena; the camera track takes over from here
+                BuildIntroCameraTrack(settings, bossSpot, baseOrtho);
                 await WaitSkippableAsync(settings, settings.EstablishingHoldDurationSeconds, ct, onStep: null);
 
                 // Shot C2 -> C3 -> C4: Sequential background phantom -> silent suspense beat -> foreground lens slash!
@@ -255,6 +270,7 @@ namespace DeadCells.BossDeath
                 SetTitleCardAlpha(settings.BossTitleCanvasGroup, 0f);
                 SetCameraRoll(settings, 0f);
                 ReleaseNameOverlay();
+                _trackActive = false;
                 BossEncounterController.ResetNonMenuHitStop(settings.HitStop);
 
                 bool snapImmediately = WasSkipped || canceled || ct.IsCancellationRequested || settings.WaitUnscaled != null;
@@ -327,46 +343,31 @@ namespace DeadCells.BossDeath
             float leftX = settings.Bounds != null ? settings.Bounds.ArenaLeftX - 5.5f : bossSpot.x - 16f;
             float rightX = settings.Bounds != null ? settings.Bounds.ArenaRightX + 5.5f : bossSpot.x + 16f;
             float bgY = bossSpot.y + 1.6f;
-            ArenaExtents(settings, bossSpot, out float floorY, out _, out _, out _);
             float fgY = bossSpot.y - 0.35f;
 
             float bgDur = Mathf.Max(0.05f, settings.ShadowBackgroundFlyDurationSeconds);
             float pauseDur = Mathf.Max(0f, settings.ShadowPauseDurationSeconds);
             float fgDur = Mathf.Max(0.05f, settings.ShadowForegroundFlyDurationSeconds);
 
-            float ortho = baseOrtho * 0.85f;
-            float camY = floorY + 1.8f;
-            float camLeft = ClampCamera(settings, new Vector2(leftX, camY), ortho).x;
-            float camRight = ClampCamera(settings, new Vector2(rightX, camY), ortho).x;
-
             // Pass A: Distant phantom silhouette glides Left -> Right behind cathedral ruins
             SetShadowActive(settings.ShadowBackground, true);
             SetShadowActive(settings.ShadowForeground, false);
             PlaySfxClip(settings, settings.ShadowSwooshSfx, 0.55f);
 
-            // Hard cut to where he enters, then the camera sets off late and arrives after he is gone
-            Cut(settings, new Vector2(camLeft, camY), ortho);
-            float total = bgDur + CameraTailSeconds;
-            float lastP = 0f;
             await WaitSkippableAsync(
                 settings,
-                total,
+                bgDur,
                 ct,
-                q =>
+                progress =>
                 {
-                    float sp = Mathf.Clamp01(q * total / bgDur);
                     if (settings.ShadowBackground != null)
                     {
-                        float eased = sp * sp * (3f - 2f * sp);
+                        float eased = progress * progress * (3f - 2f * progress);
                         float x = Mathf.Lerp(leftX, rightX, eased);
-                        float y = bgY + Mathf.Sin(sp * Mathf.PI) * 0.65f;
+                        float y = bgY + Mathf.Sin(progress * Mathf.PI) * 0.65f;
                         settings.ShadowBackground.position = new Vector3(x, y, settings.ShadowBackground.position.z);
-                        SetShadowAlpha(settings.ShadowBackground, Mathf.Clamp01(Mathf.Sin(sp * Mathf.PI) * 1.85f) * 0.88f);
+                        SetShadowAlpha(settings.ShadowBackground, Mathf.Clamp01(Mathf.Sin(progress * Mathf.PI) * 1.85f) * 0.88f);
                     }
-
-                    float lag = Smooth(Mathf.Clamp01((q - CameraStartFraction) / (1f - CameraStartFraction)));
-                    PathShot(settings, new Vector2(Mathf.Lerp(camLeft, camRight, lag), camY), ortho, (q - lastP) * total);
-                    lastP = q;
                 });
 
             SetShadowActive(settings.ShadowBackground, false);
@@ -375,8 +376,8 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            // Suspense beat: the camera holds where it ended while the lean settles, so pass B starts from here
-            await HoldAsync(settings, pauseDur, ct);
+            // Suspense beat while the camera, still catching up, arrives where he already left
+            await WaitSkippableAsync(settings, pauseDur, ct, onStep: null);
             if (WasSkipped)
             {
                 return;
@@ -393,31 +394,24 @@ namespace DeadCells.BossDeath
             PlaySfxClip(settings, settings.ShadowSwooshSfx, 0.85f);
             settings.CameraFollow?.Shake(0.16f, 0.22f);
 
-            total = fgDur + CameraTailSeconds;
-            lastP = 0f;
             try
             {
                 await WaitSkippableAsync(
                     settings,
-                    total,
+                    fgDur,
                     ct,
-                    q =>
+                    progress =>
                     {
-                        float sp = Mathf.Clamp01(q * total / fgDur);
                         if (settings.ShadowForeground != null)
                         {
-                            float eased = sp < 0.5f
-                                ? 4f * sp * sp * sp
-                                : 1f - Mathf.Pow(-2f * sp + 2f, 3f) * 0.5f;
+                            float eased = progress < 0.5f
+                                ? 4f * progress * progress * progress
+                                : 1f - Mathf.Pow(-2f * progress + 2f, 3f) * 0.5f;
                             float x = Mathf.Lerp(rightX, leftX, eased);
-                            float y = fgY - Mathf.Sin(sp * Mathf.PI) * 0.35f;
+                            float y = fgY - Mathf.Sin(progress * Mathf.PI) * 0.35f;
                             settings.ShadowForeground.position = new Vector3(x, y, settings.ShadowForeground.position.z);
-                            SetShadowAlpha(settings.ShadowForeground, Mathf.Clamp01(Mathf.Sin(sp * Mathf.PI) * 2.2f) * 0.94f);
+                            SetShadowAlpha(settings.ShadowForeground, Mathf.Clamp01(Mathf.Sin(progress * Mathf.PI) * 2.2f) * 0.94f);
                         }
-
-                        float lag = Smooth(Mathf.Clamp01((q - CameraStartFraction) / (1f - CameraStartFraction)));
-                        PathShot(settings, new Vector2(Mathf.Lerp(camRight, camLeft, lag), camY), ortho, (q - lastP) * total);
-                        lastP = q;
                     });
             }
             finally
@@ -436,41 +430,134 @@ namespace DeadCells.BossDeath
             }
         }
 
+        // The camera track does the looking around; this beat just gives it the time.
         private async Awaitable RunSearchAsync(Settings settings, Vector2 bossSpot, float baseOrtho, CancellationToken ct)
         {
-            Vector2 altar = bossSpot + new Vector2(0f, 0.4f);
-            float ortho = baseOrtho * 0.95f;
-
-            // Still looking where he vanished, sweep across to the other side, hold, then come back to the empty altar
-            await PanAsync(settings, new Vector2(_camPos.x, altar.y), ortho, SearchLookHoldSeconds, ct);
-            if (WasSkipped)
-            {
-                return;
-            }
-
-            await PanAsync(settings, new Vector2(altar.x + SearchSweepUnits, altar.y), ortho, SearchPanSeconds, ct);
-            if (WasSkipped)
-            {
-                return;
-            }
-
-            await HoldAsync(settings, SearchLookHoldSeconds, ct);
-            if (WasSkipped)
-            {
-                return;
-            }
-
-            await PanAsync(settings, altar, ortho, SearchReturnSeconds, ct);
-            if (WasSkipped)
-            {
-                return;
-            }
-
-            // Placeholder hold on the empty altar: Death's forming effect goes here later
-            await HoldAsync(settings, FormingPlaceholderSeconds, ct);
+            await WaitSkippableAsync(settings, SearchSeconds, ct, onStep: null);
         }
 
-        private async Awaitable PanAsync(Settings settings, Vector2 to, float toOrtho, float seconds, CancellationToken ct)
+        private static float SearchSeconds =>
+            SearchLookHoldSeconds + SearchPanSeconds + SearchLookHoldSeconds + SearchReturnSeconds + FormingPlaceholderSeconds;
+
+        // Keys line up with the beats' own durations. The camera starts each chase late and arrives after the shadow
+        // is gone (the lag), and holds are keys with the same pose so the camera eases through them instead of stopping dead.
+        private void BuildIntroCameraTrack(Settings settings, Vector2 bossSpot, float baseOrtho)
+        {
+            ArenaExtents(settings, bossSpot, out float floorY, out _, out float arenaLeft, out float arenaRight);
+            float bgDur = Mathf.Max(0.05f, settings.ShadowBackgroundFlyDurationSeconds);
+            float pauseDur = Mathf.Max(0f, settings.ShadowPauseDurationSeconds);
+            float fgDur = Mathf.Max(0.05f, settings.ShadowForegroundFlyDurationSeconds);
+            float establish = Mathf.Max(0.05f, settings.EstablishingHoldDurationSeconds);
+
+            float wide = baseOrtho * 1.12f;
+            float chase = baseOrtho * 0.85f;
+            float search = baseOrtho * 0.95f;
+            float chaseY = floorY + 1.8f;
+            Vector2 altar = bossSpot + new Vector2(0f, 0.4f);
+            float camLeft = ClampCamera(settings, new Vector2(arenaLeft - 10f, chaseY), chase).x;
+            float camRight = ClampCamera(settings, new Vector2(arenaRight + 10f, chaseY), chase).x;
+
+            _track.Clear();
+            _trackTime = 0f;
+            AddKey(settings, 0f, _camPos, _camOrtho);
+            AddKey(settings, establish * 0.85f, bossSpot + new Vector2(0f, 0.6f), wide);
+
+            float bgStart = establish;
+            AddKey(settings, bgStart + bgDur * CameraStartFraction, new Vector2(camLeft, chaseY), chase);
+            AddKey(settings, bgStart + bgDur + CameraTailSeconds, new Vector2(camRight, chaseY), chase);
+
+            float fgStart = bgStart + bgDur + pauseDur;
+            AddKey(settings, Mathf.Max(fgStart + fgDur * CameraStartFraction, bgStart + bgDur + CameraTailSeconds + 0.05f), new Vector2(camRight, chaseY), chase);
+            AddKey(settings, fgStart + fgDur + CameraTailSeconds, new Vector2(camLeft, chaseY), chase);
+
+            float t = fgStart + fgDur + CameraTailSeconds + SearchLookHoldSeconds;
+            AddKey(settings, t, new Vector2(camLeft, altar.y), search);
+            t += SearchPanSeconds;
+            AddKey(settings, t, new Vector2(altar.x + SearchSweepUnits, altar.y), search);
+            t += SearchLookHoldSeconds;
+            AddKey(settings, t, new Vector2(altar.x + SearchSweepUnits, altar.y), search);
+            t = Mathf.Max(t + SearchReturnSeconds, fgStart + fgDur + SearchSeconds - FormingPlaceholderSeconds);
+            AddKey(settings, t, altar, search);
+            AddKey(settings, fgStart + fgDur + SearchSeconds, altar, baseOrtho * 0.9f); // placeholder hold creeps in a touch
+
+            _trackActive = true;
+        }
+
+        private void AddKey(Settings settings, float time, Vector2 pos, float ortho)
+        {
+            pos = ClampCamera(settings, pos, ortho);
+            _track.Add(new CamKey { Time = time, Pose = new Vector3(pos.x, pos.y, ortho) });
+        }
+
+        private void StepCameraTrack(Settings settings, float dt)
+        {
+            if (!_trackActive || _track.Count == 0)
+            {
+                return;
+            }
+
+            _trackTime += dt;
+            Vector3 pose = EvaluateTrack(_trackTime);
+            PathShot(settings, new Vector2(pose.x, pose.y), pose.z, dt);
+        }
+
+        // Cubic Hermite through the keys. Tangents are the average neighbouring slope, zeroed at holds and turnarounds and
+        // capped so the camera never overshoots a key: velocity stays continuous, so one move flows into the next.
+        private Vector3 EvaluateTrack(float time)
+        {
+            int last = _track.Count - 1;
+            if (time <= _track[0].Time)
+            {
+                return _track[0].Pose;
+            }
+
+            if (time >= _track[last].Time)
+            {
+                return _track[last].Pose;
+            }
+
+            int i = 0;
+            while (i < last - 1 && time > _track[i + 1].Time)
+            {
+                i++;
+            }
+
+            CamKey a = _track[i];
+            CamKey b = _track[i + 1];
+            float h = Mathf.Max(1e-4f, b.Time - a.Time);
+            float u = Mathf.Clamp01((time - a.Time) / h);
+            Vector3 ma = TrackTangent(i);
+            Vector3 mb = TrackTangent(i + 1);
+            float u2 = u * u;
+            float u3 = u2 * u;
+            return (2f * u3 - 3f * u2 + 1f) * a.Pose + (u3 - 2f * u2 + u) * h * ma + (-2f * u3 + 3f * u2) * b.Pose + (u3 - u2) * h * mb;
+        }
+
+        private Vector3 TrackTangent(int i)
+        {
+            if (i <= 0 || i >= _track.Count - 1)
+            {
+                return Vector3.zero;
+            }
+
+            Vector3 left = (_track[i].Pose - _track[i - 1].Pose) / Mathf.Max(1e-4f, _track[i].Time - _track[i - 1].Time);
+            Vector3 right = (_track[i + 1].Pose - _track[i].Pose) / Mathf.Max(1e-4f, _track[i + 1].Time - _track[i].Time);
+            return new Vector3(SlopeAt(left.x, right.x), SlopeAt(left.y, right.y), SlopeAt(left.z, right.z));
+        }
+
+        private static float SlopeAt(float left, float right)
+        {
+            if (left * right <= 0f)
+            {
+                return 0f;
+            }
+
+            float m = (left + right) * 0.5f;
+            float cap = 3f * Mathf.Min(Mathf.Abs(left), Mathf.Abs(right));
+            return Mathf.Clamp(m, -cap, cap);
+        }
+
+        private async Awaitable PanAsync(Settings settings, Vector2 to, float toOrtho, float seconds, CancellationToken ct, bool easeIn = false)
         {
             Vector2 from = _camPos;
             float fromOrtho = _camOrtho;
@@ -481,22 +568,10 @@ namespace DeadCells.BossDeath
                 ct,
                 p =>
                 {
-                    float e = Smooth(p);
+                    float e = easeIn ? p * p * p : Smooth(p);
                     PathShot(settings, Vector2.Lerp(from, to, e), Mathf.Lerp(fromOrtho, toOrtho, e), (p - lastP) * seconds);
                     lastP = p;
                 });
-        }
-
-        private Awaitable HoldAsync(Settings settings, float seconds, CancellationToken ct) =>
-            PanAsync(settings, _camPos, _camOrtho, seconds, ct);
-
-        // Hard cut: the camera lands on the shot immediately and no lean is generated by the jump.
-        private void Cut(Settings settings, Vector2 pos, float ortho)
-        {
-            pos = ClampCamera(settings, pos, ortho);
-            _camPos = pos;
-            _camOrtho = ortho;
-            settings.CameraFollow?.BeginFocusOverride(pos, CutSmoothTime, ortho, bypassBounds: false);
         }
 
         // One authored step of a camera move. The path is pre-clamped (stricter than the engine's clamp, which then never
@@ -557,21 +632,26 @@ namespace DeadCells.BossDeath
             PlayIntroSfx(settings);
             StartMusicOnce(settings, skipIntro: false);
 
-            // Cut onto him and push in while the scream builds to its widest pose
-            _leanRoll = 0f;
-            SetCameraRoll(settings, 0f);
+            // Push in from where the track left the camera while the scream builds, then crash-zoom onto his face
+            _trackActive = false;
             Vector2 face = FaceOf(body, bossSpot);
-            Cut(settings, face, baseOrtho * FreezeZoomStart);
             float runUp = (ctx != null && ctx.Animator != null ? ctx.Animator.CurrentClipDurationSeconds : 1.5f) * ScreamFreezeFraction;
-            await PanAsync(settings, face, baseOrtho * FreezeRunUpZoom, runUp, ct);
+            await PanAsync(settings, face, baseOrtho * FreezeRunUpZoom, Mathf.Max(0.05f, runUp - CrashZoomSeconds), ct);
             if (WasSkipped)
             {
                 return;
             }
 
-            // Freeze frame: snap tight onto his face in the held pose, then stop the whole world (wisps, effects, animation)
-            Cut(settings, FaceOf(body, bossSpot), baseOrtho * FreezeZoom);
-            settings.CameraFollow?.StepCamera(0.25f); // land the snap now: the camera stops stepping itself while time is frozen
+            await PanAsync(settings, FaceOf(body, bossSpot), baseOrtho * FreezeZoom, CrashZoomSeconds, ct, easeIn: true);
+            if (WasSkipped)
+            {
+                return;
+            }
+
+            // Freeze frame: stop the whole world (wisps, effects, animation) on the held pose
+            _leanRoll = 0f;
+            SetCameraRoll(settings, 0f);
+            settings.CameraFollow?.StepCamera(0.25f); // land the zoom now: the camera stops stepping itself while time is frozen
             settings.HitStop?.Trigger(FreezeFrameSeconds + 1f); // ended explicitly below; the margin only keeps it from ending early
             settings.CameraFollow?.Punch(Vector2.down, 0.35f, 0.2f);
 
@@ -675,14 +755,28 @@ namespace DeadCells.BossDeath
             string title = sceneTitle != null && !string.IsNullOrEmpty(sceneTitle.text) ? sceneTitle.text : "DEATH";
             string subtitle = sceneSub != null && !string.IsNullOrEmpty(sceneSub.text) ? sceneSub.text : "Tử Thần";
 
-            _nameText = AddBandText(_band, "Name", titleFont, Mathf.RoundToInt(height * 0.13f), string.Join("  ", title.ToCharArray()),
+            _nameText = AddBandText(_band, "Name", titleFont, Mathf.RoundToInt(height * 0.13f), SpaceOut(title, "  "),
                 new Color32(246, 236, 216, 255), new Vector2(bandWidth, bandHeight * 0.65f), new Vector2(0f, bandHeight * 0.1f));
             _nameText.fontStyle = FontStyle.Bold;
             _nameText.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(3f, -4f);
             _nameHome = _nameText.rectTransform.anchoredPosition;
 
-            _subText = AddBandText(_band, "Subtitle", subFont, Mathf.RoundToInt(height * 0.05f), subtitle,
-                new Color32(216, 188, 134, 255), new Vector2(bandWidth, bandHeight * 0.3f), new Vector2(0f, -bandHeight * 0.3f));
+            // Epithet: spaced capitals in lilac with a dark outline and a faint purple halo, between rules that draw outward
+            _subText = AddBandText(_band, "Subtitle", subFont, Mathf.RoundToInt(height * 0.042f), SpaceOut(subtitle.ToUpperInvariant(), " "),
+                new Color32(214, 186, 255, 255), new Vector2(bandWidth, bandHeight * 0.3f), new Vector2(0f, -bandHeight * 0.3f));
+            _subText.fontStyle = FontStyle.Bold;
+            Outline ink = _subText.gameObject.AddComponent<Outline>();
+            ink.effectColor = new Color32(16, 0, 24, 255);
+            ink.effectDistance = new Vector2(2f, -2f);
+            Outline halo = _subText.gameObject.AddComponent<Outline>();
+            halo.effectColor = new Color32(176, 110, 255, 90);
+            halo.effectDistance = new Vector2(4f, 4f);
+
+            float ruleGap = _subText.preferredWidth * 0.5f + height * 0.03f;
+            float ruleY = _subText.rectTransform.anchoredPosition.y;
+            _subRuleLength = height * 0.16f;
+            _subRules[0] = AddRule(_band, new Vector2(-ruleGap, ruleY), -1f, height);
+            _subRules[1] = AddRule(_band, new Vector2(ruleGap, ruleY), 1f, height);
             SetTextAlpha(_nameText, 0f);
             SetTextAlpha(_subText, 0f);
         }
@@ -769,13 +863,72 @@ namespace DeadCells.BossDeath
             _nameText.rectTransform.localScale = Vector3.one * Mathf.LerpUnclamped(1.6f, 1f, back);
             SetTextAlpha(_nameText, slam);
             _nameText.rectTransform.anchoredPosition = _nameHome + new Vector2(_overlayWidth * 0.02f * Mathf.Clamp01(progress / 0.85f), 0f);
-            SetTextAlpha(_subText, Mathf.Clamp01((progress - 0.18f) / 0.10f));
+            // The epithet settles in from wide while its rules draw outward to diamond tips
+            float sub = Mathf.Clamp01((progress - 0.18f) / 0.12f);
+            SetTextAlpha(_subText, sub);
+            _subText.rectTransform.localScale = new Vector3(Mathf.Lerp(1.35f, 1f, 1f - Mathf.Pow(1f - sub, 3f)), 1f, 1f);
+            float rule = 1f - Mathf.Pow(1f - Mathf.Clamp01((progress - 0.24f) / 0.14f), 3f);
+            foreach (RectTransform r in _subRules)
+            {
+                if (r != null)
+                {
+                    r.gameObject.SetActive(rule > 0f);
+                    r.sizeDelta = new Vector2(_subRuleLength * rule, r.sizeDelta.y);
+                }
+            }
 
             foreach (OverlayRow row in _overlayRows)
             {
                 float rowOffset = row.Direction * row.Speed * progress;
                 row.Rect.anchoredPosition = new Vector2(row.Period > 0f ? rowOffset % row.Period : rowOffset, row.Rect.anchoredPosition.y);
             }
+        }
+
+        // A thin purple rule growing outward from the epithet, with a diamond riding its far end.
+        private static RectTransform AddRule(RectTransform band, Vector2 position, float side, float height)
+        {
+            var rule = new GameObject("Rule", typeof(RectTransform), typeof(Image));
+            var rect = (RectTransform)rule.transform;
+            rect.SetParent(band, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(side < 0f ? 1f : 0f, 0.5f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = new Vector2(0f, height * 0.004f);
+            var image = rule.GetComponent<Image>();
+            image.color = new Color32(176, 110, 255, 255);
+            image.raycastTarget = false;
+
+            var tip = new GameObject("Diamond", typeof(RectTransform), typeof(Image));
+            var tipRect = (RectTransform)tip.transform;
+            tipRect.SetParent(rect, false);
+            float edge = side < 0f ? 0f : 1f;
+            tipRect.anchorMin = tipRect.anchorMax = new Vector2(edge, 0.5f);
+            tipRect.sizeDelta = new Vector2(height * 0.016f, height * 0.016f);
+            tipRect.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            var tipImage = tip.GetComponent<Image>();
+            tipImage.color = new Color32(214, 186, 255, 255);
+            tipImage.raycastTarget = false;
+            rule.SetActive(false);
+            return rect;
+        }
+
+        // Letter-spaces a string; combining marks stay glued to their letter so Vietnamese accents survive.
+        private static string SpaceOut(string text, string gap)
+        {
+            string composed = text.Normalize(NormalizationForm.FormC);
+            var sb = new StringBuilder(composed.Length * (gap.Length + 1));
+            for (int i = 0; i < composed.Length; i++)
+            {
+                char c = composed[i];
+                if (i > 0 && CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                {
+                    sb.Append(gap);
+                }
+
+                sb.Append(c);
+            }
+
+            return sb.ToString();
         }
 
         private static void SetTextAlpha(Text text, float alpha)
@@ -804,6 +957,8 @@ namespace DeadCells.BossDeath
             _band = null;
             _nameText = null;
             _subText = null;
+            _subRules[0] = null;
+            _subRules[1] = null;
             _overlayRows.Clear();
         }
 
@@ -895,6 +1050,7 @@ namespace DeadCells.BossDeath
                     return;
                 }
 
+                StepCameraTrack(settings, effectiveDt);
                 onStep?.Invoke(Mathf.Clamp01(elapsed / durationSeconds));
             }
         }
