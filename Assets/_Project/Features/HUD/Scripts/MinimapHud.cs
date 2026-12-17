@@ -184,7 +184,7 @@ namespace DeadCells.HUD
                 _gameplayHudCanvas = healthHud.GetComponentInParent<Canvas>();
             if (_gameplayHudCanvas == null)
             {
-                var healthBarView = FindFirstObjectByType<HealthBarView>();
+                var healthBarView = FindAnyObjectByType<HealthBarView>();
                 if (healthBarView != null)
                     _gameplayHudCanvas = healthBarView.GetComponentInParent<Canvas>();
             }

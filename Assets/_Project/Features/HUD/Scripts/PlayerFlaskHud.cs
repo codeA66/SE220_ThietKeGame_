@@ -247,7 +247,7 @@ namespace DeadCells.HUD
             if (_inventory == null)
             {
                 if (_player == null)
-                    _player = FindFirstObjectByType<PlayerController>();
+                    _player = FindAnyObjectByType<PlayerController>();
                 if (_player != null && _player.Flasks != null)
                     Bind(_player.Flasks);
             }

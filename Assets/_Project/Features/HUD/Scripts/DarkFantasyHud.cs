@@ -122,9 +122,9 @@ namespace DeadCells.HUD
 
             HealthBarView health = s_instance != null ? s_instance._health : null;
             if (health == null)
-                health = FindFirstObjectByType<HealthBarView>();
+                health = FindAnyObjectByType<HealthBarView>();
             if (health == null)
-                health = FindFirstObjectByType<HealthBarView>(FindObjectsInactive.Include);
+                health = FindAnyObjectByType<HealthBarView>(FindObjectsInactive.Include);
             if (health == null)
                 return null;
 
