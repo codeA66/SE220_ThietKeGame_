@@ -216,6 +216,9 @@ namespace DeadCells.RunFlow
             RevealPanel(heading, description, isVictory: true);
         }
 
+        private void RevealPanel(string headingText, string descriptionText) =>
+            RevealPanel(headingText, descriptionText, isVictory: false);
+
         private void RevealPanel(string headingText, string descriptionText, bool isVictory)
         {
             ApplyGothicChromeIfNeeded();
