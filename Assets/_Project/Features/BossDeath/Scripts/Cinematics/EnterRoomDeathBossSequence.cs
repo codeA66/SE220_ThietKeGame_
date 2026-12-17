@@ -449,7 +449,6 @@ namespace DeadCells.BossDeath
             float fgDur = Mathf.Max(0.05f, settings.ShadowForegroundFlyDurationSeconds);
             float establish = Mathf.Max(0.05f, settings.EstablishingHoldDurationSeconds);
 
-            float wide = baseOrtho * 1.12f;
             float chase = baseOrtho * 0.85f;
             float search = baseOrtho * 0.95f;
             float chaseY = floorY + 1.8f;
@@ -459,12 +458,14 @@ namespace DeadCells.BossDeath
 
             _track.Clear();
             _trackTime = 0f;
-            AddKey(settings, 0f, _camPos, _camOrtho);
-            AddKey(settings, establish * 0.85f, bossSpot + new Vector2(0f, 0.6f), wide);
-
+            // Hold on the player until the first shadow streaks past them, then take off after it from rest
             float bgStart = establish;
-            AddKey(settings, bgStart + bgDur * CameraStartFraction, new Vector2(camLeft, chaseY), chase);
-            AddKey(settings, bgStart + bgDur + CameraTailSeconds, new Vector2(camRight, chaseY), chase);
+            float bgLeftX = settings.Bounds != null ? settings.Bounds.ArenaLeftX - 5.5f : bossSpot.x - 16f;
+            float bgRightX = settings.Bounds != null ? settings.Bounds.ArenaRightX + 5.5f : bossSpot.x + 16f;
+            float passTime = bgStart + bgDur * InverseSmooth(Mathf.InverseLerp(bgLeftX, bgRightX, _camPos.x));
+            AddKey(settings, 0f, _camPos, _camOrtho);
+            AddKey(settings, passTime, _camPos, _camOrtho);
+            AddKey(settings, Mathf.Max(bgStart + bgDur + CameraTailSeconds, passTime + 0.4f), new Vector2(camRight, chaseY), chase);
 
             float fgStart = bgStart + bgDur + pauseDur;
             AddKey(settings, Mathf.Max(fgStart + fgDur * CameraStartFraction, bgStart + bgDur + CameraTailSeconds + 0.05f), new Vector2(camRight, chaseY), chase);
@@ -482,6 +483,9 @@ namespace DeadCells.BossDeath
 
             _trackActive = true;
         }
+
+        // Inverse of smoothstep on [0,1], so the camera knows when the eased shadow crosses a given point.
+        private static float InverseSmooth(float y) => 0.5f - Mathf.Sin(Mathf.Asin(1f - 2f * Mathf.Clamp01(y)) / 3f);
 
         private void AddKey(Settings settings, float time, Vector2 pos, float ortho)
         {
@@ -742,7 +746,7 @@ namespace DeadCells.BossDeath
                 : null;
             if (links != null && links.Count > 0)
             {
-                float linkSize = height * 0.05f;
+                float linkSize = height * 0.032f;
                 AddChainRow(_band, links, bandWidth, bandHeight * 0.5f + linkSize * 0.4f, linkSize, dir: 1f, speed: 0.5f);
                 AddChainRow(_band, links, bandWidth, -(bandHeight * 0.5f + linkSize * 0.4f), linkSize, dir: -1f, speed: 0.35f);
             }
@@ -762,19 +766,13 @@ namespace DeadCells.BossDeath
             _nameHome = _nameText.rectTransform.anchoredPosition;
 
             // Epithet: spaced capitals in lilac with a dark outline and a faint purple halo, between rules that draw outward
-            _subText = AddBandText(_band, "Subtitle", subFont, Mathf.RoundToInt(height * 0.042f), SpaceOut(subtitle.ToUpperInvariant(), " "),
+            _subText = AddBandText(_band, "Subtitle", subFont, Mathf.RoundToInt(height * 0.038f), SpaceOut(subtitle.ToUpperInvariant(), " "),
                 new Color32(214, 186, 255, 255), new Vector2(bandWidth, bandHeight * 0.3f), new Vector2(0f, -bandHeight * 0.3f));
-            _subText.fontStyle = FontStyle.Bold;
-            Outline ink = _subText.gameObject.AddComponent<Outline>();
-            ink.effectColor = new Color32(16, 0, 24, 255);
-            ink.effectDistance = new Vector2(2f, -2f);
-            Outline halo = _subText.gameObject.AddComponent<Outline>();
-            halo.effectColor = new Color32(176, 110, 255, 90);
-            halo.effectDistance = new Vector2(4f, 4f);
+            _subText.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(1f, -2f);
 
-            float ruleGap = _subText.preferredWidth * 0.5f + height * 0.03f;
+            float ruleGap = _subText.preferredWidth * 0.5f + height * 0.02f;
             float ruleY = _subText.rectTransform.anchoredPosition.y;
-            _subRuleLength = height * 0.16f;
+            _subRuleLength = height * 0.09f;
             _subRules[0] = AddRule(_band, new Vector2(-ruleGap, ruleY), -1f, height);
             _subRules[1] = AddRule(_band, new Vector2(ruleGap, ruleY), 1f, height);
             SetTextAlpha(_nameText, 0f);
@@ -809,6 +807,7 @@ namespace DeadCells.BossDeath
             text.fontSize = fontSize;
             text.alignment = TextAnchor.MiddleCenter;
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
             text.color = color;
             text.text = content;
             text.raycastTarget = false;
@@ -836,6 +835,7 @@ namespace DeadCells.BossDeath
                 linkRect.anchoredPosition = new Vector2((i - count / 2) * spacing, 0f);
                 link.sprite = links[i % pattern];
                 link.preserveAspect = true;
+                link.color = new Color(1f, 1f, 1f, 0.55f);
                 link.raycastTarget = false;
             }
 
