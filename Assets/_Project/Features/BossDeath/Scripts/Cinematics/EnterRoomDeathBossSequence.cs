@@ -812,10 +812,10 @@ namespace DeadCells.BossDeath
         {
             _chainsGrabbed++;
 
-            // The chain-wrap coil sits on the grabbed spot: upright it wraps a letterbox bar, turned it wraps a side edge
+            // The chain-wrap coil sits on the grabbed spot: turned it wraps a letterbox bar, upright it wraps a side edge
             if (chain != null && chain.GrabHoldRenderer != null)
             {
-                chain.GrabHoldRenderer.transform.rotation = Quaternion.Euler(0f, 0f, sideEdge ? 90f : 0f);
+                chain.GrabHoldRenderer.transform.rotation = Quaternion.Euler(0f, 0f, sideEdge ? 0f : 90f);
             }
 
             settings.CameraFollow?.Shake(0.14f, 0.12f);
