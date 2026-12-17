@@ -10,7 +10,7 @@ Shader "DeadCells/PaletteSwapGlow2D"
         _PaletteRow ("Palette Row", Float) = 1
         _PaletteRows ("Palette Row Count", Float) = 4
         [HDR] _OutlineColor ("Outline Color", Color) = (0.85, 0.95, 1, 1)
-        _PulseSpeed ("Outline Pulse (Hz)", Float) = 3
+        _PulseSpeed ("Outline Pulse (Hz)", Float) = 2.0
         _PulseMin ("Outline Pulse Min Alpha", Range(0, 1)) = 0.45
         _Flash ("Flash (0-1, set per renderer)", Range(0, 1)) = 0
     }
