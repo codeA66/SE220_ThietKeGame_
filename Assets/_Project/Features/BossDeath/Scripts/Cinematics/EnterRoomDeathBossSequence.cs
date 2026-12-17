@@ -57,15 +57,19 @@ namespace DeadCells.BossDeath
         private const float ShadowTurnDelaySeconds = 0.3f;  // the camera only reacts this long after the second shadow sets off the other way
         private const float SearchStartDelaySeconds = 0.5f; // beat after the second dash before the camera starts looking around
         private const float SearchSettleSeconds = 0.2f;
-        // Death forms on the altar: souls gather, the two shadows collide, then his body stitches in from the feet up
-        private const float GatherSeconds = 0.45f;
-        private const float ConvergeSeconds = 0.25f;
-        private const float StitchSeconds = 0.4f;
-        private const float FormingSeconds = GatherSeconds + ConvergeSeconds + StitchSeconds;
+        // Death rises from a bog (the big scythe sweep's warning pool): souls sink into it, the shadows plunge in, he rises out
+        private const float GatherSeconds = 0.5f;
+        private const float PlungeSeconds = 0.35f;
+        private const float RiseSeconds = 0.6f;
+        private const float FormingSeconds = GatherSeconds + PlungeSeconds + RiseSeconds;
         private const int GatherSoulCount = 10;
         private const float GatherRadius = 7f;
-        private const float ConvergeStartOffset = 9f;
-        private static readonly Color32 SeamColor = new Color32(206, 160, 255, 235);
+        private const float PlungeStartOffsetX = 8f;
+        private const float PlungeStartHeight = 3.5f;
+        private const float BogPivotHeight = 3.125f;   // the pool sits at the bottom of a centre-pivot canvas (same offset the sweep uses)
+        private const float BogSurfaceHeight = 0.45f;  // top of the ooze above the floor: everything below is clipped
+        private const float ChainLinkSizeFraction = 0.05f;
+        private const float ChainSnapFraction = 0.03f;  // share of the freeze spent yanking taut before the chains break
         private const float FreezeFrameSeconds = 2f;
         private const float ScreamFreezeFraction = 0.55f;   // widest cloak flare, about frame 25 of the 46-frame scream
         private const float CrashZoomSeconds = 0.12f;
@@ -150,8 +154,36 @@ namespace DeadCells.BossDeath
         private Camera _camera;
         private readonly List<PooledVfx> _gatherSouls = new List<PooledVfx>(GatherSoulCount);
         private readonly List<GameObject> _formingObjects = new List<GameObject>(4);
+        private readonly List<SpriteRenderer> _maskedRenderers = new List<SpriteRenderer>(3);
         private Sprite _formingSquare;
-        private SpriteRenderer _maskedBody;
+        private PooledVfx _bog;
+        private Transform _risingBody;
+        private Vector3 _risingBodyHome;
+        private bool _risingIsChild;
+
+        private sealed class ChainArm
+        {
+            public RectTransform Row;
+            public Vector2 End;
+            public Vector2 Out;
+            public float Reach;
+            public bool Landed;
+            public readonly List<Image> Links = new List<Image>(24);
+        }
+
+        private struct FlyingLink
+        {
+            public Image Link;
+            public Vector2 Start;
+            public Vector2 Velocity;
+            public float Spin;
+        }
+
+        private readonly List<ChainArm> _chainArms = new List<ChainArm>(4);
+        private readonly List<FlyingLink> _flyingLinks = new List<FlyingLink>(96);
+        private GameObject _chainOverlay;
+        private float _chainOverlayHeight;
+        private bool _chainsSnapped;
         private Vector2 _camPos;
         private float _camOrtho;
         private float _leanRoll;
@@ -289,6 +321,7 @@ namespace DeadCells.BossDeath
                 SetTitleCardAlpha(settings.BossTitleCanvasGroup, 0f);
                 SetCameraRoll(settings, 0f);
                 ReleaseNameOverlay();
+                ReleaseChainOverlay(settings);
                 ReleaseForming();
                 _trackActive = false;
                 BossEncounterController.ResetNonMenuHitStop(settings.HitStop);
@@ -466,12 +499,17 @@ namespace DeadCells.BossDeath
         {
             DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
             SpriteRenderer body = ctx != null ? ctx.BossSpriteRenderer : null;
+            ArenaExtents(settings, bossSpot, out float floorY, out _, out _, out _);
             PositionBoss(settings, bossSpot, facing: -1);
             Bounds bodyBounds = BodyBounds(body, bossSpot);
-            Vector2 core = bodyBounds.center;
+            var pool = new Vector2(bossSpot.x, floorY);
+            float surfaceY = floorY + BogSurfaceHeight;
+            BossDeathData.BossVfxConfig vfx = VfxConfig(settings);
 
-            // 1. Gather: souls get pulled in toward the altar from all round while the ground starts to shake
-            VfxDefinition soul = VfxConfig(settings)?.SoulShardVfx;
+            // 1. Gather: the bog opens under the altar and souls are dragged down into it, spreading it wider
+            _bog = PlayVfx(settings, vfx?.BigScythePreshotLoopVfx, pool + new Vector2(0f, BogPivotHeight));
+            _bog?.SetLoop(true);
+            SetBog(0.25f, 1f);
             int spawned = 0;
             PlaySfxClip(settings, settings.ShadowSwooshSfx, 0.35f);
             await WaitSkippableAsync(
@@ -484,41 +522,50 @@ namespace DeadCells.BossDeath
                     while (spawned < due)
                     {
                         float angle = (spawned * 137.5f + 20f) * Mathf.Deg2Rad;
-                        Vector2 from = core + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle) * 0.6f) * GatherRadius;
-                        float travel = GatherSeconds + ConvergeSeconds - spawned * (GatherSeconds * 0.6f / GatherSoulCount);
-                        PooledVfx shard = PlayVfx(settings, soul, from);
+                        Vector2 from = pool + new Vector2(Mathf.Cos(angle) * GatherRadius, 1.5f + Mathf.Abs(Mathf.Sin(angle)) * GatherRadius * 0.5f);
+                        float travel = Mathf.Max(0.1f, GatherSeconds * (1f - p));
+                        PooledVfx shard = PlayVfx(settings, vfx?.SoulShardVfx, from);
                         if (shard != null)
                         {
                             shard.SetLoop(true);
-                            shard.SetVelocity((core - from) / Mathf.Max(0.1f, travel));
+                            shard.SetVelocity((pool + new Vector2(0f, BogSurfaceHeight) - from) / travel);
                             _gatherSouls.Add(shard);
                         }
 
                         spawned++;
                     }
 
+                    SetBog(Mathf.Lerp(0.25f, 1.3f, Smooth(p)), 1f);
                     settings.CameraFollow?.Shake(0.04f + 0.1f * p, 0.12f);
                 });
+            ReleaseGatherSouls();
             if (WasSkipped)
             {
                 return;
             }
 
-            // 2. Converge: the two shadows from the chase dive in from either side and collide on the altar
-            SpriteRenderer fromLeft = SpawnShadowClone(settings.ShadowBackground, core + Vector2.left * ConvergeStartOffset);
-            SpriteRenderer fromRight = SpawnShadowClone(settings.ShadowForeground, core + Vector2.right * ConvergeStartOffset);
+            // 2. Plunge: the two chase shadows dive in from either side and vanish under the surface
+            BeginBogMask(surfaceY, bossSpot.x, Mathf.Max(bodyBounds.size.x * 1.5f, PlungeStartOffsetX * 2.5f));
+            var leftStart = pool + new Vector2(-PlungeStartOffsetX, PlungeStartHeight);
+            var rightStart = pool + new Vector2(PlungeStartOffsetX, PlungeStartHeight);
+            var leftEnd = pool + new Vector2(-0.4f, -2.5f);
+            var rightEnd = pool + new Vector2(0.4f, -2.5f);
+            SpriteRenderer fromLeft = SpawnShadowClone(settings.ShadowBackground, leftStart);
+            SpriteRenderer fromRight = SpawnShadowClone(settings.ShadowForeground, rightStart);
+            MaskRenderer(fromLeft);
+            MaskRenderer(fromRight);
             PlaySfxClip(settings, settings.ShadowSwooshSfx, 0.9f);
             await WaitSkippableAsync(
                 settings,
-                ConvergeSeconds,
+                PlungeSeconds,
                 ct,
                 p =>
                 {
-                    float e = p * p * p; // accelerate into the hit
-                    MoveShadowClone(fromLeft, Vector2.Lerp(core + Vector2.left * ConvergeStartOffset, core, e), Mathf.Clamp01(p * 3f) * 0.9f);
-                    MoveShadowClone(fromRight, Vector2.Lerp(core + Vector2.right * ConvergeStartOffset, core, e), Mathf.Clamp01(p * 3f) * 0.9f);
+                    float e = p * p; // accelerate into the dive
+                    float alpha = Mathf.Clamp01(p * 3f) * 0.9f;
+                    MoveShadowClone(fromLeft, Vector2.Lerp(leftStart, leftEnd, e), alpha);
+                    MoveShadowClone(fromRight, Vector2.Lerp(rightStart, rightEnd, e), alpha);
                 });
-            ReleaseGatherSouls();
             DestroyFormingObject(fromLeft);
             DestroyFormingObject(fromRight);
             if (WasSkipped)
@@ -526,18 +573,88 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            // Impact: flash, a short world stop and a burst of wisps where they met
+            // Impact: the bog erupts, flashes and lurches wider; the chains start binding the screen from here
+            PlayVfx(settings, vfx?.BigScythePreshotStrikeVfx, pool + new Vector2(0f, BogPivotHeight));
             settings.ScreenFlashOverlay?.TryPulse(IntroArrivalFlashColor, 0.45f, 0.25f);
             settings.HitStop?.Trigger(0.07f);
             settings.CameraFollow?.Shake(0.3f, 0.25f);
-            PlayVfx(settings, VfxConfig(settings)?.SoulScatterVfx, core);
+            SetBog(1.6f, 1f);
+            BuildChainOverlay(settings);
 
-            // 3. Stitch: his body is revealed from the feet up behind a glowing seam
+            // 3. Rise: he slides up out of the ooze, clipped at its surface, as the bog drains away under him
             SetBossVisible(settings, true);
-            ctx?.BurstCloakWisps(10);
-            BeginStitch(body, bodyBounds);
-            await WaitSkippableAsync(settings, StitchSeconds, ct, p => StepStitch(bodyBounds, 1f - (1f - p) * (1f - p)));
+            MaskRenderer(body);
+            float depth = bodyBounds.max.y - surfaceY + 0.3f;
+            BeginRise(settings, body, depth);
+            bool broke = false;
+            await WaitSkippableAsync(
+                settings,
+                RiseSeconds,
+                ct,
+                p =>
+                {
+                    StepRise(settings, body, depth, Smooth(p));
+                    if (!broke && p >= 0.12f)
+                    {
+                        broke = true;
+                        PlayVfx(settings, vfx?.BigScythePreshotStrikeVfx, pool + new Vector2(0f, BogPivotHeight));
+                        ctx?.BurstCloakWisps(10);
+                    }
+
+                    if (Application.isPlaying && UnityEngine.Random.value < 0.4f)
+                    {
+                        Sparks.Emit(new Vector2(bossSpot.x + UnityEngine.Random.Range(-0.4f, 0.4f) * bodyBounds.size.x, surfaceY), 1, SparkBurst.Soul, default);
+                    }
+
+                    SetBog(1.6f, 1f - Mathf.Clamp01((p - 0.7f) / 0.3f));
+                    AnimateChainsIn(settings, p);
+                    settings.CameraFollow?.Shake(0.06f, 0.1f);
+                });
             ReleaseForming();
+            PositionBoss(settings, bossSpot, facing: -1);
+        }
+
+        private void SetBog(float spread, float alpha)
+        {
+            if (_bog == null)
+            {
+                return;
+            }
+
+            _bog.SetScaleXY(new Vector2(spread, 1f));
+            _bog.SetTintOverride(new Color(1f, 1f, 1f, alpha));
+        }
+
+        // Moves only the body's own transform when it is a child, so the motor and its collider stay on the altar.
+        private void BeginRise(Settings settings, SpriteRenderer body, float depth)
+        {
+            if (body == null)
+            {
+                return;
+            }
+
+            _risingIsChild = settings.BossTransform != null && body.transform != settings.BossTransform;
+            _risingBody = _risingIsChild ? body.transform : (settings.BossTransform != null ? settings.BossTransform : body.transform);
+            _risingBodyHome = _risingIsChild ? _risingBody.localPosition : _risingBody.position;
+            StepRise(settings, body, depth, 0f);
+        }
+
+        private void StepRise(Settings settings, SpriteRenderer body, float depth, float progress)
+        {
+            if (_risingBody == null)
+            {
+                return;
+            }
+
+            Vector3 offset = Vector3.down * (depth * (1f - progress));
+            if (!_risingIsChild)
+            {
+                _risingBody.position = _risingBodyHome + offset;
+            }
+            else
+            {
+                _risingBody.localPosition = _risingBodyHome + _risingBody.parent.InverseTransformVector(offset);
+            }
         }
 
         private static Bounds BodyBounds(SpriteRenderer body, Vector2 fallback)
@@ -591,54 +708,185 @@ namespace DeadCells.BossDeath
             clone.color = c;
         }
 
-        // A sprite mask grows over the body from the feet up; a thin glowing seam rides its top edge.
-        private void BeginStitch(SpriteRenderer body, Bounds bounds)
+        // Everything masked shows only above the bog's surface line.
+        private void BeginBogMask(float surfaceY, float centerX, float width)
         {
-            if (body == null)
-            {
-                return;
-            }
-
             if (_formingSquare == null)
             {
                 _formingSquare = Sprite.Create(Texture2D.whiteTexture, new Rect(0f, 0f, 4f, 4f), new Vector2(0.5f, 0f), 4f);
             }
 
-            var maskGo = new GameObject("FormingMask");
-            maskGo.transform.position = new Vector3(bounds.center.x, bounds.min.y, body.transform.position.z);
-            maskGo.transform.localScale = new Vector3(bounds.size.x * 1.2f, 0f, 1f);
+            var maskGo = new GameObject("BogMask");
+            maskGo.transform.position = new Vector3(centerX, surfaceY, 0f);
+            maskGo.transform.localScale = new Vector3(width, 60f, 1f);
             maskGo.AddComponent<SpriteMask>().sprite = _formingSquare;
             _formingObjects.Add(maskGo);
-
-            var seamGo = new GameObject("FormingSeam");
-            seamGo.transform.position = maskGo.transform.position;
-            seamGo.transform.localScale = new Vector3(bounds.size.x * 0.9f, 0.07f, 1f);
-            var seam = seamGo.AddComponent<SpriteRenderer>();
-            seam.sprite = _formingSquare;
-            seam.color = SeamColor;
-            seam.sortingLayerID = body.sortingLayerID;
-            seam.sortingOrder = body.sortingOrder + 1;
-            _formingObjects.Add(seamGo);
-
-            _maskedBody = body;
-            body.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
         }
 
-        private void StepStitch(Bounds bounds, float progress)
+        private void MaskRenderer(SpriteRenderer renderer)
         {
-            if (_formingObjects.Count < 2)
+            if (renderer != null)
+            {
+                renderer.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
+                _maskedRenderers.Add(renderer);
+            }
+        }
+
+        private void BuildChainOverlay(Settings settings)
+        {
+            ReleaseChainOverlay(settings);
+            CanvasGroup titleGroup = settings.BossTitleCanvasGroup;
+            var host = titleGroup != null ? titleGroup.transform.parent as RectTransform : null;
+            DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
+            IReadOnlyList<Sprite> links = ctx != null && ctx.ChainPrefab != null ? ctx.ChainPrefab.LinkSprites : null;
+            if (host == null || links == null || links.Count == 0)
             {
                 return;
             }
 
-            Transform mask = _formingObjects[_formingObjects.Count - 2].transform;
-            Transform seam = _formingObjects[_formingObjects.Count - 1].transform;
-            float height = bounds.size.y * progress;
-            mask.localScale = new Vector3(mask.localScale.x, height, 1f);
-            seam.position = new Vector3(seam.position.x, bounds.min.y + height, seam.position.z);
-            if (Application.isPlaying && UnityEngine.Random.value < 0.5f)
+            float width = Mathf.Max(1f, host.rect.width);
+            float height = Mathf.Max(1f, host.rect.height);
+            _chainOverlayHeight = height;
+            _chainOverlay = new GameObject("IntroChainOverlay", typeof(RectTransform));
+            var root = (RectTransform)_chainOverlay.transform;
+            root.SetParent(host, false);
+            Stretch(root);
+            root.SetSiblingIndex(titleGroup.transform.GetSiblingIndex());
+
+            // Corners in the order they fire: top-left, bottom-right, top-right, bottom-left
+            Vector2[] corners = { new Vector2(-1f, 1f), new Vector2(1f, -1f), new Vector2(1f, 1f), new Vector2(-1f, -1f) };
+            float linkSize = height * ChainLinkSizeFraction;
+            float spacing = linkSize * 0.8f;
+            foreach (Vector2 c in corners)
             {
-                Sparks.Emit((Vector2)seam.position + new Vector2(UnityEngine.Random.Range(-0.4f, 0.4f) * bounds.size.x, 0f), 1, SparkBurst.Soul, default);
+                var end = new Vector2(c.x * width * 0.3f, c.y * height * 0.27f);
+                var start = new Vector2(c.x * width * 0.62f, c.y * height * 0.62f);
+                Vector2 delta = start - end;
+                var arm = new ChainArm { End = end, Out = delta.normalized, Reach = delta.magnitude };
+
+                var rowGo = new GameObject("ChainArm", typeof(RectTransform));
+                arm.Row = (RectTransform)rowGo.transform;
+                arm.Row.SetParent(root, false);
+                arm.Row.anchorMin = arm.Row.anchorMax = new Vector2(0.5f, 0.5f);
+                arm.Row.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(arm.Out.y, arm.Out.x) * Mathf.Rad2Deg);
+                int count = Mathf.CeilToInt((arm.Reach + width * 0.3f) / spacing);
+                for (int i = 0; i < count; i++)
+                {
+                    var link = new GameObject("Link", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                    var linkRect = (RectTransform)link.transform;
+                    linkRect.SetParent(arm.Row, false);
+                    linkRect.sizeDelta = new Vector2(linkSize, linkSize);
+                    linkRect.anchoredPosition = new Vector2(i * spacing, 0f);
+                    link.sprite = links[i % links.Count];
+                    link.preserveAspect = true;
+                    link.color = new Color(0.9f, 0.8f, 1f, 1f);
+                    link.raycastTarget = false;
+                    arm.Links.Add(link);
+                }
+
+                arm.Row.anchoredPosition = arm.End + arm.Out * arm.Reach * 1.3f;
+                _chainArms.Add(arm);
+            }
+        }
+
+        // The arms slam in one after another during the rise; each landing clanks, shakes and darkens the edges.
+        private void AnimateChainsIn(Settings settings, float progress)
+        {
+            DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
+            int landed = 0;
+            for (int i = 0; i < _chainArms.Count; i++)
+            {
+                ChainArm arm = _chainArms[i];
+                float k = Mathf.Clamp01((progress - (0.08f + i * 0.2f)) / 0.12f);
+                float e = 1f - Mathf.Pow(1f - k, 3f);
+                arm.Row.anchoredPosition = arm.End + arm.Out * ((1f - e) * arm.Reach * 1.3f);
+                if (!arm.Landed && k >= 1f)
+                {
+                    arm.Landed = true;
+                    settings.CameraFollow?.Shake(0.18f, 0.15f);
+                    ctx?.PlaySfx(ctx.Data != null && ctx.Data.Audio != null ? ctx.Data.Audio.ChainHookSfx : null, 0.55f);
+                }
+
+                if (arm.Landed)
+                {
+                    landed++;
+                }
+            }
+
+            if (ctx != null && ctx.UltiEdgeVignette != null)
+            {
+                ctx.UltiEdgeVignette.alpha = ctx.UltiEdgeVignetteMaxAlpha * 0.8f * landed / Mathf.Max(1, _chainArms.Count);
+            }
+        }
+
+        // On the freeze the chains yank taut, then break: every link flies outward, spins and falls off screen.
+        private void AnimateChainSnap(Settings settings, float progress)
+        {
+            if (_chainOverlay == null)
+            {
+                return;
+            }
+
+            if (progress < ChainSnapFraction)
+            {
+                float pull = progress / ChainSnapFraction;
+                foreach (ChainArm arm in _chainArms)
+                {
+                    arm.Row.anchoredPosition = arm.End - arm.Out * (_chainOverlayHeight * 0.025f * pull);
+                }
+
+                return;
+            }
+
+            var root = (RectTransform)_chainOverlay.transform;
+            if (!_chainsSnapped)
+            {
+                _chainsSnapped = true;
+                foreach (ChainArm arm in _chainArms)
+                {
+                    var side = new Vector2(-arm.Out.y, arm.Out.x);
+                    foreach (Image link in arm.Links)
+                    {
+                        link.rectTransform.SetParent(root, true);
+                        _flyingLinks.Add(new FlyingLink
+                        {
+                            Link = link,
+                            Start = link.rectTransform.anchoredPosition,
+                            Velocity = (arm.Out * UnityEngine.Random.Range(0.35f, 0.9f) + side * UnityEngine.Random.Range(-0.3f, 0.3f)) * _chainOverlayHeight,
+                            Spin = UnityEngine.Random.Range(-540f, 540f),
+                        });
+                    }
+                }
+
+                DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
+                ctx?.PlaySfx(ctx.Data != null && ctx.Data.Audio != null ? ctx.Data.Audio.ChainGrabSfx : null, 0.7f);
+                settings.CameraFollow?.Shake(0.35f, 0.25f);
+            }
+
+            float t = (progress - ChainSnapFraction) * FreezeFrameSeconds;
+            float gravity = -2.5f * _chainOverlayHeight;
+            float fade = 1f - Mathf.Clamp01(t / 0.6f);
+            foreach (FlyingLink fly in _flyingLinks)
+            {
+                fly.Link.rectTransform.anchoredPosition = fly.Start + fly.Velocity * t + new Vector2(0f, 0.5f * gravity * t * t);
+                fly.Link.rectTransform.localRotation = Quaternion.Euler(0f, 0f, fly.Spin * t);
+                Color c = fly.Link.color;
+                c.a = fade;
+                fly.Link.color = c;
+            }
+        }
+
+        private void ReleaseChainOverlay(Settings settings)
+        {
+            DestroyObject(_chainOverlay);
+            _chainOverlay = null;
+            _chainArms.Clear();
+            _flyingLinks.Clear();
+            _chainsSnapped = false;
+            DeathContext ctx = settings.DeathBossController != null ? settings.DeathBossController.Context : null;
+            if (ctx != null && ctx.UltiEdgeVignette != null)
+            {
+                ctx.UltiEdgeVignette.alpha = 0f;
             }
         }
 
@@ -676,10 +924,34 @@ namespace DeadCells.BossDeath
             _formingObjects.Clear();
             DestroyObject(_formingSquare);
             _formingSquare = null;
-            if (_maskedBody != null)
+            foreach (SpriteRenderer renderer in _maskedRenderers)
             {
-                _maskedBody.maskInteraction = SpriteMaskInteraction.None;
-                _maskedBody = null;
+                if (renderer != null)
+                {
+                    renderer.maskInteraction = SpriteMaskInteraction.None;
+                }
+            }
+
+            _maskedRenderers.Clear();
+            if (_bog != null)
+            {
+                _bog.StopAndRelease();
+                _bog = null;
+            }
+
+            if (_risingBody != null)
+            {
+                // A child goes back to its own offset; the root is put back by PositionBoss or the skip snap
+                if (_risingIsChild)
+                {
+                    _risingBody.localPosition = _risingBodyHome;
+                }
+                else
+                {
+                    _risingBody.position = _risingBodyHome;
+                }
+
+                _risingBody = null;
             }
         }
 
@@ -951,6 +1223,7 @@ namespace DeadCells.BossDeath
                 p =>
                 {
                     AnimateNameOverlay(p);
+                    AnimateChainSnap(settings, p);
                     if (!landed && p >= NameLandFraction)
                     {
                         landed = true;
@@ -958,6 +1231,7 @@ namespace DeadCells.BossDeath
                     }
                 });
             ReleaseNameOverlay();
+            ReleaseChainOverlay(settings);
             if (WasSkipped)
             {
                 return; // the finally block clears the hit-stop
