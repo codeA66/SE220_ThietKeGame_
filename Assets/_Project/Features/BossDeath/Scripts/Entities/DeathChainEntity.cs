@@ -135,6 +135,11 @@ namespace DeadCells.BossDeath
             }
         }
 
+        public void SetSegmentSpacing(float spacingUnits)
+        {
+            _segmentSpacingUnits = Mathf.Max(0.2f, spacingUnits);
+        }
+
         public void SetLaunchDelay(float delaySeconds)
         {
             _launchDelayRemaining = Mathf.Max(0f, delaySeconds);

@@ -75,6 +75,7 @@ namespace DeadCells.BossDeath
         private const float BindingChainStagger = 0.04f;
         private const float ChainFrameInsetX = 0.96f;          // hands grab just inside the screen's side edges
         private const float ChainDebrisSeconds = 1.6f;
+        private const float BindingChainScale = 0.65f;          // thinner than the in-fight grab chain
         private const float FreezeFrameSeconds = 2f;
         private const float ScreamFreezeFraction = 0.55f;   // widest cloak flare, about frame 25 of the 46-frame scream
         private const float CrashZoomSeconds = 0.12f;
@@ -170,6 +171,7 @@ namespace DeadCells.BossDeath
         private readonly List<GameObject> _chainAnchors = new List<GameObject>(BindingChainCount);
         private readonly List<Vector2> _chainAnchorOffsets = new List<Vector2>(BindingChainCount); // in half-screen units
         private int _chainsGrabbed;
+        private float _chainDefaultSpacing;
         private Vector2 _camPos;
         private float _camOrtho;
         private float _leanRoll;
@@ -771,6 +773,10 @@ namespace DeadCells.BossDeath
                     continue;
                 }
 
+                // Pooled and shared with the ultimate, so the size goes back to normal in ReleaseBindingChains
+                _chainDefaultSpacing = chain.SegmentSpacingUnits;
+                chain.transform.localScale = Vector3.one * BindingChainScale;
+                chain.SetSegmentSpacing(_chainDefaultSpacing * BindingChainScale);
                 chain.HonorTargetInvulnerability = false;
                 chain.EnablePassThroughHomingCutoff = false;
                 chain.SetSpeedOverride(BindingChainSpeed * UnityEngine.Random.Range(0.85f, 1.15f));
@@ -908,6 +914,8 @@ namespace DeadCells.BossDeath
             {
                 if (chain != null)
                 {
+                    chain.transform.localScale = Vector3.one;
+                    chain.SetSegmentSpacing(_chainDefaultSpacing);
                     chain.DisposeChain();
                 }
             }
