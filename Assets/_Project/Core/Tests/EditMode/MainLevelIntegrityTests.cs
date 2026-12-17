@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -7,6 +8,7 @@ using DeadCells.Currency;
 using DeadCells.Enemies;
 using DeadCells.Player;
 using DeadCells.RunFlow;
+using DeadCells.Tools.Editor;
 using DeadCells.VFX;
 using NUnit.Framework;
 using UnityEditor;
@@ -271,7 +273,7 @@ namespace DeadCells.Core.Tests
 
             var vol = UnityEngine.Object.FindObjectsByType<UnityEngine.Rendering.Volume>().FirstOrDefault(v => v.enabled && v.isGlobal);
             Assert.IsNotNull(vol, "Main_Level must contain an enabled Global Volume.");
-            Assert.IsNotNull(vol.sharedProfile, "Global Volume must reference DeadCells_PostProcessProfile.asset.");
+            Assert.IsNotNull(vol.sharedProfile, "Global Volume must reference a valid post-process profile (Bellwell_GothicDungeon_PostProcessProfile or DeadCells_PostProcessProfile).");
             Assert.IsTrue(vol.sharedProfile.TryGet<UnityEngine.Rendering.Universal.Bloom>(out var bloom) && bloom.intensity.overrideState && bloom.intensity.value > 0f, "Bloom override missing.");
             Assert.IsTrue(vol.sharedProfile.TryGet<UnityEngine.Rendering.Universal.Vignette>(out var vignette) && vignette.intensity.overrideState && vignette.intensity.value > 0f, "Vignette override missing.");
             Assert.IsTrue(vol.sharedProfile.TryGet<UnityEngine.Rendering.Universal.Tonemapping>(out var tone) && tone.mode.overrideState && tone.mode.value == UnityEngine.Rendering.Universal.TonemappingMode.ACES, "ACES Tonemapping override missing.");
@@ -516,19 +518,23 @@ namespace DeadCells.Core.Tests
                     $"Banner '{sr.name}' must use DeadCells/VertexSway2D shader.");
             }
 
-            // 4. Upgraded DeadCells_PostProcessProfile.asset
+            // 4. Upgraded Stage 2 Post-Process Profile (Bellwell_GothicDungeon_PostProcessProfile or DeadCells_PostProcessProfile)
             var vol = UnityEngine.Object.FindObjectsByType<Volume>().FirstOrDefault(v => v.enabled && v.isGlobal);
             Assert.IsNotNull(vol, "Main_Level must contain an enabled Global Volume.");
-            Assert.IsNotNull(vol.sharedProfile, "Global Volume must reference DeadCells_PostProcessProfile.asset.");
+            Assert.IsNotNull(vol.sharedProfile, "Global Volume must reference Bellwell_GothicDungeon_PostProcessProfile.asset or DeadCells_PostProcessProfile.asset.");
+            Assert.IsTrue(
+                vol.sharedProfile.name == "Bellwell_GothicDungeon_PostProcessProfile" ||
+                vol.sharedProfile.name == "DeadCells_PostProcessProfile",
+                $"Unexpected Global Volume profile '{vol.sharedProfile.name}'.");
             Assert.IsTrue(vol.sharedProfile.TryGet<Bloom>(out var bloom) && bloom.active && bloom.intensity.overrideState, "Bloom override missing.");
             Assert.IsTrue(vol.sharedProfile.TryGet<Vignette>(out var vignette) && vignette.active && vignette.intensity.overrideState, "Vignette override missing.");
             Assert.IsTrue(vol.sharedProfile.TryGet<Tonemapping>(out var tone) && tone.active && tone.mode.overrideState && tone.mode.value == TonemappingMode.ACES, "ACES Tonemapping override missing.");
             Assert.IsTrue(vol.sharedProfile.TryGet<ColorAdjustments>(out var colorAdj) && colorAdj.active &&
                           colorAdj.contrast.overrideState && colorAdj.saturation.overrideState,
-                "ColorAdjustments (active, contrast & saturation overrides) missing on DeadCells_PostProcessProfile.");
+                "ColorAdjustments (active, contrast & saturation overrides) missing on Global Volume profile.");
             Assert.IsTrue(vol.sharedProfile.TryGet<SplitToning>(out var splitToning) && splitToning.active &&
                           splitToning.shadows.overrideState && splitToning.highlights.overrideState,
-                "SplitToning (active, shadows & highlights overrides) missing on DeadCells_PostProcessProfile.");
+                "SplitToning (active, shadows & highlights overrides) missing on Global Volume profile.");
         }
 
         [Test]
@@ -648,7 +654,7 @@ namespace DeadCells.Core.Tests
             var vol = UnityEngine.Object.FindObjectsByType<Volume>().First(v => v.enabled && v.isGlobal);
             Assert.IsTrue(vol.sharedProfile.TryGet<ColorAdjustments>(out var colorAdj) &&
                           colorAdj.postExposure.overrideState && colorAdj.postExposure.value >= 0.20f,
-                "DeadCells_PostProcessProfile ColorAdjustments.postExposure must be overridden >= 0.20f.");
+                "Global Volume post-process profile ColorAdjustments.postExposure must be overridden >= 0.20f.");
 
             // [P2-2] CarvedArchBays bottom sills present
             var dressingRoot = GameObject.Find("Prison_Dressing_R3");
@@ -840,15 +846,226 @@ namespace DeadCells.Core.Tests
                 Assert.AreEqual(-17, jamb.sortingOrder);
             }
 
-            // [PM-6] Brightened postExposure >= 0.55f, Vignette <= 0.16f, Global Light == 0.62f, and >= 3 GalleryFillLight_*
+            // [PM-6] Brightened postExposure >= 0.55f, Vignette <= 0.16f, Global Light in [0.48, 0.62] (0.56f Gothic target), and >= 3 GalleryFillLight_*
             var globalLight = UnityEngine.Object.FindObjectsByType<Light2D>().Single(l => l.lightType == Light2D.LightType.Global);
-            Assert.AreEqual(0.62f, globalLight.intensity, 1e-3f);
+            Assert.That(globalLight.intensity, Is.InRange(0.48f, 0.62f),
+                $"Stage 2 Global Light 2D intensity ({globalLight.intensity:F2}) must remain within [0.48, 0.62].");
+            Assert.AreEqual(0.56f, globalLight.intensity, 0.02f,
+                "Stage 2 GothicDungeon Global Light 2D intensity should target 0.56f.");
             var vol = UnityEngine.Object.FindObjectsByType<Volume>().First(v => v.enabled && v.isGlobal);
             Assert.IsTrue(vol.sharedProfile.TryGet<ColorAdjustments>(out var ca) && ca.postExposure.value >= 0.55f);
             Assert.IsTrue(vol.sharedProfile.TryGet<Vignette>(out var vig) && vig.intensity.value <= 0.16f);
             int fillLights = UnityEngine.Object.FindObjectsByType<Light2D>()
                 .Count(l => l.gameObject.name.StartsWith("GalleryFillLight_", StringComparison.Ordinal));
             Assert.AreEqual(3, fillLights);
+        }
+
+        [Test]
+        public void MainLevel_Wave2_GothicDungeonLitNormalMapOverhaul_ValidatesBiomeIdentityAndNormals()
+        {
+            // 1. All 4 GothicDungeon Palette prefabs must use Sprite-Lit-Default (never Sprite-Unlit-Default)
+            const string gothicRoot = "Assets/_Project/Art/Environment/GothicDungeon";
+            for (int i = 0; i < GothicDungeonImporter.GothicPaletteNames.Length; i++)
+            {
+                string palettePath = $"{gothicRoot}/Palettes/{GothicDungeonImporter.GothicPaletteNames[i]}.prefab";
+                var palette = AssetDatabase.LoadAssetAtPath<GameObject>(palettePath);
+                Assert.IsNotNull(palette, $"Missing GothicDungeon palette prefab '{palettePath}'.");
+                var renderers = palette.GetComponentsInChildren<TilemapRenderer>(true);
+                Assert.GreaterOrEqual(renderers.Length, 1, $"Palette '{palettePath}' missing TilemapRenderer.");
+                foreach (var r in renderers)
+                {
+                    Assert.IsNotNull(r.sharedMaterial, $"Palette '{palettePath}' TilemapRenderer missing sharedMaterial.");
+                    Assert.AreEqual("Sprite-Lit-Default", r.sharedMaterial.name,
+                        $"Palette '{palettePath}' must use Sprite-Lit-Default, got '{r.sharedMaterial.name}'.");
+                }
+            }
+
+            // 2. All 5 GothicDungeon textures must have matching Sobel _n.png normal maps bound as _NormalMap
+            Assert.AreEqual(5, GothicDungeonImporter.GothicTextureFileNames.Length, "Expected 5 GothicDungeon source sheets.");
+            for (int i = 0; i < GothicDungeonImporter.GothicTextureFileNames.Length; i++)
+            {
+                string fileName = GothicDungeonImporter.GothicTextureFileNames[i];
+                string stem = Path.GetFileNameWithoutExtension(fileName);
+                string diffusePath = $"{gothicRoot}/Textures/{fileName}";
+                string normalPath = $"{GothicDungeonImporter.NormalDirectory}/{stem}_n.png";
+
+                Assert.IsTrue(File.Exists(diffusePath), $"Missing GothicDungeon diffuse texture '{diffusePath}'.");
+                Assert.IsTrue(File.Exists(normalPath), $"Missing GothicDungeon Sobel normal map '{normalPath}'.");
+
+                var diffuseImp = AssetImporter.GetAtPath(diffusePath) as TextureImporter;
+                var normalImp = AssetImporter.GetAtPath(normalPath) as TextureImporter;
+                var normalTex = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
+                Assert.IsNotNull(diffuseImp, $"Missing TextureImporter for '{diffusePath}'.");
+                Assert.IsNotNull(normalImp, $"Missing TextureImporter for '{normalPath}'.");
+                Assert.IsNotNull(normalTex, $"Failed to load normal map Texture2D '{normalPath}'.");
+
+                diffuseImp.GetSourceTextureWidthAndHeight(out int dw, out int dh);
+                normalImp.GetSourceTextureWidthAndHeight(out int nw, out int nh);
+                Assert.AreEqual(dw, nw, $"Normal width mismatch for '{normalPath}'.");
+                Assert.AreEqual(dh, nh, $"Normal height mismatch for '{normalPath}'.");
+
+                Assert.AreEqual(TextureImporterType.NormalMap, normalImp.textureType, normalPath);
+                Assert.IsFalse(normalImp.convertToNormalmap, normalPath);
+                Assert.IsFalse(normalImp.sRGBTexture, normalPath);
+                Assert.AreEqual(FilterMode.Point, normalImp.filterMode, normalPath);
+                Assert.IsFalse(normalImp.mipmapEnabled, normalPath);
+                Assert.AreEqual(TextureImporterNPOTScale.None, normalImp.npotScale, normalPath);
+
+                TextureImporterPlatformSettings standalone = normalImp.GetPlatformTextureSettings("Standalone");
+                Assert.IsTrue(standalone.overridden, $"Expected Standalone override on '{normalPath}'.");
+                Assert.AreEqual(TextureImporterCompression.CompressedHQ, standalone.textureCompression, normalPath);
+                Assert.AreEqual(100, standalone.compressionQuality, normalPath);
+
+                SecondarySpriteTexture[] secondary = diffuseImp.secondarySpriteTextures;
+                Assert.IsNotNull(secondary, $"secondarySpriteTextures is null on '{diffusePath}'.");
+                bool bound = secondary.Any(s => s.name == "_NormalMap" && s.texture == normalTex);
+                Assert.IsTrue(bound, $"Diffuse '{diffusePath}' must bind '{normalPath}' under secondary texture '_NormalMap'.");
+            }
+
+            // 3. All required Wave 2 Gothic & VFX materials exist with correct shaders
+            var expectedWave2Mats = new (string path, string shaderName)[]
+            {
+                (EnvironmentMaterialBuilder.Wave2MaterialPaths[0], "DeadCells/ParallaxGradientMap2D"),
+                (EnvironmentMaterialBuilder.Wave2MaterialPaths[1], "DeadCells/ParallaxGradientMap2D"),
+                (EnvironmentMaterialBuilder.Wave2MaterialPaths[2], "DeadCells/GroundMist2D"),
+                (EnvironmentMaterialBuilder.Wave2MaterialPaths[3], "DeadCells/EmissiveHdr2D"),
+                (EnvironmentMaterialBuilder.Wave2MaterialPaths[4], "DeadCells/EmissiveHdr2D"),
+            };
+            foreach (var spec in expectedWave2Mats)
+            {
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(spec.path);
+                Assert.IsNotNull(mat, $"Missing Wave 2 material '{spec.path}'.");
+                Assert.IsNotNull(mat.shader, $"Wave 2 material '{spec.path}' missing shader.");
+                Assert.AreEqual(spec.shaderName, mat.shader.name, $"Shader mismatch on '{spec.path}'.");
+            }
+            if (Shader.Find("DeadCells/VfxBlueRamp2D") != null)
+            {
+                var blueMat = AssetDatabase.LoadAssetAtPath<Material>(EnvironmentMaterialBuilder.Wave2MaterialPaths[5]);
+                Assert.IsNotNull(blueMat, "Expected Mat_Vfx_BlueBloodRamp.mat when DeadCells/VfxBlueRamp2D shader exists.");
+                Assert.AreEqual("DeadCells/VfxBlueRamp2D", blueMat.shader.name);
+            }
+
+            // 4. Distinct Stage 2 Gothic biome materials, GroundMist on Background/-8, brazier flames, and post-process profile
+            var parallaxRoot = GameObject.Find("Prison_Parallax_R4");
+            Assert.IsNotNull(parallaxRoot, "Prison_Parallax_R4 missing.");
+            foreach (var sr in parallaxRoot.transform.Find("ParallaxFar_Backdrop").GetComponentsInChildren<SpriteRenderer>(true))
+            {
+                Assert.AreEqual("Mat_ParallaxFar_Gothic", sr.sharedMaterial?.name,
+                    $"Stage 2 ParallaxFar '{sr.name}' must use Mat_ParallaxFar_Gothic.");
+            }
+            foreach (var sr in parallaxRoot.transform.Find("ParallaxMid_Alcoves").GetComponentsInChildren<SpriteRenderer>(true))
+            {
+                if (sr.sprite != null && sr.sprite.name.StartsWith("alccoveParalaxeA_00", StringComparison.Ordinal))
+                {
+                    Assert.AreEqual("Mat_ParallaxMid_Gothic", sr.sharedMaterial?.name,
+                        $"Stage 2 ParallaxMid alcove '{sr.name}' must use Mat_ParallaxMid_Gothic.");
+                }
+            }
+
+            var groundMistRoot = GameObject.Find("GroundMist_R4");
+            Assert.IsNotNull(groundMistRoot, "GroundMist_R4 missing.");
+            var mistRenderers = groundMistRoot.GetComponentsInChildren<SpriteRenderer>(true);
+            Assert.GreaterOrEqual(mistRenderers.Length, 2, "Expected >= 2 GroundMist_R4 strips.");
+            foreach (var sr in mistRenderers)
+            {
+                Assert.AreEqual("Mat_GroundMist_Gothic", sr.sharedMaterial?.name,
+                    $"Stage 2 GroundMist '{sr.name}' must use Mat_GroundMist_Gothic.");
+                Assert.AreEqual("Background", sr.sortingLayerName,
+                    $"Stage 2 GroundMist '{sr.name}' must sort on Background behind Ground and Actors.");
+                Assert.AreEqual(-8, sr.sortingOrder,
+                    $"Stage 2 GroundMist '{sr.name}' must sort at Background/-8.");
+            }
+
+            var allSceneRenderers = UnityEngine.Object.FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Include);
+            var flameCores = allSceneRenderers.Where(sr => sr.gameObject.name == "LanternFlameCore_R4").ToArray();
+            Assert.GreaterOrEqual(flameCores.Length, 8);
+            foreach (var core in flameCores)
+            {
+                Assert.AreEqual("Mat_Emissive_GothicBrazier", core.sharedMaterial?.name,
+                    $"Stage 2 LanternFlameCore_R4 on '{core.transform.parent?.name}' must use Mat_Emissive_GothicBrazier.");
+            }
+
+            var vol = UnityEngine.Object.FindObjectsByType<Volume>().First(v => v.enabled && v.isGlobal);
+            var expectedGothicProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(MainLevelSceneRemediator.GothicPostProcessProfilePath);
+            Assert.IsNotNull(expectedGothicProfile, $"Missing Stage 2 post-process profile at '{MainLevelSceneRemediator.GothicPostProcessProfilePath}'.");
+            Assert.AreSame(expectedGothicProfile, vol.sharedProfile,
+                "Stage 2 Main_Level Global Volume must bind Bellwell_GothicDungeon_PostProcessProfile.asset (distinct from Stage 1).");
+            Assert.IsTrue(vol.sharedProfile.TryGet<Bloom>(out var bloom) && Mathf.Abs(bloom.threshold.value - 1.05f) <= 1e-3f && bloom.intensity.value >= 0.40f);
+            Assert.IsTrue(vol.sharedProfile.TryGet<SplitToning>(out var st) && st.shadows.value.b > st.shadows.value.g,
+                "Stage 2 SplitToning shadows must carry violet-indigo cathedral tone (b > g).");
+
+            // 5. Stage 2 Gothic stone tilemap tint contrast (>= 0.14 fg/bg luminance delta per style-bible.yaml)
+            var tilemaps = UnityEngine.Object.FindObjectsByType<Tilemap>();
+            var westStone = tilemaps.Single(t => t.gameObject.name == "Stone visuals");
+            var eastStone = tilemaps.Single(t => t.gameObject.name == "East wing stone");
+            var westBg = tilemaps.Single(t => t.gameObject.name == "Background");
+            var eastBg = tilemaps.Single(t => t.gameObject.name == "East wing background");
+            Assert.Greater(westStone.color.b, westStone.color.g, "Stage 2 floor tilemap must shift toward cool slate-plum.");
+            Assert.Greater(eastStone.color.b, eastStone.color.g, "Stage 2 east floor tilemap must shift toward cool slate-plum.");
+            float fgLuma = 0.2126f * westStone.color.r + 0.7152f * westStone.color.g + 0.0722f * westStone.color.b;
+            float bgLuma = 0.2126f * westBg.color.r + 0.7152f * westBg.color.g + 0.0722f * westBg.color.b;
+            Assert.GreaterOrEqual(fgLuma - bgLuma, 0.14f,
+                $"Stage 2 stone fg/bg tint luminance delta ({fgLuma - bgLuma:F3}) must be >= 0.14.");
+            Assert.AreEqual(westBg.color, eastBg.color, "West and East background walls must share unified Gothic tint.");
+
+            // 6. Lit + Normal-Mapped GothicDungeon_Cathedral_W2 architecture & 7600K moonlight window accents
+            var cathedralRoot = GameObject.Find("GothicDungeon_Cathedral_W2");
+            Assert.IsNotNull(cathedralRoot, "GothicDungeon_Cathedral_W2 container must exist in Stage 2 Main_Level.");
+            var cathedralRenderers = cathedralRoot.GetComponentsInChildren<SpriteRenderer>(true);
+            Assert.GreaterOrEqual(cathedralRenderers.Length, 20,
+                $"Expected >= 20 Lit GothicDungeon architectural renderers in GothicDungeon_Cathedral_W2, found {cathedralRenderers.Length}.");
+
+            foreach (var sr in cathedralRenderers)
+            {
+                Assert.IsNotNull(sr.sprite, $"Cathedral renderer '{sr.name}' missing sprite.");
+                Assert.IsNotNull(sr.sprite.texture, $"Cathedral renderer '{sr.name}' sprite missing texture.");
+                StringAssert.StartsWith("T_GothicDungeon_", sr.sprite.texture.name,
+                    $"Cathedral renderer '{sr.name}' must use a GothicDungeon normal-mapped atlas texture.");
+                Assert.IsNotNull(sr.sharedMaterial, $"Cathedral renderer '{sr.name}' missing sharedMaterial.");
+                Assert.AreEqual("Sprite-Lit-Default", sr.sharedMaterial.name,
+                    $"Cathedral renderer '{sr.name}' must use Sprite-Lit-Default.");
+                Assert.AreEqual("Background", sr.sortingLayerName,
+                    $"Cathedral renderer '{sr.name}' must sort on Background behind Actors.");
+                Assert.That(sr.sortingOrder, Is.InRange(-16, -13),
+                    $"Cathedral renderer '{sr.name}' sortingOrder ({sr.sortingOrder}) must remain in [-16, -13].");
+                Assert.That(sr.transform.localScale.x, Is.InRange(0.85f, 1.15f),
+                    $"Cathedral renderer '{sr.name}' localScale.x ({sr.transform.localScale.x:F2}) must avoid mixel distortion.");
+                Assert.That(sr.transform.localScale.y, Is.InRange(0.85f, 1.15f),
+                    $"Cathedral renderer '{sr.name}' localScale.y ({sr.transform.localScale.y:F2}) must avoid mixel distortion.");
+                Assert.LessOrEqual(Mathf.Abs(sr.transform.localScale.x - sr.transform.localScale.y), 0.01f,
+                    $"Cathedral renderer '{sr.name}' must preserve uniform square pixel aspect ratio.");
+            }
+
+            Assert.IsFalse(
+                allSceneRenderers.Any(sr => sr.sprite != null && sr.sprite.name.IndexOf("LightAndBanner_005", StringComparison.Ordinal) >= 0),
+                "Stage 2 must contain zero SpriteRenderers referencing LightAndBanner_005.");
+
+            int parallaxFarId = SortingLayer.NameToID("ParallaxFar");
+            int parallaxMidId = SortingLayer.NameToID("ParallaxMid");
+            int foregroundId = SortingLayer.NameToID("Foreground");
+            var moonLights = cathedralRoot.GetComponentsInChildren<Light2D>(true)
+                .Where(l => l.gameObject.name.StartsWith("GothicWindowMoonLight_", StringComparison.Ordinal))
+                .ToArray();
+            Assert.GreaterOrEqual(moonLights.Length, 4,
+                $"Expected >= 4 cool 7600K GothicWindowMoonLight_* Point Light2Ds, found {moonLights.Length}.");
+            foreach (var ml in moonLights)
+            {
+                Assert.AreEqual(Light2D.LightType.Point, ml.lightType);
+                Assert.IsTrue(ml.enabled);
+                Assert.Greater(ml.color.b, ml.color.r, $"Moonlight '{ml.name}' must be cool 7600K (b > r).");
+                Assert.That(ml.intensity, Is.InRange(0.60f, 0.95f));
+                var soLight = new SerializedObject(ml);
+                var layersProp = soLight.FindProperty("m_ApplyToSortingLayers");
+                Assert.IsNotNull(layersProp);
+                Assert.Greater(layersProp.arraySize, 0);
+                for (int j = 0; j < layersProp.arraySize; j++)
+                {
+                    int lid = layersProp.GetArrayElementAtIndex(j).intValue;
+                    Assert.AreNotEqual(parallaxFarId, lid, $"Moonlight '{ml.name}' must exclude ParallaxFar.");
+                    Assert.AreNotEqual(parallaxMidId, lid, $"Moonlight '{ml.name}' must exclude ParallaxMid.");
+                    Assert.AreNotEqual(foregroundId, lid, $"Moonlight '{ml.name}' must exclude Foreground.");
+                }
+            }
         }
     }
 }
