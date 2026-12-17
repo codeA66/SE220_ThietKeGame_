@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using DeadCells.Enemies;
 using DeadCells.HUD;
+using DeadCells.Player;
 using DeadCells.RunFlow;
+using DeadCells.VFX;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -27,6 +30,7 @@ namespace DeadCells.Tools.Editor
         private const string HudFontCatalogPath = "Assets/_Project/Features/HUD/Resources/HudFontCatalog.asset";
         private const string UiFrame9SlicePath = "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_UiFrame9Slice.png";
         private const string PlayerHudPrefabPath = "Assets/_Project/Features/HUD/Prefabs/PlayerHUD.prefab";
+        private const string PlayerPrefabPath = "Assets/_Project/Features/Player/Prefabs/Player.prefab";
         private const string MainMenuScenePath = "Assets/_Project/Scenes/MainMenu.unity";
         private const string Stage1ScenePath = "Assets/_Project/Scenes/NhaGiamGiengChuong.unity";
         private const string Stage2ScenePath = "Assets/_Project/Scenes/Main_Level.unity";
@@ -89,8 +93,28 @@ namespace DeadCells.Tools.Editor
             "DeadCells/VaultACandleFlame2D",
             "DeadCells/VaultASanctuaryGodRay2D",
             "DeadCells/VaultAStainedGlass2D",
+            "DeadCells/VfxBlueRamp2D",
             "DeadCells/UI/Scroll Focus Blur",
             "Universal Render Pipeline/2D/Sprite-Unlit-Default",
+        };
+
+        private static readonly string[] Wave2UnlitVfxAssetPaths =
+        {
+            "Assets/_Project/Features/VFX/Data/Vfx_ContactGlint.asset",
+            "Assets/_Project/Features/VFX/Data/Vfx_CollectedGlint.asset",
+            "Assets/_Project/Features/VFX/Data/Vfx_Explosion.asset",
+            "Assets/_Project/Features/VFX/Data/Vfx_SwingStartSwordA.asset",
+            "Assets/_Project/Features/VFX/Data/Vfx_SwingStartSwordB.asset",
+            "Assets/_Project/Features/VFX/Data/Vfx_SwingStartSwordC.asset",
+        };
+
+        private static readonly (string prefabPath, Vector2 groundedScale)[] Wave2EnemyShadowPrefabs =
+        {
+            ("Assets/_Project/Features/Enemies/Prefabs/Enemy_Rat.prefab", new Vector2(0.48f, 0.10f)),
+            ("Assets/_Project/Features/Enemies/Prefabs/Enemy_Zombie.prefab", new Vector2(0.62f, 0.13f)),
+            ("Assets/_Project/Features/Enemies/Prefabs/Enemy_Archer.prefab", new Vector2(0.62f, 0.13f)),
+            ("Assets/_Project/Features/Enemies/Prefabs/Enemy_Shield.prefab", new Vector2(0.74f, 0.15f)),
+            ("Assets/_Project/Features/Enemies/Prefabs/Enemy_Grenadier.prefab", new Vector2(0.74f, 0.15f)),
         };
 
         [MenuItem("Tools/DeadCells/Visual Style-Lock & Lighting Audit Fixer")]
@@ -1203,6 +1227,262 @@ namespace DeadCells.Tools.Editor
             }
 
             return displayFont;
+        }
+
+        [MenuItem("Tools/DeadCells/Wave 2 Visual Studio Remediator")]
+        public static void RunWave2VisualRemediationFromCli()
+        {
+            try
+            {
+                Scene activeBefore = SceneManager.GetActiveScene();
+                string restoreScenePath = activeBefore.IsValid() ? activeBefore.path : string.Empty;
+
+                // 1. Pad all non-BossDeath non-mult-4 BC7 textures & apply non-BossDeath VRAM compression.
+                int paddedBc7 = VramTextureOptimizer.PadAllNonBossDeathBc7Textures();
+                VramTextureOptimizer.OptimizeNonBossDeathOnly();
+
+                // 2. Build/refresh all Stage 1 & Wave 2 environment materials.
+                EnvironmentMaterialBuilder.EnsureAll();
+
+                // 3. Generate & bind GothicDungeon Lit palettes + tangent-space normal maps.
+                int gothicLitUpdated = GothicDungeonImporter.EnsureLitAndNormalMaps();
+
+                // 4. Upgrade light-emitting baked VFX assets to _unlit = true.
+                int vfxUnlitUpgraded = UpgradeWave2LightEmittingVfxAssets();
+
+                // 5. Wire Player.prefab with PlayerFlameHead & GroundedContactShadow2D (preserving movement, SpawnHead, RimLight).
+                bool playerPrefabWired = WirePlayerPrefabForWave2();
+
+                // 6. Wire all 5 regular Enemy prefabs with GroundedContactShadow2D (strictly excluding BossDeath).
+                int enemyPrefabsWired = WireEnemyPrefabsForWave2();
+
+                // 7. Move Stage 1 GroundMist_R5 strips behind Ground & Actors (Background/-8), preserving Wave 1 UI & room overrides.
+                int stage1MistMoved = RemediateStage1GroundMistLayer();
+
+                // 8. Overhaul Stage 2 Main_Level.unity to GothicDungeon Lit/Normal-Map biome.
+                MainLevelSceneRemediator.RemediateMainLevel();
+
+                // 9. Lock AlwaysIncludedShaders + PrewarmShaders, save & refresh.
+                int shadersAdded = EnsureAlwaysIncludedAndPrewarmShaders();
+                AssetDatabase.SaveAssets();
+                AssetDatabase.Refresh();
+
+                if (!string.IsNullOrEmpty(restoreScenePath) && File.Exists(restoreScenePath))
+                    EditorSceneManager.OpenScene(restoreScenePath, OpenSceneMode.Single);
+
+                Debug.Log(
+                    $"[Wave2VisualRemediator] COMPLETE paddedBc7={paddedBc7} gothicLitUpdated={gothicLitUpdated} " +
+                    $"vfxUnlitUpgraded={vfxUnlitUpgraded} playerPrefabWired={playerPrefabWired} " +
+                    $"enemyPrefabsWired={enemyPrefabsWired} stage1MistMoved={stage1MistMoved} shadersIncludedAdded={shadersAdded}");
+
+                if (Application.isBatchMode)
+                    EditorApplication.Exit(0);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[Wave2VisualRemediator] FAILED: {ex}");
+                if (Application.isBatchMode)
+                    EditorApplication.Exit(1);
+                else
+                    throw;
+            }
+        }
+
+        private static int UpgradeWave2LightEmittingVfxAssets()
+        {
+            int upgraded = 0;
+            for (int i = 0; i < Wave2UnlitVfxAssetPaths.Length; i++)
+            {
+                string assetPath = Wave2UnlitVfxAssetPaths[i];
+                VfxDefinition vfx = AssetDatabase.LoadAssetAtPath<VfxDefinition>(assetPath);
+                if (vfx == null)
+                {
+                    Debug.LogWarning($"[Wave2VisualRemediator] VFX asset not found, skipping: {assetPath}");
+                    continue;
+                }
+
+                var so = new SerializedObject(vfx);
+                SerializedProperty unlitProp = so.FindProperty("_unlit");
+                if (unlitProp != null && !unlitProp.boolValue)
+                {
+                    unlitProp.boolValue = true;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                    EditorUtility.SetDirty(vfx);
+                    upgraded++;
+                }
+            }
+
+            return upgraded;
+        }
+
+        private static bool WirePlayerPrefabForWave2()
+        {
+            if (!File.Exists(PlayerPrefabPath))
+            {
+                Debug.LogWarning($"[Wave2VisualRemediator] Player prefab not found: {PlayerPrefabPath}");
+                return false;
+            }
+
+            GameObject root = PrefabUtility.LoadPrefabContents(PlayerPrefabPath);
+            if (root == null)
+                return false;
+
+            try
+            {
+                if (!root.TryGetComponent<PlayerFlameHead>(out var flameHead))
+                    flameHead = root.AddComponent<PlayerFlameHead>();
+
+                if (!root.TryGetComponent<GroundedContactShadow2D>(out var shadow))
+                    shadow = root.AddComponent<GroundedContactShadow2D>();
+
+                LayerMask groundMask = ResolveGroundMaskFromController(root.GetComponent<PlayerController>());
+                shadow.Configure(root.transform, groundMask, new Vector2(0.64f, 0.14f), 0.56f, 5.5f);
+
+                EditorUtility.SetDirty(flameHead);
+                EditorUtility.SetDirty(shadow);
+                PrefabUtility.SaveAsPrefabAsset(root, PlayerPrefabPath);
+                return true;
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        private static int WireEnemyPrefabsForWave2()
+        {
+            int wired = 0;
+            for (int i = 0; i < Wave2EnemyShadowPrefabs.Length; i++)
+            {
+                (string prefabPath, Vector2 groundedScale) = Wave2EnemyShadowPrefabs[i];
+                if (!File.Exists(prefabPath))
+                {
+                    Debug.LogWarning($"[Wave2VisualRemediator] Enemy prefab not found, skipping: {prefabPath}");
+                    continue;
+                }
+
+                GameObject root = PrefabUtility.LoadPrefabContents(prefabPath);
+                if (root == null)
+                    continue;
+
+                try
+                {
+                    if (!root.TryGetComponent<GroundedContactShadow2D>(out var shadow))
+                        shadow = root.AddComponent<GroundedContactShadow2D>();
+
+                    LayerMask groundMask = ResolveGroundMaskFromController(root.GetComponent<EnemyController>());
+                    shadow.Configure(root.transform, groundMask, groundedScale, 0.56f, 5.5f);
+
+                    EditorUtility.SetDirty(shadow);
+                    PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+                    wired++;
+                }
+                finally
+                {
+                    PrefabUtility.UnloadPrefabContents(root);
+                }
+            }
+
+            return wired;
+        }
+
+        private static LayerMask ResolveGroundMaskFromController(Component controller)
+        {
+            if (controller != null)
+            {
+                var so = new SerializedObject(controller);
+                SerializedProperty maskProp = so.FindProperty("_groundMask");
+                if (maskProp != null && maskProp.intValue != 0)
+                    return maskProp.intValue;
+            }
+
+            int fallback = LayerMask.GetMask("Ground", "OneWayPlatform");
+            return fallback != 0 ? fallback : (1 << 6) | (1 << 9);
+        }
+
+        private static int RemediateStage1GroundMistLayer()
+        {
+            if (!File.Exists(Stage1ScenePath))
+            {
+                Debug.LogWarning($"[Wave2VisualRemediator] Stage 1 scene not found, skipping: {Stage1ScenePath}");
+                return 0;
+            }
+
+            Scene scene = EditorSceneManager.OpenScene(Stage1ScenePath, OpenSceneMode.Single);
+            GameObject[] roots = scene.GetRootGameObjects();
+            Transform mistRoot = FindTransformRecursive(roots, "GroundMist_R5");
+            if (mistRoot == null)
+            {
+                Debug.LogWarning($"[Wave2VisualRemediator] GroundMist_R5 not found in '{Stage1ScenePath}'.");
+                return 0;
+            }
+
+            int bgLayerId = SortingLayer.NameToID("Background");
+            int moved = 0;
+
+            SpriteRenderer[] renderers = mistRoot.GetComponentsInChildren<SpriteRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                SpriteRenderer sr = renderers[i];
+                if (sr == null)
+                    continue;
+
+                bool needsLayer = bgLayerId != 0
+                    ? sr.sortingLayerID != bgLayerId
+                    : !string.Equals(sr.sortingLayerName, "Background", StringComparison.Ordinal);
+
+                if (needsLayer || sr.sortingOrder != -8)
+                {
+                    if (bgLayerId != 0)
+                        sr.sortingLayerID = bgLayerId;
+                    else
+                        sr.sortingLayerName = "Background";
+                    sr.sortingOrder = -8;
+                    EditorUtility.SetDirty(sr);
+                    moved++;
+                }
+            }
+
+            if (moved > 0)
+            {
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
+
+            return moved;
+        }
+
+        private static Transform FindTransformRecursive(GameObject[] roots, string exactName)
+        {
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i] == null)
+                    continue;
+
+                Transform found = FindTransformRecursive(roots[i].transform, exactName);
+                if (found != null)
+                    return found;
+            }
+
+            return null;
+        }
+
+        private static Transform FindTransformRecursive(Transform current, string exactName)
+        {
+            if (current == null)
+                return null;
+
+            if (string.Equals(current.name, exactName, StringComparison.Ordinal))
+                return current;
+
+            for (int i = 0; i < current.childCount; i++)
+            {
+                Transform found = FindTransformRecursive(current.GetChild(i), exactName);
+                if (found != null)
+                    return found;
+            }
+
+            return null;
         }
     }
 }
