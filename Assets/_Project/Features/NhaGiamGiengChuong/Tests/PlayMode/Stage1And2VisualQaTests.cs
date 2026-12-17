@@ -2,9 +2,12 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using DeadCells.CameraSystem;
+using DeadCells.Core.Audio;
 using DeadCells.HUD;
 using DeadCells.Player;
+using DeadCells.RunFlow;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -24,12 +27,17 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
     {
         private const int CaptureWidth = 1280;
         private const int CaptureHeight = 720;
+        private const int CaptureWidth4x3 = 1024;
+        private const int CaptureHeight4x3 = 768;
         private const string EvidenceRelativeDir = "production/qa/evidence/stage1-stage2";
+        private const string Wave1EvidenceRelativeDir = "production/qa/evidence/wave1-ui";
 
         public override void TearDown()
         {
             Time.timeScale = 1f;
+            MinimapHud.CloseAnyFullMap();
             MinimapHud.SetSequenceBlocked(false);
+            AudioSettingsService.SetPauseDucked(false);
             base.TearDown();
         }
 
@@ -161,10 +169,486 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             }
         }
 
-        private static string EnsureEvidenceDirectory()
+        [UnityTest]
+        public IEnumerator Wave1_AllMenusAndHud_LiveGpuCaptures_16x9_And_4x3()
+        {
+            string wave1Dir = EnsureEvidenceDirectory(Wave1EvidenceRelativeDir);
+
+            // ------------------------------------------------------------------
+            // 1. MainMenu (1280x720): Title screen + Settings overlay + AudioListener check
+            // ------------------------------------------------------------------
+            yield return LoadSceneSafe("MainMenu", "Assets/_Project/Scenes/MainMenu.unity");
+            for (int i = 0; i < 6; i++)
+                yield return null;
+
+            Camera mainMenuCam = Camera.main ?? UnityEngine.Object.FindAnyObjectByType<Camera>();
+            Assert.IsNotNull(mainMenuCam, "[Wave1/MainMenu] Main Camera missing.");
+            Assert.IsNotNull(
+                UnityEngine.Object.FindAnyObjectByType<AudioListener>(),
+                "[Wave1/MainMenu] MainMenu scene must have an active AudioListener.");
+            AssertZeroBannedFonts("MainMenu");
+
+            var mainMenuSaved = BindOverlayCanvasesToCamera(mainMenuCam);
+            try
+            {
+                yield return WaitForActiveRootCanvasGroupsOpaque(1.2f);
+                string shot01 = Path.Combine(wave1Dir, "01_mainmenu_16x9.png");
+                RenderPlayModeFrameToPng(mainMenuCam, shot01, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot01);
+
+                Button settingsBtn = FindButtonMatching(null, "Settings", "CaiDat", "Cài đặt", "CÀI ĐẶT");
+                Assert.IsNotNull(settingsBtn, "[Wave1/MainMenu] Settings button not found by name or label.");
+                settingsBtn.onClick.Invoke();
+                yield return null;
+                yield return WaitForActiveRootCanvasGroupsOpaque(0.6f);
+
+                BindAdditionalOverlayCanvases(mainMenuCam, mainMenuSaved);
+                AssertZeroBannedFonts("MainMenu/Settings");
+
+                string shot02 = Path.Combine(wave1Dir, "02_mainmenu_settings_16x9.png");
+                RenderPlayModeFrameToPng(mainMenuCam, shot02, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot02);
+            }
+            finally
+            {
+                RestoreOverlayCanvases(mainMenuSaved);
+            }
+
+            // ------------------------------------------------------------------
+            // 2. Stage 1 (NhaGiamGiengChuong): HUD 16:9 & 4:3, Pause Controls/Settings,
+            //    ScrollUpgradeMenu, Fullscreen Minimap, ResultPanel
+            // ------------------------------------------------------------------
+            yield return LoadSceneSafe("NhaGiamGiengChuong", "Assets/_Project/Scenes/NhaGiamGiengChuong.unity");
+            LevelRunController stage1Run = UnityEngine.Object.FindAnyObjectByType<LevelRunController>();
+            if (stage1Run != null)
+                yield return PlayModeTestHelper.WaitForPlaying(stage1Run);
+
+            for (int i = 0; i < 4; i++)
+                yield return null;
+            yield return new WaitForFixedUpdate();
+            yield return null;
+
+            Camera stage1Cam = Camera.main ?? UnityEngine.Object.FindAnyObjectByType<Camera>();
+            CameraFollow2D stage1CamFollow = stage1Cam != null ? stage1Cam.GetComponent<CameraFollow2D>() : null;
+            PlayerController stage1Player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            ParallaxLayer2D[] stage1Parallax = UnityEngine.Object.FindObjectsByType<ParallaxLayer2D>(FindObjectsInactive.Include);
+
+            Assert.IsNotNull(stage1Cam, "[Wave1/Stage1] Main Camera missing.");
+            Assert.IsNotNull(stage1Player, "[Wave1/Stage1] PlayerController missing.");
+            AssertZeroBannedFonts("NhaGiamGiengChuong");
+
+            if (stage1CamFollow != null)
+                stage1CamFollow.enabled = false;
+
+            var stage1Saved = BindOverlayCanvasesToCamera(stage1Cam);
+            try
+            {
+                PlacePlayer(stage1Player, new Vector3(4.5f, 0.05f, 0f));
+                yield return new WaitForFixedUpdate();
+                FrameCameraAndParallax(stage1Cam, stage1Parallax, new Vector3(9.0f, 3.0f, -10f), 7.0f);
+                yield return null;
+
+                // 03. Stage 1 HUD 16:9 (1280x720)
+                string shot03 = Path.Combine(wave1Dir, "03_stage1_hud_16x9.png");
+                RenderPlayModeFrameToPng(stage1Cam, shot03, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot03);
+
+                // 04. Stage 1 HUD 4:3 (1024x768)
+                string shot04 = Path.Combine(wave1Dir, "04_stage1_hud_4x3.png");
+                RenderPlayModeFrameToPng(stage1Cam, shot04, CaptureWidth4x3, CaptureHeight4x3);
+                AssertValidCapturedPng(shot04);
+
+                // 05 & 06. PauseMenuController (Controls tab + Settings tab)
+                PauseMenuController stage1Pause = UnityEngine.Object.FindAnyObjectByType<PauseMenuController>(FindObjectsInactive.Include);
+                Assert.IsNotNull(stage1Pause, "[Wave1/Stage1] PauseMenuController missing.");
+                Assert.IsTrue(stage1Pause.OpenPause(), "[Wave1/Stage1] PauseMenuController.OpenPause() returned false.");
+                yield return null;
+                yield return null;
+                BindAdditionalOverlayCanvases(stage1Cam, stage1Saved);
+                AssertZeroBannedFonts("NhaGiamGiengChuong/PauseControls");
+
+                string shot05 = Path.Combine(wave1Dir, "05_stage1_pause_controls.png");
+                RenderPlayModeFrameToPng(stage1Cam, shot05, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot05);
+
+                SwitchPauseToSettingsTab(stage1Pause);
+                yield return null;
+                yield return null;
+                BindAdditionalOverlayCanvases(stage1Cam, stage1Saved);
+                AssertZeroBannedFonts("NhaGiamGiengChuong/PauseSettings");
+
+                string shot06 = Path.Combine(wave1Dir, "06_stage1_pause_settings.png");
+                RenderPlayModeFrameToPng(stage1Cam, shot06, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot06);
+
+                stage1Pause.Resume();
+                yield return null;
+                yield return null;
+
+                // 07. ScrollUpgradeMenu
+                ScrollUpgradeMenu scrollMenu = UnityEngine.Object.FindAnyObjectByType<ScrollUpgradeMenu>(FindObjectsInactive.Include);
+                Assert.IsNotNull(scrollMenu, "[Wave1/Stage1] ScrollUpgradeMenu missing.");
+                GameObject scrollPanel = OpenScrollUpgradeMenuForCapture(scrollMenu, stage1Player);
+                yield return new WaitForSecondsRealtime(0.22f);
+                yield return null;
+                BindAdditionalOverlayCanvases(stage1Cam, stage1Saved);
+                AssertZeroBannedFonts("NhaGiamGiengChuong/ScrollUpgradeMenu");
+
+                string shot07 = Path.Combine(wave1Dir, "07_stage1_scroll_menu.png");
+                RenderPlayModeFrameToPng(stage1Cam, shot07, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot07);
+
+                CloseScrollUpgradeMenuForCapture(scrollMenu, scrollPanel);
+                yield return null;
+                yield return null;
+
+                // 08. Fullscreen MinimapHud
+                MinimapHud minimap = MinimapHud.Active ?? UnityEngine.Object.FindAnyObjectByType<MinimapHud>(FindObjectsInactive.Include);
+                Assert.IsNotNull(minimap, "[Wave1/Stage1] MinimapHud missing.");
+                minimap.SetFullMapOpen(true);
+                yield return null;
+                yield return null;
+                BindAdditionalOverlayCanvases(stage1Cam, stage1Saved);
+                AssertZeroBannedFonts("NhaGiamGiengChuong/FullMinimap");
+
+                string shot08 = Path.Combine(wave1Dir, "08_stage1_full_minimap.png");
+                RenderPlayModeFrameToPng(stage1Cam, shot08, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot08);
+
+                minimap.SetFullMapOpen(false);
+                yield return null;
+                yield return null;
+
+                // 09. ResultPanel
+                ResultPanel resultPanel = UnityEngine.Object.FindAnyObjectByType<ResultPanel>(FindObjectsInactive.Include);
+                Assert.IsNotNull(resultPanel, "[Wave1/Stage1] ResultPanel missing.");
+                RevealResultPanelForCapture(resultPanel);
+                yield return WaitForPanelOpaque(resultPanel.PanelRoot, 1.8f);
+                BindAdditionalOverlayCanvases(stage1Cam, stage1Saved);
+                AssertZeroBannedFonts("NhaGiamGiengChuong/ResultPanel");
+
+                string shot09 = Path.Combine(wave1Dir, "09_stage1_result_panel.png");
+                RenderPlayModeFrameToPng(stage1Cam, shot09, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot09);
+            }
+            finally
+            {
+                MinimapHud.CloseAnyFullMap();
+                RestoreOverlayCanvases(stage1Saved);
+                if (stage1CamFollow != null)
+                    stage1CamFollow.enabled = true;
+            }
+
+            // ------------------------------------------------------------------
+            // 3. Stage 2 (Main_Level): HUD 16:9, PauseMenu, DefeatScreen
+            // ------------------------------------------------------------------
+            yield return LoadSceneSafe("Main_Level", "Assets/_Project/Scenes/Main_Level.unity");
+            for (int i = 0; i < 6; i++)
+                yield return null;
+            yield return new WaitForFixedUpdate();
+            yield return null;
+
+            Camera stage2Cam = Camera.main ?? UnityEngine.Object.FindAnyObjectByType<Camera>();
+            CameraFollow2D stage2CamFollow = stage2Cam != null ? stage2Cam.GetComponent<CameraFollow2D>() : null;
+            PlayerController stage2Player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            ParallaxLayer2D[] stage2Parallax = UnityEngine.Object.FindObjectsByType<ParallaxLayer2D>(FindObjectsInactive.Include);
+
+            Assert.IsNotNull(stage2Cam, "[Wave1/Stage2] Main Camera missing.");
+            Assert.IsNotNull(stage2Player, "[Wave1/Stage2] PlayerController missing.");
+            AssertZeroBannedFonts("Main_Level");
+
+            if (stage2CamFollow != null)
+                stage2CamFollow.enabled = false;
+
+            var stage2Saved = BindOverlayCanvasesToCamera(stage2Cam);
+            try
+            {
+                Vector3 spawnPos = stage2Player.transform.position;
+                FrameCameraAndParallax(stage2Cam, stage2Parallax, new Vector3(spawnPos.x + 2.5f, spawnPos.y + 1.8f, -10f), stage2Cam.orthographicSize);
+                yield return null;
+
+                // 10. Stage 2 HUD 16:9
+                string shot10 = Path.Combine(wave1Dir, "10_stage2_hud_16x9.png");
+                RenderPlayModeFrameToPng(stage2Cam, shot10, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot10);
+
+                // 11. Stage 2 PauseMenuController
+                PauseMenuController stage2Pause = UnityEngine.Object.FindAnyObjectByType<PauseMenuController>(FindObjectsInactive.Include);
+                Assert.IsNotNull(stage2Pause, "[Wave1/Stage2] PauseMenuController missing.");
+                Assert.IsTrue(stage2Pause.OpenPause(), "[Wave1/Stage2] PauseMenuController.OpenPause() returned false.");
+                yield return null;
+                yield return null;
+                BindAdditionalOverlayCanvases(stage2Cam, stage2Saved);
+                AssertZeroBannedFonts("Main_Level/Pause");
+
+                string shot11 = Path.Combine(wave1Dir, "11_stage2_pause.png");
+                RenderPlayModeFrameToPng(stage2Cam, shot11, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot11);
+
+                stage2Pause.Resume();
+                yield return null;
+                yield return null;
+
+                // 12. Stage 2 DefeatScreen
+                DefeatScreen defeatScreen = UnityEngine.Object.FindAnyObjectByType<DefeatScreen>(FindObjectsInactive.Include);
+                Assert.IsNotNull(defeatScreen, "[Wave1/Stage2] DefeatScreen missing.");
+                GameObject defeatPanel = RevealDefeatScreenForCapture(defeatScreen);
+                yield return WaitForPanelOpaque(defeatPanel, 0.5f);
+                defeatScreen.TickRevealAnimation(1.0f);
+                yield return null;
+                BindAdditionalOverlayCanvases(stage2Cam, stage2Saved);
+                AssertZeroBannedFonts("Main_Level/DefeatScreen");
+
+                string shot12 = Path.Combine(wave1Dir, "12_stage2_defeat_screen.png");
+                RenderPlayModeFrameToPng(stage2Cam, shot12, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shot12);
+            }
+            finally
+            {
+                RestoreOverlayCanvases(stage2Saved);
+                if (stage2CamFollow != null)
+                    stage2CamFollow.enabled = true;
+            }
+        }
+
+        private static IEnumerator LoadSceneSafe(string sceneName, string sceneAssetPath)
+        {
+            Time.timeScale = 1f;
+            AsyncOperation loadOp = null;
+#if UNITY_EDITOR
+            if (File.Exists(sceneAssetPath))
+                loadOp = UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
+                    sceneAssetPath, new LoadSceneParameters(LoadSceneMode.Single));
+#endif
+            if (loadOp == null)
+                loadOp = SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Single);
+
+            Assert.IsNotNull(loadOp, $"Scene '{sceneName}' ({sceneAssetPath}) could not be loaded.");
+            while (!loadOp.isDone)
+                yield return null;
+        }
+
+        private static Button FindButtonMatching(Transform searchRoot, params string[] keywords)
+        {
+            Button[] buttons = searchRoot != null
+                ? searchRoot.GetComponentsInChildren<Button>(true)
+                : UnityEngine.Object.FindObjectsByType<Button>(FindObjectsInactive.Exclude);
+
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                Button btn = buttons[i];
+                if (btn == null || !btn.gameObject.activeInHierarchy)
+                    continue;
+
+                if (MatchesAnyKeyword(btn.gameObject.name, keywords))
+                    return btn;
+
+                Text label = btn.GetComponentInChildren<Text>(true);
+                if (label != null && MatchesAnyKeyword(label.text, keywords))
+                    return btn;
+            }
+
+            return null;
+        }
+
+        private static bool MatchesAnyKeyword(string candidate, string[] keywords)
+        {
+            if (string.IsNullOrEmpty(candidate) || keywords == null)
+                return false;
+
+            for (int i = 0; i < keywords.Length; i++)
+            {
+                if (!string.IsNullOrEmpty(keywords[i]) &&
+                    candidate.IndexOf(keywords[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static void SwitchPauseToSettingsTab(PauseMenuController pause)
+        {
+            if (pause == null)
+                return;
+
+            MethodInfo showSettingsMethod = typeof(PauseMenuController).GetMethod(
+                "ShowSettingsTab",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                binder: null,
+                types: new[] { typeof(bool) },
+                modifiers: null);
+            if (showSettingsMethod != null)
+            {
+                showSettingsMethod.Invoke(pause, new object[] { true });
+                return;
+            }
+
+            Button settingsBtn = FindButtonMatching(null, "Settings", "CaiDat", "Cài đặt", "CÀI ĐẶT");
+            if (settingsBtn != null)
+                settingsBtn.onClick.Invoke();
+        }
+
+        private static GameObject OpenScrollUpgradeMenuForCapture(ScrollUpgradeMenu scrollMenu, PlayerController player)
+        {
+            FieldInfo optionsField = typeof(ScrollUpgradeMenu).GetField("_options", BindingFlags.Instance | BindingFlags.NonPublic);
+            FieldInfo panelField = typeof(ScrollUpgradeMenu).GetField("_panel", BindingFlags.Instance | BindingFlags.NonPublic);
+
+            if (optionsField?.GetValue(scrollMenu) is StatUpgradeOption[] options &&
+                player != null && player.RunStats != null && player.Health != null)
+            {
+                for (int i = 0; i < options.Length; i++)
+                {
+                    if (options[i] != null)
+                        options[i].RenderPreview(player.RunStats, player.Health.Current, player.Health.Max);
+                }
+            }
+
+            MethodInfo showPanelMethod = typeof(ScrollUpgradeMenu).GetMethod(
+                "ShowPanel",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                binder: null,
+                types: Type.EmptyTypes,
+                modifiers: null);
+
+            GameObject panel = panelField?.GetValue(scrollMenu) as GameObject;
+            if (showPanelMethod != null)
+                showPanelMethod.Invoke(scrollMenu, null);
+            else if (panel != null)
+                panel.SetActive(true);
+
+            return panel;
+        }
+
+        private static void CloseScrollUpgradeMenuForCapture(ScrollUpgradeMenu scrollMenu, GameObject panel)
+        {
+            MethodInfo closeMethod = typeof(ScrollUpgradeMenu).GetMethod(
+                "Close",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                binder: null,
+                types: new[] { typeof(bool) },
+                modifiers: null);
+            if (closeMethod != null)
+                closeMethod.Invoke(scrollMenu, new object[] { false });
+
+            if (panel != null && panel.activeSelf)
+                panel.SetActive(false);
+        }
+
+        private static void RevealResultPanelForCapture(ResultPanel resultPanel)
+        {
+            MethodInfo onRunFinished = typeof(ResultPanel).GetMethod(
+                "OnRunFinished",
+                BindingFlags.Instance | BindingFlags.NonPublic,
+                binder: null,
+                types: new[] { typeof(LevelOutcome) },
+                modifiers: null);
+            if (onRunFinished != null)
+            {
+                onRunFinished.Invoke(resultPanel, new object[] { LevelOutcome.Win });
+                return;
+            }
+
+            MethodInfo reveal = typeof(ResultPanel).GetMethod(
+                "Reveal",
+                BindingFlags.Instance | BindingFlags.NonPublic,
+                binder: null,
+                types: new[] { typeof(LevelOutcome), typeof(string) },
+                modifiers: null);
+            if (reveal != null)
+            {
+                reveal.Invoke(resultPanel, new object[] { LevelOutcome.Win, ResultPanel.ContinueLabel });
+                return;
+            }
+
+            if (resultPanel.PanelRoot != null)
+                resultPanel.PanelRoot.SetActive(true);
+        }
+
+        private static GameObject RevealDefeatScreenForCapture(DefeatScreen defeatScreen)
+        {
+            FieldInfo panelField = typeof(DefeatScreen).GetField("_panel", BindingFlags.Instance | BindingFlags.NonPublic);
+            MethodInfo revealPanel3 = typeof(DefeatScreen).GetMethod(
+                "RevealPanel",
+                BindingFlags.Instance | BindingFlags.NonPublic,
+                binder: null,
+                types: new[] { typeof(string), typeof(string), typeof(bool) },
+                modifiers: null);
+            MethodInfo revealPanel2 = revealPanel3 == null
+                ? typeof(DefeatScreen).GetMethod(
+                    "RevealPanel",
+                    BindingFlags.Instance | BindingFlags.NonPublic,
+                    binder: null,
+                    types: new[] { typeof(string), typeof(string) },
+                    modifiers: null)
+                : null;
+
+            if (revealPanel3 != null)
+                revealPanel3.Invoke(defeatScreen, new object[] { DefeatScreen.DefeatHeadingText, DefeatScreen.DefeatDescriptionText, false });
+            else if (revealPanel2 != null)
+                revealPanel2.Invoke(defeatScreen, new object[] { DefeatScreen.DefeatHeadingText, DefeatScreen.DefeatDescriptionText });
+            else if (panelField?.GetValue(defeatScreen) is GameObject fallbackPanel)
+                fallbackPanel.SetActive(true);
+
+            return panelField?.GetValue(defeatScreen) as GameObject;
+        }
+
+        private static IEnumerator WaitForActiveRootCanvasGroupsOpaque(float maxWaitSeconds)
+        {
+            yield return null;
+            float deadline = Time.realtimeSinceStartup + maxWaitSeconds;
+            while (Time.realtimeSinceStartup < deadline)
+            {
+                bool anyFading = false;
+                CanvasGroup[] groups = UnityEngine.Object.FindObjectsByType<CanvasGroup>(FindObjectsInactive.Exclude);
+                for (int i = 0; i < groups.Length; i++)
+                {
+                    CanvasGroup cg = groups[i];
+                    if (cg == null || !cg.gameObject.activeInHierarchy)
+                        continue;
+
+                    bool isRootOrTopPanel = cg.GetComponent<Canvas>() != null ||
+                                            cg.transform.parent == null ||
+                                            cg.transform.parent.GetComponent<Canvas>() != null;
+                    if (isRootOrTopPanel && cg.alpha < 0.99f)
+                    {
+                        anyFading = true;
+                        break;
+                    }
+                }
+
+                if (!anyFading)
+                    yield break;
+
+                yield return null;
+            }
+        }
+
+        private static IEnumerator WaitForPanelOpaque(GameObject panelRoot, float maxWaitSeconds)
+        {
+            yield return null;
+            if (panelRoot == null)
+                yield break;
+
+            CanvasGroup group = panelRoot.GetComponent<CanvasGroup>();
+            if (group == null)
+            {
+                yield return new WaitForSecondsRealtime(Mathf.Min(0.2f, maxWaitSeconds));
+                yield break;
+            }
+
+            float deadline = Time.realtimeSinceStartup + maxWaitSeconds;
+            while (group != null && group.alpha < 0.99f && Time.realtimeSinceStartup < deadline)
+                yield return null;
+        }
+
+        private static string EnsureEvidenceDirectory() => EnsureEvidenceDirectory(EvidenceRelativeDir);
+
+        private static string EnsureEvidenceDirectory(string relativeDir)
         {
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            string outDir = Path.Combine(projectRoot, EvidenceRelativeDir);
+            string outDir = Path.Combine(projectRoot, relativeDir);
             Directory.CreateDirectory(outDir);
             return outDir;
         }
@@ -228,8 +712,16 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
         private static List<(Canvas canvas, RenderMode mode, Camera worldCam, float planeDist, string layerName, int order)>
             BindOverlayCanvasesToCamera(Camera cam)
         {
-            Canvas[] allCanvases = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include);
             var saved = new List<(Canvas, RenderMode, Camera, float, string, int)>();
+            BindAdditionalOverlayCanvases(cam, saved);
+            return saved;
+        }
+
+        private static void BindAdditionalOverlayCanvases(
+            Camera cam,
+            List<(Canvas canvas, RenderMode mode, Camera worldCam, float planeDist, string layerName, int order)> saved)
+        {
+            Canvas[] allCanvases = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include);
             for (int i = 0; i < allCanvases.Length; i++)
             {
                 Canvas c = allCanvases[i];
@@ -243,7 +735,6 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                     c.sortingOrder = 100 + c.sortingOrder;
                 }
             }
-            return saved;
         }
 
         private static void RestoreOverlayCanvases(
@@ -262,22 +753,26 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             }
         }
 
-        private static void RenderPlayModeFrameToPng(Camera cam, string outputPath)
+        private static void RenderPlayModeFrameToPng(Camera cam, string outputPath) =>
+            RenderPlayModeFrameToPng(cam, outputPath, CaptureWidth, CaptureHeight);
+
+        private static void RenderPlayModeFrameToPng(Camera cam, string outputPath, int width, int height)
         {
-            var rt = new RenderTexture(CaptureWidth, CaptureHeight, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             rt.antiAliasing = 1;
             rt.Create();
 
             RenderTexture prevTarget = cam.targetTexture;
             RenderTexture prevActive = RenderTexture.active;
-            var tex = new Texture2D(CaptureWidth, CaptureHeight, TextureFormat.RGBA32, mipChain: false, linear: false);
+            var tex = new Texture2D(width, height, TextureFormat.RGBA32, mipChain: false, linear: false);
 
             try
             {
                 cam.targetTexture = rt;
+                Canvas.ForceUpdateCanvases();
                 cam.Render();
                 RenderTexture.active = rt;
-                tex.ReadPixels(new Rect(0f, 0f, CaptureWidth, CaptureHeight), 0, 0);
+                tex.ReadPixels(new Rect(0f, 0f, width, height), 0, 0);
                 tex.Apply();
                 File.WriteAllBytes(outputPath, tex.EncodeToPNG());
             }

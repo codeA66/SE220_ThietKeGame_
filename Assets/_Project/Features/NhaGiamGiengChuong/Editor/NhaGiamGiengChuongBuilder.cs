@@ -5535,91 +5535,260 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
 
         private static void BuildWorldPromptBadge(GameObject targetGo, string label, Color textColor, float width = 260f)
         {
+            Font displayFont = LoadCuratedProjectFont(VaultADisplayFontPath, isDisplay: true);
+            Font monoFont = LoadCuratedMonoFont();
+
             var canvas = targetGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.sortingLayerID = SortingLayerSetup.GetSortingLayerId("VFX");
             canvas.sortingOrder = 25;
 
+            var group = targetGo.GetComponent<CanvasGroup>() ?? targetGo.AddComponent<CanvasGroup>();
+            group.alpha = 1f;
+            group.blocksRaycasts = false;
+            group.interactable = false;
+
             var canvasRect = targetGo.GetComponent<RectTransform>();
-            canvasRect.sizeDelta = new Vector2(width, 48f);
-            canvasRect.localScale = Vector3.one * 0.015f;
+            canvasRect.sizeDelta = new Vector2(width + 12f, 58f);
+            canvasRect.localScale = Vector3.one * 0.0125f;
 
-            var backdropGo = new GameObject("Backdrop", typeof(RectTransform));
-            backdropGo.transform.SetParent(targetGo.transform, false);
-            var backdropRect = backdropGo.GetComponent<RectTransform>();
-            backdropRect.anchorMin = Vector2.zero;
-            backdropRect.anchorMax = Vector2.one;
-            backdropRect.offsetMin = Vector2.zero;
-            backdropRect.offsetMax = Vector2.zero;
-            var backdropImg = backdropGo.AddComponent<UnityEngine.UI.Image>();
-            backdropImg.color = new Color(0.08f, 0.08f, 0.12f, 0.86f);
-            backdropImg.raycastTarget = false;
+            // 1. Offset drop shadow for contrast lift over lit dungeon walls.
+            RectTransform shadowRect = CreateVaultAUiRect("DropShadow", targetGo.transform);
+            StretchVaultARect(shadowRect, 3f, -3f, -3f, 3f);
+            AddVaultAUiImage(shadowRect.gameObject, VaultAUiPromptShadow);
 
-            var labelGo = new GameObject("Label", typeof(RectTransform));
-            labelGo.transform.SetParent(targetGo.transform, false);
-            var labelRect = labelGo.GetComponent<RectTransform>();
+            // 2. Crisp 24-PPU pixel-art 9-slice Gothic frame matching VaultA gold standard.
+            Sprite pixelFrame = LoadWorldUiFrame9SliceSprite();
+            RectTransform outerFrame = CreateVaultAUiRect("OuterGoldFrame", targetGo.transform);
+            StretchVaultARect(outerFrame, 0f, 0f, 0f, 0f);
+            var frameImg = AddVaultAUiImage(outerFrame.gameObject, new Color(1f, 1f, 1f, 0.96f));
+            frameImg.sprite = pixelFrame;
+            frameImg.type = UnityEngine.UI.Image.Type.Sliced;
+            frameImg.pixelsPerUnitMultiplier = 4.85f;
+
+            bool hasKeyGlyph = TryExtractPromptKeyGlyph(label, out string keyGlyph, out string actionLabel);
+
+            // 3. Vietnamese action verb created before KeycapPlate so GetComponentInChildren<Text>(true)
+            // always resolves ActionLabel first (preserving dynamic prompt updates on chests/caches).
+            RectTransform labelRect = CreateVaultAUiRect("ActionLabel", targetGo.transform);
             labelRect.anchorMin = Vector2.zero;
             labelRect.anchorMax = Vector2.one;
-            labelRect.offsetMin = new Vector2(8f, 4f);
-            labelRect.offsetMax = new Vector2(-8f, -4f);
-            var text = labelGo.AddComponent<UnityEngine.UI.Text>();
-            text.font = LoadCuratedProjectFont("Assets/_Project/Art/Fonts/crimson_pro_bold.ttf", isDisplay: true);
-            text.fontSize = 22;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            text.color = textColor;
-            text.text = label;
-            text.raycastTarget = false;
+            labelRect.offsetMin = new Vector2(hasKeyGlyph ? 54f : 18f, 6f);
+            labelRect.offsetMax = new Vector2(-18f, -6f);
+            AddVaultAUiText(
+                labelRect.gameObject,
+                displayFont,
+                actionLabel,
+                22,
+                FontStyle.Bold,
+                VaultAUiBone,
+                TextAnchor.MiddleCenter,
+                HorizontalWrapMode.Overflow,
+                VerticalWrapMode.Overflow,
+                1.0f,
+                new Vector2(1.5f, -1.5f));
+
+            // 4. Left-docked 28x28 [E] keycap plate (JetBrains Mono 18pt Bold Gold on Iron).
+            if (hasKeyGlyph)
+            {
+                RectTransform keycap = CreateVaultAUiRect("KeycapPlate", targetGo.transform);
+                keycap.anchorMin = new Vector2(0f, 0.5f);
+                keycap.anchorMax = new Vector2(0f, 0.5f);
+                keycap.pivot = new Vector2(0f, 0.5f);
+                keycap.anchoredPosition = new Vector2(18f, 0f);
+                keycap.sizeDelta = new Vector2(28f, 28f);
+                AddVaultAUiImage(keycap.gameObject, VaultAUiBrightGold);
+
+                RectTransform keycapInner = CreateVaultAUiRect("KeycapInner", keycap);
+                StretchVaultARect(keycapInner, 2f, 2f, 2f, 2f);
+                AddVaultAUiImage(keycapInner.gameObject, VaultAUiIron);
+
+                RectTransform keyGlyphRect = CreateVaultAUiRect("KeycapGlyph", keycapInner);
+                StretchVaultARect(keyGlyphRect, 0f, 0f, 0f, 0f);
+                var keyText = AddVaultAUiText(
+                    keyGlyphRect.gameObject,
+                    monoFont,
+                    keyGlyph,
+                    18,
+                    FontStyle.Bold,
+                    VaultAUiBrightGold,
+                    TextAnchor.MiddleCenter,
+                    HorizontalWrapMode.Overflow,
+                    VerticalWrapMode.Overflow,
+                    1.0f,
+                    new Vector2(1.2f, -1.2f));
+                keyText.raycastTarget = false;
+            }
         }
 
         private static UnityEngine.UI.Text BuildWorldLoreBanner(GameObject targetGo, string initialText)
         {
+            Font displayFont = LoadCuratedProjectFont(VaultADisplayFontPath, isDisplay: true);
+            Font bodyFont = LoadCuratedProjectFont(VaultABodyFontPath, isDisplay: false);
+
+            SplitInitialLoreBannerText(initialText, out string title, out string body);
+
             var canvas = targetGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.sortingLayerID = SortingLayerSetup.GetSortingLayerId("VFX");
             canvas.sortingOrder = 26;
 
+            var group = targetGo.GetComponent<CanvasGroup>() ?? targetGo.AddComponent<CanvasGroup>();
+            group.alpha = 1f;
+            group.blocksRaycasts = false;
+            group.interactable = false;
+
             var canvasRect = targetGo.GetComponent<RectTransform>();
-            canvasRect.sizeDelta = new Vector2(460f, 150f);
-            canvasRect.localScale = Vector3.one * 0.015f;
+            canvasRect.sizeDelta = new Vector2(744f, 184f);
+            canvasRect.localScale = Vector3.one * 0.012f;
 
-            var borderGo = new GameObject("Border", typeof(RectTransform));
-            borderGo.transform.SetParent(targetGo.transform, false);
-            var borderRect = borderGo.GetComponent<RectTransform>();
-            borderRect.anchorMin = Vector2.zero;
-            borderRect.anchorMax = Vector2.one;
-            borderRect.offsetMin = Vector2.zero;
-            borderRect.offsetMax = Vector2.zero;
-            var borderImg = borderGo.AddComponent<UnityEngine.UI.Image>();
-            borderImg.color = new Color(0.68f, 0.54f, 0.28f, 0.92f);
-            borderImg.raycastTarget = false;
+            // 1. Offset drop shadow.
+            RectTransform shadowRect = CreateVaultAUiRect("DropShadow", targetGo.transform);
+            StretchVaultARect(shadowRect, 5f, -5f, -5f, 5f);
+            AddVaultAUiImage(shadowRect.gameObject, VaultAUiBannerShadow);
 
-            var backdropGo = new GameObject("Backdrop", typeof(RectTransform));
-            backdropGo.transform.SetParent(targetGo.transform, false);
-            var backdropRect = backdropGo.GetComponent<RectTransform>();
-            backdropRect.anchorMin = Vector2.zero;
-            backdropRect.anchorMax = Vector2.one;
-            backdropRect.offsetMin = new Vector2(3f, 3f);
-            backdropRect.offsetMax = new Vector2(-3f, -3f);
-            var backdropImg = backdropGo.AddComponent<UnityEngine.UI.Image>();
-            backdropImg.color = new Color(0.06f, 0.07f, 0.11f, 0.94f);
-            backdropImg.raycastTarget = false;
+            // 2. Crisp 24-PPU pixel-art 9-slice Gothic frame.
+            Sprite pixelFrame = LoadWorldUiFrame9SliceSprite();
+            RectTransform outerFrame = CreateVaultAUiRect("OuterGoldFrame", targetGo.transform);
+            StretchVaultARect(outerFrame, 0f, 0f, 0f, 0f);
+            var frameImg = AddVaultAUiImage(outerFrame.gameObject, new Color(1f, 1f, 1f, 0.97f));
+            frameImg.sprite = pixelFrame;
+            frameImg.type = UnityEngine.UI.Image.Type.Sliced;
+            frameImg.pixelsPerUnitMultiplier = 2.78f;
 
-            var labelGo = new GameObject("LoreText", typeof(RectTransform));
-            labelGo.transform.SetParent(targetGo.transform, false);
-            var labelRect = labelGo.GetComponent<RectTransform>();
-            labelRect.anchorMin = Vector2.zero;
-            labelRect.anchorMax = Vector2.one;
-            labelRect.offsetMin = new Vector2(16f, 12f);
-            labelRect.offsetMax = new Vector2(-16f, -12f);
-            var text = labelGo.AddComponent<UnityEngine.UI.Text>();
-            text.font = LoadCuratedProjectFont("Assets/_Project/Art/Fonts/crimson_pro_regular.ttf", isDisplay: false);
-            text.fontSize = 18;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.color = new Color(0.95f, 0.92f, 0.84f, 1f);
-            text.text = initialText;
-            text.raycastTarget = false;
-            return text;
+            // 3. Display title header (26pt BrightGold crimson_pro_bold).
+            RectTransform titleRect = CreateVaultAUiRect("TitleText", targetGo.transform);
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.anchoredPosition = new Vector2(0f, -20f);
+            titleRect.sizeDelta = new Vector2(-72f, 34f);
+            AddVaultAUiText(
+                titleRect.gameObject,
+                displayFont,
+                title,
+                26,
+                FontStyle.Bold,
+                VaultAUiBrightGold,
+                TextAnchor.MiddleCenter,
+                HorizontalWrapMode.Overflow,
+                VerticalWrapMode.Overflow,
+                1.0f,
+                new Vector2(1.5f, -1.5f));
+
+            // 4. Clean 2px tarnished-gold hairline divider (zero 45-degree rotated squares).
+            RectTransform dividerRect = CreateVaultAUiRect("DividerRule", targetGo.transform);
+            dividerRect.anchorMin = new Vector2(0.5f, 1f);
+            dividerRect.anchorMax = new Vector2(0.5f, 1f);
+            dividerRect.pivot = new Vector2(0.5f, 0.5f);
+            dividerRect.anchoredPosition = new Vector2(0f, -56f);
+            dividerRect.sizeDelta = new Vector2(380f, 2f);
+            AddVaultAUiImage(dividerRect.gameObject, VaultAUiGold);
+
+            // 5. Lore body text (18pt Bone crimson_pro_regular, lineSpacing 1.28f; returned for compatibility).
+            RectTransform bodyRect = CreateVaultAUiRect("LoreText", targetGo.transform);
+            bodyRect.anchorMin = Vector2.zero;
+            bodyRect.anchorMax = Vector2.one;
+            bodyRect.offsetMin = new Vector2(28f, 40f);
+            bodyRect.offsetMax = new Vector2(-28f, -64f);
+            UnityEngine.UI.Text bodyText = AddVaultAUiText(
+                bodyRect.gameObject,
+                bodyFont,
+                body,
+                18,
+                FontStyle.Normal,
+                VaultAUiBone,
+                TextAnchor.MiddleCenter,
+                HorizontalWrapMode.Wrap,
+                VerticalWrapMode.Overflow,
+                1.28f,
+                new Vector2(1.2f, -1.2f));
+
+            // 6. Legible bottom dismiss hint ("[E] Đóng" in MutedAsh, >= 16px body floor).
+            RectTransform hintRect = CreateVaultAUiRect("DismissHint", targetGo.transform);
+            hintRect.anchorMin = new Vector2(0f, 0f);
+            hintRect.anchorMax = new Vector2(1f, 0f);
+            hintRect.pivot = new Vector2(0.5f, 0f);
+            hintRect.anchoredPosition = new Vector2(0f, 15f);
+            hintRect.sizeDelta = new Vector2(-56f, 22f);
+            AddVaultAUiText(
+                hintRect.gameObject,
+                bodyFont,
+                "[E] Đóng",
+                16,
+                FontStyle.Normal,
+                GothicUiChrome.MutedAsh,
+                TextAnchor.MiddleCenter,
+                HorizontalWrapMode.Overflow,
+                VerticalWrapMode.Overflow,
+                1.0f,
+                new Vector2(1.0f, -1.0f));
+
+            return bodyText;
+        }
+
+        private static bool TryExtractPromptKeyGlyph(string rawLabel, out string keyGlyph, out string actionLabel)
+        {
+            keyGlyph = null;
+            actionLabel = rawLabel ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(rawLabel))
+                return false;
+
+            string trimmed = rawLabel.Trim();
+            if (trimmed.StartsWith("[", StringComparison.Ordinal))
+            {
+                int closeIdx = trimmed.IndexOf(']');
+                if (closeIdx > 1 && closeIdx <= 6)
+                {
+                    keyGlyph = trimmed.Substring(1, closeIdx - 1).Trim();
+                    actionLabel = trimmed.Substring(closeIdx + 1).TrimStart();
+                    return !string.IsNullOrEmpty(keyGlyph);
+                }
+            }
+
+            if (trimmed.Length >= 3 && trimmed[1] == ' ' && (trimmed[0] == 'E' || trimmed[0] == 'e'))
+            {
+                keyGlyph = "E";
+                actionLabel = trimmed.Substring(2).TrimStart();
+                return true;
+            }
+
+            return false;
+        }
+
+        private static void SplitInitialLoreBannerText(string initialText, out string title, out string body)
+        {
+            if (string.IsNullOrEmpty(initialText))
+            {
+                title = string.Empty;
+                body = string.Empty;
+                return;
+            }
+
+            int newlineIdx = initialText.IndexOf('\n');
+            if (newlineIdx >= 0)
+            {
+                title = initialText.Substring(0, newlineIdx).Trim();
+                body = initialText.Substring(newlineIdx + 1).Trim();
+                return;
+            }
+
+            title = string.Empty;
+            body = initialText;
+        }
+
+        private static Sprite LoadWorldUiFrame9SliceSprite()
+        {
+            Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(VaultASpriteFolder + "/VaultA_UiFrame9Slice.png");
+            return sprite != null ? sprite : DeadCells.HUD.HudFontCatalog.LoadUiFrame9Slice();
+        }
+
+        private static Font LoadCuratedMonoFont()
+        {
+            Font font = AssetDatabase.LoadAssetAtPath<Font>(VaultAMonoFontPath);
+            if (font != null)
+                return font;
+            return DeadCells.HUD.HudFontCatalog.LoadMonoFont() ?? DeadCells.HUD.HudFontCatalog.LoadBodyFont();
         }
 
         private static Font LoadCuratedProjectFont(string assetPath, bool isDisplay)
