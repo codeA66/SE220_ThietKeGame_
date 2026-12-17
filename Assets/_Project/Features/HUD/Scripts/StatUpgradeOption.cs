@@ -22,7 +22,7 @@ namespace DeadCells.HUD
         private static readonly Color CardPressedOuter = new Color32(96, 24, 30, 255);
         private static readonly Color CardDisabledOuter = new Color32(34, 30, 36, 185);
         private static readonly Color InnerSurfaceIdle = new Color32(15, 12, 20, 246);
-        private static readonly Color InnerSurfaceFocused = new Color32(28, 22, 34, 248);
+        private static readonly Color InnerSurfaceFocused = new Color32(48, 38, 54, 252);
         private static readonly Color RecessedStatsFill = new Color32(10, 8, 12, 248); // #0A080C
 
         [SerializeField] private CombatStat _stat;
@@ -33,6 +33,9 @@ namespace DeadCells.HUD
         private Text _currentStats;
         private Image _innerSurface;
         private Image _focusFrame;
+        private Outline _focusInnerOutline;
+        private Image _focusTopBar;
+        private GameObject _focusBadge;
         private bool _visualsBuilt;
         private bool _isSelected;
         private bool _isHovered;
@@ -67,15 +70,15 @@ namespace DeadCells.HUD
             if (_preview != null)
             {
                 _preview.text =
-                    $"<b>CẤP ĐỘ</b>\n  {level} → {level + 1}\n" +
-                    $"<b>SÁT THƯƠNG</b>\n  +{currentDamagePct}% → <color=#ECBE56>+{nextDamagePct}%</color>\n" +
-                    $"<b>HP TỐI ĐA</b>\n  {currentMaxHealth} → {nextMaxHealth} <color=#ECBE56>(+{hpDelta} · +{hpGainPercent}%)</color>";
+                    $"<color=#ECBE56>CẤP ĐỘ</color>\n  {level} → {level + 1}\n" +
+                    $"<color=#ECBE56>SÁT THƯƠNG</color>\n  +{currentDamagePct}% → <color=#FFF4DC>+{nextDamagePct}%</color>\n" +
+                    $"<color=#ECBE56>HP TỐI ĐA</color>\n  {currentMaxHealth} → {nextMaxHealth} <color=#FFF4DC>(+{hpDelta} · +{hpGainPercent}%)</color>";
             }
 
             if (_currentStats != null)
             {
                 _currentStats.text =
-                    $"<b>HIỆN TẠI</b>\n" +
+                    $"<color=#ECBE56>HIỆN TẠI</color>\n" +
                     $"Sát thương: +{currentDamagePct}%\n" +
                     $"Máu: {currentHealth} / {currentMaxHealth}";
             }
@@ -156,34 +159,54 @@ namespace DeadCells.HUD
                 CardDisabledOuter,
                 fadeDuration: 0.12f);
 
-            // Inner obsidian surface plate keeps all typography >= 11:1 contrast while outer highlight rim glows >= 5:1.
-            var innerGo = new GameObject("InnerCardSurface", typeof(RectTransform), typeof(Image));
-            innerGo.transform.SetParent(transform, false);
-            innerGo.transform.SetAsFirstSibling();
-            var innerRect = (RectTransform)innerGo.transform;
-            innerRect.anchorMin = Vector2.zero;
-            innerRect.anchorMax = Vector2.one;
-            innerRect.offsetMin = new Vector2(8f, 8f);
-            innerRect.offsetMax = new Vector2(-8f, -8f);
-            _innerSurface = innerGo.GetComponent<Image>();
-            _innerSurface.color = InnerSurfaceIdle;
-            _innerSurface.raycastTarget = false;
-
-            // 9-slice Gothic card border overlay (illuminates with stat accent on hover/select).
+            // 9-slice Gothic card frame placed BEHIND InnerCardSurface so the >= 5:1 highlight rim shines clearly.
             var frameGo = new GameObject("GothicCardFrame", typeof(RectTransform), typeof(Image));
             frameGo.transform.SetParent(transform, false);
+            frameGo.transform.SetAsFirstSibling();
             var frameRect = (RectTransform)frameGo.transform;
             frameRect.anchorMin = Vector2.zero;
             frameRect.anchorMax = Vector2.one;
             frameRect.offsetMin = Vector2.zero;
             frameRect.offsetMax = Vector2.zero;
             _focusFrame = frameGo.GetComponent<Image>();
-            GothicUiChrome.ApplyNineSliceFrame(_focusFrame, new Color(accent.r, accent.g, accent.b, 0.72f), 2.5f, raycastTarget: false);
+            GothicUiChrome.ApplyNineSliceFrame(_focusFrame, new Color(accent.r, accent.g, accent.b, 0.72f), 5.0f, raycastTarget: false);
             _focusFrame.fillCenter = false;
+
+            // Inner obsidian surface plate keeps all typography >= 11:1 contrast while outer highlight rim glows >= 5:1.
+            var innerGo = new GameObject("InnerCardSurface", typeof(RectTransform), typeof(Image), typeof(Outline));
+            innerGo.transform.SetParent(transform, false);
+            innerGo.transform.SetSiblingIndex(1);
+            var innerRect = (RectTransform)innerGo.transform;
+            innerRect.anchorMin = Vector2.zero;
+            innerRect.anchorMax = Vector2.one;
+            innerRect.offsetMin = new Vector2(10f, 10f);
+            innerRect.offsetMax = new Vector2(-10f, -10f);
+            _innerSurface = innerGo.GetComponent<Image>();
+            _innerSurface.color = InnerSurfaceIdle;
+            _innerSurface.raycastTarget = false;
+            _focusInnerOutline = innerGo.GetComponent<Outline>();
+            _focusInnerOutline.effectColor = GothicUiChrome.BrightGold;
+            _focusInnerOutline.effectDistance = new Vector2(3f, -3f);
+            _focusInnerOutline.enabled = false;
+
+            // Unmistakable top gold accent bar + focused pill shown exclusively on the active card.
+            var topBarGo = new GameObject("FocusTopBar", typeof(RectTransform), typeof(Image));
+            topBarGo.transform.SetParent(innerRect, false);
+            var topBarRect = (RectTransform)topBarGo.transform;
+            topBarRect.anchorMin = new Vector2(0f, 1f);
+            topBarRect.anchorMax = new Vector2(1f, 1f);
+            topBarRect.pivot = new Vector2(0.5f, 1f);
+            topBarRect.anchoredPosition = Vector2.zero;
+            topBarRect.sizeDelta = new Vector2(0f, 6f);
+            _focusTopBar = topBarGo.GetComponent<Image>();
+            _focusTopBar.color = GothicUiChrome.BrightGold;
+            _focusTopBar.raycastTarget = false;
+            _focusTopBar.enabled = false;
 
             BuildCrestAndHeader(accent);
             BuildPreviewTypography();
             CreateCurrentStatsPanel(accent);
+            CreateFocusBadge(innerRect);
 
             RectTransform divider = GothicUiChrome.CreateHairlineDivider(transform, "AccentDivider", 336f, accent);
             divider.anchoredPosition = new Vector2(0f, 138f);
@@ -290,20 +313,20 @@ namespace DeadCells.HUD
                 previewRect.anchorMin = new Vector2(0f, 1f);
                 previewRect.anchorMax = new Vector2(1f, 1f);
                 previewRect.pivot = new Vector2(0.5f, 1f);
-                previewRect.anchoredPosition = new Vector2(0f, -112f);
-                previewRect.sizeDelta = new Vector2(-48f, 210f);
+                previewRect.anchoredPosition = new Vector2(0f, -108f);
+                previewRect.sizeDelta = new Vector2(-48f, 184f);
             }
 
             // JetBrains Mono carries arrow U+2192 (→) cleanly and aligns tabular numerals.
             _preview.font = GothicUiChrome.ResolveMonoFont();
-            _preview.fontSize = 19;
+            _preview.fontSize = 18;
             _preview.fontStyle = FontStyle.Normal;
             _preview.color = BoneBright;
             _preview.alignment = TextAnchor.UpperLeft;
-            _preview.lineSpacing = 1.28f;
+            _preview.lineSpacing = 1.15f;
             _preview.resizeTextForBestFit = true;
-            _preview.resizeTextMinSize = 18;
-            _preview.resizeTextMaxSize = 20;
+            _preview.resizeTextMinSize = 16;
+            _preview.resizeTextMaxSize = 19;
             _preview.horizontalOverflow = HorizontalWrapMode.Wrap;
             _preview.verticalOverflow = VerticalWrapMode.Overflow;
             _preview.raycastTarget = false;
@@ -318,8 +341,8 @@ namespace DeadCells.HUD
             rect.anchorMin = new Vector2(0f, 0f);
             rect.anchorMax = new Vector2(1f, 0f);
             rect.pivot = new Vector2(0.5f, 0f);
-            rect.anchoredPosition = new Vector2(0f, 20f);
-            rect.sizeDelta = new Vector2(-40f, 118f);
+            rect.anchoredPosition = new Vector2(0f, 18f);
+            rect.sizeDelta = new Vector2(-40f, 110f);
 
             var image = panelGo.GetComponent<Image>();
             image.color = RecessedStatsFill;
@@ -339,15 +362,51 @@ namespace DeadCells.HUD
 
             _currentStats = textGo.GetComponent<Text>();
             _currentStats.font = GothicUiChrome.ResolveMonoFont();
-            _currentStats.fontSize = 18;
+            _currentStats.fontSize = 17;
             _currentStats.fontStyle = FontStyle.Normal;
             _currentStats.color = Bone;
             _currentStats.alignment = TextAnchor.MiddleLeft;
-            _currentStats.lineSpacing = 1.24f;
+            _currentStats.lineSpacing = 1.18f;
             _currentStats.resizeTextForBestFit = false;
             _currentStats.horizontalOverflow = HorizontalWrapMode.Wrap;
             _currentStats.verticalOverflow = VerticalWrapMode.Overflow;
             _currentStats.raycastTarget = false;
+        }
+
+        private void CreateFocusBadge(RectTransform innerParent)
+        {
+            var badgeGo = new GameObject("FocusBadge", typeof(RectTransform), typeof(Image));
+            badgeGo.transform.SetParent(innerParent, false);
+            var rect = (RectTransform)badgeGo.transform;
+            rect.anchorMin = new Vector2(1f, 0f);
+            rect.anchorMax = new Vector2(1f, 0f);
+            rect.pivot = new Vector2(1f, 0f);
+            rect.anchoredPosition = new Vector2(-14f, 126f);
+            rect.sizeDelta = new Vector2(132f, 26f);
+
+            var bg = badgeGo.GetComponent<Image>();
+            bg.color = GothicUiChrome.BrightGold;
+            bg.raycastTarget = false;
+
+            var labelGo = new GameObject("FocusBadgeLabel", typeof(RectTransform), typeof(Text));
+            labelGo.transform.SetParent(badgeGo.transform, false);
+            var labelRect = (RectTransform)labelGo.transform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+
+            var text = labelGo.GetComponent<Text>();
+            text.font = GothicUiChrome.ResolveMonoFont();
+            text.text = "ĐANG CHỌN";
+            text.fontSize = 15;
+            text.fontStyle = FontStyle.Bold;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = GothicUiChrome.Obsidian;
+            text.raycastTarget = false;
+
+            _focusBadge = badgeGo;
+            _focusBadge.SetActive(false);
         }
 
         private void ApplyFocusChrome(bool focused)
@@ -359,9 +418,18 @@ namespace DeadCells.HUD
             if (_focusFrame != null)
             {
                 _focusFrame.color = focused
-                    ? Color.Lerp(accent, BoneBright, 0.35f)
-                    : new Color(accent.r, accent.g, accent.b, 0.65f);
+                    ? GothicUiChrome.BrightGold
+                    : new Color(accent.r, accent.g, accent.b, 0.55f);
             }
+
+            if (_focusInnerOutline != null)
+                _focusInnerOutline.enabled = focused;
+
+            if (_focusTopBar != null)
+                _focusTopBar.enabled = focused;
+
+            if (_focusBadge != null)
+                _focusBadge.SetActive(focused);
         }
 
         private static string LocalizedTitle(CombatStat stat) => stat switch

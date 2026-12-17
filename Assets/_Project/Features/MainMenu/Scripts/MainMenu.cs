@@ -127,7 +127,7 @@ namespace DeadCells.MainMenu
 
             TickEmberMotes(dt);
 
-            if (_isSettingsOpen && !_loading && CancelInputReflector.WasCancelPressedThisFrame())
+            if (_isSettingsOpen && !_loading && InputPromptGlyphProvider.WasCancelPressedThisFrame())
             {
                 InputPromptGlyphProvider.ConsumeUiCancelFrame();
                 ToggleSettings(false);
@@ -505,28 +505,40 @@ namespace DeadCells.MainMenu
             if (_audioSettingsHandle != null && _audioSettingsHandle.Root != null)
             {
                 RectTransform paneRect = _audioSettingsHandle.Root;
-                paneRect.anchorMin = paneRect.anchorMax = new Vector2(0.5f, 1f);
-                paneRect.pivot = new Vector2(0.5f, 1f);
-                paneRect.anchoredPosition = Vector2.zero;
+                paneRect.anchorMin = Vector2.zero;
+                paneRect.anchorMax = Vector2.one;
+                paneRect.pivot = new Vector2(0.5f, 0.5f);
+                paneRect.offsetMin = Vector2.zero;
+                paneRect.offsetMax = Vector2.zero;
+
+                // Keep Close button cleanly INSIDE the Settings 9-slice card frame (zero floating overhang).
+                Transform content = paneRect.Find("Content");
+                if (content is RectTransform contentRect)
+                {
+                    contentRect.offsetMin = new Vector2(28f, 84f);
+                    contentRect.offsetMax = new Vector2(-28f, -20f);
+                    if (contentRect.TryGetComponent(out VerticalLayoutGroup vlg))
+                        vlg.spacing = 6f;
+                }
+
+                _settingsCloseButton = GothicUiChrome.CreateGothicButton(
+                    paneRect,
+                    "CloseSettingsButton",
+                    $"ĐÓNG {InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Cancel)}",
+                    new Vector2(260f, 50f),
+                    () => SetSettingsOpen(false, playSfx: false),
+                    isPrimary: false,
+                    isDanger: false,
+                    fontSize: 20);
+
+                var closeRect = (RectTransform)_settingsCloseButton.transform;
+                closeRect.anchorMin = closeRect.anchorMax = new Vector2(0.5f, 0f);
+                closeRect.pivot = new Vector2(0.5f, 0f);
+                closeRect.anchoredPosition = new Vector2(0f, 22f);
+
+                _settingsCloseLabel = _settingsCloseButton.GetComponentInChildren<Text>(true);
+                _audioSettingsHandle.LinkBottomSelectable(_settingsCloseButton);
             }
-
-            _settingsCloseButton = GothicUiChrome.CreateGothicButton(
-                hostRect,
-                "CloseSettingsButton",
-                $"ĐÓNG {InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Cancel)}",
-                new Vector2(260f, 52f),
-                () => SetSettingsOpen(false, playSfx: false),
-                isPrimary: false,
-                isDanger: false,
-                fontSize: 21);
-
-            var closeRect = (RectTransform)_settingsCloseButton.transform;
-            closeRect.anchorMin = closeRect.anchorMax = new Vector2(0.5f, 0f);
-            closeRect.pivot = new Vector2(0.5f, 0f);
-            closeRect.anchoredPosition = new Vector2(0f, 4f);
-
-            _settingsCloseLabel = _settingsCloseButton.GetComponentInChildren<Text>(true);
-            _audioSettingsHandle?.LinkBottomSelectable(_settingsCloseButton);
 
             _settingsHost.SetActive(false);
             _isSettingsOpen = false;
@@ -853,81 +865,6 @@ namespace DeadCells.MainMenu
                 _onCancel?.Invoke();
                 if (eventData != null)
                     eventData.Use();
-            }
-        }
-
-        private static class CancelInputReflector
-        {
-            private static bool s_initialized;
-            private static PropertyInfo s_keyboardCurrent;
-            private static PropertyInfo s_escapeKey;
-            private static PropertyInfo s_gamepadCurrent;
-            private static PropertyInfo s_buttonEast;
-            private static PropertyInfo s_wasPressedThisFrame;
-
-            public static bool WasCancelPressedThisFrame()
-            {
-                EnsureInitialized();
-                if (s_wasPressedThisFrame == null)
-                    return false;
-
-                try
-                {
-                    if (s_keyboardCurrent != null && s_escapeKey != null)
-                    {
-                        object keyboard = s_keyboardCurrent.GetValue(null);
-                        if (keyboard != null)
-                        {
-                            object esc = s_escapeKey.GetValue(keyboard);
-                            if (esc != null && (bool)s_wasPressedThisFrame.GetValue(esc))
-                                return true;
-                        }
-                    }
-
-                    if (s_gamepadCurrent != null && s_buttonEast != null)
-                    {
-                        object gamepad = s_gamepadCurrent.GetValue(null);
-                        if (gamepad != null)
-                        {
-                            object east = s_buttonEast.GetValue(gamepad);
-                            if (east != null && (bool)s_wasPressedThisFrame.GetValue(east))
-                                return true;
-                        }
-                    }
-                }
-                catch (Exception)
-                {
-                    // Safe fallback when InputSystem devices are unavailable in EditMode.
-                }
-
-                return false;
-            }
-
-            private static void EnsureInitialized()
-            {
-                if (s_initialized)
-                    return;
-                s_initialized = true;
-
-                Type keyboardType = Type.GetType("UnityEngine.InputSystem.Keyboard, Unity.InputSystem");
-                if (keyboardType != null)
-                {
-                    s_keyboardCurrent = keyboardType.GetProperty("current", BindingFlags.Public | BindingFlags.Static);
-                    s_escapeKey = keyboardType.GetProperty("escapeKey", BindingFlags.Public | BindingFlags.Instance);
-                }
-
-                Type gamepadType = Type.GetType("UnityEngine.InputSystem.Gamepad, Unity.InputSystem");
-                if (gamepadType != null)
-                {
-                    s_gamepadCurrent = gamepadType.GetProperty("current", BindingFlags.Public | BindingFlags.Static);
-                    s_buttonEast = gamepadType.GetProperty("buttonEast", BindingFlags.Public | BindingFlags.Instance);
-                }
-
-                Type buttonControlType = Type.GetType("UnityEngine.InputSystem.Controls.ButtonControl, Unity.InputSystem");
-                if (buttonControlType != null)
-                {
-                    s_wasPressedThisFrame = buttonControlType.GetProperty("wasPressedThisFrame", BindingFlags.Public | BindingFlags.Instance);
-                }
             }
         }
     }

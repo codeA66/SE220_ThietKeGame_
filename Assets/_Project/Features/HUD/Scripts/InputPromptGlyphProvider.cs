@@ -146,6 +146,26 @@ namespace DeadCells.HUD
             return $"[{GetKeyLabel(action)}]";
         }
 
+        public static bool WasCancelPressedThisFrame()
+        {
+            Keyboard kb = Keyboard.current;
+            if (kb != null && kb.escapeKey.wasPressedThisFrame)
+                return true;
+
+            Gamepad gp = Gamepad.current;
+            return gp != null && gp.buttonEast.wasPressedThisFrame;
+        }
+
+        public static bool WasRetryPressedThisFrame()
+        {
+            Keyboard kb = Keyboard.current;
+            if (kb != null && kb.rKey.wasPressedThisFrame)
+                return true;
+
+            Gamepad gp = Gamepad.current;
+            return gp != null && gp.buttonWest.wasPressedThisFrame;
+        }
+
         private static void HandleInputEvent(InputEventPtr eventPtr, InputDevice device)
         {
             if (device == null || !eventPtr.valid)
@@ -154,18 +174,39 @@ namespace DeadCells.HUD
             if (eventPtr.type != StateEvent.Type && eventPtr.type != DeltaStateEvent.Type)
                 return;
 
-            if (device is Gamepad)
+            if (device is Gamepad gamepad)
             {
                 if (s_isGamepadActive)
                     return;
 
-                foreach (InputControl control in eventPtr.EnumerateChangedControls(device, GamepadStickDeadzone))
+                if (eventPtr.HasButtonPress())
                 {
-                    if (control != null && !control.noisy && !control.synthetic)
-                    {
-                        SetGamepadActive(true);
-                        return;
-                    }
+                    SetGamepadActive(true);
+                    return;
+                }
+
+                float deadzoneSq = GamepadStickDeadzone * GamepadStickDeadzone;
+                if (gamepad.leftStick != null &&
+                    gamepad.leftStick.ReadValueFromEvent(eventPtr, out Vector2 leftStick) &&
+                    leftStick.sqrMagnitude >= deadzoneSq)
+                {
+                    SetGamepadActive(true);
+                    return;
+                }
+
+                if (gamepad.rightStick != null &&
+                    gamepad.rightStick.ReadValueFromEvent(eventPtr, out Vector2 rightStick) &&
+                    rightStick.sqrMagnitude >= deadzoneSq)
+                {
+                    SetGamepadActive(true);
+                    return;
+                }
+
+                if (gamepad.dpad != null &&
+                    gamepad.dpad.ReadValueFromEvent(eventPtr, out Vector2 dpad) &&
+                    dpad.sqrMagnitude >= deadzoneSq)
+                {
+                    SetGamepadActive(true);
                 }
 
                 return;

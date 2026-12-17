@@ -1774,11 +1774,13 @@ namespace DeadCells.Core.Tests
         public void Wave1_MenuFocusGuard_RestoresNullSelection_WithoutDroppingFocus()
         {
             EventSystem previousEventSystem = EventSystem.current;
+            EventSystem eventSystem = null;
             try
             {
                 var esGo = new GameObject("FocusGuardTestEventSystem");
                 esGo.transform.SetParent(_root.transform, false);
-                var eventSystem = esGo.AddComponent<EventSystem>();
+                eventSystem = esGo.AddComponent<EventSystem>();
+                InvokePrivateMethod(eventSystem, "OnEnable");
                 EventSystem.current = eventSystem;
 
                 var panelGo = new GameObject("FocusGuardMenuPanel", typeof(RectTransform));
@@ -1813,7 +1815,10 @@ namespace DeadCells.Core.Tests
             }
             finally
             {
-                EventSystem.current = previousEventSystem;
+                if (eventSystem != null)
+                    InvokePrivateMethod(eventSystem, "OnDisable");
+                if (previousEventSystem != null)
+                    EventSystem.current = previousEventSystem;
             }
         }
 

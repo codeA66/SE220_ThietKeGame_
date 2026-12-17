@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using DeadCells.Core.Audio;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -20,9 +21,11 @@ namespace DeadCells.HUD
         [SerializeField] private Selectable _defaultSelection;
 
         private Action _onAutoPauseTrigger;
+        private Func<bool> _isFocusActive;
         private Selectable _lastValidSelectable;
         private GameObject _lastSelectedObject;
         private bool _deviceSubscribed;
+        private readonly List<Selectable> _selectableScratch = new List<Selectable>(16);
 
         public Selectable DefaultSelection => _defaultSelection;
         public Selectable LastValidSelectable => _lastValidSelectable;
@@ -30,7 +33,8 @@ namespace DeadCells.HUD
         public static MenuFocusGuard Attach(
             GameObject host,
             Selectable defaultSelection,
-            Action onAutoPauseTrigger = null)
+            Action onAutoPauseTrigger = null,
+            Func<bool> isFocusActive = null)
         {
             if (host == null)
                 return null;
@@ -40,10 +44,11 @@ namespace DeadCells.HUD
 
             guard._defaultSelection = defaultSelection;
             guard._onAutoPauseTrigger = onAutoPauseTrigger;
+            guard._isFocusActive = isFocusActive;
             if (IsUsableSelectable(defaultSelection))
                 guard._lastValidSelectable = defaultSelection;
 
-            if (host.activeInHierarchy && guard.enabled)
+            if (host.activeInHierarchy && guard.enabled && guard.ShouldManageFocus())
                 guard.RestoreFocusNow();
 
             return guard;
@@ -84,7 +89,8 @@ namespace DeadCells.HUD
         {
             InputPromptGlyphProvider.EnsureListening();
             SubscribeDeviceChanges();
-            RestoreFocusNow();
+            if (ShouldManageFocus())
+                RestoreFocusNow();
         }
 
         private void OnDisable()
@@ -102,6 +108,12 @@ namespace DeadCells.HUD
         {
             if (!isActiveAndEnabled)
                 return;
+
+            if (!ShouldManageFocus())
+            {
+                _lastSelectedObject = null;
+                return;
+            }
 
             EventSystem eventSystem = EventSystem.current;
             if (eventSystem == null)
@@ -178,6 +190,11 @@ namespace DeadCells.HUD
             }
         }
 
+        private bool ShouldManageFocus()
+        {
+            return _isFocusActive == null || _isFocusActive();
+        }
+
         private Selectable ResolveBestSelectable()
         {
             if (IsUsableSelectable(_lastValidSelectable) && _lastValidSelectable.transform.IsChildOf(transform))
@@ -186,11 +203,12 @@ namespace DeadCells.HUD
             if (IsUsableSelectable(_defaultSelection))
                 return _defaultSelection;
 
-            Selectable[] candidates = GetComponentsInChildren<Selectable>(includeInactive: false);
-            for (int i = 0; i < candidates.Length; i++)
+            _selectableScratch.Clear();
+            GetComponentsInChildren(includeInactive: false, _selectableScratch);
+            for (int i = 0; i < _selectableScratch.Count; i++)
             {
-                if (IsUsableSelectable(candidates[i]))
-                    return candidates[i];
+                if (IsUsableSelectable(_selectableScratch[i]))
+                    return _selectableScratch[i];
             }
 
             return null;

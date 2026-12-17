@@ -51,6 +51,8 @@ namespace DeadCells.HUD
         private PlayerFlaskHud _flaskHud;
         private Canvas _rootCanvas;
         private CanvasGroup _rootCanvasGroup;
+        private GameObject _runStatsRoot;
+        private CanvasGroup _runStatsCanvasGroup;
         private RectTransform _fill;
         private Image _fillImage;
         private Image _healthRimGlow;
@@ -106,13 +108,90 @@ namespace DeadCells.HUD
             if (!visible && MinimapHud.IsAnyFullMapOpen)
                 MinimapHud.CloseAnyFullMap();
 
-            CanvasGroup group = ResolveHudCanvasGroup();
-            if (group == null)
-                return;
+            ApplyHudVisibility(visible);
+        }
 
-            group.alpha = visible ? 1f : 0f;
-            group.blocksRaycasts = visible;
-            group.interactable = visible;
+        internal static void SetHudVisibleForFullMap(bool visible)
+        {
+            ApplyHudVisibility(visible && IsVisible);
+        }
+
+        private static void ApplyHudVisibility(bool visible)
+        {
+            CanvasGroup group = ResolveHudCanvasGroup();
+            if (group != null)
+            {
+                group.alpha = visible ? 1f : 0f;
+                group.blocksRaycasts = visible;
+                group.interactable = visible;
+            }
+
+            CanvasGroup statsGroup = ResolveRunStatsCanvasGroup(group);
+            if (statsGroup != null)
+            {
+                statsGroup.alpha = visible ? 1f : 0f;
+                statsGroup.blocksRaycasts = visible;
+                statsGroup.interactable = visible;
+            }
+        }
+
+        private static CanvasGroup ResolveRunStatsCanvasGroup(CanvasGroup primaryHudGroup)
+        {
+            if (s_instance != null && s_instance._runStatsCanvasGroup != null)
+                return s_instance._runStatsCanvasGroup != primaryHudGroup ? s_instance._runStatsCanvasGroup : null;
+
+            GameObject statsRoot = s_instance != null && s_instance._runStatsRoot != null
+                ? s_instance._runStatsRoot
+                : FindRunStatsRootSafe(primaryHudGroup);
+            if (statsRoot == null || !statsRoot.scene.isLoaded)
+                return null;
+
+            Canvas statsCanvas = statsRoot.GetComponentInParent<Canvas>(true);
+            Canvas statsRootCanvas = statsCanvas != null ? (statsCanvas.rootCanvas != null ? statsCanvas.rootCanvas : statsCanvas) : null;
+            GameObject targetGo = (statsRootCanvas != null && (primaryHudGroup == null || statsRootCanvas.gameObject != primaryHudGroup.gameObject))
+                ? statsRootCanvas.gameObject
+                : statsRoot;
+
+            if (primaryHudGroup != null && targetGo == primaryHudGroup.gameObject)
+                return null;
+
+            if (!targetGo.TryGetComponent(out CanvasGroup statsGroup))
+                statsGroup = targetGo.AddComponent<CanvasGroup>();
+
+            if (s_instance != null)
+            {
+                s_instance._runStatsRoot = statsRoot;
+                s_instance._runStatsCanvasGroup = statsGroup;
+            }
+
+            return statsGroup;
+        }
+
+        private static GameObject FindRunStatsRootSafe(CanvasGroup primaryHudGroup)
+        {
+            // Never call GameObject.Find during OnDisable / scene teardown (triggers Unity 6 'go.IsActive()' assert).
+            if (primaryHudGroup != null && primaryHudGroup.gameObject.scene.isLoaded)
+            {
+                Transform child = primaryHudGroup.transform.Find("Run stats");
+                if (child != null)
+                    return child.gameObject;
+            }
+
+            if (s_instance == null || !s_instance.isActiveAndEnabled || !s_instance.gameObject.scene.isLoaded)
+                return null;
+
+            Canvas[] canvases = FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < canvases.Length; i++)
+            {
+                Canvas c = canvases[i];
+                if (c == null || !c.gameObject.scene.isLoaded)
+                    continue;
+                Transform match = c.transform.Find("Run stats");
+                if (match != null)
+                    return match.gameObject;
+            }
+
+            return null;
         }
 
         private static CanvasGroup ResolveHudCanvasGroup()
@@ -468,18 +547,25 @@ namespace DeadCells.HUD
                 _health.EnsureTrailSpark();
             }
 
-            // Crisp 9-slice Gothic frame overlay driven by low-HP rim pulse.
+            // Crisp 9-slice Gothic frame placed BEHIND Track/Fill/Trail so full 24px crimson fill shines unoccluded.
             if (root is RectTransform bar)
             {
-                _healthRimGlow = EnsureNineSliceFrameOverlay(bar, "GothicFrame", Gold, 3.2f);
+                _healthRimGlow = EnsureNineSliceFrameOverlay(bar, "GothicFrame", Gold, 7.5f, behindContent: true);
+                if (trackTransform is RectTransform trackInsetRect)
+                {
+                    trackInsetRect.anchorMin = Vector2.zero;
+                    trackInsetRect.anchorMax = Vector2.one;
+                    trackInsetRect.offsetMin = new Vector2(6f, 5f);
+                    trackInsetRect.offsetMax = new Vector2(-6f, -5f);
+                }
                 if (_health.Value != null)
                     _health.Value.transform.SetAsLastSibling();
 
                 // Two non-rotated 3x16 vertical Gothic end-cap finials (zero 45-degree rotated diamonds).
                 if (CountNamedDescendants(bar, "Ornament") == 0)
                 {
-                    AddVerticalEndCap(bar, new Vector2(0f, 0.5f), new Vector2(6f, 0f));
-                    AddVerticalEndCap(bar, new Vector2(1f, 0.5f), new Vector2(-6f, 0f));
+                    AddVerticalEndCap(bar, new Vector2(0f, 0.5f), new Vector2(5f, 0f));
+                    AddVerticalEndCap(bar, new Vector2(1f, 0.5f), new Vector2(-5f, 0f));
                 }
             }
 
@@ -539,7 +625,7 @@ namespace DeadCells.HUD
             }
 
             Image nineSliceRim = slot.transform is RectTransform frameHost
-                ? EnsureNineSliceFrameOverlay(frameHost, "GothicFrame", Gold, 3.2f)
+                ? EnsureNineSliceFrameOverlay(frameHost, "GothicFrame", Gold, 6.0f, behindContent: true)
                 : null;
 
             // Centered 48x48 weapon icon.
@@ -569,7 +655,8 @@ namespace DeadCells.HUD
 
             slot.ConfigureChrome(nineSliceRim, weaponNameText, badgeText, badgePlate, keycapText);
             slot.ApplyPalette(EmptyIronRim, Gold, BrightGold);
-            slot.SetWeaponDetails(isBow ? "Cung" : "Kiếm", string.Empty, BrightGold);
+            if (string.IsNullOrEmpty(slot.DisplayName))
+                slot.SetWeaponDetails(isBow ? "Cung" : "Kiếm", string.Empty, BrightGold);
         }
 
         private Text StyleWeaponKeycap(Transform slotTransform, bool isBow)
@@ -802,7 +889,7 @@ namespace DeadCells.HUD
                 pillBg.color = Obsidian;
                 pillBg.raycastTarget = false;
 
-                EnsureNineSliceFrameOverlay(pillRect, "GothicFrame", Gold, 3.0f);
+                EnsureNineSliceFrameOverlay(pillRect, "GothicFrame", Gold, 6.5f, behindContent: true);
 
                 Transform iconTransform = pillTransform.Find("Gold icon");
                 if (iconTransform is RectTransform iconRect)
@@ -879,6 +966,9 @@ namespace DeadCells.HUD
             if (root == null || !root.TryGetComponent(out RectTransform rootRect))
                 return;
 
+            _runStatsRoot = root;
+            ResolveRunStatsCanvasGroup(_rootCanvasGroup);
+
             rootRect.anchorMin = new Vector2(1f, 0f);
             rootRect.anchorMax = new Vector2(1f, 0f);
             rootRect.pivot = new Vector2(1f, 0f);
@@ -919,7 +1009,7 @@ namespace DeadCells.HUD
                 if (oldInner != null)
                     oldInner.gameObject.SetActive(false);
 
-                EnsureNineSliceFrameOverlay(counterRect, "GothicFrame", Gold, 3.2f);
+                EnsureNineSliceFrameOverlay(counterRect, "GothicFrame", Gold, 6.5f, behindContent: true);
 
                 // 3px inner top accent bar inset 6px inside gold rim so it NEVER clips the border.
                 Transform existingAccent = counter.Find("StatAccent");
@@ -1063,7 +1153,7 @@ namespace DeadCells.HUD
                 badgeRect.anchorMax = new Vector2(0.5f, 0f);
                 badgeRect.pivot = new Vector2(0.5f, 0f);
                 badgeRect.anchoredPosition = new Vector2(0f, 24f);
-                badgeRect.sizeDelta = new Vector2(596f, 36f);
+                badgeRect.sizeDelta = new Vector2(596f, 40f);
             }
 
             if (badge.TryGetComponent(out Outline legacyOutline))
@@ -1074,7 +1164,7 @@ namespace DeadCells.HUD
             background.raycastTarget = false;
 
             if (badge.transform is RectTransform frameHost)
-                EnsureNineSliceFrameOverlay(frameHost, "GothicFrame", Gold, 3.4f);
+                EnsureNineSliceFrameOverlay(frameHost, "GothicFrame", Gold, 7.5f, behindContent: true);
 
             Text text = badge.GetComponentInChildren<Text>(true);
             if (text != null)
@@ -1100,7 +1190,12 @@ namespace DeadCells.HUD
 
         // ---------- Helpers ----------
 
-        private static Image EnsureNineSliceFrameOverlay(RectTransform parent, string name, Color tint, float ppuMultiplier)
+        private static Image EnsureNineSliceFrameOverlay(
+            RectTransform parent,
+            string name,
+            Color tint,
+            float ppuMultiplier,
+            bool behindContent = false)
         {
             Transform existing = parent.Find(name);
             GameObject frameGo = existing != null
@@ -1108,6 +1203,9 @@ namespace DeadCells.HUD
                 : new GameObject(name, typeof(RectTransform), typeof(Image));
             if (existing == null)
                 frameGo.transform.SetParent(parent, false);
+
+            if (behindContent)
+                frameGo.transform.SetAsFirstSibling();
 
             var rect = (RectTransform)frameGo.transform;
             rect.anchorMin = Vector2.zero;
@@ -1119,7 +1217,7 @@ namespace DeadCells.HUD
 
             var image = frameGo.GetComponent<Image>();
             GothicUiChrome.ApplyNineSliceFrame(image, tint, ppuMultiplier, raycastTarget: false);
-            image.fillCenter = false;
+            image.fillCenter = behindContent;
             return image;
         }
 

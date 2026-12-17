@@ -102,6 +102,8 @@ namespace DeadCells.NhaGiamGiengChuong
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
         {
+            if (s_sceneHookRegistered)
+                SceneManager.sceneLoaded -= OnSceneLoaded;
             s_sceneHookRegistered = false;
         }
 
@@ -279,9 +281,9 @@ namespace DeadCells.NhaGiamGiengChuong
 
         public bool HandlePauseInput(bool escPressed)
         {
-            if (InputPromptGlyphProvider.WasUiCancelConsumedThisFrame())
-                return false;
             if (DeadCells.HUD.MinimapHud.CloseAnyFullMap())
+                return false;
+            if (InputPromptGlyphProvider.WasUiCancelConsumedThisFrame())
                 return false;
             if (DeadCells.HUD.MinimapHud.LastEscapeCloseFrame == Time.frameCount)
                 return false;
@@ -308,7 +310,8 @@ namespace DeadCells.NhaGiamGiengChuong
 
             _audioSettingsPane?.SyncFromService();
             RefreshDynamicKeycaps();
-            ApplyRightPaneTabState(_isSettingsTabOpen, moveFocus: false);
+            _isSettingsTabOpen = false;
+            ApplyRightPaneTabState(showSettings: false, moveFocus: false);
 
             if (_resumeButton != null)
             {
@@ -326,6 +329,7 @@ namespace DeadCells.NhaGiamGiengChuong
                 return false;
 
             _isPaused = false;
+            _isSettingsTabOpen = false;
             AudioSettingsService.SetPauseDucked(false);
             CombatAudioHub.Play(SfxId.UiCancel);
             if (_panelRoot != null)
@@ -437,7 +441,11 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private void AttachFocusGuard()
         {
-            _focusGuard = MenuFocusGuard.Attach(gameObject, _resumeButton, TryAutoPause);
+            _focusGuard = MenuFocusGuard.Attach(
+                gameObject,
+                _resumeButton,
+                TryAutoPause,
+                isFocusActive: () => _isPaused && _panelRoot != null && _panelRoot.activeInHierarchy);
         }
 
         private void ApplyMenuStyle()
@@ -897,7 +905,7 @@ namespace DeadCells.NhaGiamGiengChuong
                 GothicUiChrome.Bone);
             desc.rectTransform.anchorMin = new Vector2(0f, 0f);
             desc.rectTransform.anchorMax = new Vector2(1f, 1f);
-            desc.rectTransform.offsetMin = new Vector2(104f, 0f);
+            desc.rectTransform.offsetMin = new Vector2(124f, 0f);
             desc.rectTransform.offsetMax = Vector2.zero;
         }
 
@@ -932,9 +940,52 @@ namespace DeadCells.NhaGiamGiengChuong
 
                     Transform resetRow = contentRect.Find("ResetButtonRow");
                     if (resetRow != null && resetRow.TryGetComponent(out LayoutElement resetLayout))
-                        resetLayout.preferredHeight = 48f;
+                        resetLayout.preferredHeight = 46f;
+
+                    // Keyboard/Gamepad exit path out of Settings tab back to Left Action Column (no nav trap).
+                    if (_audioSettingsPane.ResetButton != null && resetRow is RectTransform resetRowRect)
+                    {
+                        var resetBtnRect = (RectTransform)_audioSettingsPane.ResetButton.transform;
+                        resetBtnRect.anchorMin = resetBtnRect.anchorMax = resetBtnRect.pivot = new Vector2(0.5f, 0.5f);
+                        resetBtnRect.anchoredPosition = new Vector2(-128f, 0f);
+                        resetBtnRect.sizeDelta = new Vector2(236f, 44f);
+
+                        Button backBtn = GothicUiChrome.CreateGothicButton(
+                            resetRowRect,
+                            "SettingsBackButton",
+                            "QUAY LẠI",
+                            new Vector2(216f, 44f),
+                            () => ShowSettingsTab(false),
+                            isPrimary: false,
+                            isDanger: false,
+                            fontSize: 19);
+                        var backRect = (RectTransform)backBtn.transform;
+                        backRect.anchorMin = backRect.anchorMax = backRect.pivot = new Vector2(0.5f, 0.5f);
+                        backRect.anchoredPosition = new Vector2(128f, 0f);
+
+                        _audioSettingsPane.LinkBottomSelectable(backBtn);
+
+                        // Allow Left arrow on toggles/reset to also jump back to left action pane cleanly.
+                        Selectable leftReturn = _settingsButton != null ? _settingsButton : _resumeButton;
+                        LinkLeftReturn(_audioSettingsPane.MuteToggle, leftReturn);
+                        LinkLeftReturn(_audioSettingsPane.MonoToggle, leftReturn);
+                        LinkLeftReturn(_audioSettingsPane.CaptionsToggle, leftReturn);
+                        LinkLeftReturn(_audioSettingsPane.ResetButton, leftReturn);
+                        LinkLeftReturn(backBtn, _audioSettingsPane.ResetButton);
+                    }
                 }
             }
+        }
+
+        private static void LinkLeftReturn(Selectable control, Selectable target)
+        {
+            if (control == null || target == null)
+                return;
+
+            Navigation nav = control.navigation;
+            nav.mode = Navigation.Mode.Explicit;
+            nav.selectOnLeft = target;
+            control.navigation = nav;
         }
 
         private void ApplyRightPaneTabState(bool showSettings, bool moveFocus)
@@ -1027,7 +1078,7 @@ namespace DeadCells.NhaGiamGiengChuong
             Color frameTint = isDanger
                 ? new Color32(255, 165, 165, 255)
                 : (isPrimary ? Color.white : new Color32(224, 214, 198, 255));
-            GothicUiChrome.ApplyNineSliceFrame(frameImage, frameTint, pixelsPerUnitMultiplier: 4.0f, raycastTarget: false);
+            GothicUiChrome.ApplyNineSliceFrame(frameImage, frameTint, pixelsPerUnitMultiplier: 7.2f, raycastTarget: false);
             frameImage.fillCenter = false;
 
             // Ensure crisp Vietnamese-capable display label

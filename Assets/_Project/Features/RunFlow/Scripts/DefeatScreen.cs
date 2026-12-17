@@ -136,7 +136,7 @@ namespace DeadCells.RunFlow
                 IsPanelShown &&
                 _retry != null &&
                 _retry.interactable &&
-                RetryShortcutReflector.WasRetryPressedThisFrame())
+                InputPromptGlyphProvider.WasRetryPressedThisFrame())
             {
                 RequestRetry();
             }
@@ -408,7 +408,7 @@ namespace DeadCells.RunFlow
                 _mainMenuButton = GothicUiChrome.CreateGothicButton(
                     contentParent,
                     "MainMenuButton",
-                    "VỀ MENU CHÍNH",
+                    "Về Menu chính",
                     new Vector2(300f, 58f),
                     onClick: null,
                     isPrimary: false,
@@ -564,9 +564,6 @@ namespace DeadCells.RunFlow
                 return;
             }
 
-            if (Application.isPlaying)
-                CombatAudioHub.Play(SfxId.UiConfirm);
-
             RestorePlayerHudIfHidden();
             Time.timeScale = 1f;
             RunSession.ClearContinuation();
@@ -587,7 +584,7 @@ namespace DeadCells.RunFlow
                 new Vector2(216f, 84f),
                 new Color32(18, 15, 22, 236),
                 new Color32(186, 166, 134, 220),
-                ppuMultiplier: 4.5f,
+                ppuMultiplier: 6.5f,
                 raycastTarget: false);
 
             var captionGo = new GameObject("Caption", typeof(RectTransform), typeof(Text));
@@ -647,7 +644,7 @@ namespace DeadCells.RunFlow
             }
 
             GothicUiChrome.ApplyStandardGothicButton(button, isPrimary: isPrimary, isDanger: false);
-            EnsureNineSliceOverlay(button.transform, "GothicFrame", Color.white, 4.0f);
+            EnsureNineSliceOverlay(button.transform, "GothicFrame", Color.white, 7.2f);
 
             Text label = button.GetComponentInChildren<Text>(true);
             if (label != null)
@@ -742,81 +739,6 @@ namespace DeadCells.RunFlow
             var shadow = go.GetComponent<Shadow>() ?? go.AddComponent<Shadow>();
             shadow.effectColor = new Color(0f, 0f, 0f, alpha);
             shadow.effectDistance = distance;
-        }
-
-        private static class RetryShortcutReflector
-        {
-            private static bool s_initialized;
-            private static PropertyInfo s_keyboardCurrent;
-            private static PropertyInfo s_rKey;
-            private static PropertyInfo s_gamepadCurrent;
-            private static PropertyInfo s_buttonWest;
-            private static PropertyInfo s_wasPressedThisFrame;
-
-            public static bool WasRetryPressedThisFrame()
-            {
-                EnsureInitialized();
-                if (s_wasPressedThisFrame == null)
-                    return false;
-
-                try
-                {
-                    if (s_keyboardCurrent != null && s_rKey != null)
-                    {
-                        object keyboard = s_keyboardCurrent.GetValue(null);
-                        if (keyboard != null)
-                        {
-                            object rKey = s_rKey.GetValue(keyboard);
-                            if (rKey != null && (bool)s_wasPressedThisFrame.GetValue(rKey))
-                                return true;
-                        }
-                    }
-
-                    if (s_gamepadCurrent != null && s_buttonWest != null)
-                    {
-                        object gamepad = s_gamepadCurrent.GetValue(null);
-                        if (gamepad != null)
-                        {
-                            object west = s_buttonWest.GetValue(gamepad);
-                            if (west != null && (bool)s_wasPressedThisFrame.GetValue(west))
-                                return true;
-                        }
-                    }
-                }
-                catch (Exception)
-                {
-                    // Safe fallback if InputSystem is unavailable.
-                }
-
-                return false;
-            }
-
-            private static void EnsureInitialized()
-            {
-                if (s_initialized)
-                    return;
-                s_initialized = true;
-
-                Type keyboardType = Type.GetType("UnityEngine.InputSystem.Keyboard, Unity.InputSystem");
-                if (keyboardType != null)
-                {
-                    s_keyboardCurrent = keyboardType.GetProperty("current", BindingFlags.Public | BindingFlags.Static);
-                    s_rKey = keyboardType.GetProperty("rKey", BindingFlags.Public | BindingFlags.Instance);
-                }
-
-                Type gamepadType = Type.GetType("UnityEngine.InputSystem.Gamepad, Unity.InputSystem");
-                if (gamepadType != null)
-                {
-                    s_gamepadCurrent = gamepadType.GetProperty("current", BindingFlags.Public | BindingFlags.Static);
-                    s_buttonWest = gamepadType.GetProperty("buttonWest", BindingFlags.Public | BindingFlags.Instance);
-                }
-
-                Type buttonControlType = Type.GetType("UnityEngine.InputSystem.Controls.ButtonControl, Unity.InputSystem");
-                if (buttonControlType != null)
-                {
-                    s_wasPressedThisFrame = buttonControlType.GetProperty("wasPressedThisFrame", BindingFlags.Public | BindingFlags.Instance);
-                }
-            }
         }
     }
 }

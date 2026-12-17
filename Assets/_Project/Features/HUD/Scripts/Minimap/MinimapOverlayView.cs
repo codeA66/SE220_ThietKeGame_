@@ -46,7 +46,10 @@ namespace DeadCells.HUD
         private float _zoom = 2.5f;
         private Vector2 _panOffset;
         private Vector2Int _fullTextureSize;
-        private int _lastPercent;
+        private int _lastPercent = -1;
+        private float _lastHeaderZoom = -1f;
+        private string _cachedSceneName;
+        private string _cachedBiomeTitle;
 
         public bool IsFullMapOpen => _fullRoot != null && _fullRoot.activeSelf;
         public float Zoom => _zoom;
@@ -84,7 +87,7 @@ namespace DeadCells.HUD
             if (_fullRoot == null)
                 return;
             _fullRoot.SetActive(open);
-            _canvas.sortingOrder = open ? 50 : 15;
+            _canvas.sortingOrder = open ? 80 : 15;
             if (open)
             {
                 RefreshInputPrompts();
@@ -120,11 +123,27 @@ namespace DeadCells.HUD
 
         public void UpdateStatusText(int exploredCells, int explorationPercent)
         {
-            _lastPercent = Mathf.Clamp(explorationPercent, 0, 100);
-            if (_cornerStatusText != null)
+            int clampedPercent = Mathf.Clamp(explorationPercent, 0, 100);
+            string activeScene = SceneManager.GetActiveScene().name ?? string.Empty;
+            bool sceneChanged = !string.Equals(_cachedSceneName, activeScene, System.StringComparison.Ordinal);
+            if (sceneChanged)
+            {
+                _cachedSceneName = activeScene;
+                _cachedBiomeTitle = FormatBiomeTitle(activeScene);
+            }
+
+            bool percentChanged = clampedPercent != _lastPercent;
+            bool zoomChanged = !Mathf.Approximately(_zoom, _lastHeaderZoom);
+            if (!percentChanged && !zoomChanged && !sceneChanged)
+                return;
+
+            _lastPercent = clampedPercent;
+            _lastHeaderZoom = _zoom;
+
+            if (percentChanged && _cornerStatusText != null)
                 _cornerStatusText.text = $"{_lastPercent}%";
             if (_fullHeaderMeta != null)
-                _fullHeaderMeta.text = $"{FormatBiomeTitle()}  ·  {_lastPercent}% KHÁM PHÁ  ·  {_zoom:0.0}x";
+                _fullHeaderMeta.text = $"{_cachedBiomeTitle}  ·  {_lastPercent}% KHÁM PHÁ  ·  {_zoom:0.0}x";
         }
 
         public void RefreshInputPrompts()
@@ -219,8 +238,11 @@ namespace DeadCells.HUD
             AddImage(outer.gameObject, CornerBackdrop);
             cornerRoot = outer.gameObject;
 
+            // 9-slice Gothic frame placed BEHIND MapTexture and Footer labels so zero text is clipped.
+            AddNineSliceFrame(outer, TarnishedGold, 6.0f, behindContent: true);
+
             RectTransform mapRect = CreateRect("MapTexture", outer);
-            Stretch(mapRect, 8f, footerHeight + 6f, 8f, 8f);
+            Stretch(mapRect, 10f, footerHeight + 8f, 10f, 10f);
             mapImage = mapRect.gameObject.AddComponent<RawImage>();
             mapImage.texture = cornerTexture;
             mapImage.raycastTarget = false;
@@ -231,7 +253,7 @@ namespace DeadCells.HUD
             divider.anchorMax = new Vector2(1f, 0f);
             divider.pivot = new Vector2(0.5f, 0f);
             divider.anchoredPosition = new Vector2(0f, footerHeight + 5f);
-            divider.sizeDelta = new Vector2(-16f, 1f);
+            divider.sizeDelta = new Vector2(-18f, 1f);
             AddImage(divider.gameObject, new Color(TarnishedGold.r, TarnishedGold.g, TarnishedGold.b, 0.58f));
 
             RectTransform hintRect = CreateRect("HintLabel", outer);
@@ -249,9 +271,6 @@ namespace DeadCells.HUD
             statusRect.anchoredPosition = new Vector2(-12f, 6f);
             statusRect.sizeDelta = new Vector2(0f, footerHeight - 4f);
             statusText = AddText(statusRect.gameObject, "0%", 18, AccentGold, TextAnchor.MiddleRight, GothicUiChrome.ResolveMonoFont());
-
-            // 9-slice Gothic frame overlay (non-blocking).
-            AddNineSliceFrame(outer, TarnishedGold, 3.0f);
         }
 
         private static void BuildFullOverlay(
@@ -276,13 +295,16 @@ namespace DeadCells.HUD
             window.offsetMax = Vector2.zero;
             AddImage(window.gameObject, FullBackdrop);
 
+            // 9-slice Gothic frame BEHIND Header, Viewport, and 2-row Legend so all 8 legend items stay 100% unclipped.
+            AddNineSliceFrame(window, Color.white, 4.8f, behindContent: true);
+
             // Header bar (Title 0.00..0.52, Controls 0.54..1.00 — strictly non-overlapping).
             RectTransform header = CreateRect("Header", window);
             header.anchorMin = new Vector2(0f, 1f);
             header.anchorMax = new Vector2(1f, 1f);
             header.pivot = new Vector2(0.5f, 1f);
-            header.anchoredPosition = new Vector2(0f, -6f);
-            header.sizeDelta = new Vector2(-12f, 60f);
+            header.anchoredPosition = new Vector2(0f, -12f);
+            header.sizeDelta = new Vector2(-24f, 60f);
             AddImage(header.gameObject, HeaderBarFill);
 
             RectTransform titleRect = CreateRect("Title", header);
@@ -307,9 +329,9 @@ namespace DeadCells.HUD
             controlsText.resizeTextMaxSize = 18;
             controlsText.horizontalOverflow = HorizontalWrapMode.Wrap;
 
-            // Clipped map viewport between header (66px top) and 2-row legend footer (84px bottom).
+            // Clipped map viewport between header (76px top) and 2-row legend footer (102px bottom).
             viewportRect = CreateRect("Viewport", window);
-            Stretch(viewportRect, 14f, 88f, 14f, 72f);
+            Stretch(viewportRect, 14f, 102f, 14f, 78f);
             viewportRect.gameObject.AddComponent<RectMask2D>();
             AddImage(viewportRect.gameObject, ViewportFill);
 
@@ -327,8 +349,8 @@ namespace DeadCells.HUD
             legend.anchorMin = new Vector2(0f, 0f);
             legend.anchorMax = new Vector2(1f, 0f);
             legend.pivot = new Vector2(0.5f, 0f);
-            legend.anchoredPosition = new Vector2(0f, 6f);
-            legend.sizeDelta = new Vector2(-12f, 78f);
+            legend.anchoredPosition = new Vector2(0f, 14f);
+            legend.sizeDelta = new Vector2(-24f, 82f);
             AddImage(legend.gameObject, LegendBarFill);
 
             var vlg = legend.gameObject.AddComponent<VerticalLayoutGroup>();
@@ -351,8 +373,6 @@ namespace DeadCells.HUD
             AddLegendItem(row2, "Lối ra", LegendGlyphKind.Exit);
             AddLegendItem(row2, "Cổng dịch chuyển", LegendGlyphKind.Portal);
             AddLegendItem(row2, "Cổng khóa", LegendGlyphKind.LockedGate);
-
-            AddNineSliceFrame(window, Color.white, 2.2f);
         }
 
         private enum LegendGlyphKind
@@ -461,13 +481,15 @@ namespace DeadCells.HUD
             AddImage(part.gameObject, color);
         }
 
-        private static void AddNineSliceFrame(RectTransform parent, Color tint, float ppuMultiplier)
+        private static void AddNineSliceFrame(RectTransform parent, Color tint, float ppuMultiplier, bool behindContent = false)
         {
             RectTransform frame = CreateRect("GothicFrame", parent);
+            if (behindContent)
+                frame.SetAsFirstSibling();
             Stretch(frame, 0f, 0f, 0f, 0f);
             Image frameImg = frame.gameObject.AddComponent<Image>();
             GothicUiChrome.ApplyNineSliceFrame(frameImg, tint, ppuMultiplier, raycastTarget: false);
-            frameImg.fillCenter = false;
+            frameImg.fillCenter = behindContent;
         }
 
         private static bool HasBottomRightStatsStrip()
@@ -478,7 +500,11 @@ namespace DeadCells.HUD
 
         private static string FormatBiomeTitle()
         {
-            string sceneName = SceneManager.GetActiveScene().name;
+            return FormatBiomeTitle(SceneManager.GetActiveScene().name);
+        }
+
+        private static string FormatBiomeTitle(string sceneName)
+        {
             return sceneName switch
             {
                 "NhaGiamGiengChuong" => "NGỤC GIẾNG CHUÔNG",

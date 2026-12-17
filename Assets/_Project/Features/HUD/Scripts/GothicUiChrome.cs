@@ -300,7 +300,7 @@ namespace DeadCells.HUD
             Stretch((RectTransform)frameGo.transform);
             var frameImage = frameGo.GetComponent<Image>();
             Color frameTint = isDanger ? DangerFrameTint : (isPrimary ? Color.white : StandardFrameTint);
-            ApplyNineSliceFrame(frameImage, frameTint, 4.0f, raycastTarget: false);
+            ApplyNineSliceFrame(frameImage, frameTint, 7.2f, raycastTarget: false);
             frameImage.fillCenter = false;
 
             var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
@@ -733,7 +733,8 @@ namespace DeadCells.HUD
             var handleGo = new GameObject("Handle", typeof(RectTransform), typeof(Image));
             handleGo.transform.SetParent(handleAreaRect, false);
             var handleRect = (RectTransform)handleGo.transform;
-            handleRect.sizeDelta = new Vector2(18f, 24f);
+            // Slider stretches handleRect vertically across handleAreaRect (28px); -4px yields a crisp 16x24px knob.
+            handleRect.sizeDelta = new Vector2(16f, -4f);
             var handleImg = handleGo.GetComponent<Image>();
             handleImg.color = Color.white;
             handleImg.raycastTarget = true;
@@ -836,7 +837,7 @@ namespace DeadCells.HUD
             borderGo.transform.SetParent(bgGo.transform, false);
             Stretch((RectTransform)borderGo.transform);
             var borderImg = borderGo.GetComponent<Image>();
-            ApplyNineSliceFrame(borderImg, StandardFrameTint, 6.0f, raycastTarget: false);
+            ApplyNineSliceFrame(borderImg, TarnishedGold, 8.0f, raycastTarget: false);
             borderImg.fillCenter = false;
 
             var checkGo = new GameObject("Checkmark", typeof(RectTransform), typeof(Image));
@@ -854,7 +855,7 @@ namespace DeadCells.HUD
             toggle.graphic = checkImg;
             ApplySafeSelectableColors(
                 toggle,
-                ButtonNormalPlate,
+                new Color32(46, 40, 52, 255),
                 StandardHighlightPlate,
                 ButtonPressedPlate,
                 DisabledPlate,

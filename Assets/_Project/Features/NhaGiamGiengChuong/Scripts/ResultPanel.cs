@@ -285,7 +285,7 @@ namespace DeadCells.NhaGiamGiengChuong
                     _mainMenuButton = GothicUiChrome.CreateGothicButton(
                         contentParent,
                         "MainMenuButton",
-                        "VỀ MENU CHÍNH",
+                        "Về Menu chính",
                         new Vector2(300f, 58f),
                         onClick: null,
                         isPrimary: false,
@@ -343,7 +343,7 @@ namespace DeadCells.NhaGiamGiengChuong
                 new Vector2(150f, 82f),
                 new Color32(18, 15, 22, 236),
                 new Color32(186, 166, 134, 220),
-                ppuMultiplier: 4.5f,
+                ppuMultiplier: 6.5f,
                 raycastTarget: false);
 
             var captionGo = new GameObject("Caption", typeof(RectTransform), typeof(Text));
@@ -585,7 +585,6 @@ namespace DeadCells.NhaGiamGiengChuong
                 return;
             }
 
-            CombatAudioHub.Play(SfxId.UiConfirm);
             RestorePlayerHudIfHidden();
             Time.timeScale = 1f;
             RunSession.ClearContinuation();
@@ -640,7 +639,7 @@ namespace DeadCells.NhaGiamGiengChuong
             }
 
             GothicUiChrome.ApplyStandardGothicButton(button, isPrimary: isPrimary, isDanger: false);
-            EnsureNineSliceOverlay(button.transform, "GothicFrame", Color.white, 4.0f);
+            EnsureNineSliceOverlay(button.transform, "GothicFrame", Color.white, 7.2f);
 
             Text label = button.GetComponentInChildren<Text>(true);
             if (label != null)

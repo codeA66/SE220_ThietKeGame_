@@ -32,8 +32,23 @@ namespace DeadCells.HUD
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void ResetStaticCache()
         {
-            s_proceduralUiFrame9Slice = null;
-            s_proceduralUiFrameTexture = null;
+            if (s_proceduralUiFrame9Slice != null)
+            {
+                if (Application.isPlaying)
+                    Destroy(s_proceduralUiFrame9Slice);
+                else
+                    DestroyImmediate(s_proceduralUiFrame9Slice);
+                s_proceduralUiFrame9Slice = null;
+            }
+
+            if (s_proceduralUiFrameTexture != null)
+            {
+                if (Application.isPlaying)
+                    Destroy(s_proceduralUiFrameTexture);
+                else
+                    DestroyImmediate(s_proceduralUiFrameTexture);
+                s_proceduralUiFrameTexture = null;
+            }
         }
 
         public static Font LoadDisplayFont()

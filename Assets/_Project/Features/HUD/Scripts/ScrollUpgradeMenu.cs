@@ -13,8 +13,17 @@ namespace DeadCells.HUD
     {
         private const float ReferenceWidth = 1920f;
         private const float ReferenceHeight = 1080f;
-        private const int ScrollCanvasSortingOrder = 60;
+        private const int ScrollCanvasSortingOrder = 90;
         private const float EntranceDuration = 0.15f; // Dead Cells TierSelect TBurnIn 150ms
+
+        private static int s_openPanelCount;
+        public static bool IsAnyPanelOpen => s_openPanelCount > 0;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            s_openPanelCount = 0;
+        }
 
         private static readonly Color WarmObsidianScrim = new Color(0.03f, 0.022f, 0.035f, 0.86f);
 
@@ -36,6 +45,7 @@ namespace DeadCells.HUD
         private bool _disabledPlayerInput;
         private bool _windowStyled;
         private bool _deviceSubscribed;
+        private bool _countedOpen;
         private int _pendingPrice;
         private string _defaultChoiceHint;
         private float _entranceElapsed = EntranceDuration;
@@ -65,10 +75,23 @@ namespace DeadCells.HUD
                 _stats = null;
                 Close(false);
             }
-            else if (_hasPause || _disabledPlayerInput || _reveal != null)
+            else if (_hasPause || _disabledPlayerInput || _reveal != null || _countedOpen)
             {
                 Close(false);
             }
+        }
+
+        private void OnDestroy()
+        {
+            ReleaseOpenPanelCount();
+        }
+
+        private void ReleaseOpenPanelCount()
+        {
+            if (!_countedOpen)
+                return;
+            _countedOpen = false;
+            s_openPanelCount = Mathf.Max(0, s_openPanelCount - 1);
         }
 
         public void ChooseBrutality() => Choose(CombatStat.Brutality);
@@ -198,7 +221,19 @@ namespace DeadCells.HUD
             RefreshFooterControls();
 
             if (_panel != null)
+            {
                 _panel.SetActive(true);
+                if (!_countedOpen)
+                {
+                    _countedOpen = true;
+                    s_openPanelCount++;
+                }
+
+                // Unity uGUI ignores nested Canvas.overrideSorting = true while inactive;
+                // re-apply immediately after activation so ScrollUpgradeMenu (90) strictly clears Minimap (15/80).
+                EnforceScrollCanvasSettings();
+                Canvas.ForceUpdateCanvases();
+            }
 
             _entranceElapsed = 0f;
             if (_upgradePanelRect != null)
@@ -232,6 +267,7 @@ namespace DeadCells.HUD
             _reveal = null;
             if (_panel != null)
                 _panel.SetActive(false);
+            ReleaseOpenPanelCount();
             if (_upgradePanelRect != null)
             {
                 _upgradePanelRect.anchoredPosition = Vector2.zero;
@@ -419,17 +455,29 @@ namespace DeadCells.HUD
 
         private void EnforceScrollCanvasSettings()
         {
-            Canvas canvas = _panel.GetComponentInParent<Canvas>(true);
+            Canvas canvas = _panel.transform.parent != null
+                ? _panel.transform.parent.GetComponentInParent<Canvas>(true)
+                : _panel.GetComponentInParent<Canvas>(true);
             if (canvas == null)
                 return;
 
             Canvas rootCanvas = canvas.rootCanvas != null ? canvas.rootCanvas : canvas;
-            rootCanvas.sortingOrder = ScrollCanvasSortingOrder;
-
             CanvasScaler scaler = rootCanvas.GetComponent<CanvasScaler>() ?? rootCanvas.gameObject.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(ReferenceWidth, ReferenceHeight);
             scaler.matchWidthOrHeight = 0.5f;
+
+            // Keep the shared gameplay HUD root Canvas at its natural sorting order so FullMapOverlay (80)
+            // always renders above PlayerHUD; isolate ScrollUpgradeMenu on its own overrideSorting Canvas (90),
+            // inheriting rootCanvas.sortingLayerID & relative sortingOrder for ScreenSpaceCamera compatibility.
+            Canvas panelCanvas = _panel.GetComponent<Canvas>();
+            if (panelCanvas == null)
+                panelCanvas = _panel.AddComponent<Canvas>();
+            panelCanvas.overrideSorting = true;
+            panelCanvas.sortingLayerID = rootCanvas.sortingLayerID;
+            panelCanvas.sortingOrder = Mathf.Max(ScrollCanvasSortingOrder, rootCanvas.sortingOrder + ScrollCanvasSortingOrder);
+            if (_panel.GetComponent<GraphicRaycaster>() == null)
+                _panel.AddComponent<GraphicRaycaster>();
         }
 
         private void LayoutOptionCards()

@@ -8,7 +8,7 @@ namespace DeadCells.HUD
     {
         private static readonly Color EmptySilhouetteTint = new Color(0.62f, 0.65f, 0.74f, 0.28f);
         private static readonly Color OwnedInactiveIconTint = new Color(0.84f, 0.84f, 0.88f, 0.88f);
-        private static readonly Color EmptyNameTint = new Color32(148, 156, 168, 175);
+        private static readonly Color EmptyNameTint = GothicUiChrome.MutedAsh;
 
         [SerializeField] private Graphic _frame;
         [SerializeField] private Image _icon;
@@ -34,6 +34,7 @@ namespace DeadCells.HUD
         public Image Icon => _icon;
         public bool IsOwned => _owned;
         public bool IsEquipped => _equipped;
+        public string DisplayName => _displayName;
 
         public void ConfigureChrome(
             Image nineSliceFrame,

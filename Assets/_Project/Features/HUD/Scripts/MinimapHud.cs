@@ -229,6 +229,8 @@ namespace DeadCells.HUD
         {
             if (s_active == this)
                 s_active = null;
+            if (_view != null && _view.IsFullMapOpen)
+                DarkFantasyHud.SetHudVisibleForFullMap(true);
             UnsubscribeDeviceChanges();
             ReleaseMenuPause();
         }
@@ -237,6 +239,8 @@ namespace DeadCells.HUD
         {
             if (s_active == this)
                 s_active = null;
+            if (_view != null && _view.IsFullMapOpen)
+                DarkFantasyHud.SetHudVisibleForFullMap(true);
             UnsubscribeDeviceChanges();
             ReleaseMenuPause();
             DestroyTexture(_cornerTexture);
@@ -277,6 +281,7 @@ namespace DeadCells.HUD
                 return;
 
             _view.SetFullMapOpen(open);
+            DarkFantasyHud.SetHudVisibleForFullMap(!open);
             CombatAudioHub.Play(open ? SfxId.UiConfirm : SfxId.UiCancel);
 
             if (open)
@@ -567,6 +572,8 @@ namespace DeadCells.HUD
             if (IsSequenceBlocked || !DarkFantasyHud.IsVisible)
                 return true;
             if (_player.RunStats != null && _player.RunStats.IsChoosing)
+                return true;
+            if (ScrollUpgradeMenu.IsAnyPanelOpen)
                 return true;
             if (_gameplayHudCanvas != null && !_gameplayHudCanvas.enabled)
                 return true;
