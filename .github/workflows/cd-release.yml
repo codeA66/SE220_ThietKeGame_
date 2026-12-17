@@ -1,92 +1,54 @@
-name: Build & Release (Windows + WebGL)
+name: Build Windows x64 (Bellwell — Academic Manual)
 
+# Strictly non-commercial SE220 academic build workflow.
+# Manual workflow_dispatch only — no automatic tag releases, no WebGL, no GitHub Pages, no itch.io publishing.
 on:
-  push:
-    tags:
-      - 'v*.*.*'
   workflow_dispatch:
     inputs:
-      target:
-        description: 'Platform(s) to build'
-        required: true
-        default: 'all'
-        type: choice
-        options:
-          - all
-          - WebGL
-          - Win64
-      deploy_pages:
-        description: 'Deploy WebGL build to GitHub Pages'
+      version_label:
+        description: 'Optional build version override (defaults to 0.1.0-<short-sha>)'
         required: false
-        default: true
-        type: boolean
-      deploy_itch:
-        description: 'Push builds to itch.io via butler (requires BUTLER_API_KEY & ITCH_TARGET)'
+        default: ''
+        type: string
+      development_build:
+        description: 'Enable Unity Development Build flags (-dev)'
         required: false
         default: false
         type: boolean
 
 concurrency:
-  group: cd-release-${{ github.ref }}
+  group: bellwell-win64-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 jobs:
   preflight:
-    name: Resolve Release Matrix & Credentials
+    name: Resolve Build Version & Unity Credentials
     runs-on: ubuntu-latest
     outputs:
       configured: ${{ steps.check.outputs.configured }}
       version: ${{ steps.meta.outputs.version }}
-      build_webgl: ${{ steps.meta.outputs.build_webgl }}
-      build_win64: ${{ steps.meta.outputs.build_win64 }}
-      deploy_pages: ${{ steps.meta.outputs.deploy_pages }}
-      deploy_itch: ${{ steps.meta.outputs.deploy_itch }}
+      dev_flag: ${{ steps.meta.outputs.dev_flag }}
     steps:
-      - name: Compute version and target flags
+      - name: Compute build metadata
         id: meta
         env:
-          INPUT_TARGET: ${{ inputs.target }}
-          INPUT_PAGES: ${{ inputs.deploy_pages }}
-          INPUT_ITCH: ${{ inputs.deploy_itch }}
-          HAS_BUTLER_KEY: ${{ secrets.BUTLER_API_KEY != '' }}
-          ITCH_TARGET_VAR: ${{ vars.ITCH_TARGET }}
+          INPUT_VERSION: ${{ inputs.version_label }}
+          INPUT_DEV: ${{ inputs.development_build }}
         run: |
-          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
-            VER="${GITHUB_REF_NAME#v}"
-          else
-            VER="0.1.0-${GITHUB_SHA::7}"
+          RAW_VER="${INPUT_VERSION:-0.1.0-${GITHUB_SHA::7}}"
+          CLEAN_VER="$(printf '%s' "$RAW_VER" | tr -cd 'A-Za-z0-9._-')"
+          if [ -z "$CLEAN_VER" ]; then
+            CLEAN_VER="0.1.0-${GITHUB_SHA::7}"
           fi
-          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "version=$CLEAN_VER" >> "$GITHUB_OUTPUT"
 
-          TARGET="${INPUT_TARGET:-all}"
-          if [ "$TARGET" = "all" ] || [ "$TARGET" = "WebGL" ]; then
-            BUILD_WEBGL="true"
+          if [ "$INPUT_DEV" = "true" ]; then
+            echo "dev_flag=-dev" >> "$GITHUB_OUTPUT"
           else
-            BUILD_WEBGL="false"
-          fi
-          echo "build_webgl=$BUILD_WEBGL" >> "$GITHUB_OUTPUT"
-
-          if [ "$TARGET" = "all" ] || [ "$TARGET" = "Win64" ]; then
-            echo "build_win64=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "build_win64=false" >> "$GITHUB_OUTPUT"
-          fi
-
-          if [ "$BUILD_WEBGL" = "true" ] && { [ "${{ github.ref_type }}" = "tag" ] || [ "$INPUT_PAGES" = "true" ]; }; then
-            echo "deploy_pages=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "deploy_pages=false" >> "$GITHUB_OUTPUT"
-          fi
-
-          if { [ "${{ github.ref_type }}" = "tag" ] || [ "$INPUT_ITCH" = "true" ]; } && [ "$HAS_BUTLER_KEY" = "true" ] && [ -n "$ITCH_TARGET_VAR" ]; then
-            echo "deploy_itch=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "deploy_itch=false" >> "$GITHUB_OUTPUT"
+            echo "dev_flag=" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Check Unity credentials
@@ -101,137 +63,13 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "### Release Build Skipped: Configure UNITY_SERVICE_ACCOUNT_ID, UNITY_SERVICE_ACCOUNT_SECRET, and UNITY_LICENSE_SERIAL (or UNITY_LICENSE_FILE_BASE64)." >> "$GITHUB_STEP_SUMMARY"
+            echo "### Windows x64 Build Skipped: Configure UNITY_SERVICE_ACCOUNT_ID, UNITY_SERVICE_ACCOUNT_SECRET, and UNITY_LICENSE_SERIAL (or UNITY_LICENSE_FILE_BASE64)." >> "$GITHUB_STEP_SUMMARY"
           fi
-
-  build-webgl:
-    name: Build WebGL
-    needs: preflight
-    if: needs.preflight.outputs.configured == 'true' && needs.preflight.outputs.build_webgl == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      UNITY_FORMAT: github
-      UNITY_NON_INTERACTIVE: '1'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: true
-
-      - name: Install Unity CLI
-        run: |
-          curl -fsSL https://unity.com/install.sh | bash
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Restore Unity Editor installer cache
-        uses: actions/cache@v6
-        with:
-          path: ~/.config/unityhub/downloads
-          key: unity-downloads-webgl-6000.6.9f1
-
-      - name: Compute WebGL Library cache key
-        id: cache-key
-        run: echo "key=$(unity cache key --target WebGL)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore WebGL Library cache
-        uses: actions/cache@v6
-        with:
-          path: ./Library
-          key: unity-library-webgl-${{ steps.cache-key.outputs.key }}
-
-      - name: Install Ubuntu runtime dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
-            libgl1 libglu1-mesa libgtk-3-0t64 libnss3 \
-            libasound2t64 libgbm1 libdrm2 libxtst6 \
-            libxrandr2 libxcursor1 libxcomposite1 libxdamage1 \
-            libxfixes3 libxi6 libxrender1 libxext6 \
-            libsm6 libice6 libxkbcommon0 libpango-1.0-0 \
-            libpangocairo-1.0-0 libcairo2 libgdk-pixbuf-2.0-0 libatk1.0-0t64 \
-            libatk-bridge2.0-0t64 libcups2t64 libdbus-1-3 libnotify4 \
-            libsecret-1-0
-
-      - name: Install Unity 6000.6.9f1 + WebGL module
-        env:
-          UNITY_SERVICE_ACCOUNT_ID: ${{ secrets.UNITY_SERVICE_ACCOUNT_ID }}
-          UNITY_SERVICE_ACCOUNT_SECRET: ${{ secrets.UNITY_SERVICE_ACCOUNT_SECRET }}
-        run: unity install 6000.6.9f1 --yes --accept-eula --module webgl
-
-      - name: Activate Unity license
-        env:
-          UNITY_SERVICE_ACCOUNT_ID: ${{ secrets.UNITY_SERVICE_ACCOUNT_ID }}
-          UNITY_SERVICE_ACCOUNT_SECRET: ${{ secrets.UNITY_SERVICE_ACCOUNT_SECRET }}
-          UNITY_LICENSE_SERIAL: ${{ secrets.UNITY_LICENSE_SERIAL }}
-          UNITY_LICENSE_FILE_BASE64: ${{ secrets.UNITY_LICENSE_FILE_BASE64 }}
-        run: |
-          if [ -n "$UNITY_LICENSE_FILE_BASE64" ]; then
-            printf '%s' "$UNITY_LICENSE_FILE_BASE64" | base64 -d > /tmp/unity.ulf
-            unity license activate --file /tmp/unity.ulf
-            rm -f /tmp/unity.ulf
-          else
-            unity license activate
-          fi
-
-      - name: Build WebGL player
-        env:
-          UNITY_SERVICE_ACCOUNT_ID: ${{ secrets.UNITY_SERVICE_ACCOUNT_ID }}
-          UNITY_SERVICE_ACCOUNT_SECRET: ${{ secrets.UNITY_SERVICE_ACCOUNT_SECRET }}
-        run: |
-          unity build . \
-            --target WebGL \
-            --execute-method DeadCells.Build.Editor.BuildPipelineCli.BuildFromCommandLine \
-            --output-path Build/WebGL \
-            --allow-dirty-build \
-            --args "-buildTarget WebGL -buildVersion ${{ needs.preflight.outputs.version }}"
-          touch Build/WebGL/.nojekyll
-
-      - name: Upload WebGL build artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: DeadCells-WebGL-${{ needs.preflight.outputs.version }}
-          path: Build/WebGL
-
-      - name: Upload GitHub Pages artifact
-        if: needs.preflight.outputs.deploy_pages == 'true'
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: Build/WebGL
-
-      - name: Push WebGL channel to itch.io (butler)
-        if: needs.preflight.outputs.deploy_itch == 'true'
-        env:
-          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-        run: |
-          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
-          unzip -q butler.zip -d "$HOME/.local/bin"
-          chmod +x "$HOME/.local/bin/butler"
-          "$HOME/.local/bin/butler" push Build/WebGL "${{ vars.ITCH_TARGET }}:html" --userversion "${{ needs.preflight.outputs.version }}"
-
-      - name: Return Unity license
-        if: always()
-        env:
-          UNITY_SERVICE_ACCOUNT_ID: ${{ secrets.UNITY_SERVICE_ACCOUNT_ID }}
-          UNITY_SERVICE_ACCOUNT_SECRET: ${{ secrets.UNITY_SERVICE_ACCOUNT_SECRET }}
-        run: unity license return --yes || true
-
-  deploy-pages:
-    name: Deploy WebGL to GitHub Pages
-    needs: [preflight, build-webgl]
-    if: needs.preflight.outputs.deploy_pages == 'true'
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
 
   build-win64:
-    name: Build Windows x64
+    name: Build Bellwell Windows x64 (Direct3D 11)
     needs: preflight
-    if: needs.preflight.outputs.configured == 'true' && needs.preflight.outputs.build_win64 == 'true'
+    if: needs.preflight.outputs.configured == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -284,42 +122,31 @@ jobs:
             unity license activate
           }
 
-      - name: Build Windows x64 player
+      - name: Build Bellwell Windows x64 player
         shell: pwsh
         env:
           UNITY_SERVICE_ACCOUNT_ID: ${{ secrets.UNITY_SERVICE_ACCOUNT_ID }}
           UNITY_SERVICE_ACCOUNT_SECRET: ${{ secrets.UNITY_SERVICE_ACCOUNT_SECRET }}
+          BUILD_VERSION: ${{ needs.preflight.outputs.version }}
+          DEV_FLAG: ${{ needs.preflight.outputs.dev_flag }}
         run: |
+          $extraArgs = "-buildTarget Win64 -buildOutput Build/Windows/Bellwell.exe -buildVersion $env:BUILD_VERSION"
+          if (-not [string]::IsNullOrWhiteSpace($env:DEV_FLAG)) {
+            $extraArgs = "$extraArgs $env:DEV_FLAG"
+          }
           unity build . `
             --target StandaloneWindows64 `
             --execute-method DeadCells.Build.Editor.BuildPipelineCli.BuildFromCommandLine `
-            --output-path Build/Windows/DeadCells.exe `
+            --output-path Build/Windows/Bellwell.exe `
             --allow-dirty-build `
-            --args "-buildTarget Win64 -buildVersion ${{ needs.preflight.outputs.version }}"
-          Compress-Archive -Path Build/Windows/* -DestinationPath "DeadCells-Win64-v${{ needs.preflight.outputs.version }}.zip" -Force
+            --args $extraArgs
+          Compress-Archive -Path Build/Windows/* -DestinationPath "Bellwell-Win64-v$env:BUILD_VERSION.zip" -Force
 
-      - name: Upload Windows x64 archive artifact
+      - name: Upload Bellwell Windows x64 archive artifact
         uses: actions/upload-artifact@v7
         with:
-          name: DeadCells-Win64-${{ needs.preflight.outputs.version }}
-          path: DeadCells-Win64-v${{ needs.preflight.outputs.version }}.zip
-
-      - name: Publish GitHub Release on version tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
-        with:
-          generate_release_notes: true
-          files: DeadCells-Win64-v${{ needs.preflight.outputs.version }}.zip
-
-      - name: Push Windows channel to itch.io (butler)
-        if: needs.preflight.outputs.deploy_itch == 'true'
-        shell: pwsh
-        env:
-          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-        run: |
-          Invoke-WebRequest -Uri "https://broth.itch.zone/butler/windows-amd64/LATEST/archive/default" -OutFile butler.zip
-          Expand-Archive -Path butler.zip -DestinationPath butler-bin -Force
-          .\butler-bin\butler.exe push Build/Windows "${{ vars.ITCH_TARGET }}:windows" --userversion "${{ needs.preflight.outputs.version }}" --ignore "*.pdb"
+          name: Bellwell-Win64-${{ needs.preflight.outputs.version }}
+          path: Bellwell-Win64-v${{ needs.preflight.outputs.version }}.zip
 
       - name: Return Unity license
         if: always()
