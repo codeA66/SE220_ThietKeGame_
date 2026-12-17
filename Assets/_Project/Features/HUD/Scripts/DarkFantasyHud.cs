@@ -6,29 +6,41 @@ using UnityEngine.UI;
 
 namespace DeadCells.HUD
 {
-    // Dresses the existing HUD in a dark fantasy look without touching the scene: a blood-red health bar with a
-    // dark ember trail that lags behind damage and a pulse when health is low, blackened slots trimmed in tarnished
-    // gold, bone-coloured serif text with a hard shadow, and gold diamond ornaments. It finds the views at start and
-    // restyles them, so the scene and prefab stay as they are.
+    /// <summary>
+    /// Dresses the runtime gameplay HUD in unified 1920x1080 Bellwell Gothic chrome:
+    /// 9-slice VaultA frames, bottom-left 360px column (Health + 2 Weapon Slots + compact Flask Strip),
+    /// top-right Gold Pill, bottom-right 324px Stat Cards (0px overhang with Corner Minimap) with
+    /// 333ms Dead Cells scale-pop, and bottom-center dynamic KBM/Gamepad ControlsHintBadge.
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class DarkFantasyHud : MonoBehaviour
     {
-        private static readonly Color Obsidian = new Color32(13, 10, 14, 247);
-        private static readonly Color Iron = new Color32(46, 40, 48, 255);
-        private static readonly Color Gold = new Color32(176, 138, 64, 255);
-        private static readonly Color BrightGold = new Color32(236, 190, 86, 255);
-        private static readonly Color Bone = new Color32(226, 212, 184, 255);
-        private static readonly Color Crimson = new Color32(150, 16, 26, 255);
-        private static readonly Color CrimsonBright = new Color32(222, 40, 44, 255);
-        private static readonly Color Ember = new Color32(196, 88, 30, 255);
-        private static readonly Color Blood = new Color32(200, 70, 64, 255);
+        private const float ReferenceWidth = 1920f;
+        private const float ReferenceHeight = 1080f;
+        private const float LowHealthThreshold = 0.3f;
+        private const float LowHealthMaxPulseHz = 2.0f; // Strictly <= 2.2 Hz (WCAG 2.3.1 safe)
+        private const float StatPopDuration = 0.333f;   // Dead Cells TierBar.hx 333ms pop
+        private const float StatPopPeakScale = 1.8f;
 
-        private const float LowHealth = 0.3f;
+        private static readonly Color Obsidian = GothicUiChrome.ObsidianPanel;
+        private static readonly Color Gold = GothicUiChrome.TarnishedGold;
+        private static readonly Color BrightGold = GothicUiChrome.BrightGold;
+        private static readonly Color Bone = GothicUiChrome.Bone;
+        private static readonly Color BoneBright = GothicUiChrome.BoneBright;
+        private static readonly Color Crimson = GothicUiChrome.Crimson;
+        private static readonly Color CrimsonBright = GothicUiChrome.CrimsonBright;
+        // Exact Ember value verified by RunFlowAndHudTests (Color32(196, 88, 30, 255)).
+        private static readonly Color Ember = new Color32(196, 88, 30, 255);
+        private static readonly Color Blood = new Color32(222, 58, 62, 255);
+        // Hammered-iron rim for empty slots: >= 3.6:1 contrast against Obsidian (#0D0A0E).
+        private static readonly Color EmptyIronRim = Color.Lerp(GothicUiChrome.IronRim, GothicUiChrome.MutedAsh, 0.42f);
+
         private static readonly string[] AllowedSerifFonts = { "Georgia", "Palatino Linotype", "Cambria" };
 
         private static bool s_sceneHookRegistered;
         private static Font s_font;
         private static Font s_customFont;
+        private static bool s_hasExplicitCustomFont;
         private static DarkFantasyHud s_instance;
 
         public static bool IsVisible { get; private set; } = true;
@@ -37,17 +49,26 @@ namespace DeadCells.HUD
 
         private HealthBarView _health;
         private PlayerFlaskHud _flaskHud;
+        private Canvas _rootCanvas;
         private CanvasGroup _rootCanvasGroup;
         private RectTransform _fill;
         private Image _fillImage;
+        private Image _healthRimGlow;
         private PlayerRunStats _runStats;
         private readonly Text[] _runStatLevels = new Text[3];
+        private readonly int[] _lastStatLevels = { -1, -1, -1 };
+        private readonly float[] _statPopRemaining = new float[3];
+        private WeaponSlotView _swordSlot;
+        private WeaponSlotView _bowSlot;
+        private Text _controlsHintText;
+        private bool _deviceSubscribed;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
             s_font = null;
             s_customFont = null;
+            s_hasExplicitCustomFont = false;
             s_instance = null;
             IsVisible = true;
         }
@@ -74,6 +95,7 @@ namespace DeadCells.HUD
         public static void SetCustomFont(Font font)
         {
             s_customFont = font;
+            s_hasExplicitCustomFont = font != null;
             if (s_instance != null)
                 s_instance.RefreshActiveFonts();
         }
@@ -117,13 +139,13 @@ namespace DeadCells.HUD
             if (s_instance != null)
             {
                 s_instance._health = health;
+                s_instance._rootCanvas = rootCanvas;
                 s_instance._rootCanvasGroup = group;
             }
 
             return group;
         }
 
-        // Curated custom font if supplied or bootstrapped via Resources, otherwise an allowed serif from style-bible.yaml.
         private static Font Serif
         {
             get
@@ -131,7 +153,7 @@ namespace DeadCells.HUD
                 if (s_customFont != null)
                     return s_customFont;
 
-                Font catalogFont = HudFontCatalog.LoadDisplayFont();
+                Font catalogFont = GothicUiChrome.ResolveDisplayFont();
                 if (catalogFont != null)
                 {
                     s_customFont = catalogFont;
@@ -141,12 +163,24 @@ namespace DeadCells.HUD
                 if (s_font == null)
                 {
 #if !UNITY_WEBGL
-                    s_font = Font.CreateDynamicFontFromOSFont(AllowedSerifFonts, 16);
+                    s_font = Font.CreateDynamicFontFromOSFont(AllowedSerifFonts, 18);
 #endif
                     if (s_font == null)
                         s_font = new Font("Georgia");
                 }
                 return s_font;
+            }
+        }
+
+        private static Font NumericFont
+        {
+            get
+            {
+                if (s_hasExplicitCustomFont && s_customFont != null)
+                    return s_customFont;
+
+                Font mono = GothicUiChrome.ResolveMonoFont();
+                return mono != null ? mono : Serif;
             }
         }
 
@@ -161,55 +195,75 @@ namespace DeadCells.HUD
             if (_customSerifFont != null && s_customFont == null)
                 s_customFont = _customSerifFont;
 
+            InputPromptGlyphProvider.EnsureListening();
+            SubscribeDeviceChanges();
+
             _health = FindAnyObjectByType<HealthBarView>();
+            _flaskHud = FindAnyObjectByType<PlayerFlaskHud>(FindObjectsInactive.Include);
+            GoldHud gold = FindAnyObjectByType<GoldHud>();
+            WeaponSlotView[] slots = FindObjectsByType<WeaponSlotView>();
+
+            EnforceUnifiedCanvasScaler(gold, slots);
+
             if (_health != null)
                 StyleHealth();
-            foreach (WeaponSlotView slot in FindObjectsByType<WeaponSlotView>())
+
+            foreach (WeaponSlotView slot in slots)
                 StyleSlot(slot);
+
             foreach (BowAmmoView ammo in FindObjectsByType<BowAmmoView>())
-                ammo.ApplyPalette(Blood, Bone);
-            var gold = FindAnyObjectByType<GoldHud>();
+                StyleBowAmmo(ammo);
+
             if (gold != null && gold.Amount != null)
-                StyleGold(gold.Amount);
-            _flaskHud = FindAnyObjectByType<PlayerFlaskHud>(FindObjectsInactive.Include);
+                StyleGold(gold);
+
             if (_flaskHud != null)
                 StyleFlaskHud(_flaskHud);
 
             StyleRunStats(FindAnyObjectByType<PlayerController>());
             StyleControlsHint();
+            RefreshDynamicPrompts();
             SetVisible(true);
         }
 
         private void RefreshActiveFonts()
         {
-            Font activeFont = Serif;
-            if (activeFont == null)
+            Font displayFont = Serif;
+            Font numericFont = NumericFont;
+            if (displayFont == null)
                 return;
 
             if (_health == null)
                 _health = FindAnyObjectByType<HealthBarView>();
             if (_health != null && _health.Value != null)
-                _health.Value.font = activeFont;
+                _health.Value.font = numericFont;
 
             foreach (WeaponSlotView slot in FindObjectsByType<WeaponSlotView>())
             {
                 foreach (Text label in slot.GetComponentsInChildren<Text>(true))
-                    label.font = activeFont;
+                {
+                    if (label == null)
+                        continue;
+                    bool isMono = label.gameObject.name == "Slot Number" ||
+                                  label.gameObject.name == "Ammo" ||
+                                  label.gameObject.name == "VariantBadgeText";
+                    label.font = isMono ? numericFont : displayFont;
+                }
             }
 
             var gold = FindAnyObjectByType<GoldHud>();
             if (gold != null && gold.Amount != null)
-                gold.Amount.font = activeFont;
+                gold.Amount.font = numericFont;
 
             if (_flaskHud == null)
                 _flaskHud = FindAnyObjectByType<PlayerFlaskHud>(FindObjectsInactive.Include);
             if (_flaskHud != null)
-                _flaskHud.ApplyStyle(activeFont, ResolveMonoFont(activeFont));
+                _flaskHud.ApplyStyle(displayFont, numericFont);
 
             for (int i = 0; i < _runStatLevels.Length; i++)
             {
                 if (_runStatLevels[i] != null)
-                    _runStatLevels[i].font = activeFont;
+                    _runStatLevels[i].font = numericFont;
             }
 
             GameObject runStatsRoot = GameObject.Find("Run stats");
@@ -218,17 +272,12 @@ namespace DeadCells.HUD
                 foreach (Text label in runStatsRoot.GetComponentsInChildren<Text>(true))
                 {
                     if (label != null && label.gameObject.name == "StatName")
-                        label.font = activeFont;
+                        label.font = displayFont;
                 }
             }
 
-            GameObject controlsHint = GameObject.Find("ControlsHintBadge");
-            if (controlsHint != null)
-            {
-                var hintText = controlsHint.GetComponentInChildren<Text>(true);
-                if (hintText != null)
-                    hintText.font = activeFont;
-            }
+            if (_controlsHintText != null)
+                _controlsHintText.font = displayFont;
         }
 
         private void OnDestroy()
@@ -237,21 +286,119 @@ namespace DeadCells.HUD
                 s_instance = null;
             if (_runStats != null)
                 _runStats.Changed -= RenderRunStats;
+            UnsubscribeDeviceChanges();
         }
 
         private void Update()
         {
-            if (_fill == null || _fillImage == null)
-                return;
-
-            // Under a third of health the bar pulses, slowly at first and quicker the lower it gets.
-            float fraction = _fill.anchorMax.x;
-            float danger = fraction < LowHealth ? 1f - fraction / LowHealth : 0f;
-            float pulse = danger > 0f ? 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (4f + danger * 6f)) : 0f;
-            _fillImage.color = Color.Lerp(Crimson, CrimsonBright, pulse * danger);
+            UpdateLowHealthRimPulse();
+            UpdateStatPopAnimations(Time.unscaledDeltaTime);
         }
 
-        // ---------- Health ----------
+        private void SubscribeDeviceChanges()
+        {
+            if (_deviceSubscribed)
+                return;
+            InputPromptGlyphProvider.DeviceChanged += OnInputDeviceChanged;
+            _deviceSubscribed = true;
+        }
+
+        private void UnsubscribeDeviceChanges()
+        {
+            if (!_deviceSubscribed)
+                return;
+            InputPromptGlyphProvider.DeviceChanged -= OnInputDeviceChanged;
+            _deviceSubscribed = false;
+        }
+
+        private void OnInputDeviceChanged(bool _) => RefreshDynamicPrompts();
+
+        private void RefreshDynamicPrompts()
+        {
+            if (_swordSlot != null)
+                _swordSlot.SetKeycap(InputPromptGlyphProvider.GetKeyLabel(PromptAction.Weapon1));
+            if (_bowSlot != null)
+                _bowSlot.SetKeycap(InputPromptGlyphProvider.GetKeyLabel(PromptAction.Weapon2));
+
+            if (_controlsHintText != null)
+            {
+                string pause = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Pause);
+                string weapons = InputPromptGlyphProvider.IsGamepadActive ? "[D-Pad]" : "[1/2]";
+                string roll = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Roll);
+                string flask = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Flask);
+                string interact = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Interact);
+                string map = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Map);
+                _controlsHintText.text =
+                    $"{pause} Dừng · {weapons} Vũ khí · {roll} Lăn · {flask} Máu · {interact} Dùng · {map} Bản đồ";
+            }
+        }
+
+        private void EnforceUnifiedCanvasScaler(GoldHud gold, WeaponSlotView[] slots)
+        {
+            Canvas canvas = null;
+            if (_health != null)
+                canvas = _health.GetComponentInParent<Canvas>(true);
+            if (canvas == null && _flaskHud != null)
+                canvas = _flaskHud.GetComponentInParent<Canvas>(true);
+            if (canvas == null && gold != null)
+                canvas = gold.GetComponentInParent<Canvas>(true);
+            if (canvas == null && slots != null && slots.Length > 0 && slots[0] != null)
+                canvas = slots[0].GetComponentInParent<Canvas>(true);
+
+            if (canvas == null)
+                return;
+
+            _rootCanvas = canvas.rootCanvas != null ? canvas.rootCanvas : canvas;
+            CanvasScaler scaler = _rootCanvas.GetComponent<CanvasScaler>() ?? _rootCanvas.gameObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(ReferenceWidth, ReferenceHeight);
+            scaler.matchWidthOrHeight = 0.5f;
+        }
+
+        private void UpdateLowHealthRimPulse()
+        {
+            if (_fill == null)
+                return;
+
+            // Keep crimson fill dark so #E2D4B8 HP text contrast stays >= 7.5:1 even under low-HP alert.
+            if (_fillImage != null)
+                _fillImage.color = Crimson;
+
+            if (_healthRimGlow == null)
+                return;
+
+            float fraction = _fill.anchorMax.x;
+            float danger = fraction < LowHealthThreshold ? 1f - fraction / LowHealthThreshold : 0f;
+            if (danger <= 0f)
+            {
+                _healthRimGlow.color = Gold;
+                return;
+            }
+
+            // Smooth sine rim glow strictly <= 2.0 Hz (< 2.2 Hz WCAG 2.3.1 safe ceiling).
+            float hz = Mathf.Lerp(1.1f, LowHealthMaxPulseHz, danger);
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (2f * Mathf.PI * hz));
+            _healthRimGlow.color = Color.Lerp(Gold, CrimsonBright, pulse * Mathf.Lerp(0.45f, 1f, danger));
+        }
+
+        private void UpdateStatPopAnimations(float unscaledDeltaTime)
+        {
+            for (int i = 0; i < _statPopRemaining.Length; i++)
+            {
+                if (_statPopRemaining[i] <= 0f || _runStatLevels[i] == null)
+                    continue;
+
+                _statPopRemaining[i] = Mathf.Max(0f, _statPopRemaining[i] - Mathf.Max(0f, unscaledDeltaTime));
+                float t = 1f - (_statPopRemaining[i] / StatPopDuration);
+                float scale = 1f + (StatPopPeakScale - 1f) * Mathf.Sin(t * Mathf.PI);
+                _runStatLevels[i].transform.localScale = new Vector3(scale, scale, 1f);
+
+                if (_statPopRemaining[i] <= 0f)
+                    _runStatLevels[i].transform.localScale = Vector3.one;
+            }
+        }
+
+        // ---------- Health (360x34 @ (36, 36)) ----------
 
         private void StyleHealth()
         {
@@ -259,104 +406,433 @@ namespace DeadCells.HUD
             if (root == null)
                 return;
 
-            Tint(root, "Frame", Gold);
-            Tint(root, "Track", Obsidian);
-            Tint(root, "Highlight", new Color(1f, 0.45f, 0.4f, 0.28f));
+            if (root is RectTransform barRect && _rootCanvas != null)
+            {
+                barRect.anchorMin = Vector2.zero;
+                barRect.anchorMax = Vector2.zero;
+                barRect.pivot = Vector2.zero;
+                barRect.anchoredPosition = new Vector2(36f, 36f);
+                barRect.sizeDelta = new Vector2(360f, 34f);
+            }
+
+            Transform frameTransform = FindDeep(root, "Frame");
+            if (frameTransform != null && frameTransform.TryGetComponent(out Image frameImage))
+            {
+                if (frameTransform is RectTransform frameRect)
+                {
+                    frameRect.anchorMin = Vector2.zero;
+                    frameRect.anchorMax = Vector2.one;
+                    frameRect.offsetMin = Vector2.zero;
+                    frameRect.offsetMax = Vector2.zero;
+                }
+                frameImage.color = Obsidian;
+                frameImage.raycastTarget = false;
+            }
+
+            Transform trackTransform = FindDeep(root, "Track");
+            if (trackTransform != null)
+            {
+                if (trackTransform is RectTransform trackRect)
+                {
+                    trackRect.anchorMin = Vector2.zero;
+                    trackRect.anchorMax = Vector2.one;
+                    trackRect.offsetMin = new Vector2(5f, 5f);
+                    trackRect.offsetMax = new Vector2(-5f, -5f);
+                }
+                if (trackTransform.TryGetComponent(out Graphic trackGraphic))
+                {
+                    trackGraphic.color = Obsidian;
+                    trackGraphic.raycastTarget = false;
+                }
+            }
+
+            // Remove washed-out top-20% salmon highlight strip for razor-sharp crimson contrast.
+            Transform highlight = FindDeep(root, "Highlight");
+            if (highlight != null && highlight.TryGetComponent(out Graphic highlightGraphic))
+            {
+                highlightGraphic.color = Color.clear;
+                highlightGraphic.enabled = false;
+            }
+
             _fill = _health.Fill;
             if (_fill != null && _fill.TryGetComponent(out _fillImage))
+            {
                 _fillImage.color = Crimson;
+                _fillImage.raycastTarget = false;
+            }
 
             if (_health.TrailFill != null && _health.TrailFill.TryGetComponent(out Image trailImage))
-                trailImage.color = Ember;
-
-            StyleText(_health.Value, Bone);
-            RectTransform bar = (RectTransform)root;
-            AddDiamond(bar, new Vector2(0f, 0.5f), 14f);
-            AddDiamond(bar, new Vector2(1f, 0.5f), 14f);
-        }
-
-        // ---------- Weapon slots ----------
-
-        private static void StyleSlot(WeaponSlotView slot)
-        {
-            AlignEquipmentSlot(slot);
-            slot.ApplyPalette(new Color32(40, 34, 40, 255), new Color32(120, 100, 62, 255), BrightGold);
-            Transform root = FindRoot(slot.transform, "Background");
-            if (root != null)
-                Tint(root, "Background", Obsidian);
-            foreach (Text label in slot.GetComponentsInChildren<Text>(true))
-                StyleText(label, BrightGold);
-            if (slot.transform is RectTransform rect)
             {
-                AddDiamond(rect, new Vector2(0f, 1f), 11f);
-                AddDiamond(rect, new Vector2(1f, 0f), 11f);
+                trailImage.color = Ember;
+                trailImage.raycastTarget = false;
+                _health.EnsureTrailSpark();
+            }
+
+            // Crisp 9-slice Gothic frame overlay driven by low-HP rim pulse.
+            if (root is RectTransform bar)
+            {
+                _healthRimGlow = EnsureNineSliceFrameOverlay(bar, "GothicFrame", Gold, 3.2f);
+                if (_health.Value != null)
+                    _health.Value.transform.SetAsLastSibling();
+
+                // Two non-rotated 3x16 vertical Gothic end-cap finials (zero 45-degree rotated diamonds).
+                if (CountNamedDescendants(bar, "Ornament") == 0)
+                {
+                    AddVerticalEndCap(bar, new Vector2(0f, 0.5f), new Vector2(6f, 0f));
+                    AddVerticalEndCap(bar, new Vector2(1f, 0.5f), new Vector2(-6f, 0f));
+                }
+            }
+
+            if (_health.Value != null)
+            {
+                StyleText(_health.Value, Bone, NumericFont, 22);
+                _health.Value.alignment = TextAnchor.MiddleCenter;
+                _health.Value.horizontalOverflow = HorizontalWrapMode.Overflow;
+                _health.Value.verticalOverflow = VerticalWrapMode.Overflow;
             }
         }
 
-        private static void AlignEquipmentSlot(WeaponSlotView slot)
+        // ---------- Weapon slots (2 x 174x88, 12px gap = 360px @ (36, 80)) ----------
+
+        private void StyleSlot(WeaponSlotView slot)
         {
-            if (slot == null || slot.transform.parent == null || slot.transform.parent.name != "Equipment")
-                return;
-
-            var equipment = slot.transform.parent as RectTransform;
-            if (equipment != null)
-                equipment.sizeDelta = new Vector2(250f, equipment.sizeDelta.y);
-
-            var slotRect = slot.transform as RectTransform;
-            if (slotRect == null)
+            if (slot == null)
                 return;
 
             bool isBow = slot.transform.name == "Bow";
-            slotRect.sizeDelta = new Vector2(122f, slotRect.sizeDelta.y);
-            slotRect.anchoredPosition = new Vector2(isBow ? 128f : 0f, slotRect.anchoredPosition.y);
+            if (isBow)
+                _bowSlot = slot;
+            else
+                _swordSlot = slot;
+
+            if (slot.transform.parent != null && slot.transform.parent.name == "Equipment" &&
+                slot.transform.parent is RectTransform equipmentRect)
+            {
+                equipmentRect.anchorMin = Vector2.zero;
+                equipmentRect.anchorMax = Vector2.zero;
+                equipmentRect.pivot = Vector2.zero;
+                equipmentRect.anchoredPosition = new Vector2(36f, 80f);
+                equipmentRect.sizeDelta = new Vector2(360f, 88f);
+            }
+
+            if (slot.transform is RectTransform slotRect)
+            {
+                slotRect.anchorMin = Vector2.zero;
+                slotRect.anchorMax = Vector2.zero;
+                slotRect.pivot = Vector2.zero;
+                slotRect.sizeDelta = new Vector2(174f, 88f);
+                slotRect.anchoredPosition = new Vector2(isBow ? 186f : 0f, 0f);
+            }
 
             Transform background = slot.transform.Find("Background");
             if (background is RectTransform backgroundRect)
             {
                 backgroundRect.anchorMin = Vector2.zero;
                 backgroundRect.anchorMax = Vector2.one;
-                backgroundRect.offsetMin = new Vector2(3f, 3f);
-                backgroundRect.offsetMax = new Vector2(-3f, -3f);
+                backgroundRect.offsetMin = new Vector2(5f, 5f);
+                backgroundRect.offsetMax = new Vector2(-5f, -5f);
+                if (background.TryGetComponent(out Graphic bgGraphic))
+                {
+                    bgGraphic.color = Obsidian;
+                    bgGraphic.raycastTarget = false;
+                }
             }
 
-            Transform icon = slot.transform.Find("Icon");
-            if (icon is RectTransform iconRect)
-                iconRect.anchoredPosition = new Vector2(44f, iconRect.anchoredPosition.y);
-            Transform ammo = slot.transform.Find("Ammo");
-            if (isBow && ammo is RectTransform ammoRect)
-                ammoRect.anchoredPosition = new Vector2(82f, ammoRect.anchoredPosition.y);
+            Image nineSliceRim = slot.transform is RectTransform frameHost
+                ? EnsureNineSliceFrameOverlay(frameHost, "GothicFrame", Gold, 3.2f)
+                : null;
 
-            if (slot.transform.Find("WeaponName") != null)
+            // Centered 48x48 weapon icon.
+            Transform iconTransform = slot.transform.Find("Icon");
+            if (iconTransform is RectTransform iconRect)
+            {
+                iconRect.anchorMin = new Vector2(0.5f, 0.5f);
+                iconRect.anchorMax = new Vector2(0.5f, 0.5f);
+                iconRect.pivot = new Vector2(0.5f, 0.5f);
+                iconRect.anchoredPosition = new Vector2(0f, 10f);
+                iconRect.sizeDelta = new Vector2(48f, 48f);
+                if (iconTransform.TryGetComponent(out Image iconImg))
+                {
+                    iconImg.preserveAspect = true;
+                    iconImg.raycastTarget = false;
+                }
+            }
+
+            // Top-left 26x26 [1]/[2] keycap plate.
+            Text keycapText = StyleWeaponKeycap(slot.transform, isBow);
+
+            // Bottom localized 18pt Vietnamese weapon name.
+            Text weaponNameText = EnsureWeaponNameLabel(slot.transform, isBow);
+
+            // Top-right explicit text variant badge ([NẶNG] / [NHANH]).
+            EnsureVariantBadge(slot.transform, out Image badgePlate, out Text badgeText);
+
+            slot.ConfigureChrome(nineSliceRim, weaponNameText, badgeText, badgePlate, keycapText);
+            slot.ApplyPalette(EmptyIronRim, Gold, BrightGold);
+            slot.SetWeaponDetails(isBow ? "Cung" : "Kiếm", string.Empty, BrightGold);
+        }
+
+        private Text StyleWeaponKeycap(Transform slotTransform, bool isBow)
+        {
+            Transform keyTransform = slotTransform.Find("Slot Number");
+            if (keyTransform == null)
+                return null;
+
+            Transform existingPlate = slotTransform.Find("KeycapPlate");
+            RectTransform plateRect;
+            if (existingPlate != null)
+            {
+                plateRect = (RectTransform)existingPlate;
+            }
+            else
+            {
+                var plateGo = new GameObject("KeycapPlate", typeof(RectTransform), typeof(Image));
+                plateGo.transform.SetParent(slotTransform, false);
+                plateRect = (RectTransform)plateGo.transform;
+                var rimImg = plateGo.GetComponent<Image>();
+                rimImg.color = Gold;
+                rimImg.raycastTarget = false;
+
+                var innerGo = new GameObject("Inner", typeof(RectTransform), typeof(Image));
+                innerGo.transform.SetParent(plateGo.transform, false);
+                var innerRect = (RectTransform)innerGo.transform;
+                innerRect.anchorMin = Vector2.zero;
+                innerRect.anchorMax = Vector2.one;
+                innerRect.offsetMin = new Vector2(2f, 2f);
+                innerRect.offsetMax = new Vector2(-2f, -2f);
+                var innerImg = innerGo.GetComponent<Image>();
+                innerImg.color = GothicUiChrome.Iron;
+                innerImg.raycastTarget = false;
+            }
+
+            plateRect.anchorMin = new Vector2(0f, 1f);
+            plateRect.anchorMax = new Vector2(0f, 1f);
+            plateRect.pivot = new Vector2(0f, 1f);
+            plateRect.anchoredPosition = new Vector2(8f, -8f);
+            plateRect.sizeDelta = new Vector2(26f, 26f);
+
+            if (keyTransform is RectTransform keyRect)
+            {
+                keyRect.anchorMin = new Vector2(0f, 1f);
+                keyRect.anchorMax = new Vector2(0f, 1f);
+                keyRect.pivot = new Vector2(0f, 1f);
+                keyRect.anchoredPosition = new Vector2(8f, -8f);
+                keyRect.sizeDelta = new Vector2(26f, 26f);
+            }
+
+            Text keyText = keyTransform.GetComponent<Text>();
+            if (keyText != null)
+            {
+                StyleText(keyText, BrightGold, NumericFont, 16);
+                keyText.alignment = TextAnchor.MiddleCenter;
+                keyText.resizeTextForBestFit = true;
+                keyText.resizeTextMinSize = 11;
+                keyText.resizeTextMaxSize = 16;
+                keyText.text = InputPromptGlyphProvider.GetKeyLabel(isBow ? PromptAction.Weapon2 : PromptAction.Weapon1);
+                keyText.transform.SetSiblingIndex(plateRect.GetSiblingIndex() + 1);
+            }
+
+            return keyText;
+        }
+
+        private Text EnsureWeaponNameLabel(Transform slotTransform, bool isBow)
+        {
+            Transform existing = slotTransform.Find("WeaponName");
+            GameObject labelGo = existing != null
+                ? existing.gameObject
+                : new GameObject("WeaponName", typeof(RectTransform), typeof(Text));
+            if (existing == null)
+                labelGo.transform.SetParent(slotTransform, false);
+
+            var labelRect = (RectTransform)labelGo.transform;
+            if (isBow)
+            {
+                labelRect.anchorMin = Vector2.zero;
+                labelRect.anchorMax = Vector2.zero;
+                labelRect.pivot = Vector2.zero;
+                labelRect.anchoredPosition = new Vector2(10f, 6f);
+                labelRect.sizeDelta = new Vector2(98f, 24f);
+            }
+            else
+            {
+                labelRect.anchorMin = new Vector2(0f, 0f);
+                labelRect.anchorMax = new Vector2(1f, 0f);
+                labelRect.pivot = new Vector2(0.5f, 0f);
+                labelRect.anchoredPosition = new Vector2(0f, 6f);
+                labelRect.sizeDelta = new Vector2(-16f, 24f);
+            }
+
+            var label = labelGo.GetComponent<Text>();
+            StyleText(label, Bone, Serif, 18);
+            label.alignment = isBow ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 15;
+            label.resizeTextMaxSize = 18;
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+            if (string.IsNullOrEmpty(label.text))
+                label.text = isBow ? "Cung" : "Kiếm";
+            return label;
+        }
+
+        private void EnsureVariantBadge(Transform slotTransform, out Image badgePlate, out Text badgeText)
+        {
+            Transform existing = slotTransform.Find("VariantBadge");
+            GameObject plateGo;
+            if (existing != null)
+            {
+                plateGo = existing.gameObject;
+                badgePlate = plateGo.GetComponent<Image>() ?? plateGo.AddComponent<Image>();
+            }
+            else
+            {
+                plateGo = new GameObject("VariantBadge", typeof(RectTransform), typeof(Image), typeof(Outline));
+                plateGo.transform.SetParent(slotTransform, false);
+                badgePlate = plateGo.GetComponent<Image>();
+                var outline = plateGo.GetComponent<Outline>();
+                outline.effectColor = new Color(Gold.r, Gold.g, Gold.b, 0.72f);
+                outline.effectDistance = new Vector2(1f, -1f);
+            }
+
+            var plateRect = (RectTransform)plateGo.transform;
+            plateRect.anchorMin = new Vector2(1f, 1f);
+            plateRect.anchorMax = new Vector2(1f, 1f);
+            plateRect.pivot = new Vector2(1f, 1f);
+            plateRect.anchoredPosition = new Vector2(-8f, -8f);
+            plateRect.sizeDelta = new Vector2(58f, 20f);
+            badgePlate.color = new Color32(18, 14, 24, 235);
+            badgePlate.raycastTarget = false;
+
+            Transform textTransform = plateGo.transform.Find("VariantBadgeText");
+            GameObject textGo = textTransform != null
+                ? textTransform.gameObject
+                : new GameObject("VariantBadgeText", typeof(RectTransform), typeof(Text));
+            if (textTransform == null)
+                textGo.transform.SetParent(plateGo.transform, false);
+
+            var textRect = (RectTransform)textGo.transform;
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(2f, 0f);
+            textRect.offsetMax = new Vector2(-2f, 0f);
+
+            badgeText = textGo.GetComponent<Text>();
+            StyleText(badgeText, BrightGold, NumericFont, 13);
+            badgeText.alignment = TextAnchor.MiddleCenter;
+            badgeText.resizeTextForBestFit = true;
+            badgeText.resizeTextMinSize = 11;
+            badgeText.resizeTextMaxSize = 13;
+            plateGo.SetActive(false);
+        }
+
+        private void StyleBowAmmo(BowAmmoView ammo)
+        {
+            if (ammo == null)
                 return;
 
-            var labelGo = new GameObject("WeaponName", typeof(RectTransform), typeof(Text));
-            labelGo.transform.SetParent(slot.transform, false);
-            var labelRect = (RectTransform)labelGo.transform;
-            labelRect.anchorMin = new Vector2(1f, 1f);
-            labelRect.anchorMax = new Vector2(1f, 1f);
-            labelRect.pivot = new Vector2(1f, 1f);
-            labelRect.anchoredPosition = new Vector2(-2f, -5f);
-            labelRect.sizeDelta = new Vector2(42f, 14f);
-            var label = labelGo.GetComponent<Text>();
-            label.font = Serif;
-            label.fontSize = 10;
-            label.fontStyle = FontStyle.Bold;
-            label.alignment = TextAnchor.MiddleRight;
-            label.color = Bone;
-            label.text = isBow ? "CUNG" : "KIẾM";
-            label.raycastTarget = false;
+            ammo.ApplyPalette(Blood, BoneBright);
+            if (ammo.Label == null)
+                return;
+
+            Transform ammoParent = ammo.Label.transform.parent;
+            if (ammo.Label.transform is RectTransform ammoRect)
+            {
+                ammoRect.anchorMin = new Vector2(1f, 0f);
+                ammoRect.anchorMax = new Vector2(1f, 0f);
+                ammoRect.pivot = new Vector2(1f, 0f);
+                ammoRect.anchoredPosition = new Vector2(-8f, 6f);
+                ammoRect.sizeDelta = new Vector2(58f, 26f);
+            }
+
+            Image pillBg = null;
+            if (ammoParent != null)
+            {
+                Transform existingPill = ammoParent.Find("AmmoPill");
+                GameObject pillGo = existingPill != null
+                    ? existingPill.gameObject
+                    : new GameObject("AmmoPill", typeof(RectTransform), typeof(Image), typeof(Outline));
+                if (existingPill == null)
+                    pillGo.transform.SetParent(ammoParent, false);
+
+                var pillRect = (RectTransform)pillGo.transform;
+                pillRect.anchorMin = new Vector2(1f, 0f);
+                pillRect.anchorMax = new Vector2(1f, 0f);
+                pillRect.pivot = new Vector2(1f, 0f);
+                pillRect.anchoredPosition = new Vector2(-8f, 6f);
+                pillRect.sizeDelta = new Vector2(58f, 26f);
+
+                pillBg = pillGo.GetComponent<Image>();
+                pillBg.color = new Color32(16, 13, 20, 232);
+                pillBg.raycastTarget = false;
+                var outline = pillGo.GetComponent<Outline>();
+                outline.effectColor = new Color(Gold.r, Gold.g, Gold.b, 0.7f);
+                outline.effectDistance = new Vector2(1f, -1f);
+
+                pillGo.transform.SetSiblingIndex(ammo.Label.transform.GetSiblingIndex());
+            }
+
+            StyleText(ammo.Label, BoneBright, NumericFont, 20);
+            ammo.Label.alignment = TextAnchor.MiddleCenter;
+            ammo.Label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            ammo.Label.verticalOverflow = VerticalWrapMode.Overflow;
+            ammo.ConfigureChrome(pillBg);
         }
 
-        // ---------- Gold ----------
+        // ---------- Gold Pill (176x48 @ (-36, -36)) ----------
 
-        private static void StyleGold(Text amount)
+        private void StyleGold(GoldHud gold)
         {
-            StyleText(amount, BrightGold);
-            if (amount.transform is RectTransform rect)
-                AddDiamond(rect, new Vector2(0f, 0.5f), 14f, new Vector2(-12f, 0f));
+            Text amount = gold.Amount;
+            StyleText(amount, BrightGold, NumericFont, 24);
+            amount.alignment = TextAnchor.MiddleRight;
+            amount.horizontalOverflow = HorizontalWrapMode.Overflow;
+            amount.verticalOverflow = VerticalWrapMode.Overflow;
+
+            Transform pillTransform = gold.transform;
+            if (pillTransform != null && pillTransform.GetComponent<Canvas>() == null &&
+                pillTransform is RectTransform pillRect && pillTransform != amount.transform)
+            {
+                pillRect.anchorMin = Vector2.one;
+                pillRect.anchorMax = Vector2.one;
+                pillRect.pivot = Vector2.one;
+                pillRect.anchoredPosition = new Vector2(-36f, -36f);
+                pillRect.sizeDelta = new Vector2(176f, 48f);
+
+                Image pillBg = pillTransform.GetComponent<Image>() ?? pillTransform.gameObject.AddComponent<Image>();
+                pillBg.color = Obsidian;
+                pillBg.raycastTarget = false;
+
+                EnsureNineSliceFrameOverlay(pillRect, "GothicFrame", Gold, 3.0f);
+
+                Transform iconTransform = pillTransform.Find("Gold icon");
+                if (iconTransform is RectTransform iconRect)
+                {
+                    iconRect.anchorMin = new Vector2(0f, 0.5f);
+                    iconRect.anchorMax = new Vector2(0f, 0.5f);
+                    iconRect.pivot = new Vector2(0f, 0.5f);
+                    iconRect.anchoredPosition = new Vector2(14f, 0f);
+                    iconRect.sizeDelta = new Vector2(28f, 28f);
+                    if (iconTransform.TryGetComponent(out Image iconImg))
+                    {
+                        iconImg.preserveAspect = true;
+                        iconImg.raycastTarget = false;
+                    }
+                }
+
+                if (amount.transform is RectTransform amountRect)
+                {
+                    amountRect.anchorMin = Vector2.zero;
+                    amountRect.anchorMax = Vector2.one;
+                    amountRect.pivot = new Vector2(0.5f, 0.5f);
+                    amountRect.offsetMin = new Vector2(48f, 0f);
+                    amountRect.offsetMax = new Vector2(-14f, 0f);
+                }
+            }
         }
 
-        private static void StyleFlaskHud(PlayerFlaskHud flaskHud)
+        // ---------- Flask Strip (@ (36, 178)) ----------
+
+        private void StyleFlaskHud(PlayerFlaskHud flaskHud)
         {
             if (flaskHud.BoundInventory == null)
             {
@@ -365,29 +841,35 @@ namespace DeadCells.HUD
                     flaskHud.Bind(player.Flasks);
             }
 
-            Font monoFont = ResolveMonoFont(Serif);
+            if (flaskHud.transform is RectTransform flaskRect && _rootCanvas != null)
+            {
+                flaskRect.anchorMin = Vector2.zero;
+                flaskRect.anchorMax = Vector2.zero;
+                flaskRect.pivot = Vector2.zero;
+                flaskRect.anchoredPosition = new Vector2(36f, 178f);
+            }
+
+            Font monoFont = NumericFont;
             flaskHud.ApplyStyle(Serif, monoFont);
+            if (flaskHud.transform.Find("FlaskBackdrop") != null)
+                flaskHud.StyleChrome();
+
             if (flaskHud.CountText != null)
             {
-                StyleText(flaskHud.CountText, Bone);
+                StyleText(flaskHud.CountText, Bone, monoFont, 20);
                 flaskHud.CountText.font = monoFont;
             }
             if (flaskHud.KeycapText != null)
             {
-                StyleText(flaskHud.KeycapText, BrightGold);
+                StyleText(flaskHud.KeycapText, BrightGold, monoFont, 18);
                 flaskHud.KeycapText.font = monoFont;
             }
             if (flaskHud.FeedbackText != null)
-                StyleText(flaskHud.FeedbackText, Ember);
+                StyleText(flaskHud.FeedbackText, GothicUiChrome.Ember, Serif, 18);
         }
 
-        private static Font ResolveMonoFont(Font fallback)
-        {
-            Font catalogMono = HudFontCatalog.LoadMonoFont();
-            return catalogMono != null ? catalogMono : fallback;
-        }
+        // ---------- Stat Cards (324x66 @ (-36, 36) — 3 x 102x66, 9px gap, 0px overhang with Minimap) ----------
 
-        // Makes the three run bonuses legible as stat levels and aligns their shared edge with the minimap.
         private void StyleRunStats(PlayerController player)
         {
             if (_runStats != null)
@@ -397,14 +879,17 @@ namespace DeadCells.HUD
             if (root == null || !root.TryGetComponent(out RectTransform rootRect))
                 return;
 
-            rootRect.sizeDelta = new Vector2(228f, 48f);
-            rootRect.anchoredPosition = new Vector2(-28f, 20f);
+            rootRect.anchorMin = new Vector2(1f, 0f);
+            rootRect.anchorMax = new Vector2(1f, 0f);
+            rootRect.pivot = new Vector2(1f, 0f);
+            rootRect.anchoredPosition = new Vector2(-36f, 36f);
+            rootRect.sizeDelta = new Vector2(324f, 66f);
 
             var entries = new[]
             {
-                ("Brutality counter", "BRUTALITY", new Color32(210, 70, 76, 255)),
-                ("Tactics counter", "TACTICS", new Color32(164, 112, 218, 255)),
-                ("Survival counter", "SURVIVAL", new Color32(76, 164, 112, 255)),
+                ("Brutality counter", "SỨC", GothicUiChrome.Brutality),
+                ("Tactics counter", "MƯU", GothicUiChrome.Tactics),
+                ("Survival counter", "BỀN", GothicUiChrome.Survival),
             };
 
             for (int i = 0; i < entries.Length; i++)
@@ -414,41 +899,73 @@ namespace DeadCells.HUD
                 if (counter == null || !counter.TryGetComponent(out RectTransform counterRect))
                     continue;
 
-                counterRect.sizeDelta = new Vector2(72f, 42f);
-                counterRect.anchoredPosition = new Vector2((i - 1) * 78f, 0f);
+                counterRect.anchorMin = new Vector2(0.5f, 0.5f);
+                counterRect.anchorMax = new Vector2(0.5f, 0.5f);
+                counterRect.pivot = new Vector2(0.5f, 0.5f);
+                counterRect.sizeDelta = new Vector2(102f, 66f);
+                counterRect.anchoredPosition = new Vector2((i - 1) * 111f, 0f);
 
-                var card = counter.GetComponent<Image>();
-                if (card != null)
+                if (counter.TryGetComponent(out Outline legacyOutline))
+                    legacyOutline.enabled = false;
+
+                Image cardBg = counter.GetComponent<Image>();
+                if (cardBg != null)
                 {
-                    card.color = Gold;
-                    card.raycastTarget = false;
+                    cardBg.color = Obsidian;
+                    cardBg.raycastTarget = false;
                 }
 
-                var outline = counter.GetComponent<Outline>() ?? counter.gameObject.AddComponent<Outline>();
-                outline.effectColor = new Color(Gold.r, Gold.g, Gold.b, 0.72f);
-                outline.effectDistance = new Vector2(1f, -1f);
+                Transform oldInner = counter.Find("StatInner");
+                if (oldInner != null)
+                    oldInner.gameObject.SetActive(false);
 
-                if (counter.Find("StatInner") == null)
+                EnsureNineSliceFrameOverlay(counterRect, "GothicFrame", Gold, 3.2f);
+
+                // 3px inner top accent bar inset 6px inside gold rim so it NEVER clips the border.
+                Transform existingAccent = counter.Find("StatAccent");
+                GameObject accentGo = existingAccent != null
+                    ? existingAccent.gameObject
+                    : new GameObject("StatAccent", typeof(RectTransform), typeof(Image));
+                if (existingAccent == null)
+                    accentGo.transform.SetParent(counter, false);
+                var accentRect = (RectTransform)accentGo.transform;
+                accentRect.anchorMin = new Vector2(0f, 1f);
+                accentRect.anchorMax = new Vector2(1f, 1f);
+                accentRect.pivot = new Vector2(0.5f, 1f);
+                accentRect.anchoredPosition = new Vector2(0f, -6f);
+                accentRect.sizeDelta = new Vector2(-12f, 3f);
+                var accentImg = accentGo.GetComponent<Image>();
+                if (accentImg != null)
                 {
-                    var innerGo = new GameObject("StatInner", typeof(RectTransform), typeof(Image));
-                    innerGo.transform.SetParent(counter, false);
-                    innerGo.transform.SetAsFirstSibling();
-                    var innerRect = (RectTransform)innerGo.transform;
-                    innerRect.anchorMin = Vector2.zero;
-                    innerRect.anchorMax = Vector2.one;
-                    innerRect.offsetMin = new Vector2(3f, 3f);
-                    innerRect.offsetMax = new Vector2(-3f, -3f);
-                    var innerImage = innerGo.GetComponent<Image>();
-                    innerImage.color = Obsidian;
-                    innerImage.raycastTarget = false;
+                    accentImg.color = entry.Item3;
+                    accentImg.raycastTarget = false;
                 }
 
-                if (counterRect.Find("StatInner") != null && counterRect.Find("Ornament") == null)
+                // 18pt Vietnamese label ("SỨC", "MƯU", "BỀN") — ZERO 8-10pt English micro-text.
+                Transform existingLabel = counter.Find("StatName");
+                GameObject labelGo = existingLabel != null
+                    ? existingLabel.gameObject
+                    : new GameObject("StatName", typeof(RectTransform), typeof(Text));
+                if (existingLabel == null)
+                    labelGo.transform.SetParent(counter, false);
+                var labelRect = (RectTransform)labelGo.transform;
+                labelRect.anchorMin = new Vector2(0f, 1f);
+                labelRect.anchorMax = new Vector2(1f, 1f);
+                labelRect.pivot = new Vector2(0.5f, 1f);
+                labelRect.anchoredPosition = new Vector2(0f, -11f);
+                labelRect.sizeDelta = new Vector2(-12f, 22f);
+                var label = labelGo.GetComponent<Text>();
+                if (label != null)
                 {
-                    AddDiamond(counterRect, new Vector2(0f, 1f), 7f);
-                    AddDiamond(counterRect, new Vector2(1f, 0f), 7f);
+                    StyleText(label, entry.Item3, Serif, 18);
+                    label.resizeTextForBestFit = false;
+                    label.alignment = TextAnchor.MiddleCenter;
+                    label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    label.verticalOverflow = VerticalWrapMode.Overflow;
+                    label.text = entry.Item2;
                 }
 
+                // 26pt JetBrains Mono numeral with 333ms scale-pop on increment.
                 Text level = null;
                 foreach (Text candidate in counter.GetComponentsInChildren<Text>(true))
                 {
@@ -461,61 +978,19 @@ namespace DeadCells.HUD
                 if (level != null)
                 {
                     _runStatLevels[i] = level;
-                    StyleText(level, Bone);
-                    level.fontSize = 16;
+                    StyleText(level, BoneBright, NumericFont, 26);
+                    level.resizeTextForBestFit = false;
                     level.alignment = TextAnchor.MiddleCenter;
+                    level.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    level.verticalOverflow = VerticalWrapMode.Overflow;
                     if (level.transform is RectTransform levelRect)
                     {
-                        levelRect.anchorMin = levelRect.anchorMax = levelRect.pivot = new Vector2(0.5f, 0.5f);
-                        levelRect.anchoredPosition = new Vector2(0f, -8f);
-                        levelRect.sizeDelta = new Vector2(68f, 22f);
+                        levelRect.anchorMin = new Vector2(0.5f, 0f);
+                        levelRect.anchorMax = new Vector2(0.5f, 0f);
+                        levelRect.pivot = new Vector2(0.5f, 0.5f);
+                        levelRect.anchoredPosition = new Vector2(0f, 20f);
+                        levelRect.sizeDelta = new Vector2(88f, 30f);
                     }
-                }
-
-                Transform existingLabel = counter.Find("StatName");
-                GameObject labelGo = existingLabel != null
-                    ? existingLabel.gameObject
-                    : new GameObject("StatName", typeof(RectTransform), typeof(Text));
-                if (existingLabel == null)
-                    labelGo.transform.SetParent(counter, false);
-                var labelRect = (RectTransform)labelGo.transform;
-                labelRect.anchorMin = new Vector2(0f, 1f);
-                labelRect.anchorMax = new Vector2(1f, 1f);
-                labelRect.pivot = new Vector2(0.5f, 1f);
-                labelRect.anchoredPosition = new Vector2(0f, -3f);
-                labelRect.sizeDelta = new Vector2(-8f, 13f);
-                var label = labelGo.GetComponent<Text>();
-                if (label != null)
-                {
-                    label.font = Serif;
-                    label.fontSize = 10;
-                    label.fontStyle = FontStyle.Bold;
-                    label.resizeTextForBestFit = true;
-                    label.resizeTextMinSize = 8;
-                    label.resizeTextMaxSize = 10;
-                    label.alignment = TextAnchor.MiddleCenter;
-                    label.color = entry.Item3;
-                    label.text = entry.Item2;
-                    label.raycastTarget = false;
-                }
-
-                Transform existingAccent = counter.Find("StatAccent");
-                GameObject accentGo = existingAccent != null
-                    ? existingAccent.gameObject
-                    : new GameObject("StatAccent", typeof(RectTransform), typeof(Image));
-                if (existingAccent == null)
-                    accentGo.transform.SetParent(counter, false);
-                var accentRect = (RectTransform)accentGo.transform;
-                accentRect.anchorMin = new Vector2(0f, 1f);
-                accentRect.anchorMax = new Vector2(1f, 1f);
-                accentRect.pivot = new Vector2(0.5f, 1f);
-                accentRect.anchoredPosition = Vector2.zero;
-                accentRect.sizeDelta = new Vector2(0f, 2f);
-                var accent = accentGo.GetComponent<Image>();
-                if (accent != null)
-                {
-                    accent.color = entry.Item3;
-                    accent.raycastTarget = false;
                 }
             }
 
@@ -523,6 +998,9 @@ namespace DeadCells.HUD
             if (_runStats != null)
             {
                 _runStats.Changed += RenderRunStats;
+                _lastStatLevels[0] = _runStats.Level(CombatStat.Brutality);
+                _lastStatLevels[1] = _runStats.Level(CombatStat.Tactics);
+                _lastStatLevels[2] = _runStats.Level(CombatStat.Survival);
                 RenderRunStats();
             }
         }
@@ -532,33 +1010,147 @@ namespace DeadCells.HUD
             if (_runStats == null)
                 return;
 
-            if (_runStatLevels[0] != null) _runStatLevels[0].text = _runStats.Level(CombatStat.Brutality).ToString();
-            if (_runStatLevels[1] != null) _runStatLevels[1].text = _runStats.Level(CombatStat.Tactics).ToString();
-            if (_runStatLevels[2] != null) _runStatLevels[2].text = _runStats.Level(CombatStat.Survival).ToString();
+            int[] current =
+            {
+                _runStats.Level(CombatStat.Brutality),
+                _runStats.Level(CombatStat.Tactics),
+                _runStats.Level(CombatStat.Survival),
+            };
+
+            for (int i = 0; i < current.Length; i++)
+            {
+                if (_runStatLevels[i] != null)
+                    _runStatLevels[i].text = current[i].ToString();
+
+                if (_lastStatLevels[i] >= 0 && current[i] > _lastStatLevels[i])
+                    _statPopRemaining[i] = StatPopDuration;
+
+                _lastStatLevels[i] = current[i];
+            }
         }
 
-        private static void StyleControlsHint()
+        // ---------- Bottom-Center ControlsHintBadge (Stage 1 AND Stage 2) ----------
+
+        private void StyleControlsHint()
         {
-            GameObject badge = GameObject.Find("ControlsHintBadge");
+            GameObject badge = _rootCanvas != null
+                ? _rootCanvas.transform.Find("ControlsHintBadge")?.gameObject
+                : null;
+            if (badge == null)
+                badge = GameObject.Find("ControlsHintBadge");
+
+            if (badge == null && _rootCanvas != null)
+            {
+                badge = new GameObject("ControlsHintBadge", typeof(RectTransform), typeof(Image));
+                badge.transform.SetParent(_rootCanvas.transform, false);
+
+                var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+                labelGo.transform.SetParent(badge.transform, false);
+                var labelRect = (RectTransform)labelGo.transform;
+                labelRect.anchorMin = Vector2.zero;
+                labelRect.anchorMax = Vector2.one;
+                labelRect.offsetMin = new Vector2(14f, 0f);
+                labelRect.offsetMax = new Vector2(-14f, 0f);
+            }
+
             if (badge == null)
                 return;
 
-            var background = badge.GetComponent<Image>();
-            if (background != null)
-                background.color = new Color(Obsidian.r, Obsidian.g, Obsidian.b, 0.88f);
+            // Anchor true bottom-center (0.5, 0) at y = +24, max width 596px (> 135px clearance even at 4:3 1024x768).
+            if (badge.transform is RectTransform badgeRect)
+            {
+                badgeRect.anchorMin = new Vector2(0.5f, 0f);
+                badgeRect.anchorMax = new Vector2(0.5f, 0f);
+                badgeRect.pivot = new Vector2(0.5f, 0f);
+                badgeRect.anchoredPosition = new Vector2(0f, 24f);
+                badgeRect.sizeDelta = new Vector2(596f, 36f);
+            }
 
-            var outline = badge.GetComponent<Outline>() ?? badge.AddComponent<Outline>();
-            outline.effectColor = new Color(Gold.r, Gold.g, Gold.b, 0.8f);
-            outline.effectDistance = new Vector2(1f, -1f);
+            if (badge.TryGetComponent(out Outline legacyOutline))
+                legacyOutline.enabled = false;
 
-            var text = badge.GetComponentInChildren<Text>(true);
+            Image background = badge.GetComponent<Image>() ?? badge.AddComponent<Image>();
+            background.color = new Color(Obsidian.r, Obsidian.g, Obsidian.b, 0.88f);
+            background.raycastTarget = false;
+
+            if (badge.transform is RectTransform frameHost)
+                EnsureNineSliceFrameOverlay(frameHost, "GothicFrame", Gold, 3.4f);
+
+            Text text = badge.GetComponentInChildren<Text>(true);
             if (text != null)
-                StyleText(text, Bone);
+            {
+                _controlsHintText = text;
+                if (text.transform is RectTransform textRect)
+                {
+                    textRect.anchorMin = Vector2.zero;
+                    textRect.anchorMax = Vector2.one;
+                    textRect.offsetMin = new Vector2(14f, 2f);
+                    textRect.offsetMax = new Vector2(-14f, -2f);
+                }
+
+                StyleText(text, Bone, Serif, 16);
+                text.alignment = TextAnchor.MiddleCenter;
+                text.resizeTextForBestFit = true;
+                text.resizeTextMinSize = 14;
+                text.resizeTextMaxSize = 16;
+                text.horizontalOverflow = HorizontalWrapMode.Wrap;
+                text.verticalOverflow = VerticalWrapMode.Overflow;
+            }
         }
 
         // ---------- Helpers ----------
 
-        // The nearest ancestor (starting at start) that contains a descendant with the given name.
+        private static Image EnsureNineSliceFrameOverlay(RectTransform parent, string name, Color tint, float ppuMultiplier)
+        {
+            Transform existing = parent.Find(name);
+            GameObject frameGo = existing != null
+                ? existing.gameObject
+                : new GameObject(name, typeof(RectTransform), typeof(Image));
+            if (existing == null)
+                frameGo.transform.SetParent(parent, false);
+
+            var rect = (RectTransform)frameGo.transform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            rect.localRotation = Quaternion.identity;
+
+            var image = frameGo.GetComponent<Image>();
+            GothicUiChrome.ApplyNineSliceFrame(image, tint, ppuMultiplier, raycastTarget: false);
+            image.fillCenter = false;
+            return image;
+        }
+
+        // Crisp vertical Gothic end-cap finial (zero 45-degree rotation).
+        private static void AddVerticalEndCap(RectTransform parent, Vector2 anchor, Vector2 offset)
+        {
+            var go = new GameObject("Ornament", typeof(RectTransform), typeof(Image));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(parent, false);
+            rect.anchorMin = rect.anchorMax = anchor;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = offset;
+            rect.sizeDelta = new Vector2(3f, 16f);
+            rect.localRotation = Quaternion.identity;
+            var image = go.GetComponent<Image>();
+            image.color = BrightGold;
+            image.raycastTarget = false;
+        }
+
+        private static int CountNamedDescendants(Transform root, string exactName)
+        {
+            int count = 0;
+            foreach (Transform child in root)
+            {
+                if (child.name == exactName)
+                    count++;
+                count += CountNamedDescendants(child, exactName);
+            }
+            return count;
+        }
+
         private static Transform FindRoot(Transform start, string childName)
         {
             for (Transform current = start; current != null; current = current.parent)
@@ -582,50 +1174,23 @@ namespace DeadCells.HUD
             return null;
         }
 
-        private static void Tint(Transform root, string childName, Color color)
-        {
-            Transform target = FindDeep(root, childName);
-            if (target != null && target.TryGetComponent(out Graphic graphic))
-                graphic.color = color;
-        }
-
-        private static void StyleText(Text text, Color color)
+        private static void StyleText(Text text, Color color, Font font, int fontSize)
         {
             if (text == null)
                 return;
-            text.font = Serif;
+
+            text.font = font != null ? font : Serif;
+            text.fontSize = fontSize;
             text.fontStyle = FontStyle.Bold;
             text.color = color;
+            text.raycastTarget = false;
+
             if (!text.TryGetComponent(out Shadow _))
             {
                 var shadow = text.gameObject.AddComponent<Shadow>();
                 shadow.effectColor = new Color(0f, 0f, 0f, 0.95f);
                 shadow.effectDistance = new Vector2(1.5f, -1.5f);
             }
-        }
-
-        // A small gold diamond with a black centre, a corner ornament for plates and frames.
-        private static void AddDiamond(RectTransform parent, Vector2 anchor, float size, Vector2 offset = default)
-        {
-            RectTransform outer = NewImage("Ornament", parent, Gold, size);
-            outer.anchorMin = outer.anchorMax = anchor;
-            outer.anchoredPosition = offset;
-            outer.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            RectTransform inner = NewImage("OrnamentCore", outer, Obsidian, size * 0.45f);
-            inner.anchorMin = inner.anchorMax = new Vector2(0.5f, 0.5f);
-            inner.anchoredPosition = Vector2.zero;
-        }
-
-        private static RectTransform NewImage(string name, Transform parent, Color color, float size)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
-            var rect = (RectTransform)go.transform;
-            rect.SetParent(parent, false);
-            rect.sizeDelta = new Vector2(size, size);
-            var image = go.GetComponent<Image>();
-            image.color = color;
-            image.raycastTarget = false;
-            return rect;
         }
     }
 }
