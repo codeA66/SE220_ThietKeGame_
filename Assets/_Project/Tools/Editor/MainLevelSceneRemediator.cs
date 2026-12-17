@@ -2416,9 +2416,9 @@ namespace DeadCells.Tools.Editor
                     UnityEngine.Object.DestroyImmediate(roots[i]);
             }
 
-            // Mid-nave Stage 2 cathedral floor span (45..68, floorTop = 0), framed under Arch Bay #2 [52..60],
-            // clear of Enemy_Shield (48.5), GlowingMushroom (51.0), FloorJunk (52.0), and East Wing encounters (74+).
-            const float shrineX = 58.0f;
+            // Mid-nave Stage 2 cathedral floor span (45..68, floorTop = 0), clear right of the low wooden
+            // platform (x=54..59, y=1.9) and left of the corner minimap, framed beneath the high scaffold (y=3.8).
+            const float shrineX = 60.4f;
             float shrineFloorY = GetFloorTop(Mathf.RoundToInt(shrineX));
             var altarGo = new GameObject(Stage2ReliquaryName);
             altarGo.transform.position = new Vector3(shrineX, shrineFloorY, 0f);
@@ -2451,7 +2451,7 @@ namespace DeadCells.Tools.Editor
             var glowLight = glowGo.AddComponent<Light2D>();
             glowLight.lightType = Light2D.LightType.Point;
             glowLight.color = new Color(0.50f, 0.86f, 1.0f, 1f);
-            glowLight.intensity = 0.85f;
+            glowLight.intensity = 1.15f;
             glowLight.pointLightInnerRadius = 0.6f;
             glowLight.pointLightOuterRadius = 3.8f;
             glowLight.falloffIntensity = 0.55f;

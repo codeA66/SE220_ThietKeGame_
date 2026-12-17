@@ -59,6 +59,11 @@ namespace DeadCells.Core
         public static void ResetForDomainReload()
         {
             s_leaseCount = 0;
+            if (s_sceneHookRegistered)
+            {
+                SceneManager.sceneLoaded -= OnSceneLoaded;
+                s_sceneHookRegistered = false;
+            }
         }
     }
 }

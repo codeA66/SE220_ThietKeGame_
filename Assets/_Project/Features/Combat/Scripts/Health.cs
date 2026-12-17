@@ -158,17 +158,19 @@ namespace DeadCells.Combat
             float frac = isCritical ? RallyRecoverPerHitCapFraction : RallyRecoverPerHitFraction;
             int maxFromStat = Mathf.Max(1, Mathf.RoundToInt(_maxHealth * frac));
             int recover = Mathf.Min(dealtDamage, Mathf.Min(maxFromStat, Mathf.CeilToInt(_rallyPool)));
-            int healed = HealInternal(recover, clampRally: false);
-            if (healed <= 0)
+            int missing = Mathf.Max(0, _maxHealth - Current);
+            int expectedHealed = Mathf.Min(recover, missing);
+            if (expectedHealed <= 0)
                 return 0;
 
-            _rallyPool = Mathf.Max(0f, Mathf.Min(_rallyPool - healed, _maxHealth - Current));
+            _rallyPool = Mathf.Max(0f, Mathf.Min(_rallyPool - expectedHealed, _maxHealth - (Current + expectedHealed)));
             if (_rallyPool <= 0f)
             {
                 _rallyGraceRemaining = 0f;
                 _rallyTickAccumulator = 0f;
             }
 
+            int healed = HealInternal(expectedHealed, clampRally: false);
             RallyChanged?.Invoke(RallyFraction);
             return healed;
         }

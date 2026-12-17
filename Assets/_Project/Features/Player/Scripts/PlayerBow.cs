@@ -323,7 +323,8 @@ namespace DeadCells.Player
             if (damage.IsCritical)
             {
                 Vector3 hitPos = arrow != null ? arrow.transform.position : transform.position;
-                CombatFeedbackBus.EmitPlayerCrit(hitPos, false);
+                bool isFatal = arrow != null && arrow.LastHitWasFatal;
+                CombatFeedbackBus.EmitPlayerCrit(hitPos, isFatal);
             }
             HitDealt?.Invoke(damage);
         }

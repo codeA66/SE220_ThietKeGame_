@@ -14,6 +14,7 @@ using DeadCells.VFX;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace DeadCells.Core.Tests
 {
@@ -822,6 +823,251 @@ namespace DeadCells.Core.Tests
             {
                 AudioSettingsService.OnAudioCaptionEvent -= onCaption;
             }
+        }
+
+        [Test]
+        public void PlayerRunState_FixedTickPlaysFootstepStoneWhenGroundedMoving_AndSilentWhenIdleOrAirborne()
+        {
+            var root = Track(new GameObject("__Wave3FootstepTest"));
+            var hubGo = Track(new GameObject("__Wave3FootstepHub"));
+            var hub = hubGo.AddComponent<CombatAudioHub>();
+            InvokePrivateMethod(hub, "Awake");
+            CombatAudioHub.SetUnscaledClockOverrideForTests(20.0);
+
+            CreateBox(root.transform, "Floor", GroundLayer, new Vector2(0f, -0.5f), new Vector2(20f, 1f));
+            PlayerHarness harness = CreatePlayerHarness(root.transform, new Vector2(0f, 0.02f));
+            Physics2D.SyncTransforms();
+            harness.Context.RefreshFrame();
+            Assert.IsTrue(harness.Context.IsGrounded, "Precondition: player must start grounded.");
+
+            AudioClip expectedFootstepClip = ProceduralSfxLibrary.GetClip(SfxId.FootstepStone);
+            Assert.IsNotNull(expectedFootstepClip);
+
+            AudioSource[] sources = hub.GetComponentsInChildren<AudioSource>(true);
+            void ClearPoolClips()
+            {
+                for (int i = 0; i < sources.Length; i++)
+                {
+                    if (sources[i] != null && sources[i].gameObject.name.StartsWith("SFX_"))
+                        sources[i].clip = null;
+                }
+            }
+            bool HasFootstepClipBound()
+            {
+                for (int i = 0; i < sources.Length; i++)
+                {
+                    if (sources[i] != null && sources[i].gameObject.name.StartsWith("SFX_") && sources[i].clip == expectedFootstepClip)
+                        return true;
+                }
+                return false;
+            }
+
+            harness.Machine.ForceChangeState(harness.Machine.Run);
+            var runState = (PlayerRunState)harness.Machine.Current;
+
+            // Negative control 1: idle (MoveX == 0) must not emit FootstepStone.
+            ClearPoolClips();
+            SetInputProperty(harness.Input, nameof(PlayerInputReader.MoveX), 0f);
+            for (int i = 0; i < 15; i++)
+                runState.FixedTick();
+            Assert.IsFalse(HasFootstepClipBound(), "Idle grounded PlayerRunState (MoveX == 0) must not play FootstepStone.");
+
+            // Positive control: grounded moving (MoveX == 1) emits FootstepStone after initial 0.08s cadence.
+            ClearPoolClips();
+            SetInputProperty(harness.Input, nameof(PlayerInputReader.MoveX), 1f);
+            CombatAudioHub.SetUnscaledClockOverrideForTests(21.0);
+            for (int i = 0; i < 10; i++)
+                runState.FixedTick();
+            Assert.IsTrue(HasFootstepClipBound(), "Grounded moving PlayerRunState must play SfxId.FootstepStone.");
+
+            // Negative control 2: airborne player must stay silent even with MoveX == 1.
+            ClearPoolClips();
+            harness.PlayerGo.transform.position = new Vector3(0f, 6f, 0f);
+            harness.PlayerGo.GetComponent<Rigidbody2D>().position = new Vector2(0f, 6f);
+            Physics2D.SyncTransforms();
+            harness.Context.RefreshFrame();
+            Assert.IsFalse(harness.Context.IsGrounded, "Precondition: elevated player must be airborne.");
+            CombatAudioHub.SetUnscaledClockOverrideForTests(22.0);
+            for (int i = 0; i < 20; i++)
+                runState.FixedTick();
+            Assert.IsFalse(HasFootstepClipBound(), "Airborne PlayerRunState must not play FootstepStone.");
+        }
+
+        [Test]
+        public void EnemyAudioFeedback_RoutesAll5AttackKindsDeathAndRally_AndIgnoresZeroHeal()
+        {
+            var hubGo = Track(new GameObject("__Wave3AllEnemyAudioHub"));
+            var hub = hubGo.AddComponent<CombatAudioHub>();
+            InvokePrivateMethod(hub, "Awake");
+            AudioSettingsService.CaptionsEnabled = true;
+
+            EnemyAudioFeedback.EnsureRegistered();
+            // Verify idempotency: second EnsureRegistered does not double-subscribe.
+            EnemyAudioFeedback.EnsureRegistered();
+
+            var captions = new List<AudioCaptionEvent>();
+            Action<AudioCaptionEvent> onCaption = evt => captions.Add(evt);
+            AudioSettingsService.OnAudioCaptionEvent += onCaption;
+            try
+            {
+                (string enemyId, int attackKind, string expectedKey, string expectedClip)[] cases =
+                {
+                    ("Zombie", 0, "sfx_enemy_zombie_claw", "sfx_enemy_zombie_claw_01"),
+                    ("Zombie", 1, "sfx_enemy_zombie_lunge", "sfx_enemy_zombie_lunge_01"),
+                    ("Rat", 1, "sfx_enemy_rat_pounce", "sfx_enemy_rat_pounce_01"),
+                    ("Shield", 2, "sfx_enemy_shield_dash", "sfx_enemy_shield_dash_01"),
+                    ("Archer", 3, "sfx_enemy_archer_shoot", "sfx_enemy_archer_shoot_01"),
+                    ("Grenadier", 4, "sfx_enemy_grenadier_throw", "sfx_enemy_grenadier_throw_01"),
+                };
+
+                AudioSource[] sources = hub.GetComponentsInChildren<AudioSource>(true);
+                double clock = 30.0;
+                for (int i = 0; i < cases.Length; i++)
+                {
+                    clock += 0.5;
+                    CombatAudioHub.SetUnscaledClockOverrideForTests(clock);
+                    int before = captions.Count;
+                    CombatFeedbackBus.EmitEnemyAttack(cases[i].enemyId, cases[i].attackKind, Vector3.zero);
+                    Assert.AreEqual(before + 1, captions.Count,
+                        $"EmitEnemyAttack({cases[i].enemyId}, {cases[i].attackKind}) must emit exactly one caption (no double registration).");
+                    Assert.AreEqual(cases[i].expectedKey, captions[captions.Count - 1].EventKey);
+
+                    bool foundClip = false;
+                    for (int s = 0; s < sources.Length; s++)
+                    {
+                        if (sources[s] != null && sources[s].clip != null && sources[s].clip.name == cases[i].expectedClip)
+                        {
+                            foundClip = true;
+                            break;
+                        }
+                    }
+                    Assert.IsTrue(foundClip, $"Expected CombatAudioHub to bind '{cases[i].expectedClip}'.");
+                }
+
+                // Enemy defeat & Rally heal positive paths.
+                clock += 0.5;
+                CombatAudioHub.SetUnscaledClockOverrideForTests(clock);
+                CombatFeedbackBus.EmitEnemyDefeated("Rat", Vector3.zero);
+                Assert.AreEqual("sfx_enemy_death", captions[captions.Count - 1].EventKey);
+
+                clock += 0.5;
+                CombatAudioHub.SetUnscaledClockOverrideForTests(clock);
+                CombatFeedbackBus.EmitPlayerRallyHealed(Vector3.zero, 12);
+                Assert.AreEqual("sfx_combat_rally_heal", captions[captions.Count - 1].EventKey);
+
+                // Negative control: zero/negative rally heal emits nothing.
+                int countBeforeZero = captions.Count;
+                clock += 0.5;
+                CombatAudioHub.SetUnscaledClockOverrideForTests(clock);
+                CombatFeedbackBus.EmitPlayerRallyHealed(Vector3.zero, 0);
+                Assert.AreEqual(countBeforeZero, captions.Count, "Zero rally heal must not emit audio or caption.");
+            }
+            finally
+            {
+                AudioSettingsService.OnAudioCaptionEvent -= onCaption;
+            }
+        }
+
+        [Test]
+        public void BiomeAudioDirector_DucksInVaultA_SuppressesAndRestoresProceduralAmbientOnDestroy_AndDeathArenaNoOp()
+        {
+            var hubGo = Track(new GameObject("__Wave3BiomeHub"));
+            var hub = hubGo.AddComponent<CombatAudioHub>();
+            InvokePrivateMethod(hub, "Awake");
+            CombatAudioHub.SetProceduralAmbientEnabled(true);
+            CombatAudioHub.SetAmbientMultiplier(1.0f);
+
+            var directorGo = Track(new GameObject("__Wave3BiomeDirector"));
+            var director = directorGo.AddComponent<BiomeAudioDirector>();
+            InvokePrivateMethod(director, "Awake");
+
+            // Stage 1 normal exploration: music target = PrisonMusicGain, not sanctuary ducked.
+            InvokePrivateMethod(director, "ApplySceneAudio", "NhaGiamGiengChuong");
+            Assert.IsFalse(GetPrivateField<bool>(director, "_sanctuaryDucked"));
+            Assert.AreEqual(BiomeAudioDirector.PrisonMusicGain, GetPrivateField<float>(director, "_musicTargetGain"), 1e-4f);
+
+            // Stage 1 VaultA sanctuary active (AmbientMultiplier < 0.05): ducks music cleanly to 0.
+            CombatAudioHub.SetAmbientMultiplier(0.0f);
+            InvokePrivateMethod(director, "ApplySceneAudio", "NhaGiamGiengChuong");
+            Assert.IsTrue(GetPrivateField<bool>(director, "_sanctuaryDucked"),
+                "VaultA sanctuary (AmbientMultiplier == 0) must set _sanctuaryDucked = true.");
+            Assert.AreEqual(0f, GetPrivateField<float>(director, "_musicTargetGain"), 1e-4f,
+                "VaultA sanctuary must fade Stage 1 BGM target to 0.");
+
+            // Leaving VaultA restores Stage 1 music target.
+            CombatAudioHub.SetAmbientMultiplier(1.0f);
+            InvokePrivateMethod(director, "ApplySceneAudio", "NhaGiamGiengChuong");
+            Assert.IsFalse(GetPrivateField<bool>(director, "_sanctuaryDucked"));
+            Assert.AreEqual(BiomeAudioDirector.PrisonMusicGain, GetPrivateField<float>(director, "_musicTargetGain"), 1e-4f);
+
+            // Stage 2 (Main_Level) suppresses procedural dungeon ambient bed cleanly.
+            InvokePrivateMethod(director, "ApplySceneAudio", "Main_Level");
+            Assert.IsFalse(CombatAudioHub.IsProceduralAmbientEnabled,
+                "Main_Level cathedral ambience must suppress CombatAudioHub procedural ambient.");
+            Assert.IsTrue(GetPrivateField<bool>(director, "_suppressedProceduralAmbient"));
+
+            // Negative control: DeathArena stops director playback without flipping procedural ambient flag.
+            InvokePrivateMethod(director, "ApplySceneAudio", "DeathArena");
+            Assert.IsNull(director.MusicSource.clip);
+            Assert.IsNull(director.AmbienceSource.clip);
+            Assert.IsFalse(CombatAudioHub.IsProceduralAmbientEnabled,
+                "DeathArena no-op must not touch CombatAudioHub.SetProceduralAmbientEnabled.");
+
+            // Re-enter Main_Level then invoke OnDestroy (EditMode DestroyImmediate skips MonoBehaviour.OnDestroy)
+            // -> OnDestroy must restore procedural ambient cleanly.
+            InvokePrivateMethod(director, "ApplySceneAudio", "Main_Level");
+            Assert.IsFalse(CombatAudioHub.IsProceduralAmbientEnabled);
+            InvokePrivateMethod(director, "OnDestroy");
+            UnityEngine.Object.DestroyImmediate(directorGo);
+            Assert.IsTrue(CombatAudioHub.IsProceduralAmbientEnabled,
+                "BiomeAudioDirector.OnDestroy must restore CombatAudioHub procedural ambient when suppressed.");
+        }
+
+        [Test]
+        public void DarkFantasyHud_AudioCaptionToast_HiddenByDefault_ShowsDirectionalCaptionWhenEnabled_AndHidesOnDisable()
+        {
+            var canvasGo = Track(new GameObject("__Wave3CaptionCanvas", typeof(RectTransform), typeof(Canvas)));
+            var healthRoot = new GameObject("HealthBar", typeof(RectTransform));
+            healthRoot.transform.SetParent(canvasGo.transform, false);
+            var trackGo = new GameObject("Track", typeof(RectTransform), typeof(Image));
+            trackGo.transform.SetParent(healthRoot.transform, false);
+            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fillGo.transform.SetParent(trackGo.transform, false);
+            var healthView = healthRoot.AddComponent<HealthBarView>();
+            SetPrivateField(healthView, "_fill", fillGo.GetComponent<RectTransform>());
+
+            var hudGo = Track(new GameObject("__Wave3CaptionHud"));
+            var hud = hudGo.AddComponent<DarkFantasyHud>();
+            InvokePrivateMethod(hud, "Awake");
+            InvokePrivateMethod(hud, "Start");
+
+            Assert.IsNotNull(hud.AudioCaptionToastRoot, "DarkFantasyHud must build AudioCaptionToast on Start.");
+            Assert.IsNotNull(hud.AudioCaptionToastText);
+
+            // Negative control: default CaptionsEnabled == false keeps toast hidden even when caption events fire.
+            AudioSettingsService.CaptionsEnabled = false;
+            Assert.IsFalse(hud.AudioCaptionToastRoot.activeSelf, "AudioCaptionToast must be hidden by default.");
+            AudioSettingsService.EmitCaption("sfx_enemy_telegraph", "[Địch chuẩn bị tấn công]", AudioBus.SfxGameplay, AudioPriority.Critical, -0.5f);
+            Assert.IsFalse(hud.AudioCaptionToastRoot.activeSelf, "Toast must stay hidden while CaptionsEnabled is false.");
+
+            // Positive: enabling CaptionsEnabled displays directional cues with zero raycast blocking.
+            AudioSettingsService.CaptionsEnabled = true;
+            AudioSettingsService.EmitCaption("sfx_enemy_telegraph", "[Địch chuẩn bị tấn công]", AudioBus.SfxGameplay, AudioPriority.Critical, -0.5f);
+            Assert.IsTrue(hud.AudioCaptionToastRoot.activeSelf, "Toast must appear when CaptionsEnabled is true.");
+            Assert.AreEqual("← [Địch chuẩn bị tấn công]", hud.AudioCaptionToastText.text);
+            foreach (Graphic g in hud.AudioCaptionToastRoot.GetComponentsInChildren<Graphic>(true))
+                Assert.IsFalse(g.raycastTarget, $"Caption toast graphic '{g.name}' must never block raycasts.");
+
+            AudioSettingsService.EmitCaption("sfx_combat_crit_chime", "[Đòn chí mạng]", AudioBus.SfxGameplay, AudioPriority.High, 0.6f);
+            Assert.AreEqual("[Đòn chí mạng] →", hud.AudioCaptionToastText.text);
+
+            // Toggling captions off hides toast immediately; OnDestroy cleanly unsubscribes.
+            AudioSettingsService.CaptionsEnabled = false;
+            Assert.IsFalse(hud.AudioCaptionToastRoot.activeSelf, "Disabling CaptionsEnabled must immediately hide the toast.");
+            InvokePrivateMethod(hud, "OnDestroy");
+            UnityEngine.Object.DestroyImmediate(hudGo);
+            AudioSettingsService.CaptionsEnabled = true;
+            Assert.DoesNotThrow(() => AudioSettingsService.EmitCaption("sfx_enemy_death", "[Hạ gục kẻ địch]", AudioBus.SfxGameplay, AudioPriority.High, 0f));
         }
 
         // ==================== Helpers ====================

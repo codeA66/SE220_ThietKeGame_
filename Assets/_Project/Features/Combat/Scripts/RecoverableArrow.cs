@@ -50,6 +50,8 @@ namespace DeadCells.Combat
         public event Action<DamageInfo> HitDealt;
         /// <summary>Hit a wall or floor. Arguments: impact point, flight direction (-1 or 1), heavy shot.</summary>
         public event Action<Vector2, int, bool> WorldHit;
+        /// <summary>True when the most recent target hit was fatal.</summary>
+        public bool LastHitWasFatal { get; private set; }
 
         public void Initialize(Action<RecoverableArrow> release)
         {
@@ -100,6 +102,7 @@ namespace DeadCells.Combat
             _embeddedLifetime = data.EmbeddedLifetime;
             _phase = Phase.Flying;
             _isHeavy = heavy;
+            LastHitWasFatal = false;
             _trail.Clear();
             if (heavy || isCritical)
                 _trail.SetStyle(HeavyTrailHead, HeavyTrailTail, 3.5f * Px);
@@ -197,6 +200,7 @@ namespace DeadCells.Combat
                 if (_trail != null)
                     _trail.Emitting = false;
                 bool damaged = nearestHealth.TakeDamage(_damage);
+                LastHitWasFatal = damaged && !nearestHealth.IsAlive;
                 if (!damaged || !nearestHealth.IsAlive)
                 {
                     if (damaged)

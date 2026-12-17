@@ -153,7 +153,7 @@ Browsers suspend WebAudio `AudioContext` until the first user gesture. `CombatAu
 
 ### Memory Budget
 - **Total Audio RAM Budget:** `<= 48 MB` (Windows Standalone), `<= 32 MB` (WebGL).
-- **Preloaded Short/Medium SFX Pool:** `<= 8 MB` (35 project WAVs + 1 non-streaming OGG intro + 1 spatial crackle loop + 25 procedural clips combined in memory once the 6 long music/ambience streams use `Streaming` on Standalone).
+- **Preloaded Short/Medium SFX Pool:** `<= 12 MB` (45 project WAVs + 1 non-streaming OGG intro + 1 spatial crackle loop + 26 procedural `SfxId` clips combined in memory once the 10 long music/ambience streams use `Streaming` on Standalone).
 - **Music & Ambience Streaming Buffers:** `<= 4 MB` streaming ring buffers on Windows (`<= 16 MB` compressed-in-memory on WebGL).
 
 ---
@@ -170,7 +170,7 @@ All newly authored audio assets MUST follow 4-segment snake_case naming:
 - **Legacy Filename Preservation Rule:** Existing pre-v4 assets in `Assets/_Project/Audio/ReferenceFeedback/`, `Assets/_Project/Features/BossDeath/Audio/`, and `Assets/_Project/Features/NhaGiamGiengChuong/Audio/` retain their exact filenames so Unity `.meta` GUIDs remain untouched across serialized scenes and ScriptableObjects.
 
 ### Verified Post-Mastering Asset Telemetry (`ags media check audio Assets/_Project --no-receipt`)
-> **Sweep Verdict:** `PASS` — **42/42 files checked (35 WAV + 7 OGG), 0 FAIL, 0 WARN** · **Sample Rate:** `42/42` at `44100 Hz` · **WAV Peak Range:** `-12.77 dBFS` to `-3.16 dBFS` (`0` files above `-3.0 dBFS`) · **Max Leading Silence:** `22.06 ms` (`<= 25.0 ms`) · **Max Loop Seam Delta:** `0.0172`
+> **Sweep Verdict:** `PASS` — **56/56 files checked (45 WAV + 11 OGG: 42 baseline + 14 Wave 3 studio assets), 0 FAIL, 0 WARN** · **Sample Rate:** `56/56` at `44100 Hz` · **WAV Peak Range:** `-12.77 dBFS` to `-3.16 dBFS` (`0` files above `-3.0 dBFS`) · **Max Leading Silence:** `22.06 ms` (`<= 25.0 ms`) · **Max Loop Seam Delta:** `0.0172`
 
 | Asset Path | Bus | Rate | Measured Loudness / Peak | Provenance |
 | :--- | :--- | :---: | :--- | :--- |

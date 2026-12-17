@@ -47,6 +47,12 @@ namespace DeadCells.NhaGiamGiengChuong
         private bool _capturedInitialColor;
         private int _usesCompleted;
         private bool _isActivating;
+        private int _cachedPromptGems = -1;
+        private int _cachedPromptGold = -1;
+        private int _cachedPromptRemaining = -1;
+        private bool _cachedPromptGamepad;
+        private bool _hasCachedPrompt;
+        private string _cachedPromptText;
         private bool _promptVisible;
 
         public string ShrineId => _shrineId;
@@ -167,7 +173,7 @@ namespace DeadCells.NhaGiamGiengChuong
             _promptVisible = canShowPrompt;
 
             if (_promptLabel != null && canShowPrompt)
-                _promptLabel.text = BuildPromptText();
+                _promptLabel.text = GetCachedPromptText();
 
             if (_promptIndicator != null)
                 _promptIndicator.SetActive(_promptVisible);
@@ -264,16 +270,41 @@ namespace DeadCells.NhaGiamGiengChuong
                 && actorBounds.max.y >= triggerBounds.min.y && actorBounds.min.y <= triggerBounds.max.y;
         }
 
-        private string BuildPromptText()
+        private string GetCachedPromptText()
+        {
+            int gems = Wallet.Gems;
+            int gold = Wallet.Gold;
+            int remaining = RemainingUses;
+            bool isGamepad = InputPromptGlyphProvider.IsGamepadActive;
+
+            if (_hasCachedPrompt
+                && _cachedPromptGems == gems
+                && _cachedPromptGold == gold
+                && _cachedPromptRemaining == remaining
+                && _cachedPromptGamepad == isGamepad)
+            {
+                return _cachedPromptText;
+            }
+
+            _cachedPromptGems = gems;
+            _cachedPromptGold = gold;
+            _cachedPromptRemaining = remaining;
+            _cachedPromptGamepad = isGamepad;
+            _hasCachedPrompt = true;
+            _cachedPromptText = BuildPromptText(gems, gold, remaining);
+            return _cachedPromptText;
+        }
+
+        private string BuildPromptText(int gems, int gold, int remaining)
         {
             int gemCost = GemCost;
             int goldCost = GoldCost;
-            int remaining = RemainingUses;
+            string interactBadge = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Interact);
 
-            if (gemCost > 0 && Wallet.Gems >= gemCost)
-                return $"[E] Hiến tế {gemCost} Ngọc ({remaining} lượt)";
-            if (goldCost > 0 && Wallet.Gold >= goldCost)
-                return $"[E] Hiến tế {goldCost} Vàng ({remaining} lượt)";
+            if (gemCost > 0 && gems >= gemCost)
+                return $"{interactBadge} Hiến tế {gemCost} Ngọc ({remaining} lượt)";
+            if (goldCost > 0 && gold >= goldCost)
+                return $"{interactBadge} Hiến tế {goldCost} Vàng ({remaining} lượt)";
             if (gemCost > 0 && goldCost > 0)
                 return $"Cần {gemCost} Ngọc / {goldCost} Vàng";
             if (gemCost > 0)

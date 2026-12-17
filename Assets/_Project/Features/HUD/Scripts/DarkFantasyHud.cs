@@ -1,5 +1,6 @@
 using DeadCells.Combat;
 using DeadCells.Core;
+using DeadCells.Core.Audio;
 using DeadCells.Player;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -23,6 +24,7 @@ namespace DeadCells.HUD
         private const float StatPopDuration = 0.333f;   // Dead Cells TierBar.hx 333ms pop
         private const float StatPopPeakScale = 1.8f;
         private const float GemPopDuration = 0.22f;
+        private const float AudioCaptionDuration = 2.6f;
 
         private static readonly Color Obsidian = GothicUiChrome.ObsidianPanel;
         private static readonly Color Gold = GothicUiChrome.TarnishedGold;
@@ -68,13 +70,19 @@ namespace DeadCells.HUD
         private WeaponSlotView _swordSlot;
         private WeaponSlotView _bowSlot;
         private Text _controlsHintText;
+        private GameObject _audioCaptionToastRoot;
+        private Text _audioCaptionToastText;
+        private float _audioCaptionRemaining;
         private Text _gemAmountText;
         private int _lastGemBalance = -1;
         private float _gemPopRemaining;
         private bool _deviceSubscribed;
         private bool _walletSubscribed;
+        private bool _audioCaptionSubscribed;
 
         public Text GemAmountText => _gemAmountText;
+        public GameObject AudioCaptionToastRoot => _audioCaptionToastRoot;
+        public Text AudioCaptionToastText => _audioCaptionToastText;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -314,6 +322,8 @@ namespace DeadCells.HUD
 
             StyleRunStats(FindAnyObjectByType<PlayerController>());
             StyleControlsHint();
+            EnsureAudioCaptionToast();
+            SubscribeAudioCaptions();
             RefreshDynamicPrompts();
             SetVisible(true);
         }
@@ -373,6 +383,8 @@ namespace DeadCells.HUD
 
             if (_controlsHintText != null)
                 _controlsHintText.font = displayFont;
+            if (_audioCaptionToastText != null)
+                _audioCaptionToastText.font = displayFont;
         }
 
         private void OnDestroy()
@@ -381,6 +393,7 @@ namespace DeadCells.HUD
                 s_instance = null;
             if (_runStats != null)
                 _runStats.Changed -= RenderRunStats;
+            UnsubscribeAudioCaptions();
             UnsubscribeWalletChanges();
             UnsubscribeDeviceChanges();
         }
@@ -390,6 +403,7 @@ namespace DeadCells.HUD
             UpdateLowHealthRimPulse();
             UpdateStatPopAnimations(Time.unscaledDeltaTime);
             UpdateGemPopAnimation(Time.unscaledDeltaTime);
+            UpdateAudioCaptionToast(Time.unscaledDeltaTime);
         }
 
         private void SubscribeDeviceChanges()
@@ -1347,6 +1361,127 @@ namespace DeadCells.HUD
                 text.resizeTextMaxSize = 16;
                 text.horizontalOverflow = HorizontalWrapMode.Wrap;
                 text.verticalOverflow = VerticalWrapMode.Overflow;
+            }
+        }
+
+        // ---------- Closed-Caption Accessibility Toast (Opt-In via AudioSettingsService.CaptionsEnabled) ----------
+
+        private void SubscribeAudioCaptions()
+        {
+            if (_audioCaptionSubscribed)
+                return;
+            _audioCaptionSubscribed = true;
+            AudioSettingsService.OnAudioCaptionEvent += HandleAudioCaptionEvent;
+            AudioSettingsService.OnSettingsChanged += HandleAudioSettingsChanged;
+        }
+
+        private void UnsubscribeAudioCaptions()
+        {
+            if (!_audioCaptionSubscribed)
+                return;
+            _audioCaptionSubscribed = false;
+            AudioSettingsService.OnAudioCaptionEvent -= HandleAudioCaptionEvent;
+            AudioSettingsService.OnSettingsChanged -= HandleAudioSettingsChanged;
+        }
+
+        private void EnsureAudioCaptionToast()
+        {
+            if (_audioCaptionToastRoot != null || _rootCanvas == null)
+                return;
+
+            Transform existing = _rootCanvas.transform.Find("AudioCaptionToast");
+            GameObject toastGo = existing != null
+                ? existing.gameObject
+                : new GameObject("AudioCaptionToast", typeof(RectTransform), typeof(Image));
+            if (existing == null)
+                toastGo.transform.SetParent(_rootCanvas.transform, false);
+
+            var rect = (RectTransform)toastGo.transform;
+            rect.anchorMin = new Vector2(0.5f, 0f);
+            rect.anchorMax = new Vector2(0.5f, 0f);
+            rect.pivot = new Vector2(0.5f, 0f);
+            rect.anchoredPosition = new Vector2(0f, 74f);
+            rect.sizeDelta = new Vector2(460f, 34f);
+
+            Image bg = toastGo.GetComponent<Image>() ?? toastGo.AddComponent<Image>();
+            bg.color = new Color(Obsidian.r, Obsidian.g, Obsidian.b, 0.90f);
+            bg.raycastTarget = false;
+
+            EnsureNineSliceFrameOverlay(rect, "GothicFrame", Gold, 7.5f, behindContent: true);
+
+            Transform labelTransform = toastGo.transform.Find("Label");
+            GameObject labelGo = labelTransform != null
+                ? labelTransform.gameObject
+                : new GameObject("Label", typeof(RectTransform), typeof(Text));
+            if (labelTransform == null)
+                labelGo.transform.SetParent(toastGo.transform, false);
+
+            var labelRect = (RectTransform)labelGo.transform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = new Vector2(14f, 2f);
+            labelRect.offsetMax = new Vector2(-14f, -2f);
+
+            Text label = labelGo.GetComponent<Text>() ?? labelGo.AddComponent<Text>();
+            StyleText(label, BoneBright, Serif, 16);
+            label.alignment = TextAnchor.MiddleCenter;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 13;
+            label.resizeTextMaxSize = 16;
+            label.horizontalOverflow = HorizontalWrapMode.Wrap;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+
+            _audioCaptionToastRoot = toastGo;
+            _audioCaptionToastText = label;
+            _audioCaptionToastRoot.SetActive(false);
+        }
+
+        private void HandleAudioCaptionEvent(AudioCaptionEvent evt)
+        {
+            if (!AudioSettingsService.CaptionsEnabled || string.IsNullOrWhiteSpace(evt.DisplayText))
+                return;
+
+            EnsureAudioCaptionToast();
+            if (_audioCaptionToastRoot == null || _audioCaptionToastText == null)
+                return;
+
+            string text = evt.DisplayText;
+            if (evt.PanStereo <= -0.25f)
+                text = $"← {text}";
+            else if (evt.PanStereo >= 0.25f)
+                text = $"{text} →";
+
+            _audioCaptionToastText.text = text;
+            _audioCaptionRemaining = AudioCaptionDuration;
+            _audioCaptionToastRoot.SetActive(true);
+        }
+
+        private void HandleAudioSettingsChanged()
+        {
+            if (!AudioSettingsService.CaptionsEnabled && _audioCaptionToastRoot != null)
+            {
+                _audioCaptionRemaining = 0f;
+                _audioCaptionToastRoot.SetActive(false);
+            }
+        }
+
+        private void UpdateAudioCaptionToast(float unscaledDeltaTime)
+        {
+            if (_audioCaptionToastRoot == null || !_audioCaptionToastRoot.activeSelf)
+                return;
+
+            if (!AudioSettingsService.CaptionsEnabled)
+            {
+                _audioCaptionRemaining = 0f;
+                _audioCaptionToastRoot.SetActive(false);
+                return;
+            }
+
+            _audioCaptionRemaining -= Mathf.Max(0f, unscaledDeltaTime);
+            if (_audioCaptionRemaining <= 0f)
+            {
+                _audioCaptionRemaining = 0f;
+                _audioCaptionToastRoot.SetActive(false);
             }
         }
 

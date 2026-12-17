@@ -55,8 +55,11 @@ namespace DeadCells.Core.Audio
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         public static void EnsureRegistered()
         {
-            if (s_registered)
-                return;
+            CombatFeedbackBus.EnemyTelegraphTriggered -= HandleEnemyTelegraph;
+            CombatFeedbackBus.EnemyAttackExecuted -= HandleEnemyAttack;
+            CombatFeedbackBus.EnemyDefeated -= HandleEnemyDefeated;
+            CombatFeedbackBus.PlayerCritLanded -= HandlePlayerCritLanded;
+            CombatFeedbackBus.PlayerRallyHealed -= HandlePlayerRallyHealed;
 
             s_registered = true;
             CombatFeedbackBus.EnemyTelegraphTriggered += HandleEnemyTelegraph;

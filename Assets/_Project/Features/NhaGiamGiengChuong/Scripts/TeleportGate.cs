@@ -206,6 +206,7 @@ namespace DeadCells.NhaGiamGiengChuong
             var col = ResolvePlayerCollider();
             bool inTrigger = IsColliderInTrigger(col);
             bool playingAndAlive = _run != null && _run.IsPlaying
+                && !MenuPauseState.IsPaused
                 && !IsInputBlocked()
                 && health != null && health.IsAlive;
 
@@ -316,7 +317,7 @@ namespace DeadCells.NhaGiamGiengChuong
 
         public bool TryTeleport(float currentTime)
         {
-            if (_run == null || !_run.IsPlaying || IsInputBlocked())
+            if (_run == null || !_run.IsPlaying || MenuPauseState.IsPaused || IsInputBlocked())
                 return false;
 
             var health = ResolvePlayerHealth();
