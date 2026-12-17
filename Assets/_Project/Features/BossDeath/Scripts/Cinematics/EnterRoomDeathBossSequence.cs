@@ -64,8 +64,9 @@ namespace DeadCells.BossDeath
         private const float FormingSeconds = GatherSeconds + PlungeSeconds + RiseSeconds;
         private const int GatherSoulCount = 10;
         private const float GatherRadius = 7f;
-        private const float PlungeStartOffsetX = 8f;
-        private const float PlungeStartHeight = 3.5f;
+        private const float PlungeStartOffsetX = 0.6f;
+        private const float PlungeStartHeight = 10f;   // dives straight down from above the frame
+        private const float PlungeStagger = 0.18f;     // the second shadow follows the first down
         private const float BogPivotHeight = 3.125f;   // the pool sits at the bottom of a centre-pivot canvas (same offset the sweep uses)
         private const float BogSurfaceHeight = 0.45f;  // top of the ooze above the floor: everything below is clipped
         private const float ChainLinkSizeFraction = 0.05f;
@@ -544,14 +545,24 @@ namespace DeadCells.BossDeath
                 return;
             }
 
-            // 2. Plunge: the two chase shadows dive in from either side and vanish under the surface
+            // 2. Plunge: the two chase shadows turn nose-down and dive into the bog from above, one right after the other
             BeginBogMask(surfaceY, bossSpot.x, Mathf.Max(bodyBounds.size.x * 1.5f, PlungeStartOffsetX * 2.5f));
             var leftStart = pool + new Vector2(-PlungeStartOffsetX, PlungeStartHeight);
             var rightStart = pool + new Vector2(PlungeStartOffsetX, PlungeStartHeight);
-            var leftEnd = pool + new Vector2(-0.4f, -2.5f);
-            var rightEnd = pool + new Vector2(0.4f, -2.5f);
+            var leftEnd = pool + new Vector2(-0.2f, -3f);
+            var rightEnd = pool + new Vector2(0.2f, -3f);
             SpriteRenderer fromLeft = SpawnShadowClone(settings.ShadowBackground, leftStart);
             SpriteRenderer fromRight = SpawnShadowClone(settings.ShadowForeground, rightStart);
+            // The background shadow flew left to right and the foreground one right to left: turn each so its nose points down
+            if (fromLeft != null)
+            {
+                fromLeft.transform.rotation = Quaternion.Euler(0f, 0f, -90f);
+            }
+
+            if (fromRight != null)
+            {
+                fromRight.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
+            }
             MaskRenderer(fromLeft);
             MaskRenderer(fromRight);
             PlaySfxClip(settings, settings.ShadowSwooshSfx, 0.9f);
@@ -561,10 +572,10 @@ namespace DeadCells.BossDeath
                 ct,
                 p =>
                 {
-                    float e = p * p; // accelerate into the dive
-                    float alpha = Mathf.Clamp01(p * 3f) * 0.9f;
-                    MoveShadowClone(fromLeft, Vector2.Lerp(leftStart, leftEnd, e), alpha);
-                    MoveShadowClone(fromRight, Vector2.Lerp(rightStart, rightEnd, e), alpha);
+                    float a = Mathf.Clamp01(p / (1f - PlungeStagger));
+                    float b = Mathf.Clamp01((p - PlungeStagger) / (1f - PlungeStagger));
+                    MoveShadowClone(fromLeft, Vector2.Lerp(leftStart, leftEnd, a * a), Mathf.Clamp01(a * 4f) * 0.9f);
+                    MoveShadowClone(fromRight, Vector2.Lerp(rightStart, rightEnd, b * b), Mathf.Clamp01(b * 4f) * 0.9f);
                 });
             DestroyFormingObject(fromLeft);
             DestroyFormingObject(fromRight);
