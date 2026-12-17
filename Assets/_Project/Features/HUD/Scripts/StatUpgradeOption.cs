@@ -1,23 +1,29 @@
 using DeadCells.Combat;
 using DeadCells.Player;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace DeadCells.HUD
 {
-    public sealed class StatUpgradeOption : MonoBehaviour
+    public sealed class StatUpgradeOption : MonoBehaviour,
+        ISelectHandler,
+        IDeselectHandler,
+        IPointerEnterHandler,
+        IPointerExitHandler
     {
-        private static readonly Color Bone = new Color32(226, 212, 184, 255);
-        private static readonly string[] AllowedSerifFonts = { "Georgia", "Palatino Linotype", "Cambria" };
-        private static Font s_serifFont;
-        private static Font s_bodyFont;
+        private const float FocusedScale = 1.04f;
+        private const float ScaleLerpSpeed = 14f;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics()
-        {
-            s_serifFont = null;
-            s_bodyFont = null;
-        }
+        private static readonly Color Bone = GothicUiChrome.Bone;
+        private static readonly Color BoneBright = GothicUiChrome.BoneBright;
+        private static readonly Color MutedAsh = GothicUiChrome.MutedAsh;
+        private static readonly Color CardNormalOuter = new Color32(22, 18, 28, 255);
+        private static readonly Color CardPressedOuter = new Color32(96, 24, 30, 255);
+        private static readonly Color CardDisabledOuter = new Color32(34, 30, 36, 185);
+        private static readonly Color InnerSurfaceIdle = new Color32(15, 12, 20, 246);
+        private static readonly Color InnerSurfaceFocused = new Color32(28, 22, 34, 248);
+        private static readonly Color RecessedStatsFill = new Color32(10, 8, 12, 248); // #0A080C
 
         [SerializeField] private CombatStat _stat;
         [SerializeField] private Button _button;
@@ -25,7 +31,11 @@ namespace DeadCells.HUD
         [SerializeField] private Text _hudLevel;
 
         private Text _currentStats;
+        private Image _innerSurface;
+        private Image _focusFrame;
         private bool _visualsBuilt;
+        private bool _isSelected;
+        private bool _isHovered;
 
         public CombatStat Stat => _stat;
         public Button Button => _button;
@@ -45,18 +55,81 @@ namespace DeadCells.HUD
             EnsureVisuals();
             int level = stats.Level(_stat);
             int nextMaxHealth = stats.PreviewMaxHealth(_stat);
-            float maxHealthGain = (float)(nextMaxHealth - currentMaxHealth) / Mathf.Max(1, currentMaxHealth);
+            int hpDelta = nextMaxHealth - currentMaxHealth;
+            int hpGainPercent = Mathf.RoundToInt(((float)hpDelta / Mathf.Max(1, currentMaxHealth)) * 100f);
+
+            // Dead Cells TierInfo.hx:2568 exact cumulative exponential damage multiplier: 1.15^(L-1) -> 1.15^L.
             float currentDamageGain = Mathf.Pow(1f + PlayerRunStats.DamageGainPerLevel, level - 1) - 1f;
+            float nextDamageGain = Mathf.Pow(1f + PlayerRunStats.DamageGainPerLevel, level) - 1f;
+            int currentDamagePct = Mathf.RoundToInt(currentDamageGain * 100f);
+            int nextDamagePct = Mathf.RoundToInt(nextDamageGain * 100f);
 
             if (_preview != null)
             {
-                _preview.text = $"<b>CẤP ĐỘ</b>     {level}  →  {level + 1}\n" +
-                    $"<b>SÁT THƯƠNG HỆ</b>  +{PlayerRunStats.DamageGainPerLevel:P0}\n" +
-                    $"<b>HP TỐI ĐA</b>     {currentMaxHealth}  →  {nextMaxHealth}  <color=#D8B66B>(+{maxHealthGain:P0})</color>";
+                _preview.text =
+                    $"<b>CẤP ĐỘ</b>\n  {level} → {level + 1}\n" +
+                    $"<b>SÁT THƯƠNG</b>\n  +{currentDamagePct}% → <color=#ECBE56>+{nextDamagePct}%</color>\n" +
+                    $"<b>HP TỐI ĐA</b>\n  {currentMaxHealth} → {nextMaxHealth} <color=#ECBE56>(+{hpDelta} · +{hpGainPercent}%)</color>";
             }
 
             if (_currentStats != null)
-                _currentStats.text = $"<b>HIỆN TẠI</b>\nSát thương hệ  +{currentDamageGain:P0}\nMáu  {currentHealth} / {currentMaxHealth}";
+            {
+                _currentStats.text =
+                    $"<b>HIỆN TẠI</b>\n" +
+                    $"Sát thương: +{currentDamagePct}%\n" +
+                    $"Máu: {currentHealth} / {currentMaxHealth}";
+            }
+        }
+
+        public void ResetFocusVisual()
+        {
+            _isSelected = false;
+            _isHovered = false;
+            transform.localScale = Vector3.one;
+            ApplyFocusChrome(false);
+        }
+
+        public void OnSelect(BaseEventData eventData)
+        {
+            _isSelected = true;
+            ApplyFocusChrome(true);
+        }
+
+        public void OnDeselect(BaseEventData eventData)
+        {
+            _isSelected = false;
+            ApplyFocusChrome(_isHovered);
+        }
+
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            _isHovered = true;
+            ApplyFocusChrome(true);
+        }
+
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            _isHovered = false;
+            ApplyFocusChrome(_isSelected);
+        }
+
+        private void OnDisable()
+        {
+            ResetFocusVisual();
+        }
+
+        private void Update()
+        {
+            if (!_visualsBuilt)
+                return;
+
+            float targetScale = (_isSelected || _isHovered) ? FocusedScale : 1f;
+            float current = transform.localScale.x;
+            if (!Mathf.Approximately(current, targetScale))
+            {
+                float next = Mathf.MoveTowards(current, targetScale, Time.unscaledDeltaTime * ScaleLerpSpeed * 0.1f);
+                transform.localScale = new Vector3(next, next, 1f);
+            }
         }
 
         private void EnsureVisuals()
@@ -66,196 +139,262 @@ namespace DeadCells.HUD
             _visualsBuilt = true;
 
             Color accent = AccentColor(_stat);
-            if (transform is RectTransform cardRect)
-                cardRect.anchoredPosition = new Vector2(cardRect.anchoredPosition.x, -31f);
-            var background = _button.GetComponent<Image>();
-            if (background != null)
-                background.color = new Color32(18, 24, 34, 250);
+            // Kill Unity double-tint: targetGraphic stays Color.white and ColorBlock drives >= 5.4:1 focus highlight.
+            Image outerBackground = _button.GetComponent<Image>() ?? _button.gameObject.AddComponent<Image>();
+            outerBackground.raycastTarget = true;
+            _button.targetGraphic = outerBackground;
 
-            var outline = _button.GetComponent<Outline>() ?? _button.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(accent.r, accent.g, accent.b, 0.85f);
-            outline.effectDistance = new Vector2(2f, -2f);
+            if (_button.TryGetComponent(out Outline legacyOutline))
+                legacyOutline.enabled = false;
 
-            var colors = _button.colors;
-            colors.normalColor = new Color32(18, 24, 34, 255);
-            colors.highlightedColor = new Color32(52, 46, 42, 255);
-            colors.selectedColor = colors.highlightedColor;
-            colors.pressedColor = new Color32(34, 28, 26, 255);
-            colors.fadeDuration = 0.14f;
-            _button.colors = colors;
-            _button.navigation = new Navigation { mode = Navigation.Mode.Automatic };
+            Color highlightOuter = Color.Lerp(new Color32(176, 138, 66, 255), accent, 0.25f);
+            GothicUiChrome.ApplySafeButtonColors(
+                _button,
+                CardNormalOuter,
+                highlightOuter,
+                CardPressedOuter,
+                CardDisabledOuter,
+                fadeDuration: 0.12f);
 
-            Transform titleTransform = transform.Find("Stat");
-            if (titleTransform != null && titleTransform.TryGetComponent(out Text title))
-            {
-                Font displayFont = SerifFont();
-                if (displayFont != null)
-                    title.font = displayFont;
-                title.fontSize = 28;
-                title.fontStyle = FontStyle.Bold;
-                title.color = accent;
-                title.resizeTextForBestFit = true;
-                title.resizeTextMinSize = 20;
-                title.resizeTextMaxSize = 28;
-                title.alignment = TextAnchor.MiddleCenter;
-                Place(title.rectTransform, new Vector2(20f, 123f), new Vector2(216f, 42f));
-            }
+            // Inner obsidian surface plate keeps all typography >= 11:1 contrast while outer highlight rim glows >= 5:1.
+            var innerGo = new GameObject("InnerCardSurface", typeof(RectTransform), typeof(Image));
+            innerGo.transform.SetParent(transform, false);
+            innerGo.transform.SetAsFirstSibling();
+            var innerRect = (RectTransform)innerGo.transform;
+            innerRect.anchorMin = Vector2.zero;
+            innerRect.anchorMax = Vector2.one;
+            innerRect.offsetMin = new Vector2(8f, 8f);
+            innerRect.offsetMax = new Vector2(-8f, -8f);
+            _innerSurface = innerGo.GetComponent<Image>();
+            _innerSurface.color = InnerSurfaceIdle;
+            _innerSurface.raycastTarget = false;
 
+            // 9-slice Gothic card border overlay (illuminates with stat accent on hover/select).
+            var frameGo = new GameObject("GothicCardFrame", typeof(RectTransform), typeof(Image));
+            frameGo.transform.SetParent(transform, false);
+            var frameRect = (RectTransform)frameGo.transform;
+            frameRect.anchorMin = Vector2.zero;
+            frameRect.anchorMax = Vector2.one;
+            frameRect.offsetMin = Vector2.zero;
+            frameRect.offsetMax = Vector2.zero;
+            _focusFrame = frameGo.GetComponent<Image>();
+            GothicUiChrome.ApplyNineSliceFrame(_focusFrame, new Color(accent.r, accent.g, accent.b, 0.72f), 2.5f, raycastTarget: false);
+            _focusFrame.fillCenter = false;
+
+            BuildCrestAndHeader(accent);
+            BuildPreviewTypography();
+            CreateCurrentStatsPanel(accent);
+
+            RectTransform divider = GothicUiChrome.CreateHairlineDivider(transform, "AccentDivider", 336f, accent);
+            divider.anchoredPosition = new Vector2(0f, 138f);
+
+            ApplyFocusChrome(false);
+        }
+
+        private void BuildCrestAndHeader(Color accent)
+        {
+            // Framed 52x52 Gothic crest badge at top-left (-138, +182).
+            var crestGo = new GameObject("StatCrest", typeof(RectTransform), typeof(Image), typeof(Outline));
+            crestGo.transform.SetParent(transform, false);
+            var crestRect = (RectTransform)crestGo.transform;
+            Place(crestRect, new Vector2(-138f, 182f), new Vector2(52f, 52f));
+            var crestBg = crestGo.GetComponent<Image>();
+            crestBg.color = RecessedStatsFill;
+            crestBg.raycastTarget = false;
+            var crestOutline = crestGo.GetComponent<Outline>();
+            crestOutline.effectColor = accent;
+            crestOutline.effectDistance = new Vector2(2f, -2f);
+
+            bool hasSceneSprite = false;
             Transform iconTransform = transform.Find("Category icon");
             if (iconTransform != null && iconTransform.TryGetComponent(out Image icon))
             {
-                icon.color = accent;
-                icon.preserveAspect = true;
-                Place(icon.rectTransform, new Vector2(-118f, 123f), new Vector2(44f, 44f));
-            }
-            else
-            {
-                CreateFallbackIcon(accent);
+                if (icon.sprite != null)
+                {
+                    hasSceneSprite = true;
+                    icon.color = accent;
+                    icon.preserveAspect = true;
+                    icon.raycastTarget = false;
+                    icon.transform.SetParent(crestGo.transform, false);
+                    var iconRect = icon.rectTransform;
+                    iconRect.anchorMin = Vector2.zero;
+                    iconRect.anchorMax = Vector2.one;
+                    iconRect.offsetMin = new Vector2(6f, 6f);
+                    iconRect.offsetMax = new Vector2(-6f, -6f);
+                }
+                else
+                {
+                    icon.enabled = false;
+                }
             }
 
+            if (!hasSceneSprite)
+            {
+                // Crisp lettered JetBrains Mono crest ("B" / "T" / "S") — zero missing Unicode glyph boxes.
+                var letterGo = new GameObject("CrestMonogram", typeof(RectTransform), typeof(Text));
+                letterGo.transform.SetParent(crestGo.transform, false);
+                var letterRect = (RectTransform)letterGo.transform;
+                letterRect.anchorMin = Vector2.zero;
+                letterRect.anchorMax = Vector2.one;
+                letterRect.offsetMin = Vector2.zero;
+                letterRect.offsetMax = Vector2.zero;
+                var letterText = letterGo.GetComponent<Text>();
+                letterText.font = GothicUiChrome.ResolveMonoFont();
+                letterText.fontSize = 28;
+                letterText.fontStyle = FontStyle.Bold;
+                letterText.alignment = TextAnchor.MiddleCenter;
+                letterText.color = accent;
+                letterText.text = CrestMonogram(_stat);
+                letterText.raycastTarget = false;
+            }
+
+            // Localized Vietnamese Title ("TÀN BẠO" / "CHIẾN THUẬT" / "SINH TỒN").
+            Transform titleTransform = transform.Find("Stat");
+            Text title = titleTransform != null ? titleTransform.GetComponent<Text>() : null;
+            if (title == null)
+            {
+                var titleGo = new GameObject("Stat", typeof(RectTransform), typeof(Text));
+                titleGo.transform.SetParent(transform, false);
+                title = titleGo.GetComponent<Text>();
+            }
+            title.font = GothicUiChrome.ResolveDisplayFont();
+            title.fontSize = 28;
+            title.fontStyle = FontStyle.Bold;
+            title.color = accent;
+            title.text = LocalizedTitle(_stat);
+            title.alignment = TextAnchor.MiddleLeft;
+            title.resizeTextForBestFit = true;
+            title.resizeTextMinSize = 22;
+            title.resizeTextMaxSize = 28;
+            title.raycastTarget = false;
+            Place(title.rectTransform, new Vector2(28f, 196f), new Vector2(256f, 36f));
+
+            // English Subtitle ("Brutality" / "Tactics" / "Survival").
+            var subGo = new GameObject("StatSubtitle", typeof(RectTransform), typeof(Text));
+            subGo.transform.SetParent(transform, false);
+            var subText = subGo.GetComponent<Text>();
+            subText.font = GothicUiChrome.ResolveBodyFont();
+            subText.fontSize = 18;
+            subText.fontStyle = FontStyle.Normal;
+            subText.color = MutedAsh;
+            subText.text = EnglishSubtitle(_stat);
+            subText.alignment = TextAnchor.MiddleLeft;
+            subText.raycastTarget = false;
+            Place((RectTransform)subGo.transform, new Vector2(28f, 166f), new Vector2(256f, 24f));
+        }
+
+        private void BuildPreviewTypography()
+        {
             if (_preview.transform is RectTransform previewRect)
             {
                 previewRect.anchorMin = new Vector2(0f, 1f);
                 previewRect.anchorMax = new Vector2(1f, 1f);
                 previewRect.pivot = new Vector2(0.5f, 1f);
-                previewRect.anchoredPosition = new Vector2(0f, -85f);
-                previewRect.sizeDelta = new Vector2(-40f, 132f);
+                previewRect.anchoredPosition = new Vector2(0f, -112f);
+                previewRect.sizeDelta = new Vector2(-48f, 210f);
             }
-            Font bodyFont = BodyFont();
-            if (bodyFont != null)
-                _preview.font = bodyFont;
-            _preview.fontSize = 20;
+
+            // JetBrains Mono carries arrow U+2192 (→) cleanly and aligns tabular numerals.
+            _preview.font = GothicUiChrome.ResolveMonoFont();
+            _preview.fontSize = 19;
             _preview.fontStyle = FontStyle.Normal;
-            _preview.color = Bone;
+            _preview.color = BoneBright;
             _preview.alignment = TextAnchor.UpperLeft;
-            _preview.lineSpacing = 1.25f;
+            _preview.lineSpacing = 1.28f;
             _preview.resizeTextForBestFit = true;
-            _preview.resizeTextMinSize = 15;
+            _preview.resizeTextMinSize = 18;
             _preview.resizeTextMaxSize = 20;
             _preview.horizontalOverflow = HorizontalWrapMode.Wrap;
             _preview.verticalOverflow = VerticalWrapMode.Overflow;
-
-            CreateCurrentStatsPanel(accent);
-            CreateAccentDivider(accent);
+            _preview.raycastTarget = false;
+            _preview.transform.SetAsLastSibling();
         }
 
         private void CreateCurrentStatsPanel(Color accent)
         {
             var panelGo = new GameObject("CurrentStatsPanel", typeof(RectTransform), typeof(Image), typeof(Outline));
             panelGo.transform.SetParent(transform, false);
-            panelGo.transform.SetAsFirstSibling();
             var rect = (RectTransform)panelGo.transform;
             rect.anchorMin = new Vector2(0f, 0f);
             rect.anchorMax = new Vector2(1f, 0f);
             rect.pivot = new Vector2(0.5f, 0f);
-            rect.anchoredPosition = new Vector2(0f, 12f);
-            rect.sizeDelta = new Vector2(-24f, 76f);
+            rect.anchoredPosition = new Vector2(0f, 20f);
+            rect.sizeDelta = new Vector2(-40f, 118f);
 
             var image = panelGo.GetComponent<Image>();
-            image.color = new Color32(9, 13, 20, 235);
+            image.color = RecessedStatsFill;
             image.raycastTarget = false;
+
             var outline = panelGo.GetComponent<Outline>();
-            outline.effectColor = new Color(accent.r, accent.g, accent.b, 0.48f);
-            outline.effectDistance = new Vector2(1f, -1f);
+            outline.effectColor = new Color(accent.r, accent.g, accent.b, 0.45f);
+            outline.effectDistance = new Vector2(1.5f, -1.5f);
 
             var textGo = new GameObject("CurrentStatsText", typeof(RectTransform), typeof(Text));
             textGo.transform.SetParent(panelGo.transform, false);
             var textRect = (RectTransform)textGo.transform;
             textRect.anchorMin = Vector2.zero;
             textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = new Vector2(12f, 8f);
-            textRect.offsetMax = new Vector2(-12f, -8f);
+            textRect.offsetMin = new Vector2(14f, 10f);
+            textRect.offsetMax = new Vector2(-14f, -10f);
+
             _currentStats = textGo.GetComponent<Text>();
-            Font bodyFont = BodyFont();
-            if (bodyFont != null)
-                _currentStats.font = bodyFont;
-            _currentStats.fontSize = 16;
+            _currentStats.font = GothicUiChrome.ResolveMonoFont();
+            _currentStats.fontSize = 18;
             _currentStats.fontStyle = FontStyle.Normal;
             _currentStats.color = Bone;
             _currentStats.alignment = TextAnchor.MiddleLeft;
-            _currentStats.resizeTextForBestFit = true;
-            _currentStats.resizeTextMinSize = 13;
-            _currentStats.resizeTextMaxSize = 16;
+            _currentStats.lineSpacing = 1.24f;
+            _currentStats.resizeTextForBestFit = false;
             _currentStats.horizontalOverflow = HorizontalWrapMode.Wrap;
             _currentStats.verticalOverflow = VerticalWrapMode.Overflow;
             _currentStats.raycastTarget = false;
         }
 
-        private void CreateAccentDivider(Color accent)
+        private void ApplyFocusChrome(bool focused)
         {
-            var lineGo = new GameObject("AccentDivider", typeof(RectTransform), typeof(Image));
-            lineGo.transform.SetParent(transform, false);
-            lineGo.transform.SetAsFirstSibling();
-            var rect = (RectTransform)lineGo.transform;
-            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = new Vector2(0f, 83f);
-            rect.sizeDelta = new Vector2(270f, 2f);
-            var image = lineGo.GetComponent<Image>();
-            image.color = new Color(accent.r, accent.g, accent.b, 0.62f);
-            image.raycastTarget = false;
+            Color accent = AccentColor(_stat);
+            if (_innerSurface != null)
+                _innerSurface.color = focused ? InnerSurfaceFocused : InnerSurfaceIdle;
+
+            if (_focusFrame != null)
+            {
+                _focusFrame.color = focused
+                    ? Color.Lerp(accent, BoneBright, 0.35f)
+                    : new Color(accent.r, accent.g, accent.b, 0.65f);
+            }
         }
 
-        private void CreateFallbackIcon(Color accent)
+        private static string LocalizedTitle(CombatStat stat) => stat switch
         {
-            var iconGo = new GameObject("CategoryIconFallback", typeof(RectTransform), typeof(Text));
-            iconGo.transform.SetParent(transform, false);
-            var rect = (RectTransform)iconGo.transform;
-            Place(rect, new Vector2(-118f, 123f), new Vector2(44f, 44f));
-            var icon = iconGo.GetComponent<Text>();
-            Font displayFont = SerifFont();
-            if (displayFont != null)
-                icon.font = displayFont;
-            icon.fontSize = 34;
-            icon.fontStyle = FontStyle.Bold;
-            icon.alignment = TextAnchor.MiddleCenter;
-            icon.color = accent;
-            icon.text = _stat switch
-            {
-                CombatStat.Brutality => "⚔",
-                CombatStat.Tactics => "◎",
-                CombatStat.Survival => "♥",
-                _ => "✦"
-            };
-            icon.raycastTarget = false;
-        }
+            CombatStat.Brutality => "TÀN BẠO",
+            CombatStat.Tactics => "CHIẾN THUẬT",
+            CombatStat.Survival => "SINH TỒN",
+            _ => "NÂNG CẤP"
+        };
+
+        private static string EnglishSubtitle(CombatStat stat) => stat switch
+        {
+            CombatStat.Brutality => "Brutality",
+            CombatStat.Tactics => "Tactics",
+            CombatStat.Survival => "Survival",
+            _ => "Upgrade"
+        };
+
+        private static string CrestMonogram(CombatStat stat) => stat switch
+        {
+            CombatStat.Brutality => "B",
+            CombatStat.Tactics => "T",
+            CombatStat.Survival => "S",
+            _ => "+"
+        };
 
         private static Color AccentColor(CombatStat stat) => stat switch
         {
-            CombatStat.Brutality => new Color32(222, 78, 86, 255),
-            CombatStat.Tactics => new Color32(172, 128, 232, 255),
-            CombatStat.Survival => new Color32(90, 190, 130, 255),
-            _ => new Color32(236, 190, 86, 255)
+            CombatStat.Brutality => GothicUiChrome.Brutality,
+            CombatStat.Tactics => GothicUiChrome.Tactics,
+            CombatStat.Survival => GothicUiChrome.Survival,
+            _ => GothicUiChrome.BrightGold
         };
-
-        private static Font SerifFont()
-        {
-            Font catalogFont = HudFontCatalog.LoadDisplayFont() ?? HudFontCatalog.LoadBodyFont();
-            if (catalogFont != null)
-                return catalogFont;
-
-            if (s_serifFont == null)
-            {
-#if !UNITY_WEBGL
-                s_serifFont = Font.CreateDynamicFontFromOSFont(AllowedSerifFonts, 16);
-#endif
-            }
-            return s_serifFont;
-        }
-
-        private static Font BodyFont()
-        {
-            Font catalogFont = HudFontCatalog.LoadBodyFont() ?? HudFontCatalog.LoadDisplayFont();
-            if (catalogFont != null)
-                return catalogFont;
-
-            if (s_bodyFont == null)
-            {
-#if !UNITY_WEBGL
-                s_bodyFont = Font.CreateDynamicFontFromOSFont(AllowedSerifFonts, 16);
-#endif
-            }
-            return s_bodyFont;
-        }
 
         private static void Place(RectTransform rect, Vector2 position, Vector2 size)
         {
