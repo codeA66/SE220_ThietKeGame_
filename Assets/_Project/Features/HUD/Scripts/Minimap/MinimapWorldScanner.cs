@@ -14,16 +14,20 @@ namespace DeadCells.HUD
 
     /// <summary>
     /// Samples Physics2D world geometry (Ground, OneWayPlatform, Climbable) into MinimapCellKind values
-    /// and gathers live/static level markers.
+    /// and gathers live/static level markers without per-frame reflection or frequent full-scene scans.
     /// </summary>
     public sealed class MinimapWorldScanner
     {
-        private const float DynamicScanInterval = 0.5f;
+        private const float EnemyRescanInterval = 1.5f;
         private const float LandmarkMergeDistanceSq = 2.25f;
+        private const int DefaultEstimatedOpenCells = 1200;
+        private const int MinEstimatedOpenCells = 400;
+        private const int MaxEstimatedOpenCells = 14000;
 
         private readonly float _cellSize;
         private readonly Vector2 _probeSize;
         private readonly int _oneWayLayer;
+        private readonly int _terrainLayerMask;
         private readonly ContactFilter2D _terrainFilter;
         private readonly ContactFilter2D _climbableFilter;
         private readonly Collider2D[] _hits = new Collider2D[12];
@@ -32,12 +36,15 @@ namespace DeadCells.HUD
         private readonly List<Health> _enemyHealths = new();
         private readonly List<MonoBehaviour> _behaviourScratch = new();
         private readonly Type _healingChestType;
-        private readonly PropertyInfo _healingChestIsConsumedProp;
+        private readonly Func<object, bool> _isHealingChestConsumed;
 
         private PowerScrollPickup[] _scrolls = Array.Empty<PowerScrollPickup>();
         private StarterWeaponPickup[] _weaponPickups = Array.Empty<StarterWeaponPickup>();
-        private UnityEngine.Object[] _healingChests = Array.Empty<UnityEngine.Object>();
-        private float _nextDynamicScan = -1f;
+        private MonoBehaviour[] _healingChests = Array.Empty<MonoBehaviour>();
+        private bool _staticCachesPopulated;
+        private float _nextEnemyScan = -1f;
+
+        public int EstimatedTotalOpenCells { get; private set; } = DefaultEstimatedOpenCells;
 
         public MinimapWorldScanner(float cellSize)
         {
@@ -45,11 +52,12 @@ namespace DeadCells.HUD
             _probeSize = Vector2.one * (cellSize * 0.86f);
             _oneWayLayer = LayerMask.NameToLayer("OneWayPlatform");
             _healingChestType = Type.GetType("DeadCells.NhaGiamGiengChuong.HealingChest, NhaGiamGiengChuong", throwOnError: false);
-            _healingChestIsConsumedProp = _healingChestType?.GetProperty("IsConsumed", BindingFlags.Public | BindingFlags.Instance);
+            _isHealingChestConsumed = CreateCompiledBoolGetter(_healingChestType, "IsConsumed");
 
             int terrainMask = LayerMask.GetMask("Ground", "OneWayPlatform");
             if (terrainMask == 0)
                 terrainMask = (1 << 6) | (1 << 9);
+            _terrainLayerMask = terrainMask;
 
             int climbableMask = LayerMask.GetMask("Climbable");
             if (climbableMask == 0)
@@ -99,7 +107,7 @@ namespace DeadCells.HUD
         }
 
         /// <summary>
-        /// Collects static landmarks and registers live marker sources in the active scene.
+        /// Collects static landmarks, caches pickups/chests/enemies once, and estimates total explorable area.
         /// </summary>
         public void ScanStaticLandmarks()
         {
@@ -115,43 +123,51 @@ namespace DeadCells.HUD
 
                 _behaviourScratch.Clear();
                 t.GetComponents(_behaviourScratch);
-                foreach (var behaviour in _behaviourScratch)
+                for (int j = 0; j < _behaviourScratch.Count; j++)
+                {
+                    MonoBehaviour behaviour = _behaviourScratch[j];
                     if (behaviour is IMinimapMarkerSource source)
                         _markerSources.Add((behaviour, source));
+                }
 
                 if (TryClassifyLandmark(t.gameObject, _behaviourScratch, out MinimapMarkerKind kind))
                     AddUniqueLandmark(t.position, kind);
             }
+
+            CacheStaticPickupsAndChests();
+            RefreshEnemyHealthCache();
+            EstimateExplorableCells();
         }
 
         public void CollectMarkers(PlayerController player, List<MinimapMarker> output, float now)
         {
             output.Clear();
 
-            if (now >= _nextDynamicScan)
+            if (!_staticCachesPopulated)
+                CacheStaticPickupsAndChests();
+
+            if (now >= _nextEnemyScan)
             {
-                _nextDynamicScan = now + DynamicScanInterval;
+                _nextEnemyScan = now + EnemyRescanInterval;
                 RefreshEnemyHealthCache();
-                _scrolls = UnityEngine.Object.FindObjectsByType<PowerScrollPickup>();
-                _weaponPickups = UnityEngine.Object.FindObjectsByType<StarterWeaponPickup>();
-                _healingChests = _healingChestType != null
-                    ? UnityEngine.Object.FindObjectsByType(_healingChestType, FindObjectsInactive.Exclude)
-                    : Array.Empty<UnityEngine.Object>();
             }
 
             for (int i = 0; i < _staticLandmarks.Count; i++)
                 output.Add(_staticLandmarks[i]);
 
-            foreach (var (owner, source) in _markerSources)
+            for (int i = 0; i < _markerSources.Count; i++)
+            {
+                var (owner, source) = _markerSources[i];
                 if (owner != null && owner.isActiveAndEnabled && source.TryGetMarker(out var marker))
                     output.Add(marker);
+            }
 
             for (int i = 0; i < _healingChests.Length; i++)
             {
-                MonoBehaviour chest = _healingChests[i] as MonoBehaviour;
+                MonoBehaviour chest = _healingChests[i];
                 if (chest == null || !chest.gameObject.activeInHierarchy)
                     continue;
-                if (_healingChestIsConsumedProp != null && (bool)_healingChestIsConsumedProp.GetValue(chest))
+                if (_isHealingChestConsumed != null && _isHealingChestConsumed(chest))
                     continue;
                 output.Add(new MinimapMarker(chest.transform.position, MinimapMarkerKind.Chest));
             }
@@ -164,8 +180,9 @@ namespace DeadCells.HUD
                 output.Add(new MinimapMarker(scroll.IconPosition, MinimapMarkerKind.Scroll));
             }
 
-            foreach (var weapon in _weaponPickups)
+            for (int i = 0; i < _weaponPickups.Length; i++)
             {
+                StarterWeaponPickup weapon = _weaponPickups[i];
                 if (weapon == null || !weapon.IsVariant || !weapon.IsAvailable)
                     continue;
                 Vector2 position = (Vector2)weapon.transform.position + Vector2.up * 0.6f;
@@ -173,16 +190,48 @@ namespace DeadCells.HUD
             }
 
             Health playerHealth = player != null ? player.Health : null;
-            for (int i = 0; i < _enemyHealths.Count; i++)
+            for (int i = _enemyHealths.Count - 1; i >= 0; i--)
             {
                 Health health = _enemyHealths[i];
-                if (health == null || !health.IsAlive || health == playerHealth || !health.gameObject.activeInHierarchy)
+                if (health == null || !health.IsAlive)
+                {
+                    int last = _enemyHealths.Count - 1;
+                    _enemyHealths[i] = _enemyHealths[last];
+                    _enemyHealths.RemoveAt(last);
                     continue;
+                }
+
+                if (health == playerHealth || !health.gameObject.activeInHierarchy)
+                    continue;
+
                 output.Add(new MinimapMarker((Vector2)health.transform.position + Vector2.up * 0.6f, MinimapMarkerKind.Enemy));
             }
 
             if (player != null)
                 output.Add(new MinimapMarker((Vector2)player.transform.position + Vector2.up * 0.75f, MinimapMarkerKind.Player));
+        }
+
+        private void CacheStaticPickupsAndChests()
+        {
+            _staticCachesPopulated = true;
+            _scrolls = UnityEngine.Object.FindObjectsByType<PowerScrollPickup>(FindObjectsInactive.Include);
+            _weaponPickups = UnityEngine.Object.FindObjectsByType<StarterWeaponPickup>(FindObjectsInactive.Include);
+
+            if (_healingChestType != null)
+            {
+                UnityEngine.Object[] found = UnityEngine.Object.FindObjectsByType(_healingChestType, FindObjectsInactive.Include);
+                var list = new List<MonoBehaviour>(found.Length);
+                for (int i = 0; i < found.Length; i++)
+                {
+                    if (found[i] is MonoBehaviour mb)
+                        list.Add(mb);
+                }
+                _healingChests = list.ToArray();
+            }
+            else
+            {
+                _healingChests = Array.Empty<MonoBehaviour>();
+            }
         }
 
         private void RefreshEnemyHealthCache()
@@ -192,9 +241,45 @@ namespace DeadCells.HUD
             for (int i = 0; i < allHealths.Length; i++)
             {
                 Health health = allHealths[i];
-                if (health != null && HasComponentType(health.gameObject, "EnemyController"))
+                if (health != null && health.IsAlive && HasComponentType(health.gameObject, "EnemyController"))
                     _enemyHealths.Add(health);
             }
+        }
+
+        private void EstimateExplorableCells()
+        {
+            Collider2D[] colliders = UnityEngine.Object.FindObjectsByType<Collider2D>();
+            bool hasBounds = false;
+            Bounds totalBounds = default;
+
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                Collider2D col = colliders[i];
+                if (col == null || !col.enabled || col.isTrigger)
+                    continue;
+                if (((1 << col.gameObject.layer) & _terrainLayerMask) == 0)
+                    continue;
+
+                if (!hasBounds)
+                {
+                    totalBounds = col.bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    totalBounds.Encapsulate(col.bounds);
+                }
+            }
+
+            if (!hasBounds || totalBounds.size.x < 4f || totalBounds.size.y < 4f)
+            {
+                EstimatedTotalOpenCells = DefaultEstimatedOpenCells;
+                return;
+            }
+
+            float areaCells = (totalBounds.size.x / _cellSize) * (totalBounds.size.y / _cellSize);
+            // ~28% of a multi-room dungeon bounding rectangle is navigable open air.
+            EstimatedTotalOpenCells = Mathf.Clamp(Mathf.RoundToInt(areaCells * 0.28f), MinEstimatedOpenCells, MaxEstimatedOpenCells);
         }
 
         private bool HasComponentType(GameObject go, string typeName)
@@ -212,7 +297,6 @@ namespace DeadCells.HUD
 
         private static bool TryClassifyLandmark(GameObject go, IReadOnlyList<MonoBehaviour> behaviours, out MinimapMarkerKind kind)
         {
-            // Check component type names first for future/extended levels (e.g. NhaGiamGiengChuong).
             for (int i = 0; i < behaviours.Count; i++)
             {
                 MonoBehaviour behaviour = behaviours[i];
@@ -245,6 +329,38 @@ namespace DeadCells.HUD
                     return;
             }
             _staticLandmarks.Add(new MinimapMarker(position, kind));
+        }
+
+        private static Func<object, bool> CreateCompiledBoolGetter(Type targetType, string propertyName)
+        {
+            if (targetType == null)
+                return null;
+
+            PropertyInfo prop = targetType.GetProperty(propertyName, BindingFlags.Public | BindingFlags.Instance);
+            MethodInfo getter = prop?.GetGetMethod(false);
+            if (getter == null || getter.ReturnType != typeof(bool))
+                return null;
+
+            try
+            {
+                MethodInfo builder = typeof(MinimapWorldScanner)
+                    .GetMethod(nameof(CreateTypedBoolGetter), BindingFlags.Static | BindingFlags.NonPublic)
+                    ?.MakeGenericMethod(targetType);
+                if (builder != null)
+                    return (Func<object, bool>)builder.Invoke(null, new object[] { getter });
+            }
+            catch (Exception)
+            {
+                // Fallback safely if AOT/IL2CPP disallows dynamic generic instantiation.
+            }
+
+            return instance => instance != null && (bool)getter.Invoke(instance, null);
+        }
+
+        private static Func<object, bool> CreateTypedBoolGetter<TTarget>(MethodInfo getter) where TTarget : class
+        {
+            var typedDelegate = (Func<TTarget, bool>)Delegate.CreateDelegate(typeof(Func<TTarget, bool>), getter);
+            return instance => instance is TTarget typed && typedDelegate(typed);
         }
     }
 }
