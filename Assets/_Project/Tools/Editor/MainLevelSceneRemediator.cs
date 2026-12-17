@@ -599,6 +599,11 @@ namespace DeadCells.Tools.Editor
                     eastStone.SetTile(new Vector3Int(x, y, 0), dirtTile);
             }
 
+            var gothicFloorTint = new Color(0.84f, 0.80f, 0.92f, 1f);
+            westStone.color = gothicFloorTint;
+            eastStone.color = gothicFloorTint;
+            solidRim.color = gothicFloorTint;
+
             westStone.RefreshAllTiles();
             eastStone.RefreshAllTiles();
             solidRim.RefreshAllTiles();
@@ -663,6 +668,11 @@ namespace DeadCells.Tools.Editor
                     }
                 }
             }
+
+            var gothicWallTint = new Color(0.70f, 0.64f, 0.82f, 1f);
+            westBg.color = gothicWallTint;
+            eastBg.color = gothicWallTint;
+            wallDecals.color = gothicWallTint;
 
             westBg.RefreshAllTiles();
             eastBg.RefreshAllTiles();
@@ -1169,7 +1179,7 @@ namespace DeadCells.Tools.Editor
             farParallax.Configure(camTransform, new Vector2(0.15f, 0.06f), 32f, pixelSnap: true, pixelsPerUnit: 24f);
 
             var farSprite = LoadSpriteRequired(ParallaxFarSpritePath);
-            var farMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_ParallaxFar_Prison.mat");
+            var farMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_ParallaxFar_Gothic.mat");
             var farPanelSpecs = new (string name, float x)[]
             {
                 ("Panel_Left", -32f),
@@ -1195,9 +1205,9 @@ namespace DeadCells.Tools.Editor
             var alcoveASprite = LoadSpriteRequired(PrisonSpritesDir + "alccoveParalaxeA_00.png");
             var vineASprite = LoadSpriteRequired(PrisonSpritesDir + "paralaxLianeA_00.png");
             var vineBSprite = LoadSpriteRequired(PrisonSpritesDir + "paralaxLianeB_00.png");
-            var midMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_ParallaxMid_Prison.mat");
+            var midMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_ParallaxMid_Gothic.mat");
             var vineMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_Vine_Sway.mat");
-            var vineTint = new Color(0.58f, 0.72f, 0.64f, 0.90f);
+            var vineTint = new Color(0.56f, 0.48f, 0.72f, 0.90f);
 
             float[] chunkOffsets = { -32f, 0f, 32f };
             float[] alcoveAXs = { -13.3333f, -8f, -2.6667f, 2.6667f, 8f, 13.3333f };
@@ -1269,7 +1279,7 @@ namespace DeadCells.Tools.Editor
             mistRoot.transform.localPosition = Vector3.zero;
 
             var whitePixelSprite = LoadSpriteRequired(PrisonSpritesDir + "whitePixel_00.png");
-            var groundMistMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_GroundMist_Prison.mat");
+            var groundMistMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_GroundMist_Gothic.mat");
             Vector3 wpSize = whitePixelSprite.bounds.size;
             var mistSpans = new (string name, float centerX, float width, float centerY, float height)[]
             {
@@ -1278,7 +1288,7 @@ namespace DeadCells.Tools.Editor
             };
             foreach (var span in mistSpans)
             {
-                var strip = CreateDressingSprite(mistRoot.transform, span.name, whitePixelSprite, new Vector3(span.centerX, span.centerY, 0f), vfxLayerId, -1, groundMistMat, Color.white);
+                var strip = CreateDressingSprite(mistRoot.transform, span.name, whitePixelSprite, new Vector3(span.centerX, span.centerY, 0f), bgLayerId, -8, groundMistMat, Color.white);
                 strip.transform.localScale = new Vector3(span.width / wpSize.x, span.height / wpSize.y, 1f);
                 EditorUtility.SetDirty(strip.transform);
             }
@@ -1297,15 +1307,15 @@ namespace DeadCells.Tools.Editor
 
             var fxGlowSprite = LoadSpriteRequired(FxGlowWhitePath);
             var lanternFixtureSprite = LoadSpriteRequired(PrisonPropSpriteGenerator.WallLanternAssetPath);
-            var flameMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_Emissive_Flame.mat");
+            var flameMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_Emissive_GothicBrazier.mat");
             int primaryLanternIndex = 0;
 
             foreach (var light in allLights)
             {
                 if (light.lightType == Light2D.LightType.Global)
                 {
-                    light.intensity = 0.62f;
-                    light.color = new Color(0.74f, 0.86f, 0.92f, 1f);
+                    light.intensity = 0.56f;
+                    light.color = new Color(0.68f, 0.64f, 0.84f, 1f);
                     SetLightSortingLayers(light, allLayerIds);
                     EditorUtility.SetDirty(light);
                     continue;
@@ -1514,7 +1524,7 @@ namespace DeadCells.Tools.Editor
                 light = go.AddComponent<Light2D>();
 
             light.lightType = Light2D.LightType.Point;
-            light.color = new Color(1.0f, 0.72f, 0.44f, 1f);
+            light.color = new Color(1.0f, 0.68f, 0.36f, 1f);
             light.intensity = 1.65f;
             light.pointLightInnerRadius = 1.0f;
             light.pointLightOuterRadius = 6.2f;
