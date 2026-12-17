@@ -174,6 +174,17 @@ namespace DeadCells.Combat
         }
 
         /// <summary>
+        /// Extends the Rally decay grace timer while a Rally pool is active (e.g. on Perfect Dodge).
+        /// </summary>
+        public void ExtendRallyGrace(float seconds = RallyDecayGraceSeconds)
+        {
+            if (!IsAlive || !RallyEnabled || _rallyPool <= 0f || seconds <= 0f)
+                return;
+
+            _rallyGraceRemaining = Mathf.Max(_rallyGraceRemaining, seconds);
+        }
+
+        /// <summary>
         /// Advances Rally grace and decay timers deterministically; pauses while MenuPauseState.IsPaused.
         /// </summary>
         public void TickRally(float deltaTime)
