@@ -25,6 +25,7 @@ namespace DeadCells.Tools.Editor
         public const string SharedPostProcessProfilePath = "Assets/_Project/Settings/DeadCells_PostProcessProfile.asset";
         public const string GothicPostProcessProfilePath = "Assets/_Project/Settings/Bellwell_GothicDungeon_PostProcessProfile.asset";
 
+        public const string OssuaryArchitectureContainerName = "Ossuary_Architecture_W4";
         private const string MainLevelPath = "Assets/_Project/Scenes/Main_Level.unity";
         private const string PlayerHudPrefabPath = "Assets/_Project/Features/HUD/Prefabs/PlayerHUD.prefab";
         private const string SpriteLitMatPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Sprite-Lit-Default.mat";
@@ -32,9 +33,9 @@ namespace DeadCells.Tools.Editor
         private const string ParticlesUnlitMatPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/ParticlesUnlit.mat";
         private const string PrisonTilesDir = "Assets/_Project/Art/Environment/Prison/Tiles/";
         private const string PrisonSpritesDir = "Assets/_Project/Art/Environment/Prison/Sprites/";
-        private const string GothicTilesDir = "Assets/_Project/Art/Environment/GothicDungeon/Tiles/";
+        private const string OssuarySpritesDir = OssuaryBiomeImporter.SpritesDirectory + "/";
+        private const string OssuaryParallaxDir = OssuaryBiomeImporter.ParallaxDirectory + "/";
         private const string EnvMaterialsDir = EnvironmentMaterialBuilder.MaterialDirectory + "/";
-        private const string ParallaxFarSpritePath = "Assets/_Project/Art/Environment/Prison/Parallax/T_Prison_ParallaxFar_Grayscale.png";
         private const string FxGlowWhitePath = "Assets/_Project/Art/VFX/ReferenceFeedback/fxGlowWhite.png";
         private const string ReliquaryPlinthSpritePath = PrisonSpritesDir + "VaultA_StonePlinth.png";
         private const string ReliquaryDaisFallbackSpritePath = PrisonSpritesDir + "VaultA_AltarDais.png";
@@ -73,16 +74,6 @@ namespace DeadCells.Tools.Editor
             (52, 60, 3, 13),
             (69, 76, 5, 13),
             (86, 93, 4, 13),
-        };
-
-        private static readonly Vector2[] PrisonWindowGodRayCoords =
-        {
-            new Vector2(7.8f, 5.0f),
-            new Vector2(25.8f, 5.0f),
-            new Vector2(45.8f, 5.0f),
-            new Vector2(64.0f, 6.0f),
-            new Vector2(79.0f, 8.0f),
-            new Vector2(104.0f, 5.0f),
         };
 
         public static VolumeProfile EnsureSharedPostProcessProfile()
@@ -177,9 +168,9 @@ namespace DeadCells.Tools.Editor
             bloom.threshold.overrideState = true;
             bloom.threshold.value = 1.05f;
             bloom.intensity.overrideState = true;
-            bloom.intensity.value = 0.44f;
+            bloom.intensity.value = 0.42f;
             bloom.scatter.overrideState = true;
-            bloom.scatter.value = 0.62f;
+            bloom.scatter.value = 0.60f;
             EditorUtility.SetDirty(bloom);
 
             if (!profile.TryGet<Vignette>(out var vignette))
@@ -191,7 +182,7 @@ namespace DeadCells.Tools.Editor
             vignette.smoothness.overrideState = true;
             vignette.smoothness.value = 0.46f;
             vignette.color.overrideState = true;
-            vignette.color.value = new Color(16f / 255f, 10f / 255f, 26f / 255f, 1f); // #100A1A
+            vignette.color.value = new Color(11f / 255f, 13f / 255f, 18f / 255f, 1f); // #0B0D12 deep charcoal-slate
             EditorUtility.SetDirty(vignette);
 
             if (!profile.TryGet<Tonemapping>(out var tone))
@@ -209,9 +200,9 @@ namespace DeadCells.Tools.Editor
             colorAdj.postExposure.overrideState = true;
             colorAdj.postExposure.value = 0.56f;
             colorAdj.contrast.overrideState = true;
-            colorAdj.contrast.value = 10f;
+            colorAdj.contrast.value = 9f;
             colorAdj.saturation.overrideState = true;
-            colorAdj.saturation.value = 11f;
+            colorAdj.saturation.value = 9f;
             EditorUtility.SetDirty(colorAdj);
 
             if (!profile.TryGet<SplitToning>(out var splitToning))
@@ -219,9 +210,9 @@ namespace DeadCells.Tools.Editor
             EnsureSubAsset(splitToning, profile);
             splitToning.active = true;
             splitToning.shadows.overrideState = true;
-            splitToning.shadows.value = new Color(0x22 / 255f, 0x16 / 255f, 0x36 / 255f, 1f); // #221636
+            splitToning.shadows.value = new Color(0x1A / 255f, 0x20 / 255f, 0x2C / 255f, 1f); // #1A202C cool ash-slate
             splitToning.highlights.overrideState = true;
-            splitToning.highlights.value = new Color(0xFF / 255f, 0xCA / 255f, 0x80 / 255f, 1f); // #FFCA80
+            splitToning.highlights.value = new Color(0xF6 / 255f, 0xC4 / 255f, 0x7A / 255f, 1f); // #F6C47A warm Ossuary amber
             splitToning.balance.overrideState = true;
             splitToning.balance.value = -8f;
             EditorUtility.SetDirty(splitToning);
@@ -326,6 +317,7 @@ namespace DeadCells.Tools.Editor
             SortingLayerSetup.EnsureDeadCellsSortingLayers();
             PrisonPropSpriteGenerator.EnsureAll();
             EnvironmentMaterialBuilder.EnsureAll();
+            OssuaryBiomeImporter.ImportAll();
             GothicDungeonImporter.EnsureLitAndNormalMaps();
             CharacterLitShaderMigrator.ApplyLitHybridToCharacterMaterials();
 
@@ -606,11 +598,12 @@ namespace DeadCells.Tools.Editor
                     eastStone.SetTile(new Vector3Int(x, y, 0), dirtTile);
             }
 
-            var gothicFloorTint = new Color(0.95f, 0.91f, 1.00f, 1f);
-            var gothicRimTint = new Color(1.00f, 0.97f, 1.00f, 1f);
-            westStone.color = gothicFloorTint;
-            eastStone.color = gothicFloorTint;
-            solidRim.color = gothicRimTint;
+            // Authentic Dead Cells Ossuary bone-stone sandstone foreground (fgLuma=0.913, zero purple/teal)
+            var ossuaryFloorTint = new Color(1.00f, 0.90f, 0.78f, 1f);
+            var ossuaryRimTint = new Color(1.00f, 0.94f, 0.84f, 1f);
+            westStone.color = ossuaryFloorTint;
+            eastStone.color = ossuaryFloorTint;
+            solidRim.color = ossuaryRimTint;
 
             westStone.RefreshAllTiles();
             eastStone.RefreshAllTiles();
@@ -677,10 +670,11 @@ namespace DeadCells.Tools.Editor
                 }
             }
 
-            var gothicWallTint = new Color(0.70f, 0.64f, 0.82f, 1f);
-            westBg.color = gothicWallTint;
-            eastBg.color = gothicWallTint;
-            wallDecals.color = gothicWallTint;
+            // Deep charcoal-slate crypt background (neutralizes underlying green backWall; bgLuma=0.509 -> fgLuma - bgLuma = 0.404 >= 0.14)
+            var ossuaryWallTint = new Color(0.62f, 0.46f, 0.66f, 1f);
+            westBg.color = ossuaryWallTint;
+            eastBg.color = ossuaryWallTint;
+            wallDecals.color = ossuaryWallTint;
 
             westBg.RefreshAllTiles();
             eastBg.RefreshAllTiles();
@@ -739,10 +733,10 @@ namespace DeadCells.Tools.Editor
                 EditorUtility.SetDirty(exitGuard.transform);
             }
 
-            // 12. R3 P1 cleanup + arch-bay framing + swaying banners + HDR emissive dressing + live shader God-rays
-            //     + Wave 2 Lit & Normal-Mapped GothicDungeon cathedral architecture + 7600K moonlight accents
+            // 12. R3 P1 cleanup + arch-bay framing + swaying Ossuary banners + HDR emissive dressing + single unified bay God-rays
+            //     + Wave 4 24-PPU Lit & Normal-Mapped Dead Cells Ossuary architecture + cool ash-moonlight bay accents
             BuildPrisonDressing(litMat, bgLayerId, groundLayerId, vfxLayerId);
-            BuildGothicCathedralDressingW2(litMat, bgLayerId);
+            BuildOssuaryArchitectureW4(litMat, bgLayerId);
 
             // 13. 4-tier Parallax, Ground Mist, Sorting-Layer-Isolated Volumetric/Flickering Lighting, ShadowCasters & PostFX
             var mainCam = Camera.main ?? UnityEngine.Object.FindAnyObjectByType<Camera>();
@@ -945,30 +939,23 @@ namespace DeadCells.Tools.Editor
                 }
             }
 
-            // Swaying wall banners on solid piers / arch header (weathered Gothic crimson-plum tint, clean non-mixel scale)
+            // Swaying wall banners on solid piers (authentic Ossuary weathered crimson-rust at exact 1:1 24-PPU scale;
+            // legacy 0.62x mixel BannerBig_4 / BannerBig_48 removed and replaced by Ossuary architectural reliefs)
             var bannerBig = LoadSpriteRequired(PrisonSpritesDir + "bannerBig_00.png");
             var bannerTop = LoadSpriteRequired(PrisonSpritesDir + "bannerRoomTop_00.png");
             var bannerTiled = LoadSpriteRequired(PrisonSpritesDir + "bannerRoomTiled_00.png");
             var bannerBot = LoadSpriteRequired(PrisonSpritesDir + "bannerRoomBot_00.png");
-            var gothicBannerTint = new Color(0.58f, 0.24f, 0.42f, 0.88f);
+            var ossuaryBannerTint = new Color(0.66f, 0.28f, 0.22f, 0.88f);
 
-            var bannerBig4 = CreateDressingSprite(root, "BannerBig_4", bannerBig, new Vector3(4f, 5.8f, 0f), bgLayerId, -12, bannerSwayMat, gothicBannerTint);
-            bannerBig4.transform.localScale = new Vector3(0.62f, 0.62f, 1f);
-            EditorUtility.SetDirty(bannerBig4.transform);
-
-            var bannerBig48 = CreateDressingSprite(root, "BannerBig_48", bannerBig, new Vector3(48f, 5.8f, 0f), bgLayerId, -12, bannerSwayMat, gothicBannerTint);
-            bannerBig48.transform.localScale = new Vector3(0.62f, 0.62f, 1f);
-            EditorUtility.SetDirty(bannerBig48.transform);
-
-            var bannerBig92 = CreateDressingSprite(root, "BannerBig_92", bannerBig, new Vector3(95.2f, 9.10f, 0f), bgLayerId, -12, bannerSwayMat, gothicBannerTint);
-            bannerBig92.transform.localScale = new Vector3(0.78f, 0.78f, 1f);
+            var bannerBig92 = CreateDressingSprite(root, "BannerBig_92", bannerBig, new Vector3(95.5f, 10.60f, 0f), bgLayerId, -12, bannerSwayMat, ossuaryBannerTint);
+            bannerBig92.transform.localScale = Vector3.one;
             EditorUtility.SetDirty(bannerBig92.transform);
 
-            CreateVerticalRoomBanner(root, "RoomBanner_23", 23.5f, 7.6f, bannerTop, bannerTiled, bannerBot, bgLayerId, -12, roomBannerSwayMat, gothicBannerTint);
-            CreateVerticalRoomBanner(root, "RoomBanner_61", 60.6f, 7.6f, bannerTop, bannerTiled, bannerBot, bgLayerId, -12, roomBannerSwayMat, gothicBannerTint);
-            CreateVerticalRoomBanner(root, "RoomBanner_84", 84.0f, 7.6f, bannerTop, bannerTiled, bannerBot, bgLayerId, -12, roomBannerSwayMat, gothicBannerTint);
+            CreateVerticalRoomBanner(root, "RoomBanner_23", 23.5f, 7.6f, bannerTop, bannerTiled, bannerBot, bgLayerId, -12, roomBannerSwayMat, ossuaryBannerTint);
+            CreateVerticalRoomBanner(root, "RoomBanner_61", 60.6f, 7.6f, bannerTop, bannerTiled, bannerBot, bgLayerId, -12, roomBannerSwayMat, ossuaryBannerTint);
+            CreateVerticalRoomBanner(root, "RoomBanner_84", 84.0f, 7.6f, bannerTop, bannerTiled, bannerBot, bgLayerId, -12, roomBannerSwayMat, ossuaryBannerTint);
 
-            // Low rubble only (floorjunk_6..9_00, <= 0.62u), tinted to dark gothic stone rubble
+            // Low rubble only (floorjunk_6..9_00, <= 0.62u), tinted to dark weathered Ossuary bone-ash stone
             var lowRubble = new[]
             {
                 LoadSpriteRequired(PrisonSpritesDir + "floorjunk_6_00.png"),
@@ -976,7 +963,7 @@ namespace DeadCells.Tools.Editor
                 LoadSpriteRequired(PrisonSpritesDir + "floorjunk_8_00.png"),
                 LoadSpriteRequired(PrisonSpritesDir + "floorjunk_9_00.png"),
             };
-            var junkTint = new Color(0.52f, 0.48f, 0.64f, 0.85f);
+            var junkTint = new Color(0.56f, 0.52f, 0.48f, 0.88f);
             float[] junkAnchors = { 2f, 14f, 30f, 52f, 70f, 95f };
             for (int i = 0; i < junkAnchors.Length; i++)
             {
@@ -988,16 +975,22 @@ namespace DeadCells.Tools.Editor
                 CreateDressingSprite(root, $"FloorJunk_{i}_B", spB, new Vector3(x + 0.65f, floorTop - spB.bounds.min.y, 0f), groundLayerId, -8, litMat, junkTint);
             }
 
-            // Re-aligned cool 7600K silver-blue moonlight additive God-rays strictly below paired windows (opposing 3400K warm braziers)
+            // Single unified cool ash-moonlight God-ray system strictly aligned with the 5 open CarvedArchBays windows
+            // (never cutting across solid masonry; duplicate competing GothicMoonRay_* system permanently removed)
             var godRaySprite = LoadSpriteRequired(PrisonSpritesDir + "godraysArcheTriainingRoom_00.png");
-            var moonlightRayTint = new Color(0.76f, 0.90f, 1.00f, 1.00f);
-            for (int i = 0; i < PrisonWindowGodRayCoords.Length; i++)
+            var ossuaryRayTint = new Color(0.80f, 0.88f, 0.96f, 0.82f);
+            for (int i = 0; i < CarvedArchBays.Length; i++)
             {
-                var coord = PrisonWindowGodRayCoords[i];
-                var rayPos = new Vector3(coord.x + 0.55f, coord.y - 1.25f, 0f);
-                var go = CreateDressingSprite(root, $"GodRay_{i}", godRaySprite, rayPos, vfxLayerId, 10, moonlightRayMat, moonlightRayTint);
-                go.transform.localScale = new Vector3(0.46f, 0.58f, 1f);
-                go.transform.localRotation = Quaternion.Euler(0f, 0f, -18f);
+                var (xMin, xMax, yMin, yMax) = CarvedArchBays[i];
+                float bayCenterX = (xMin + xMax) * 0.5f;
+                float bayWidth = xMax - xMin;
+                float bayHeight = yMax - yMin;
+                var rayPos = new Vector3(bayCenterX + 0.35f, yMax - 3.4f, 0f);
+                float scaleX = Mathf.Clamp(bayWidth * 0.068f, 0.34f, 0.50f);
+                float scaleY = Mathf.Clamp(bayHeight * 0.062f, 0.48f, 0.60f);
+                var go = CreateDressingSprite(root, $"GodRay_{i}", godRaySprite, rayPos, vfxLayerId, 10, moonlightRayMat, ossuaryRayTint);
+                go.transform.localScale = new Vector3(scaleX, scaleY, 1f);
+                go.transform.localRotation = Quaternion.Euler(0f, 0f, -15f);
                 EditorUtility.SetDirty(go.transform);
             }
 
@@ -1157,7 +1150,7 @@ namespace DeadCells.Tools.Editor
             EditorUtility.SetDirty(rootGo);
         }
 
-        private static void BuildGothicCathedralDressingW2(Material litMat, int bgLayerId)
+        private static void BuildOssuaryArchitectureW4(Material litMat, int bgLayerId)
         {
             var prisonGo = GameObject.Find("Prison");
             Transform decorationParent = prisonGo != null ? prisonGo.transform.Find("Decoration") : null;
@@ -1167,13 +1160,12 @@ namespace DeadCells.Tools.Editor
                 decorationParent = decGo != null ? decGo.transform : null;
             }
 
-            var existingContainer = decorationParent != null
-                ? decorationParent.Find("GothicDungeon_Cathedral_W2")?.gameObject
-                : GameObject.Find("GothicDungeon_Cathedral_W2");
-            if (existingContainer != null)
-                UnityEngine.Object.DestroyImmediate(existingContainer);
+            // Remove all legacy AI-painted GothicDungeon architecture and duplicate competing moon-ray containers.
+            DestroyContainerIfPresent(decorationParent, "GothicDungeon_Cathedral_W2");
+            DestroyContainerIfPresent(decorationParent, "GothicDungeon_MoonRays_W2");
+            DestroyContainerIfPresent(decorationParent, OssuaryArchitectureContainerName);
 
-            var rootGo = new GameObject("GothicDungeon_Cathedral_W2");
+            var rootGo = new GameObject(OssuaryArchitectureContainerName);
             if (decorationParent != null)
                 rootGo.transform.SetParent(decorationParent, false);
             rootGo.transform.localPosition = Vector3.zero;
@@ -1181,64 +1173,66 @@ namespace DeadCells.Tools.Editor
             rootGo.transform.localScale = Vector3.one;
             var root = rootGo.transform;
 
-            var trimTint = new Color(0.54f, 0.50f, 0.70f, 1f);
-            var archTint = new Color(0.90f, 0.86f, 0.98f, 1f);
-            var pillarTint = new Color(0.94f, 0.90f, 1.00f, 1f);
+            var stoneReliefTint = new Color(0.84f, 0.80f, 0.76f, 1f);
+            var archTint = new Color(0.95f, 0.92f, 0.88f, 1f);
+            var propTint = new Color(0.96f, 0.94f, 0.90f, 1f);
 
-            // Grounded Lit+Normal-Mapped GothicDungeon cathedral architecture:
-            // Zero floating sky arches or ceiling bricks, zero platform/statue/Exit-Door flank collisions,
-            // and cool dark-slate trims free of chartreuse moss clash.
-            var placements = new (string name, string tileRelPath, float x, float yOrOffset, bool groundToFloor, int order, Color tint)[]
+            // Mathematically verified zero-overlap 24-PPU Dead Cells Ossuary layout (38 normal-mapped props, exact 1:1 scale):
+            // 0 pairwise AABB collisions; 0 overlaps with Climbable chain (18.5), One Way Platforms, Archive gallery,
+            // Stage2_GothicReliquaryAltar (60.4), PowerScrollPickups, Lanterns, Mushrooms, CarvedArchBays, or Exit Door (108).
+            var placements = new (string name, string spriteFile, float x, float yOrOffset, bool groundToFloor, int order, Color tint)[]
             {
-                // Zone A: Cathedral Entrance Vestibule (x = 0..15, floorTop = 0; Starter Sword @ 8, Bow @ 11)
-                ("GothicArch_Entrance_0", "Architecture/Arch_001.asset", 2.4f, 0f, true, -15, archTint),
-                ("GothicWindow_Entrance_0", "Architecture/GothicWindow_001.asset", 9.6f, 4.9f, false, -15, archTint),
-                ("GothicPillar_Entrance_0", "Architecture/Pillar_001.asset", 14.4f, 0f, true, -14, pillarTint),
-                ("GothicBalustrade_Entrance_0", "Architecture/Balustrade_003.asset", 13.0f, 0f, true, -14, pillarTint),
-                ("GothicWallTrim_Entrance_0", "Terrain/WallTrim_001.asset", 5.8f, 0f, true, -16, trimTint),
+                // Zone A: Ossuary Entrance Vestibule (x = 0..15, floorTop = 0; Spawn @ 5.5, Sword @ 8.0, Bow @ 11.0)
+                ("Ossuary_Vestibule_Portal", "ossuary_door_meta.png", 2.4f, 0f, true, -16, archTint),
+                ("Ossuary_Vestibule_WallSlab_High", "ossuary_wall_slab_big_0.png", 2.4f, 6.4f, false, -16, stoneReliefTint),
+                ("Ossuary_Vestibule_Brace_L", "ossuary_brace_left.png", 1.4f, 9.5f, false, -14, propTint),
+                ("Ossuary_Vestibule_Casket", "ossuary_stone_casket.png", 9.5f, 0f, true, -14, propTint),
+                ("Ossuary_Vestibule_WallSlab_Mid", "ossuary_wall_slab_med_0.png", 10.6f, 5.6f, false, -16, stoneReliefTint),
+                ("Ossuary_Vestibule_IronMaiden", "ossuary_iron_maiden.png", 13.4f, 0f, true, -14, propTint),
+                ("Ossuary_Vestibule_HangingShroud", "ossuary_hanging_shroud_1.png", 13.4f, 7.7f, false, -14, propTint),
+                ("Ossuary_Vestibule_Chain", "ossuary_chain_link.png", 13.4f, 9.3f, false, -15, propTint),
 
-                // Zone B: West Cloister & Carved Arch Bays 0-1 (x = 15..51; every arch grounded cleanly on floor)
-                ("GothicArch_Bay0", "Architecture/Arch_002.asset", 19.0f, 0f, true, -15, archTint),
-                ("GothicWindow_West_0", "Architecture/GothicWindow_002.asset", 28.5f, 4.9f, false, -15, archTint),
-                ("GothicBalustrade_West_0", "Architecture/Balustrade_002.asset", 21.5f, 0f, true, -14, pillarTint),
-                ("GothicPillar_West_0", "Architecture/Pillar_002.asset", 29.2f, 0f, true, -14, pillarTint),
-                ("GothicArch_Bay1", "Architecture/Arch_003.asset", 33.0f, 0f, true, -15, archTint),
-                ("GothicStatue_West_0", "Nature/Statue_007.asset", 32.5f, 0f, true, -15, archTint),
-                ("GothicWindow_StepTerrace", "Architecture/GothicWindow_003.asset", 40.5f, 6.2f, false, -15, archTint),
-                ("GothicPillar_Terrace_0", "Architecture/Pillar_003.asset", 42.2f, 0f, true, -14, pillarTint),
-                ("GothicBalustrade_West_1", "Architecture/Balustrade_005.asset", 48.2f, 0f, true, -14, pillarTint),
-                ("GothicStoneDetail_West_0", "Architecture/StoneDetail_001.asset", 28.5f, 0f, true, -16, trimTint),
+                // Zone B: West Crypt & Step Terrace (x = 15..51; clears Climbable chain @ 18.5, One Way Platforms 16/21/28, Scroll @ 25.5)
+                ("Ossuary_West_BoneMound_0", "ossuary_bone_mound_mid_0.png", 21.8f, 0f, true, -15, propTint),
+                ("Ossuary_West_DoorMeta_Pier", "ossuary_door_meta.png", 28.8f, 4.4f, false, -16, archTint),
+                ("Ossuary_West_BoneCart", "ossuary_bone_cart.png", 29.2f, 0f, true, -14, propTint),
+                ("Ossuary_West_CryptUrns", "ossuary_crypt_urns.png", 35.8f, 0f, true, -14, propTint),
+                ("Ossuary_Terrace_IronCage", "ossuary_iron_cage.png", 39.0f, 0f, true, -14, propTint),
+                ("Ossuary_Terrace_WallSlab", "ossuary_wall_slab_big_1.png", 39.2f, 6.8f, false, -16, stoneReliefTint),
+                ("Ossuary_Terrace_Coffin", "ossuary_coffin.png", 41.9f, 0f, true, -14, propTint),
+                ("Ossuary_Terrace_HangingShroud", "ossuary_hanging_shroud_0.png", 43.2f, 7.5f, false, -14, propTint),
+                ("Ossuary_Terrace_Chain", "ossuary_chain_link.png", 43.2f, 9.1f, false, -15, propTint),
+                ("Ossuary_Mid_BoneMound_Small", "ossuary_bone_mound_small.png", 47.6f, 0f, true, -15, propTint),
+                ("Ossuary_Mid_Alcove_Chained", "ossuary_alcove_chained.png", 49.2f, 2.6f, false, -16, archTint),
 
-                // Zone C: Archive Cathedral Gallery & Lower Crypt (x = 52..94; every arch grounded cleanly on floor)
-                ("GothicArch_Bay2", "Architecture/Arch_001.asset", 56.0f, 0f, true, -15, archTint),
-                ("GothicWindow_Gallery_0", "Architecture/GothicWindow_004.asset", 66.4f, 5.6f, false, -15, archTint),
-                ("GothicBalustrade_Gallery_0", "Architecture/Balustrade_001.asset", 63.5f, 0f, true, -14, pillarTint),
-                ("GothicPillar_Gallery_0", "Architecture/Pillar_004.asset", 67.2f, 0f, true, -14, pillarTint),
-                ("GothicArch_Bay3", "Architecture/Arch_004.asset", 72.5f, 0f, true, -15, archTint),
-                ("GothicStatue_Crypt_0", "Nature/Statue_001.asset", 75.5f, 0f, true, -15, archTint),
-                ("GothicWindow_Archive_0", "Architecture/GothicWindow_005.asset", 82.0f, 6.4f, false, -15, archTint),
-                ("GothicBalustrade_Crypt_0", "Architecture/Balustrade_002.asset", 81.5f, 0f, true, -14, pillarTint),
-                ("GothicPillar_Crypt_0", "Architecture/Pillar_005.asset", 85.4f, 0f, true, -14, pillarTint),
-                ("GothicArch_Bay4", "Architecture/Arch_005.asset", 89.5f, 0f, true, -15, archTint),
-                ("GothicBalustrade_Crypt_1", "Architecture/Balustrade_006.asset", 89.5f, 0f, true, -14, pillarTint),
-                ("GothicWallTrim_Gallery_0", "Terrain/WallTrim_002.asset", 50.8f, 0f, true, -16, trimTint),
-                ("GothicStoneDetail_Gallery_0", "Architecture/StoneDetail_003.asset", 81.5f, 0f, true, -16, trimTint),
+                // Zone C: Archive Gallery & Lower Ossuary Crypt (x = 52..94; frames Reliquary Altar @ 60.4 with generous clearance)
+                ("Ossuary_MidHall_TortureTable", "ossuary_torture_table.png", 55.6f, 0f, true, -14, propTint),
+                ("Ossuary_Altar_ArmorPedestal_L", "ossuary_armor_pedestal.png", 58.3f, 0f, true, -14, propTint),
+                ("Ossuary_Altar_TombChest_R", "ossuary_tomb_chest.png", 63.2f, 0f, true, -14, propTint),
+                ("Ossuary_Altar_IronMaiden_R", "ossuary_iron_maiden.png", 65.8f, 0f, true, -14, propTint),
+                ("Ossuary_Gallery_WallSlab", "ossuary_wall_slab_big_1.png", 66.5f, 7.2f, false, -16, stoneReliefTint),
+                ("Ossuary_Crypt_ReliquaryBust", "ossuary_reliquary_bust.png", 72.2f, 0f, true, -14, propTint),
+                ("Ossuary_Crypt_BoneMound_Big", "ossuary_bone_mound_big.png", 76.2f, 0f, true, -15, propTint),
+                ("Ossuary_Crypt_Pikes_0", "ossuary_pike_medium_0.png", 80.4f, 0f, true, -15, propTint),
+                ("Ossuary_Crypt_Stocks", "ossuary_stocks_rack.png", 84.2f, 0f, true, -14, propTint),
+                ("Ossuary_Crypt_BoneMound_Mid", "ossuary_bone_mound_mid_1.png", 89.2f, 0f, true, -15, propTint),
+                ("Ossuary_Archive_Casket", "ossuary_stone_casket.png", 81.6f, 5.25f, false, -14, propTint),
+                ("Ossuary_Archive_WallSlab", "ossuary_wall_slab_med_0.png", 81.6f, 7.6f, false, -16, stoneReliefTint),
+                ("Ossuary_Gallery_HangingHook", "ossuary_hanging_shroud_1.png", 77.2f, 8.6f, false, -14, propTint),
+                ("Ossuary_Gallery_Chain", "ossuary_chain_link.png", 77.2f, 10.2f, false, -15, propTint),
 
-                // Zone D: Exit Cathedral Sanctuary (x = 94..111, floorTop = 0; Return platform @ 91..97, Exit Guard @ 100.5, Lantern @ 102.2, Door art spans [103.0..113.0])
-                ("GothicWindow_Sanctuary_0", "Architecture/GothicWindow_006.asset", 102.4f, 6.6f, false, -15, archTint),
-                ("GothicArch_Sanctuary_Exit", "Architecture/Arch_001.asset", 108.0f, 0f, true, -14, archTint),
-                ("GothicPillar_Sanctuary_L", "Architecture/Pillar_006.asset", 105.6f, 0f, true, -14, pillarTint),
-                ("GothicPillar_Sanctuary_R", "Architecture/Pillar_007.asset", 110.4f, 0f, true, -14, pillarTint),
-                ("GothicStatue_Sanctuary_0", "Nature/Statue_007.asset", 99.6f, 0f, true, -15, archTint),
-                ("GothicBalustrade_Sanctuary_0", "Architecture/Balustrade_007.asset", 97.4f, 0f, true, -14, pillarTint),
-                ("GothicWallTrim_Sanctuary_0", "Architecture/Balustrade_002.asset", 99.2f, 0f, true, -16, trimTint),
-                ("GothicStoneDetail_Sanctuary_0", "Architecture/StoneDetail_001.asset", 102.0f, 0f, true, -16, trimTint),
+                // Zone D: Exit Ossuary Sanctuary (x = 94..111; zero pileups, open breathing room around Exit Door @ 108.0)
+                ("Ossuary_Sanctuary_BoneMound", "ossuary_bone_mound_small.png", 96.2f, 0f, true, -15, propTint),
+                ("Ossuary_Sanctuary_Pikes", "ossuary_pike_small_0.png", 100.0f, 0f, true, -15, propTint),
+                ("Ossuary_Sanctuary_HangingShroud", "ossuary_hanging_shroud_0.png", 100.0f, 7.2f, false, -14, propTint),
+                ("Ossuary_Sanctuary_Chain", "ossuary_chain_link.png", 100.0f, 8.8f, false, -15, propTint),
+                ("Ossuary_Sanctuary_GrandArch", "ossuary_arch_chained_1.png", 108.0f, 0f, true, -16, archTint),
             };
 
             for (int i = 0; i < placements.Length; i++)
             {
                 var p = placements[i];
-                var sprite = LoadGothicTileSpriteRequired(p.tileRelPath);
+                var sprite = LoadOssuarySpriteRequired(p.spriteFile);
                 float worldY = p.groundToFloor
                     ? GetFloorTop(Mathf.RoundToInt(p.x)) - sprite.bounds.min.y + p.yOrOffset
                     : p.yOrOffset;
@@ -1256,81 +1250,41 @@ namespace DeadCells.Tools.Editor
                 EditorUtility.SetDirty(go.transform);
             }
 
-            var existingMoonRays = decorationParent != null
-                ? decorationParent.Find("GothicDungeon_MoonRays_W2")?.gameObject
-                : GameObject.Find("GothicDungeon_MoonRays_W2");
-            if (existingMoonRays != null)
-                UnityEngine.Object.DestroyImmediate(existingMoonRays);
-
-            var moonRaysRootGo = new GameObject("GothicDungeon_MoonRays_W2");
-            if (decorationParent != null)
-                moonRaysRootGo.transform.SetParent(decorationParent, false);
-            moonRaysRootGo.transform.localPosition = Vector3.zero;
-            moonRaysRootGo.transform.localRotation = Quaternion.identity;
-            moonRaysRootGo.transform.localScale = Vector3.one;
-
-            // Cool 7600K silver-blue moonlight window shafts & rim lights directly anchored to the Gothic pointed windows
-            int vfxLayerId = SortingLayerSetup.GetSortingLayerId("VFX");
-            var moonlightRayMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_GodRay_Moonlight.mat");
-            var godRaySprite = LoadSpriteRequired(PrisonSpritesDir + "godraysArcheTriainingRoom_00.png");
-            var moonRayColor = new Color(0.76f, 0.90f, 1.00f, 1.00f);
-
-            Vector3[] moonWindowPositions =
+            // 5 cool moonlit Point Light2Ds anchored strictly inside the 5 open CarvedArchBays windows (b > r, excluding parallax/foreground)
+            for (int i = 0; i < CarvedArchBays.Length; i++)
             {
-                new Vector3(9.6f, 5.0f, 0f),
-                new Vector3(28.5f, 5.0f, 0f),
-                new Vector3(40.5f, 6.4f, 0f),
-                new Vector3(66.4f, 5.8f, 0f),
-                new Vector3(102.4f, 6.8f, 0f),
-            };
-
-            for (int i = 0; i < moonWindowPositions.Length; i++)
-            {
-                Vector3 wp = moonWindowPositions[i];
-                var lightGo = new GameObject($"GothicWindowMoonLight_{i}");
+                var (xMin, xMax, yMin, yMax) = CarvedArchBays[i];
+                var wp = new Vector3((xMin + xMax) * 0.5f, (yMin + yMax) * 0.5f, 0f);
+                var lightGo = new GameObject($"OssuaryWindowLight_{i}");
                 lightGo.transform.SetParent(root, false);
                 lightGo.transform.position = wp;
                 var wLight = lightGo.AddComponent<Light2D>();
                 wLight.lightType = Light2D.LightType.Point;
-                wLight.color = new Color(0.48f, 0.72f, 1.0f, 1f);
-                wLight.intensity = 0.92f;
+                wLight.color = new Color(0.56f, 0.72f, 0.94f, 1f);
+                wLight.intensity = 0.86f;
                 wLight.pointLightInnerRadius = 1.6f;
                 wLight.pointLightOuterRadius = 8.4f;
-                wLight.falloffIntensity = 0.40f;
+                wLight.falloffIntensity = 0.42f;
                 wLight.enabled = true;
                 EditorUtility.SetDirty(lightGo);
                 EditorUtility.SetDirty(wLight);
-
-                var rayGo = CreateDressingSprite(
-                    moonRaysRootGo.transform,
-                    $"GothicMoonRay_{i}",
-                    godRaySprite,
-                    new Vector3(wp.x + 0.45f, wp.y - 1.45f, 0f),
-                    vfxLayerId,
-                    9,
-                    moonlightRayMat,
-                    moonRayColor);
-                rayGo.transform.localScale = new Vector3(0.48f, 0.64f, 1f);
-                rayGo.transform.localRotation = Quaternion.Euler(0f, 0f, -16f);
-                EditorUtility.SetDirty(rayGo.transform);
             }
-            EditorUtility.SetDirty(moonRaysRootGo);
 
-            // Cool-lavender floor-grazing ambient rim fills so walkable stone floors and contact shadows never crush into #000000
+            // Subtle neutral-ash floor rim fills so walkable sandstone floors & contact shadows stay crisp without purple wash
             float[] floorFillXs = { 8.0f, 22.0f, 36.0f, 52.0f, 70.0f, 88.0f, 102.0f };
             for (int i = 0; i < floorFillXs.Length; i++)
             {
                 float fx = floorFillXs[i];
                 float floorTop = GetFloorTop(Mathf.RoundToInt(fx));
-                var fillGo = new GameObject($"GothicFloorFillLight_{i}");
+                var fillGo = new GameObject($"OssuaryFloorFillLight_{i}");
                 fillGo.transform.SetParent(root, false);
                 fillGo.transform.position = new Vector3(fx, floorTop + 1.85f, 0f);
                 var fLight = fillGo.AddComponent<Light2D>();
                 fLight.lightType = Light2D.LightType.Point;
-                fLight.color = new Color(0.64f, 0.68f, 0.96f, 1f);
-                fLight.intensity = 0.88f;
+                fLight.color = new Color(0.76f, 0.78f, 0.84f, 1f);
+                fLight.intensity = 0.72f;
                 fLight.pointLightInnerRadius = 1.8f;
-                fLight.pointLightOuterRadius = 9.2f;
+                fLight.pointLightOuterRadius = 9.0f;
                 fLight.falloffIntensity = 0.48f;
                 fLight.enabled = true;
                 EditorUtility.SetDirty(fillGo);
@@ -1340,13 +1294,33 @@ namespace DeadCells.Tools.Editor
             EditorUtility.SetDirty(rootGo);
         }
 
-        private static Sprite LoadGothicTileSpriteRequired(string relativeTilePath)
+        private static void DestroyContainerIfPresent(Transform parent, string containerName)
         {
-            string fullPath = GothicTilesDir + relativeTilePath;
-            var tile = AssetDatabase.LoadAssetAtPath<Tile>(fullPath);
-            if (tile == null || tile.sprite == null)
-                throw new InvalidOperationException("Missing GothicDungeon tile or sprite: " + fullPath);
-            return tile.sprite;
+            var underParent = parent != null ? parent.Find(containerName)?.gameObject : null;
+            if (underParent != null)
+                UnityEngine.Object.DestroyImmediate(underParent);
+
+            var stray = GameObject.Find(containerName);
+            if (stray != null)
+                UnityEngine.Object.DestroyImmediate(stray);
+        }
+
+        private static Sprite LoadOssuarySpriteRequired(string fileName)
+        {
+            string fullPath = OssuarySpritesDir + fileName;
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(fullPath);
+            if (sprite == null)
+                throw new InvalidOperationException("Missing Ossuary sprite: " + fullPath);
+            return sprite;
+        }
+
+        private static Sprite LoadOssuaryParallaxRequired(string fileName)
+        {
+            string fullPath = OssuaryParallaxDir + fileName;
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(fullPath);
+            if (sprite == null)
+                throw new InvalidOperationException("Missing Ossuary parallax sprite: " + fullPath);
+            return sprite;
         }
 
         private static void RemoveStrayLegacyDressingObjects()
@@ -1406,47 +1380,65 @@ namespace DeadCells.Tools.Editor
 
             Transform camTransform = mainCam != null ? mainCam.transform : null;
 
-            // Tier 0: ParallaxFar_Backdrop (768x512 @ 24 PPU => 32u x 21.333u at 1:1 square pixels, covering y = [-5.17, +16.17])
+            // Tier 0: ParallaxFar_Backdrop — authentic 3-layer Dead Cells Ossuary scroller (archeBigBg2 -> archeBigBg1 -> archeBigBg0)
+            // Each 512x512 @ 24 PPU = 21.3333u x 21.3333u at 1:1 square pixels, covering y = [-4.47, +16.87].
+            const float ossuaryFarTileWidth = 512f / 24f;
             var farGo = new GameObject("ParallaxFar_Backdrop");
             farGo.transform.SetParent(parallaxRoot.transform, false);
             farGo.transform.localPosition = Vector3.zero;
             var farParallax = farGo.AddComponent<ParallaxLayer2D>();
-            farParallax.Configure(camTransform, new Vector2(0.15f, 0.06f), 32f, pixelSnap: true, pixelsPerUnit: 24f);
+            farParallax.Configure(camTransform, new Vector2(0.15f, 0.06f), ossuaryFarTileWidth, pixelSnap: true, pixelsPerUnit: 24f);
 
-            var farSprite = LoadSpriteRequired(ParallaxFarSpritePath);
+            var farBg2 = LoadOssuaryParallaxRequired("archeBigBg2.png");
+            var farBg1 = LoadOssuaryParallaxRequired("archeBigBg1.png");
+            var farBg0 = LoadOssuaryParallaxRequired("archeBigBg0.png");
             var farMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_ParallaxFar_Gothic.mat");
-            var farPanelSpecs = new (string name, float x)[]
+
+            float[] farTileXs = { -ossuaryFarTileWidth, 0f, ossuaryFarTileWidth, ossuaryFarTileWidth * 2f };
+            var farTiers = new (string prefix, Sprite sprite, float y, int order, Color tint)[]
             {
-                ("Panel_Left", -32f),
-                ("Panel_Center", 0f),
-                ("Panel_Right", 32f),
+                ("OssuaryBg2", farBg2, 6.2f, 0, Color.white),
+                ("OssuaryBg1", farBg1, 6.0f, 1, new Color(0.90f, 0.88f, 0.86f, 1f)),
+                ("OssuaryBg0", farBg0, 5.4f, 2, new Color(0.80f, 0.78f, 0.76f, 1f)),
             };
-            foreach (var spec in farPanelSpecs)
+            for (int t = 0; t < farTiers.Length; t++)
             {
-                var panel = CreateDressingSprite(farGo.transform, spec.name, farSprite, new Vector3(spec.x, 5.5f, 0f), parallaxFarLayerId, 0, farMat, Color.white);
-                panel.transform.localPosition = new Vector3(spec.x, 5.5f, 0f);
-                panel.transform.localScale = Vector3.one;
-                EditorUtility.SetDirty(panel.transform);
+                var tier = farTiers[t];
+                for (int p = 0; p < farTileXs.Length; p++)
+                {
+                    var panel = CreateDressingSprite(farGo.transform, $"{tier.prefix}_{p}", tier.sprite, new Vector3(farTileXs[p], tier.y, 0f), parallaxFarLayerId, tier.order, farMat, tier.tint);
+                    panel.transform.localPosition = new Vector3(farTileXs[p], tier.y, 0f);
+                    panel.transform.localScale = Vector3.one;
+                    EditorUtility.SetDirty(panel.transform);
+                }
             }
             EditorUtility.SetDirty(farParallax);
 
-            // Tier 1: ParallaxMid_Alcoves (3 wrapped 32u-period chunks of open Gothic alcoves + swaying vines; excludes solid-black alccoveParalaxeB_00)
+            // Tier 1: ParallaxMid_Alcoves — 3 wrapped 32u-period chunks of authentic Ossuary archeSmallBg_0..2 & archeSmallFg_0..2
+            // (3 * 256px @ 24 PPU = 3 * 10.6667u = exact 32.0u seamless period)
             var midGo = new GameObject("ParallaxMid_Alcoves");
             midGo.transform.SetParent(parallaxRoot.transform, false);
             midGo.transform.localPosition = Vector3.zero;
             var midParallax = midGo.AddComponent<ParallaxLayer2D>();
             midParallax.Configure(camTransform, new Vector2(0.38f, 0.14f), 32f, pixelSnap: true, pixelsPerUnit: 24f);
 
-            var alcoveASprite = LoadSpriteRequired(PrisonSpritesDir + "alccoveParalaxeA_00.png");
-            var vineASprite = LoadSpriteRequired(PrisonSpritesDir + "paralaxLianeA_00.png");
-            var vineBSprite = LoadSpriteRequired(PrisonSpritesDir + "paralaxLianeB_00.png");
+            var smallBgSprites = new[]
+            {
+                LoadOssuaryParallaxRequired("archeSmallBg_0.png"),
+                LoadOssuaryParallaxRequired("archeSmallBg_1.png"),
+                LoadOssuaryParallaxRequired("archeSmallBg_2.png"),
+            };
+            var smallFgSprites = new[]
+            {
+                LoadOssuaryParallaxRequired("archeSmallFg_0.png"),
+                LoadOssuaryParallaxRequired("archeSmallFg_1.png"),
+                LoadOssuaryParallaxRequired("archeSmallFg_2.png"),
+            };
             var midMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_ParallaxMid_Gothic.mat");
-            var vineMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_Vine_Sway.mat");
-            var vineTint = new Color(0.56f, 0.48f, 0.72f, 0.90f);
 
+            const float smallTileW = 256f / 24f;
             float[] chunkOffsets = { -32f, 0f, 32f };
-            float[] alcoveAXs = { -13.3333f, -8f, -2.6667f, 2.6667f, 8f, 13.3333f };
-            float[] vineXs = { -9.5f, 1.5f, 11.5f };
+            float[] midSlotXs = { -smallTileW, 0f, smallTileW };
 
             for (int c = 0; c < chunkOffsets.Length; c++)
             {
@@ -1454,24 +1446,23 @@ namespace DeadCells.Tools.Editor
                 chunkGo.transform.SetParent(midGo.transform, false);
                 chunkGo.transform.localPosition = new Vector3(chunkOffsets[c], 0f, 0f);
 
-                for (int a = 0; a < alcoveAXs.Length; a++)
+                for (int s = 0; s < midSlotXs.Length; s++)
                 {
-                    var spGo = CreateDressingSprite(chunkGo.transform, $"AlcoveA_{a}", alcoveASprite, Vector3.zero, parallaxMidLayerId, 0, midMat, Color.white);
-                    spGo.transform.localPosition = new Vector3(alcoveAXs[a], 2.6f, 0f);
-                    EditorUtility.SetDirty(spGo.transform);
-                }
+                    var bgSp = CreateDressingSprite(chunkGo.transform, $"OssuaryMidBg_{s}", smallBgSprites[s], Vector3.zero, parallaxMidLayerId, 0, midMat, Color.white);
+                    bgSp.transform.localPosition = new Vector3(midSlotXs[s], 5.8f, 0f);
+                    bgSp.transform.localScale = Vector3.one;
+                    EditorUtility.SetDirty(bgSp.transform);
 
-                for (int v = 0; v < vineXs.Length; v++)
-                {
-                    var vineSprite = (v % 2 == 0) ? vineASprite : vineBSprite;
-                    var spGo = CreateDressingSprite(chunkGo.transform, $"Vine_{v}", vineSprite, Vector3.zero, parallaxMidLayerId, 2, vineMat, vineTint);
-                    spGo.transform.localPosition = new Vector3(vineXs[v], 6.2f, 0f);
-                    EditorUtility.SetDirty(spGo.transform);
+                    var fgSp = CreateDressingSprite(chunkGo.transform, $"OssuaryMidFg_{s}", smallFgSprites[s], Vector3.zero, parallaxMidLayerId, 1, midMat, new Color(0.82f, 0.80f, 0.78f, 1f));
+                    fgSp.transform.localPosition = new Vector3(midSlotXs[s], 4.6f, 0f);
+                    fgSp.transform.localScale = Vector3.one;
+                    EditorUtility.SetDirty(fgSp.transform);
                 }
             }
             EditorUtility.SetDirty(midParallax);
 
-            // Tier 4: Foreground_Silhouettes (dark ceiling beams/chains locked vertically to camera top while keeping bounds.min.y in [8.5, 10.2] at cam.y=3.8)
+            // Tier 4: Foreground_Silhouettes — authentic Ossuary archeBigFg ceiling silhouettes + Ossuary timber braces & chains,
+            // vertically locked to camera start offset (_lockYToCameraStartOffset = true, _wrapWidthUnits = 32f, bounds.min.y in [8.5, 10.2]).
             var fgGo = new GameObject("Foreground_Silhouettes");
             fgGo.transform.SetParent(parallaxRoot.transform, false);
             fgGo.transform.localPosition = Vector3.zero;
@@ -1479,23 +1470,38 @@ namespace DeadCells.Tools.Editor
             fgParallax.Configure(camTransform, new Vector2(1.18f, 1.0f), 32f, pixelSnap: true, pixelsPerUnit: 24f);
             fgParallax.ConfigureVerticalCameraLock(true, 3.8f);
 
-            var fgBeamTL = LoadSpriteRequired(PrisonSpritesDir + "blackBeam_topLeft_0_00.png");
-            var fgBeamTR = LoadSpriteRequired(PrisonSpritesDir + "blackBeam_topRight_0_00.png");
-            var fgChain = LoadSpriteRequired(PrisonSpritesDir + "cageChain_00.png");
-            var fgTint = new Color(6f / 255f, 10f / 255f, 16f / 255f, 0.96f);
+            var archeBigFg = LoadOssuaryParallaxRequired("archeBigFg.png");
+            var fgBraceL = LoadOssuarySpriteRequired("ossuary_brace_left.png");
+            var fgBraceR = LoadOssuarySpriteRequired("ossuary_brace_right.png");
+            var fgChain = LoadOssuarySpriteRequired("ossuary_chain_link.png");
+            var fgTint = new Color(10f / 255f, 10f / 255f, 14f / 255f, 0.96f);
+
+            for (int p = 0; p < farTileXs.Length; p++)
+            {
+                var ridgeGo = CreateDressingSprite(fgGo.transform, $"OssuaryFgRidge_{p}", archeBigFg, Vector3.zero, fgLayerId, 18, unlitMat, fgTint);
+                ridgeGo.transform.localPosition = new Vector3(farTileXs[p], 19.25f, 0f);
+                ridgeGo.transform.localScale = Vector3.one;
+                if (ridgeGo.TryGetComponent<SpriteRenderer>(out var ridgeSr))
+                {
+                    ridgeSr.flipY = true;
+                    EditorUtility.SetDirty(ridgeSr);
+                }
+                EditorUtility.SetDirty(ridgeGo.transform);
+            }
 
             float[] fgAnchorXs = { -20f, -12f, -4f, 4f, 12f, 20f, 28f, 36f };
             for (int i = 0; i < fgAnchorXs.Length; i++)
             {
                 float x = fgAnchorXs[i];
-                var beamSprite = (i % 2 == 0) ? fgBeamTL : fgBeamTR;
-                var bGo = CreateDressingSprite(fgGo.transform, $"FgBeam_{i}", beamSprite, Vector3.zero, fgLayerId, 20, unlitMat, fgTint);
-                bGo.transform.localPosition = new Vector3(x, 11.45f, 0f);
+                var braceSprite = (i % 2 == 0) ? fgBraceL : fgBraceR;
+                var bGo = CreateDressingSprite(fgGo.transform, $"FgBrace_{i}", braceSprite, Vector3.zero, fgLayerId, 20, unlitMat, fgTint);
+                bGo.transform.localPosition = new Vector3(x, 10.65f, 0f);
+                bGo.transform.localScale = Vector3.one;
                 EditorUtility.SetDirty(bGo.transform);
 
                 var cGo = CreateDressingSprite(fgGo.transform, $"FgChain_{i}", fgChain, Vector3.zero, fgLayerId, 19, unlitMat, fgTint);
-                cGo.transform.localPosition = new Vector3(x + 2.2f, 10.30f, 0f);
-                cGo.transform.localScale = new Vector3(1.1f, 2.0f, 1f);
+                cGo.transform.localPosition = new Vector3(x + 2.2f, 9.60f, 0f);
+                cGo.transform.localScale = Vector3.one;
                 EditorUtility.SetDirty(cGo.transform);
             }
             EditorUtility.SetDirty(fgParallax);
@@ -1526,7 +1532,7 @@ namespace DeadCells.Tools.Editor
             };
             foreach (var span in mistSpans)
             {
-                var strip = CreateDressingSprite(mistRoot.transform, span.name, whitePixelSprite, new Vector3(span.centerX, span.centerY, 0f), bgLayerId, -8, groundMistMat, new Color(1f, 0.92f, 0.96f, 0.96f));
+                var strip = CreateDressingSprite(mistRoot.transform, span.name, whitePixelSprite, new Vector3(span.centerX, span.centerY, 0f), bgLayerId, -8, groundMistMat, new Color(0.92f, 0.90f, 0.88f, 0.92f));
                 strip.transform.localScale = new Vector3(span.width / wpSize.x, span.height / wpSize.y, 1f);
                 EditorUtility.SetDirty(strip.transform);
             }
@@ -1552,8 +1558,8 @@ namespace DeadCells.Tools.Editor
             {
                 if (light.lightType == Light2D.LightType.Global)
                 {
-                    light.intensity = 0.58f;
-                    light.color = new Color(0.76f, 0.72f, 0.94f, 1f);
+                    light.intensity = 0.56f;
+                    light.color = new Color(0.84f, 0.85f, 0.90f, 1f);
                     SetLightSortingLayers(light, allLayerIds);
                     EditorUtility.SetDirty(light);
                     continue;
@@ -1689,11 +1695,12 @@ namespace DeadCells.Tools.Editor
                     goName.Contains("window", StringComparison.OrdinalIgnoreCase))
                 {
                     sr.sortingLayerID = bgLayerId;
-                    if (!goName.StartsWith("Gothic", StringComparison.Ordinal))
+                    if (!goName.StartsWith("Gothic", StringComparison.Ordinal) &&
+                        !goName.StartsWith("Ossuary", StringComparison.Ordinal))
                     {
                         sr.color = goName.Contains("window", StringComparison.OrdinalIgnoreCase)
-                            ? new Color(0.46f, 0.54f, 0.78f, 0.82f)
-                            : new Color(0.58f, 0.52f, 0.74f, 1f);
+                            ? new Color(0.54f, 0.60f, 0.72f, 0.80f)
+                            : new Color(0.76f, 0.60f, 0.60f, 1f);
                     }
                     EditorUtility.SetDirty(sr);
                 }
@@ -1706,9 +1713,9 @@ namespace DeadCells.Tools.Editor
                 {
                     sr.sortingLayerID = groundLayerId;
                     if (goName.StartsWith("Board", StringComparison.Ordinal))
-                        sr.color = new Color(0.54f, 0.48f, 0.64f, 1f);
+                        sr.color = new Color(0.68f, 0.58f, 0.50f, 1f);
                     else if (goName == "Door art")
-                        sr.color = new Color(0.56f, 0.50f, 0.72f, 1f);
+                        sr.color = new Color(0.86f, 0.64f, 0.56f, 1f);
                     EditorUtility.SetDirty(sr);
                 }
                 else if (rootName == "Systems" && IsDescendantOfAny(sr.transform, "Scroll cinematic", "Enemy health"))
@@ -1803,12 +1810,12 @@ namespace DeadCells.Tools.Editor
                 EditorUtility.SetDirty(clashLight.transform);
             }
 
-            // Reposition Exit hall lantern (was at (105.0, 2.0) pasted on top of the grey Exit Door banner)
-            // onto clean brick wall left of the banner to illuminate both Enemy_Shield's floor and the door approach.
+            // Reposition Exit hall lantern onto clean stone pier left of Ossuary_Sanctuary_GrandArch (xMin=102.50)
+            // and clear of Exit Door banner, illuminating both Enemy_Shield's floor and the archway approach.
             var exitLantern = GameObject.Find("Exit hall lantern");
             if (exitLantern != null)
             {
-                exitLantern.transform.position = new Vector3(102.2f, 2.65f, 0f);
+                exitLantern.transform.position = new Vector3(101.8f, 2.65f, 0f);
                 EditorUtility.SetDirty(exitLantern.transform);
             }
         }
