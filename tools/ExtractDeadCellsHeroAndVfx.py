@@ -5,7 +5,7 @@ Reads directly from Dead Cells `res.pak` using `pak_tool.read_pak_index` (read-o
 computes pixel-exact Unity local coordinates relative to Bellwell's tight-cropped Player,
 Bow, and Carry sprite pivots, cross-checks neck alignment against actual opaque pixels,
 and writes:
-  1. Assets/_Project/Features/Player/Resources/BeheadedHeadTracks.json
+  1. Assets/_Project/Art/VFX/DeadCellsExtracted/Resources/BeheadedHeadTracks.json
   2. Assets/_Project/Features/Player/Data/BeheadedHeadTracks.json
   3. Assets/_Project/Art/VFX/DeadCellsExtracted/Resources/*.png  (ZERO .meta files!)
 """
@@ -438,7 +438,9 @@ def main() -> int:
     payload, summary = build_head_tracks(project_root, beh_atlas, raw_tracks, backframes)
 
     compact_json = json.dumps(payload, separators=(",", ":")) + "\n"
-    res_json_path = project_root / "Assets" / "_Project" / "Features" / "Player" / "Resources" / "BeheadedHeadTracks.json"
+    res_json_path = (
+        project_root / "Assets" / "_Project" / "Art" / "VFX" / "DeadCellsExtracted" / "Resources" / "BeheadedHeadTracks.json"
+    )
     data_json_path = project_root / "Assets" / "_Project" / "Features" / "Player" / "Data" / "BeheadedHeadTracks.json"
     res_json_path.parent.mkdir(parents=True, exist_ok=True)
     data_json_path.parent.mkdir(parents=True, exist_ok=True)
