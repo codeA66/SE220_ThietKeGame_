@@ -33,8 +33,8 @@ namespace DeadCells.NhaGiamGiengChuong
         private const float RevealFadeDuration = 0.32f;
         private const float RevealScaleStart = 0.94f;
 
-        private static readonly Color WinTitleColor = GothicUiChrome.BrightGold;
-        private static readonly Color LossTitleColor = GothicUiChrome.CrimsonBright;
+        private static readonly Color WinTitleColor = GothicUiChrome.DeadCellsGold;
+        private static readonly Color LossTitleColor = GothicUiChrome.DeadCellsBrutality;
         private static readonly Color ScrimColor = new Color32(8, 10, 15, 224);
 
         [SerializeField] private LevelRunController _run;
@@ -184,11 +184,12 @@ namespace DeadCells.NhaGiamGiengChuong
                 SetCenteredRect(borderRect, new Vector2(CardWidth, CardHeight), Vector2.zero);
                 if (cardBorder.TryGetComponent(out Image borderImg))
                 {
-                    borderImg.color = GothicUiChrome.ObsidianPanel;
+                    borderImg.color = GothicUiChrome.DeadCellsSlatePanel;
                     borderImg.raycastTarget = true;
                 }
 
                 EnsureNineSliceOverlay(cardBorder, "GothicFrame", Color.white, 2.4f);
+                GothicUiChrome.EnsureDeadCellsCornerFlourishes(cardBorder, new Color(0.94f, 0.78f, 0.35f, 0.72f), 0.65f);
             }
 
             Transform contentParent = cardFill != null ? cardFill : cardBorder;
@@ -197,7 +198,7 @@ namespace DeadCells.NhaGiamGiengChuong
                 SetCenteredRect(fillRect, new Vector2(CardWidth - 16f, CardHeight - 16f), Vector2.zero);
                 if (cardFill.TryGetComponent(out Image fillImg))
                 {
-                    fillImg.color = GothicUiChrome.ObsidianInset;
+                    fillImg.color = GothicUiChrome.DeadCellsSlateInset;
                     fillImg.raycastTarget = false;
                 }
             }
@@ -328,11 +329,11 @@ namespace DeadCells.NhaGiamGiengChuong
             layout.childForceExpandWidth = true;
             layout.childForceExpandHeight = true;
 
-            _timeStatValue = CreateStatChip(stripRect, "TimeChip", "THỜI GIAN", "00:00", GothicUiChrome.BrightGold);
+            _timeStatValue = CreateStatChip(stripRect, "TimeChip", "THỜI GIAN", "00:00", GothicUiChrome.DeadCellsGold);
             _recordStatValue = CreateStatChip(stripRect, "RecordChip", "KỶ LỤC", "—", GothicUiChrome.BoneBright);
-            _killsStatValue = CreateStatChip(stripRect, "KillsChip", "TIÊU DIỆT", "0", GothicUiChrome.CrimsonBright);
-            _goldStatValue = CreateStatChip(stripRect, "GoldChip", "VÀNG", "0", GothicUiChrome.BrightGold);
-            _scrollsStatValue = CreateStatChip(stripRect, "ScrollsChip", "CUỘN", "1/1/1", GothicUiChrome.Tactics);
+            _killsStatValue = CreateStatChip(stripRect, "KillsChip", "TIÊU DIỆT", "0", GothicUiChrome.DeadCellsBrutality);
+            _goldStatValue = CreateStatChip(stripRect, "GoldChip", "VÀNG", "0", GothicUiChrome.DeadCellsGold);
+            _scrollsStatValue = CreateStatChip(stripRect, "ScrollsChip", "CUỘN", "1/1/1", GothicUiChrome.DeadCellsTactics);
         }
 
         private static Text CreateStatChip(Transform parent, string name, string caption, string initialValue, Color valueColor)
@@ -640,6 +641,7 @@ namespace DeadCells.NhaGiamGiengChuong
 
             GothicUiChrome.ApplyStandardGothicButton(button, isPrimary: isPrimary, isDanger: false);
             EnsureNineSliceOverlay(button.transform, "GothicFrame", Color.white, 7.2f);
+            GothicUiChrome.AttachDeadCellsButtonHighlight(button, GothicUiChrome.DeadCellsGold, showChevron: true, centeredBar: true);
 
             Text label = button.GetComponentInChildren<Text>(true);
             if (label != null)
