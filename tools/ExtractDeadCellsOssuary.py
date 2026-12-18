@@ -95,6 +95,24 @@ GRADIENT_ENTRIES: List[str] = [
 ]
 
 
+# Exact 2:1 static wide props (e.g. 96x48) are padded cleanly at the top by +4px
+# (bottom-anchored, preserving BottomCenter (0.5, 0.0) grounding and mult-4 size)
+# so AGS `media check` treats them as single-frame static props (cols=1, rows=1)
+# instead of auto-inferring a 2-frame animation strip.
+STATIC_TOP_PAD_PX: Dict[str, int] = {
+    "ossuary_bone_mound_big": 4,
+}
+
+
+def pad_top_bottom_anchored(img: Image.Image, pad_top: int, fill: Tuple[int, int, int, int]) -> Image.Image:
+    if pad_top <= 0:
+        return img
+    w, h = img.size
+    padded = Image.new("RGBA", (w, h + pad_top), fill)
+    padded.paste(img, (0, pad_top))
+    return padded
+
+
 def load_pak_tool():
     if str(DEFAULT_PAK_TOOL_DIR) not in sys.path:
         sys.path.insert(0, str(DEFAULT_PAK_TOOL_DIR))
@@ -214,6 +232,12 @@ def extract_ossuary(pak_path: Path, out_root: Path) -> None:
             )
 
         clean_norm = build_clean_normal(diff_crop, norm_crop)
+
+        top_pad = STATIC_TOP_PAD_PX.get(stem, 0)
+        if top_pad > 0:
+            diff_crop = pad_top_bottom_anchored(diff_crop, top_pad, (0, 0, 0, 0))
+            clean_norm = pad_top_bottom_anchored(clean_norm, top_pad, (128, 128, 255, 255))
+            w, h = diff_crop.size
 
         diff_out = sprites_dir / f"{stem}.png"
         norm_out = normals_dir / f"{stem}_n.png"
