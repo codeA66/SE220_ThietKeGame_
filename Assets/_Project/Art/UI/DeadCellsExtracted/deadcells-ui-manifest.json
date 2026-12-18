@@ -1,0 +1,783 @@
+{
+  "schemaVersion": 1,
+  "sourcePak": "D:\\decompile\\Dead.Cells.v35_LinkNeverDie.Com\\Dead.Cells.v35_LinkNeverDie.Com\\res.pak",
+  "resourcesSubfolder": "DeadCellsUi",
+  "spriteCount": 53,
+  "sprites": [
+    {
+      "file": "dc_box_main.png",
+      "resource": "DeadCellsUi/dc_box_main",
+      "source": "atlas/ui.atlas:ui/boxMain",
+      "category": "frame",
+      "width": 9,
+      "height": 8,
+      "filter": "Point",
+      "border": [
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "file": "dc_box_info.png",
+      "resource": "DeadCellsUi/dc_box_info",
+      "source": "atlas/ui.atlas:ui/boxInfo",
+      "category": "frame",
+      "width": 11,
+      "height": 11,
+      "filter": "Point",
+      "border": [
+        5,
+        5,
+        5,
+        5
+      ]
+    },
+    {
+      "file": "dc_box_line.png",
+      "resource": "DeadCellsUi/dc_box_line",
+      "source": "atlas/ui.atlas:ui/boxLine",
+      "category": "frame",
+      "width": 9,
+      "height": 8,
+      "filter": "Point",
+      "border": [
+        4,
+        3,
+        4,
+        3
+      ]
+    },
+    {
+      "file": "dc_box_hud.png",
+      "resource": "DeadCellsUi/dc_box_hud",
+      "source": "atlas/ui.atlas:ui/boxHud",
+      "category": "frame",
+      "width": 5,
+      "height": 5,
+      "filter": "Point",
+      "border": [
+        2,
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "file": "dc_box_select.png",
+      "resource": "DeadCellsUi/dc_box_select",
+      "source": "atlas/ui.atlas:ui/boxSelect",
+      "category": "frame",
+      "width": 22,
+      "height": 20,
+      "filter": "Point",
+      "border": [
+        8,
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "file": "dc_box_select_red.png",
+      "resource": "DeadCellsUi/dc_box_select_red",
+      "source": "atlas/ui.atlas:ui/boxSelectRed",
+      "category": "frame",
+      "width": 22,
+      "height": 20,
+      "filter": "Point",
+      "border": [
+        8,
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "file": "dc_box_collector.png",
+      "resource": "DeadCellsUi/dc_box_collector",
+      "source": "atlas/ui.atlas:ui/boxCollecorDialog",
+      "category": "frame",
+      "width": 49,
+      "height": 49,
+      "filter": "Point",
+      "border": [
+        20,
+        20,
+        20,
+        20
+      ]
+    },
+    {
+      "file": "dc_box_validation.png",
+      "resource": "DeadCellsUi/dc_box_validation",
+      "source": "atlas/ui.atlas:ui/boxValidation",
+      "category": "frame",
+      "width": 102,
+      "height": 20,
+      "filter": "Point",
+      "border": [
+        8,
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "file": "dc_frame_bg.png",
+      "resource": "DeadCellsUi/dc_frame_bg",
+      "source": "atlas/ui.atlas:ui/frameBg",
+      "category": "frame",
+      "width": 102,
+      "height": 22,
+      "filter": "Point",
+      "border": [
+        8,
+        6,
+        8,
+        6
+      ]
+    },
+    {
+      "file": "dc_select_leftright.png",
+      "resource": "DeadCellsUi/dc_select_leftright",
+      "source": "atlas/ui.atlas:ui/selectLeftRight",
+      "category": "selection",
+      "width": 172,
+      "height": 16,
+      "filter": "Bilinear",
+      "border": [
+        18,
+        4,
+        18,
+        4
+      ]
+    },
+    {
+      "file": "dc_select_mid.png",
+      "resource": "DeadCellsUi/dc_select_mid",
+      "source": "atlas/ui.atlas:ui/selectMid",
+      "category": "selection",
+      "width": 116,
+      "height": 15,
+      "filter": "Bilinear",
+      "border": [
+        18,
+        4,
+        18,
+        4
+      ]
+    },
+    {
+      "file": "dc_arrow_right.png",
+      "resource": "DeadCellsUi/dc_arrow_right",
+      "source": "atlas/ui.atlas:ui/arrow",
+      "category": "chevron",
+      "width": 15,
+      "height": 12,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_arrow_light.png",
+      "resource": "DeadCellsUi/dc_arrow_light",
+      "source": "atlas/ui.atlas:ui/arrowLight",
+      "category": "chevron",
+      "width": 15,
+      "height": 12,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_arrow_left.png",
+      "resource": "DeadCellsUi/dc_arrow_left",
+      "source": "atlas/ui.atlas:ui/arrowReverse",
+      "category": "chevron",
+      "width": 15,
+      "height": 12,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_list_arrow_right.png",
+      "resource": "DeadCellsUi/dc_list_arrow_right",
+      "source": "atlas/ui.atlas:ui/listArrowROn",
+      "category": "chevron",
+      "width": 10,
+      "height": 10,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_divider_line.png",
+      "resource": "DeadCellsUi/dc_divider_line",
+      "source": "atlas/ui.atlas:ui/miniMapLine",
+      "category": "divider",
+      "width": 31,
+      "height": 1,
+      "filter": "Point",
+      "border": [
+        6,
+        0,
+        6,
+        0
+      ]
+    },
+    {
+      "file": "dc_corner_left.png",
+      "resource": "DeadCellsUi/dc_corner_left",
+      "source": "atlas/ui.atlas:ui/TranchesPopUpWindow/leftCorner",
+      "category": "ornament",
+      "width": 55,
+      "height": 51,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_corner_right.png",
+      "resource": "DeadCellsUi/dc_corner_right",
+      "source": "atlas/ui.atlas:ui/TranchesPopUpWindow/rightCorner",
+      "category": "ornament",
+      "width": 94,
+      "height": 76,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_gradient_corner.png",
+      "resource": "DeadCellsUi/dc_gradient_corner",
+      "source": "atlas/ui.atlas:ui/gradientCorner",
+      "category": "ornament",
+      "width": 319,
+      "height": 179,
+      "filter": "Bilinear",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_icon_brutality_big.png",
+      "resource": "DeadCellsUi/dc_icon_brutality_big",
+      "source": "atlas/ui.atlas:ui/iconBrutalityBig",
+      "category": "stat_icon",
+      "width": 87,
+      "height": 87,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_icon_tactics_big.png",
+      "resource": "DeadCellsUi/dc_icon_tactics_big",
+      "source": "atlas/ui.atlas:ui/iconTacticBig",
+      "category": "stat_icon",
+      "width": 87,
+      "height": 87,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_icon_survival_big.png",
+      "resource": "DeadCellsUi/dc_icon_survival_big",
+      "source": "atlas/ui.atlas:ui/iconSurviveBig",
+      "category": "stat_icon",
+      "width": 87,
+      "height": 87,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_icon_brutality.png",
+      "resource": "DeadCellsUi/dc_icon_brutality",
+      "source": "atlas/ui.atlas:ui/affixes/iconBrutality",
+      "category": "stat_icon",
+      "width": 18,
+      "height": 18,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_icon_tactics.png",
+      "resource": "DeadCellsUi/dc_icon_tactics",
+      "source": "atlas/ui.atlas:ui/affixes/iconTactic",
+      "category": "stat_icon",
+      "width": 18,
+      "height": 18,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_icon_survival.png",
+      "resource": "DeadCellsUi/dc_icon_survival",
+      "source": "atlas/ui.atlas:ui/affixes/iconSurvive",
+      "category": "stat_icon",
+      "width": 18,
+      "height": 18,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_scroll_up_bg.png",
+      "resource": "DeadCellsUi/dc_scroll_up_bg",
+      "source": "atlas/ui.atlas:ui/affixes/scrollUpBg",
+      "category": "stat_icon",
+      "width": 24,
+      "height": 24,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_box_select_tint.png",
+      "resource": "DeadCellsUi/dc_box_select_tint",
+      "source": "atlas/ui.atlas:ui/boxSelect:tintable",
+      "category": "frame",
+      "width": 22,
+      "height": 20,
+      "filter": "Point",
+      "border": [
+        8,
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "file": "dc_select_leftright_tint.png",
+      "resource": "DeadCellsUi/dc_select_leftright_tint",
+      "source": "atlas/ui.atlas:ui/selectLeftRight:tintable",
+      "category": "selection",
+      "width": 172,
+      "height": 16,
+      "filter": "Bilinear",
+      "border": [
+        18,
+        4,
+        18,
+        4
+      ]
+    },
+    {
+      "file": "dc_select_mid_tint.png",
+      "resource": "DeadCellsUi/dc_select_mid_tint",
+      "source": "atlas/ui.atlas:ui/selectMid:tintable",
+      "category": "selection",
+      "width": 116,
+      "height": 15,
+      "filter": "Bilinear",
+      "border": [
+        18,
+        4,
+        18,
+        4
+      ]
+    },
+    {
+      "file": "dc_list_arrow_tint.png",
+      "resource": "DeadCellsUi/dc_list_arrow_tint",
+      "source": "atlas/ui.atlas:ui/listArrowROn:tintable",
+      "category": "chevron",
+      "width": 10,
+      "height": 10,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_divider_line_tint.png",
+      "resource": "DeadCellsUi/dc_divider_line_tint",
+      "source": "atlas/ui.atlas:ui/miniMapLine:tintable",
+      "category": "divider",
+      "width": 31,
+      "height": 1,
+      "filter": "Point",
+      "border": [
+        6,
+        0,
+        6,
+        0
+      ]
+    },
+    {
+      "file": "dc_title_ember.png",
+      "resource": "DeadCellsUi/dc_title_ember",
+      "source": "atlas/titleScreen.atlas:title/Dlcp/lightPixel",
+      "category": "vfx",
+      "width": 17,
+      "height": 17,
+      "filter": "Bilinear",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_title_leaves.png",
+      "resource": "DeadCellsUi/dc_title_leaves",
+      "source": "atlas/titleScreen.atlas:title/titleLeaves",
+      "category": "vfx",
+      "width": 47,
+      "height": 19,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_torch_00.png",
+      "resource": "DeadCellsUi/dc_fx_torch_00",
+      "category": "vfx_flame",
+      "width": 49,
+      "height": 48,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_torch_01.png",
+      "resource": "DeadCellsUi/dc_fx_torch_01",
+      "category": "vfx_flame",
+      "width": 49,
+      "height": 48,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_torch_02.png",
+      "resource": "DeadCellsUi/dc_fx_torch_02",
+      "category": "vfx_flame",
+      "width": 49,
+      "height": 48,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_torch_03.png",
+      "resource": "DeadCellsUi/dc_fx_torch_03",
+      "category": "vfx_flame",
+      "width": 49,
+      "height": 48,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_torch_04.png",
+      "resource": "DeadCellsUi/dc_fx_torch_04",
+      "category": "vfx_flame",
+      "width": 49,
+      "height": 48,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_torch_05.png",
+      "resource": "DeadCellsUi/dc_fx_torch_05",
+      "category": "vfx_flame",
+      "width": 49,
+      "height": 48,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_fire_00.png",
+      "resource": "DeadCellsUi/dc_fx_fire_00",
+      "category": "vfx_flame",
+      "width": 103,
+      "height": 108,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_fire_01.png",
+      "resource": "DeadCellsUi/dc_fx_fire_01",
+      "category": "vfx_flame",
+      "width": 103,
+      "height": 108,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_fire_02.png",
+      "resource": "DeadCellsUi/dc_fx_fire_02",
+      "category": "vfx_flame",
+      "width": 103,
+      "height": 108,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_fire_03.png",
+      "resource": "DeadCellsUi/dc_fx_fire_03",
+      "category": "vfx_flame",
+      "width": 103,
+      "height": 108,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_fire_04.png",
+      "resource": "DeadCellsUi/dc_fx_fire_04",
+      "category": "vfx_flame",
+      "width": 103,
+      "height": 108,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_fire_05.png",
+      "resource": "DeadCellsUi/dc_fx_fire_05",
+      "category": "vfx_flame",
+      "width": 103,
+      "height": 108,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_fire_06.png",
+      "resource": "DeadCellsUi/dc_fx_fire_06",
+      "category": "vfx_flame",
+      "width": 103,
+      "height": 108,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_fire_07.png",
+      "resource": "DeadCellsUi/dc_fx_fire_07",
+      "category": "vfx_flame",
+      "width": 103,
+      "height": 108,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_candle_00.png",
+      "resource": "DeadCellsUi/dc_fx_candle_00",
+      "category": "vfx_flame",
+      "width": 103,
+      "height": 74,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_candle_01.png",
+      "resource": "DeadCellsUi/dc_fx_candle_01",
+      "category": "vfx_flame",
+      "width": 103,
+      "height": 74,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_candle_02.png",
+      "resource": "DeadCellsUi/dc_fx_candle_02",
+      "category": "vfx_flame",
+      "width": 103,
+      "height": 74,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_candle_03.png",
+      "resource": "DeadCellsUi/dc_fx_candle_03",
+      "category": "vfx_flame",
+      "width": 103,
+      "height": 74,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_candle_04.png",
+      "resource": "DeadCellsUi/dc_fx_candle_04",
+      "category": "vfx_flame",
+      "width": 103,
+      "height": 74,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "file": "dc_fx_candle_05.png",
+      "resource": "DeadCellsUi/dc_fx_candle_05",
+      "category": "vfx_flame",
+      "width": 103,
+      "height": 74,
+      "filter": "Point",
+      "border": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ]
+}

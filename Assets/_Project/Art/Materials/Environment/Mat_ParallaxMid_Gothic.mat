@@ -40,9 +40,9 @@ Material:
     - _LitBlend: 0.25
     - _ScrollSpeed: 0
     m_Colors:
-    - _ColorDeep: {r: 0.09803922, g: 0.0627451, b: 0.16078432, a: 1}
-    - _ColorHighlight: {r: 0.60784316, g: 0.47058824, b: 0.72156864, a: 1}
-    - _ColorMidDark: {r: 0.2, g: 0.12156863, b: 0.3019608, a: 1}
-    - _ColorMidLight: {r: 0.34901962, g: 0.22352941, b: 0.47058824, a: 1}
+    - _ColorDeep: {r: 0.08235294, g: 0.08627451, b: 0.11764706, a: 1}
+    - _ColorHighlight: {r: 0.6117647, g: 0.54509807, b: 0.45490196, a: 1}
+    - _ColorMidDark: {r: 0.22745098, g: 0.21960784, b: 0.24313726, a: 1}
+    - _ColorMidLight: {r: 0.4, g: 0.36862746, b: 0.34117648, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

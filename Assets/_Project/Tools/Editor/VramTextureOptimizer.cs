@@ -34,6 +34,9 @@ namespace DeadCells.Tools.Editor
         private const string GothicDungeonTexturesPrefix = "Assets/_Project/Art/Environment/GothicDungeon/Textures/";
         private const string GothicDungeonManifestRelativePath = "SourceAssets/Tilesets/GothicDungeon/import-manifest.json";
         private const string WallTapestry04Path = "Assets/_Project/Art/Environment/Prison/Sprites/WallTapestry_04.png";
+        private const string ReferenceFeedbackFolder = "Assets/_Project/Art/VFX/ReferenceFeedback";
+        private const string CarryPaletteIndexedPrefix = "Assets/_Project/Art/VFX/ReferenceFeedback/Carry_";
+        private const string DeadCellsExtractedVfxFolder = "Assets/_Project/Art/VFX/DeadCellsExtracted";
 
         private static readonly string[] BossDeathExcludedPrefixes =
         {
@@ -71,6 +74,8 @@ namespace DeadCells.Tools.Editor
             "Assets/_Project/Art/Weapons/Bows/PlayerFrames/",
             "Assets/_Project/Art/Environment/Prison/Parallax/",
             "Assets/_Project/Art/Characters/Bosses/Death/Phase2/spr_bossdeath_p2_shards_01.png",
+            "Assets/_Project/Art/VFX/ReferenceFeedback/Carry_",
+            "Assets/_Project/Art/VFX/DeadCellsExtracted/",
         };
 
         [Serializable]
@@ -151,6 +156,7 @@ namespace DeadCells.Tools.Editor
                 ConfigurePhase2AtlasCompression();
             }
 
+            int carryAndExtractedFixed = FixPaletteIndexedCarryAndExtractedVfxInternal();
             (int diffuseCompressed, int normalsCompressed, int skipped) = ApplyStandaloneAndWebGlCompression(skipBossDeath);
             (int prisonDiffuse, int prisonNormals, int prisonSkipped) = ApplyPrisonMult4StandaloneCompression();
             ConfigureShippingPlayerSettings();
@@ -160,9 +166,177 @@ namespace DeadCells.Tools.Editor
 
             Debug.Log(
                 $"[VramTextureOptimizer] COMPLETE (skipBossDeath={skipBossDeath}): pivotsApplied={pivotsApplied}, " +
+                $"carryAndExtractedFixed={carryAndExtractedFixed}, " +
                 $"diffuseBC7={diffuseCompressed + prisonDiffuse} (prison={prisonDiffuse}), " +
                 $"normalBC5={normalsCompressed + prisonNormals} (prison={prisonNormals}), " +
                 $"skipped={skipped + prisonSkipped}, WindowsAPI=Direct3D11, Stripping=Low.");
+        }
+
+        [MenuItem("Tools/DeadCells/VRAM/Fix Palette-Indexed Carry & Extracted Dead Cells VFX")]
+        public static void FixPaletteIndexedCarryAndExtractedVfx()
+        {
+            FixPaletteIndexedCarryAndExtractedVfxInternal();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        private static int FixPaletteIndexedCarryAndExtractedVfxInternal()
+        {
+            int carryFixed = 0;
+            int extractedVfxFixed = 0;
+
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                if (AssetDatabase.IsValidFolder(ReferenceFeedbackFolder))
+                {
+                    string[] carryGuids = AssetDatabase.FindAssets("t:Texture2D", new[] { ReferenceFeedbackFolder });
+                    for (int i = 0; i < carryGuids.Length; i++)
+                    {
+                        string path = AssetDatabase.GUIDToAssetPath(carryGuids[i]);
+                        if (string.IsNullOrEmpty(path))
+                            continue;
+
+                        string normalized = path.Replace('\\', '/');
+                        if (!normalized.StartsWith(CarryPaletteIndexedPrefix, StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        if (AssetImporter.GetAtPath(normalized) is not TextureImporter importer)
+                            continue;
+
+                        bool dirty = false;
+                        if (importer.sRGBTexture)
+                        {
+                            importer.sRGBTexture = false;
+                            dirty = true;
+                        }
+                        if (importer.textureCompression != TextureImporterCompression.Uncompressed)
+                        {
+                            importer.textureCompression = TextureImporterCompression.Uncompressed;
+                            dirty = true;
+                        }
+                        if (importer.filterMode != FilterMode.Point)
+                        {
+                            importer.filterMode = FilterMode.Point;
+                            dirty = true;
+                        }
+                        if (importer.mipmapEnabled)
+                        {
+                            importer.mipmapEnabled = false;
+                            dirty = true;
+                        }
+
+                        if (EnsurePlatformUncompressedRgba32(importer, "Standalone", 2048))
+                            dirty = true;
+                        if (EnsurePlatformUncompressedRgba32(importer, "WebGL", 2048))
+                            dirty = true;
+
+                        if (dirty)
+                        {
+                            importer.SaveAndReimport();
+                            carryFixed++;
+                        }
+                    }
+                }
+
+                if (AssetDatabase.IsValidFolder(DeadCellsExtractedVfxFolder))
+                {
+                    string[] vfxGuids = AssetDatabase.FindAssets("t:Texture2D", new[] { DeadCellsExtractedVfxFolder });
+                    for (int i = 0; i < vfxGuids.Length; i++)
+                    {
+                        string path = AssetDatabase.GUIDToAssetPath(vfxGuids[i]);
+                        if (string.IsNullOrEmpty(path))
+                            continue;
+
+                        string normalized = path.Replace('\\', '/');
+                        if (AssetImporter.GetAtPath(normalized) is not TextureImporter importer)
+                            continue;
+
+                        bool dirty = false;
+                        if (importer.textureType != TextureImporterType.Sprite)
+                        {
+                            importer.textureType = TextureImporterType.Sprite;
+                            dirty = true;
+                        }
+                        if (importer.spriteImportMode != SpriteImportMode.Single)
+                        {
+                            importer.spriteImportMode = SpriteImportMode.Single;
+                            dirty = true;
+                        }
+                        if (Mathf.Abs(importer.spritePixelsPerUnit - 32f) > 1e-4f)
+                        {
+                            importer.spritePixelsPerUnit = 32f;
+                            dirty = true;
+                        }
+                        if (importer.filterMode != FilterMode.Point)
+                        {
+                            importer.filterMode = FilterMode.Point;
+                            dirty = true;
+                        }
+                        if (importer.mipmapEnabled)
+                        {
+                            importer.mipmapEnabled = false;
+                            dirty = true;
+                        }
+                        if (!importer.sRGBTexture)
+                        {
+                            importer.sRGBTexture = true;
+                            dirty = true;
+                        }
+                        if (importer.textureCompression != TextureImporterCompression.Uncompressed)
+                        {
+                            importer.textureCompression = TextureImporterCompression.Uncompressed;
+                            dirty = true;
+                        }
+                        if (importer.npotScale != TextureImporterNPOTScale.None)
+                        {
+                            importer.npotScale = TextureImporterNPOTScale.None;
+                            dirty = true;
+                        }
+
+                        if (EnsurePlatformUncompressedRgba32(importer, "Standalone", 512))
+                            dirty = true;
+                        if (EnsurePlatformUncompressedRgba32(importer, "WebGL", 512))
+                            dirty = true;
+
+                        if (dirty)
+                        {
+                            importer.SaveAndReimport();
+                            extractedVfxFixed++;
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+            }
+
+            Debug.Log(
+                $"[VramTextureOptimizer] FixPaletteIndexedCarryAndExtractedVfx COMPLETE: " +
+                $"carryFixed={carryFixed}, extractedVfxFixed={extractedVfxFixed}.");
+            return carryFixed + extractedVfxFixed;
+        }
+
+        private static bool EnsurePlatformUncompressedRgba32(TextureImporter importer, string platformName, int minMaxTextureSize)
+        {
+            TextureImporterPlatformSettings settings = importer.GetPlatformTextureSettings(platformName);
+            int targetMaxSize = Mathf.Max(minMaxTextureSize, settings.maxTextureSize);
+            bool dirty =
+                !settings.overridden ||
+                settings.textureCompression != TextureImporterCompression.Uncompressed ||
+                settings.format != TextureImporterFormat.RGBA32 ||
+                settings.maxTextureSize != targetMaxSize;
+
+            if (!dirty)
+                return false;
+
+            settings.overridden = true;
+            settings.maxTextureSize = targetMaxSize;
+            settings.textureCompression = TextureImporterCompression.Uncompressed;
+            settings.format = TextureImporterFormat.RGBA32;
+            importer.SetPlatformTextureSettings(settings);
+            return true;
         }
 
         [MenuItem("Tools/DeadCells/VRAM/Pad All Non-BossDeath BC7 Textures (Mult-4)")]

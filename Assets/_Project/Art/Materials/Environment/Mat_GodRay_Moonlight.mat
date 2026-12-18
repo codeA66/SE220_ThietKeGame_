@@ -34,8 +34,8 @@ Material:
     - _FloorFadeHeight: 2
     - _ProceduralMode: 0
     - _ScrollSpeed: 0.12
-    - _ShimmerStrength: 0.22
+    - _ShimmerStrength: 0.2
     m_Colors:
-    - _Color: {r: 0.28, g: 0.56, b: 1, a: 0.48}
+    - _Color: {r: 0.56, g: 0.72, b: 0.92, a: 0.34}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

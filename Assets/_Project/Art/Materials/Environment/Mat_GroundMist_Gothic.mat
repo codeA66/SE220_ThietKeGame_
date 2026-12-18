@@ -33,6 +33,6 @@ Material:
     - _PixelSnap: 24
     - _ScrollSpeed: 0.035
     m_Colors:
-    - _MistColor: {r: 0.76, g: 0.34, b: 0.54, a: 0.68}
+    - _MistColor: {r: 0.31, g: 0.34, b: 0.38, a: 0.44}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -1449,7 +1449,18 @@ namespace DeadCells.Tools.Editor
                 changed = true;
             }
 
-            var sr = backingGo.GetComponent<SpriteRenderer>() ?? backingGo.AddComponent<SpriteRenderer>();
+            SpriteRenderer sr = backingGo.GetComponent<SpriteRenderer>();
+            if (sr == null)
+            {
+                var conflictingMesh = backingGo.GetComponent<MeshRenderer>();
+                if (conflictingMesh != null)
+                    UnityEngine.Object.DestroyImmediate(conflictingMesh);
+                var conflictingFilter = backingGo.GetComponent<MeshFilter>();
+                if (conflictingFilter != null)
+                    UnityEngine.Object.DestroyImmediate(conflictingFilter);
+                sr = backingGo.AddComponent<SpriteRenderer>();
+                changed = true;
+            }
             Material unlitMat = AssetDatabase.LoadAssetAtPath<Material>(SpriteUnlitMatPath);
 
             Vector3 targetLocalPos = new Vector3(0f, centerY, 0.01f);

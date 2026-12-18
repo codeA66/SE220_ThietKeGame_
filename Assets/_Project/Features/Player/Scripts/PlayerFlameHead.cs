@@ -1,3 +1,4 @@
+using System;
 using DeadCells.Combat;
 using DeadCells.Core;
 using DeadCells.Player.StateMachine;
@@ -8,37 +9,55 @@ using UnityEngine;
 namespace DeadCells.Player
 {
     /// <summary>
-    /// Persistent Beheaded flame-head, glowing golden pixel eye, periodic eye-glint, and subtle
-    /// visual foot-lift mirroring Dead Cells' BeheadedHead.hx.
+    /// Authentic Dead Cells Beheaded flame-head mirroring <c>tool/HeroHead.hx</c> + <c>en/Hero.hx</c>:
+    /// - Per-frame <c>headBone</c> tracking via <see cref="BeheadedHeadTrackTable"/> (all Player, Bow, Roll,
+    ///   Attack, Stun, Climb, and Scroll <c>Carry_00..11</c> frames).
+    /// - Organic layered dark obsidian smoke, deep homunculus inner flecks, crimson-orange-gold flame wisps,
+    ///   spring-damped velocity-trailing smoke/flame tail blobs, and a crisp glowing golden single eye
+    ///   (<c>fxSmallStar</c> rotated 90 deg) with periodic <c>eyeShine</c> glint.
+    /// - Flips sorting order cleanly behind the hero body on <c>behindBody</c> frames.
+    /// - Seamless external pose override for <c>ScrollPickupPresentation</c> (<c>Carry_00..11</c>).
     /// Zero per-frame heap allocations; never mutates BoxCollider2D, Rigidbody2D, or PlayerMovementConfig.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PlayerFlameHead : MonoBehaviour
     {
         private const string EmissiveHdrShaderName = "DeadCells/EmissiveHdr2D";
-        private const string ActorsSortingLayerName = "Actors";
-        private const string VfxSortingLayerName = "VFX";
         private const float SpritePpu = 32f;
 
-        private const int DarkPlumePoolCount = 6;
-        private const int AdditiveWispPoolCount = 10;
-        private const int TotalParticleCount = DarkPlumePoolCount + AdditiveWispPoolCount;
-        private const float EmitIntervalIdle = 0.055f;
-        private const float EmitIntervalMoving = 0.036f;
+        private const int SmokeTrailBlobCount = 4;
+        private const int FlameTrailBlobCount = 3;
+        private const int DarkParticlePoolCount = 10;
+        private const int AdditiveParticlePoolCount = 14;
+        private const int TotalParticleCount = DarkParticlePoolCount + AdditiveParticlePoolCount;
+
+        private const float EmitIntervalIdle = 0.042f;
+        private const float EmitIntervalMoving = 0.026f;
         private const float EyeGlintDuration = 0.24f;
         private const float EyeGlintMinCooldown = 3.0f;
         private const float EyeGlintMaxCooldown = 12.0f;
+        private const float TeleportSnapDistanceSq = 4.0f;
+        private const float MaxParticleLagRadius = 1.35f;
+
+        // Authentic Dead Cells data.cdb BaseFlame colors:
+        // BaseHeadHomunculus = 0x1F4B2E (2050862), BaseHeadEyeCore = 0xC71F3D (13049661)
+        private static readonly Color HomunculusTealColor = new Color(0.122f, 0.294f, 0.180f, 0.92f);
+        private static readonly Color CrimsonEyeAuraColor = new Color(0.780f, 0.122f, 0.239f, 1.0f);
 
         private static readonly int DstBlendId = Shader.PropertyToID("_DstBlend");
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         private static readonly int PulseSpeedId = Shader.PropertyToID("_PulseSpeed");
         private static readonly int PulseAmountId = Shader.PropertyToID("_PulseAmount");
 
+        private static SpriteRenderer s_externalPoseOverride;
+
         private struct FlameParticle
         {
             public bool Active;
             public bool IsAdditive;
-            public Vector2 LocalPos;
+            public bool IsHomunculus;
+            public bool UseFireSprite;
+            public Vector2 WorldPos;
             public Vector2 Velocity;
             public float Age;
             public float Lifetime;
@@ -46,6 +65,8 @@ namespace DeadCells.Player
             public float EndScale;
             public float BaseAlpha;
             public float Phase;
+            public float RotationDeg;
+            public float AngularVelDeg;
             public Color Tint;
         }
 
@@ -59,13 +80,13 @@ namespace DeadCells.Player
         [Tooltip("Subtle upward offset applied strictly to the Visual child SpriteRenderer (default 2 px at 32 PPU).")]
         [SerializeField] private float _visualFootLiftY = 0.0625f;
 
-        [Header("Neck Anchor & Palette")]
-        [SerializeField] private Vector2 _standingNeckOffset = new Vector2(0.05f, 1.38f);
-        [SerializeField] private Vector2 _crouchNeckOffset = new Vector2(0.11f, 0.94f);
-        [SerializeField] private Color _plumeBaseColor = new Color(0.16f, 0.07f, 0.16f, 0.98f);
-        [SerializeField] private Color _flameCoreColor = new Color(0.22f, 0.92f, 0.86f, 1.0f);
-        [SerializeField] private Color _flameGoldColor = new Color(1.0f, 0.32f, 0.10f, 1.0f);
-        [SerializeField] private Color _flameEmberColor = new Color(0.84f, 0.12f, 0.24f, 1.0f);
+        [Header("Fallback Neck Anchor & Palette")]
+        [SerializeField] private Vector2 _standingNeckOffset = new Vector2(0.0f, 1.5625f);
+        [SerializeField] private Vector2 _crouchNeckOffset = new Vector2(-0.09375f, 0.84375f);
+        [SerializeField] private Color _plumeBaseColor = new Color(0.094f, 0.071f, 0.133f, 0.96f);
+        [SerializeField] private Color _flameCoreColor = new Color(0.95f, 0.88f, 0.72f, 1.0f);
+        [SerializeField] private Color _flameGoldColor = new Color(1.0f, 0.745f, 0.0f, 1.0f);
+        [SerializeField] private Color _flameEmberColor = new Color(1.0f, 0.44f, 0.08f, 1.0f);
         [SerializeField] private Color _eyeColor = new Color(1.0f, 0.745f, 0.0f, 1.0f);
 
         private PlayerContext _context;
@@ -73,15 +94,25 @@ namespace DeadCells.Player
 
         private GameObject _rigRoot;
         private Transform _rigTransform;
-        private SpriteRenderer _corePlumeRenderer;
+        private SpriteRenderer _eyeAuraRenderer;
+        private SpriteRenderer _eyeSocketRenderer;
         private SpriteRenderer _eyeRenderer;
         private SpriteRenderer _eyeGlintRenderer;
+        private SpriteRenderer _motionStreakRenderer;
+        private SpriteRenderer[] _smokeTrailRenderers;
+        private SpriteRenderer[] _flameTrailRenderers;
         private SpriteRenderer[] _particleRenderers;
+
+        private readonly Vector2[] _smokeTrailWorld = new Vector2[SmokeTrailBlobCount];
+        private readonly Vector2[] _flameTrailWorld = new Vector2[FlameTrailBlobCount];
         private readonly FlameParticle[] _particles = new FlameParticle[TotalParticleCount];
 
         private Vector3 _visualBaseLocalPos;
         private bool _hasCapturedVisualBase;
         private bool _isVisible;
+        private bool _hasLastHeadWorldPos;
+        private Vector2 _lastHeadWorldPos;
+        private float _eyeDir = 0.5f;
         private float _elapsed;
         private float _emitTimer;
         private float _nextGlintAt;
@@ -90,46 +121,95 @@ namespace DeadCells.Player
         private int _additiveCursor;
         private uint _rngState = 0x5EEDBEEFu;
 
-        private static Texture2D s_plumeTex;
-        private static Sprite s_plumeSprite;
-        private static Texture2D s_wispTex;
-        private static Sprite s_wispSprite;
-        private static Texture2D s_eyeTex;
-        private static Sprite s_eyeSprite;
-        private static Texture2D s_glintTex;
-        private static Sprite s_glintSprite;
+        private int _lastSortingLayerId = int.MinValue;
+        private int _lastBodySortingOrder = int.MinValue;
+        private bool _lastBehindBody;
+        private string _lastTrackedSpriteName;
+
+        // Shared extracted fxCommon sprites (loaded from Resources with crisp procedural fallbacks)
+        private static bool s_resourcesLoaded;
+        private static Sprite s_resDotWhite;
+        private static Sprite s_resDotLarge;
+        private static Sprite s_resEyeStar;
+        private static Sprite s_resGoldSpark;
+        private static Sprite s_resLineWhite;
+        private static Sprite[] s_resDirt;
+        private static Sprite[] s_resFireRise;
+        private static Sprite[] s_resFireCore;
+
+        // Procedural fallback sprites (used only if extracted PNGs are not yet imported by Unity)
+        private static Texture2D s_fallbackSoftBlobTex;
+        private static Sprite s_fallbackSoftBlobSprite;
+        private static Texture2D s_fallbackDotTex;
+        private static Sprite s_fallbackDotSprite;
+        private static Texture2D s_fallbackEyeTex;
+        private static Sprite s_fallbackEyeSprite;
+        private static Texture2D s_fallbackStreakTex;
+        private static Sprite s_fallbackStreakSprite;
         private static Material s_hdrAdditiveMat;
         private static bool s_hdrShaderSearched;
 
         public float VisualFootLiftY => _visualFootLiftY;
         public bool IsFlameVisible => _isVisible;
+        public bool IsHeadBehindBody => _lastBehindBody;
+        public Vector2 CurrentHeadWorldPosition => _rigTransform != null ? (Vector2)_rigTransform.position : Vector2.zero;
+        public string CurrentTrackedSpriteName => _lastTrackedSpriteName;
+
+        /// <summary>
+        /// Allows presentation controllers (e.g., <c>ScrollPickupPresentation</c>) to hand off the
+        /// active pose renderer (<c>Carry_00..11</c>) while temporarily hiding the hero's default Visual renderer.
+        /// </summary>
+        public static void SetExternalPoseOverride(SpriteRenderer poseRenderer)
+        {
+            s_externalPoseOverride = poseRenderer;
+        }
+
+        /// <summary>
+        /// Releases an active external pose override if it matches <paramref name="poseRenderer"/> (or unconditionally if null).
+        /// </summary>
+        public static void ClearExternalPoseOverride(SpriteRenderer poseRenderer)
+        {
+            if (poseRenderer == null || s_externalPoseOverride == poseRenderer)
+                s_externalPoseOverride = null;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
-            DestroyStatic(s_plumeSprite);
-            DestroyStatic(s_plumeTex);
-            DestroyStatic(s_wispSprite);
-            DestroyStatic(s_wispTex);
-            DestroyStatic(s_eyeSprite);
-            DestroyStatic(s_eyeTex);
-            DestroyStatic(s_glintSprite);
-            DestroyStatic(s_glintTex);
+            s_externalPoseOverride = null;
+            s_resourcesLoaded = false;
+            s_resDotWhite = null;
+            s_resDotLarge = null;
+            s_resEyeStar = null;
+            s_resGoldSpark = null;
+            s_resLineWhite = null;
+            s_resDirt = null;
+            s_resFireRise = null;
+            s_resFireCore = null;
+
+            DestroyStatic(s_fallbackSoftBlobSprite);
+            DestroyStatic(s_fallbackSoftBlobTex);
+            DestroyStatic(s_fallbackDotSprite);
+            DestroyStatic(s_fallbackDotTex);
+            DestroyStatic(s_fallbackEyeSprite);
+            DestroyStatic(s_fallbackEyeTex);
+            DestroyStatic(s_fallbackStreakSprite);
+            DestroyStatic(s_fallbackStreakTex);
             DestroyStatic(s_hdrAdditiveMat);
 
-            s_plumeSprite = null;
-            s_plumeTex = null;
-            s_wispSprite = null;
-            s_wispTex = null;
-            s_eyeSprite = null;
-            s_eyeTex = null;
-            s_glintSprite = null;
-            s_glintTex = null;
+            s_fallbackSoftBlobSprite = null;
+            s_fallbackSoftBlobTex = null;
+            s_fallbackDotSprite = null;
+            s_fallbackDotTex = null;
+            s_fallbackEyeSprite = null;
+            s_fallbackEyeTex = null;
+            s_fallbackStreakSprite = null;
+            s_fallbackStreakTex = null;
             s_hdrAdditiveMat = null;
             s_hdrShaderSearched = false;
         }
 
-        private static void DestroyStatic(Object obj)
+        private static void DestroyStatic(UnityEngine.Object obj)
         {
             if (obj == null)
                 return;
@@ -174,7 +254,13 @@ namespace DeadCells.Player
 
             ApplyVisualFootLift();
 
-            float dt = MenuPauseState.IsPaused ? 0f : Time.deltaTime;
+            bool externalPoseActive = IsExternalPoseOverrideActive();
+            float dt;
+            if (externalPoseActive)
+                dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            else
+                dt = MenuPauseState.IsPaused ? 0f : Mathf.Min(Time.deltaTime, 0.05f);
+
             RefreshRig(dt);
         }
 
@@ -195,9 +281,13 @@ namespace DeadCells.Player
                     DestroyImmediate(_rigRoot);
                 _rigRoot = null;
                 _rigTransform = null;
-                _corePlumeRenderer = null;
+                _eyeAuraRenderer = null;
+                _eyeSocketRenderer = null;
                 _eyeRenderer = null;
                 _eyeGlintRenderer = null;
+                _motionStreakRenderer = null;
+                _smokeTrailRenderers = null;
+                _flameTrailRenderers = null;
                 _particleRenderers = null;
             }
         }
@@ -247,13 +337,32 @@ namespace DeadCells.Player
                     continue;
                 if (_rigTransform != null && candidate.transform.IsChildOf(_rigTransform))
                     continue;
-                if (string.Equals(candidate.gameObject.name, "PerfectDodgeGhost", System.StringComparison.Ordinal) ||
-                    string.Equals(candidate.gameObject.name, "ContactShadow", System.StringComparison.Ordinal))
+                if (string.Equals(candidate.gameObject.name, "PerfectDodgeGhost", StringComparison.Ordinal) ||
+                    string.Equals(candidate.gameObject.name, "ContactShadow", StringComparison.Ordinal))
                     continue;
 
                 _visual = candidate;
                 return;
             }
+        }
+
+        private bool IsExternalPoseOverrideActive()
+        {
+            return s_externalPoseOverride != null &&
+                   s_externalPoseOverride.enabled &&
+                   s_externalPoseOverride.gameObject.activeInHierarchy;
+        }
+
+        private SpriteRenderer ResolveActiveVisualRenderer(out bool isExternalPose)
+        {
+            if (IsExternalPoseOverrideActive())
+            {
+                isExternalPose = true;
+                return s_externalPoseOverride;
+            }
+
+            isExternalPose = false;
+            return _visual;
         }
 
         private void CaptureVisualBaseIfNeeded()
@@ -313,21 +422,32 @@ namespace DeadCells.Player
             }
         }
 
-        private bool ShouldShowFlameHead()
+        private bool ShouldShowFlameHead(SpriteRenderer activeVisual, bool isExternalPose)
         {
-            if (_visual == null || !_visual.enabled || !_visual.gameObject.activeInHierarchy)
+            if (activeVisual == null || !activeVisual.enabled || !activeVisual.gameObject.activeInHierarchy)
                 return false;
             if (_health != null && !_health.IsAlive)
                 return false;
-            if (_spawnHead != null && _spawnHead.Renderer != null && _spawnHead.Renderer.enabled)
+            if (!isExternalPose && _spawnHead != null && _spawnHead.Renderer != null && _spawnHead.Renderer.enabled)
                 return false;
 
-            IPlayerState currentState = _controller != null ? _controller.CurrentState : null;
-            if (currentState is PlayerSpawnState ||
-                currentState is PlayerRollState ||
-                currentState is PlayerChokeState ||
-                currentState is PlayerDeadState)
-                return false;
+            if (!isExternalPose)
+            {
+                IPlayerState currentState = _controller != null ? _controller.CurrentState : null;
+                if (currentState is PlayerSpawnState ||
+                    currentState is PlayerChokeState ||
+                    currentState is PlayerDeadState)
+                    return false;
+            }
+
+            Sprite currentSprite = activeVisual.sprite;
+            if (currentSprite != null)
+            {
+                string spriteName = currentSprite.name;
+                if (string.Equals(spriteName, "rebirthHeadless_00", StringComparison.Ordinal) ||
+                    string.Equals(spriteName, "spawnHead_00", StringComparison.Ordinal))
+                    return false;
+            }
 
             return true;
         }
@@ -338,59 +458,91 @@ namespace DeadCells.Player
             if (_rigTransform == null)
                 return;
 
-            if (!ShouldShowFlameHead())
+            SpriteRenderer activeVisual = ResolveActiveVisualRenderer(out bool isExternalPose);
+            if (!ShouldShowFlameHead(activeVisual, isExternalPose))
             {
                 if (_isVisible)
                     SetRigVisible(false);
+                _hasLastHeadWorldPos = false;
                 return;
             }
+
+            int facing = ResolveFacing(activeVisual, isExternalPose);
+            Vector2 velocity = isExternalPose ? Vector2.zero : (_context != null ? _context.Velocity : Vector2.zero);
+            bool crouching = !isExternalPose && IsCrouching();
+
+            Sprite activeSprite = activeVisual.sprite;
+            string spriteName = activeSprite != null ? activeSprite.name : null;
+            _lastTrackedSpriteName = spriteName;
+            bool isCarryPose = isExternalPose ||
+                               (!string.IsNullOrEmpty(spriteName) &&
+                                spriteName.StartsWith("Carry_", StringComparison.Ordinal));
+
+            bool behindBody;
+            Vector2 localAnchor = ComputeHeadAnchorLocal(activeSprite, facing, crouching, out behindBody);
+            Vector3 worldAnchor3 = activeVisual.transform.TransformPoint(new Vector3(localAnchor.x, localAnchor.y, 0f));
+            Vector2 headWorldPos = new Vector2(worldAnchor3.x, worldAnchor3.y);
 
             bool justAppeared = !_isVisible;
             if (justAppeared)
             {
                 _isVisible = true;
-                _corePlumeRenderer.enabled = true;
-                _eyeRenderer.enabled = true;
                 _emitTimer = 0f;
+                _eyeDir = facing * 0.5f;
+                ResetTrailPositions(headWorldPos);
+                _lastHeadWorldPos = headWorldPos;
+                _hasLastHeadWorldPos = true;
+                SetCoreRenderersEnabled(true);
             }
 
-            int facing = ResolveFacing();
-            Vector2 velocity = _context != null ? _context.Velocity : Vector2.zero;
-            bool grounded = _context == null || _context.IsGrounded;
-            bool crouching = IsCrouching();
+            Vector2 headDelta = _hasLastHeadWorldPos ? headWorldPos - _lastHeadWorldPos : Vector2.zero;
+            if (headDelta.sqrMagnitude > TeleportSnapDistanceSq)
+            {
+                ResetTrailPositions(headWorldPos);
+                ClearActiveParticles();
+                headDelta = Vector2.zero;
+            }
 
-            Vector2 neckAnchor = ComputeNeckAnchor(facing, velocity, grounded, crouching);
-            _rigTransform.localPosition = new Vector3(neckAnchor.x, neckAnchor.y, 0f);
+            _rigTransform.position = new Vector3(headWorldPos.x, headWorldPos.y, activeVisual.transform.position.z);
+
+            ApplySorting(activeVisual.sortingLayerID, activeVisual.sortingOrder, behindBody);
 
             if (dt > 0f)
                 _elapsed += dt;
 
-            // Gentle WCAG-safe breathing pulse (< 2 Hz) on the backlit Beheaded flame crown core.
-            float breathe = 0.5f + 0.5f * Mathf.Sin(_elapsed * 1.75f * Mathf.PI * 2f);
-            float coreScaleX = Mathf.Lerp(0.95f, 1.08f, breathe);
-            float coreScaleY = Mathf.Lerp(0.98f, 1.14f, 1f - breathe);
-            _corePlumeRenderer.transform.localPosition = new Vector3(0f, 0.06f, 0f);
-            _corePlumeRenderer.transform.localScale = new Vector3(coreScaleX, coreScaleY, 1f);
-            _corePlumeRenderer.color = Color.white;
-            _corePlumeRenderer.flipX = facing < 0;
+            // Smooth HeroHead.hx eyeDir tracking (lerp toward facing * (isMoving ? 0.75 : 0.5))
+            bool isMoving = velocity.sqrMagnitude > 0.25f || (dt > 0f && (headDelta.sqrMagnitude / (dt * dt)) > 1.25f);
+            float targetEyeDir = facing * (isMoving ? 0.75f : 0.5f);
+            if (dt > 0f)
+            {
+                float eyeSmooth = 1f - Mathf.Exp(-18f * dt);
+                _eyeDir = Mathf.Lerp(_eyeDir, targetEyeDir, eyeSmooth);
+            }
+            else
+            {
+                _eyeDir = targetEyeDir;
+            }
 
-            // Crisp dark-socketed #FFBE00 Beheaded pixel eye tracking facing direction cleanly above flame wisps.
-            float eyeOffsetX = 0.09f * facing;
-            float eyeOffsetY = 0.14f + (breathe - 0.5f) * 0.015f;
-            _eyeRenderer.transform.localPosition = new Vector3(eyeOffsetX, eyeOffsetY, 0f);
-            _eyeRenderer.flipX = facing < 0;
-            _eyeRenderer.color = _eyeColor;
+            // Gentle WCAG-safe breathing pulse (< 2 Hz)
+            float breathe = 0.5f + 0.5f * Mathf.Sin(_elapsed * 1.65f * Mathf.PI * 2f);
 
-            UpdateEyeGlint(dt, eyeOffsetX, eyeOffsetY, facing);
-            UpdateFlameParticles(dt, justAppeared, facing, velocity);
+            UpdateSpringTrailBlobs(dt, headWorldPos, facing, velocity, breathe);
+            UpdateMotionStreak(headWorldPos, headDelta, behindBody);
+            UpdateSingleGoldenEye(dt, facing, velocity, breathe, behindBody, isCarryPose);
+            UpdateFlameParticles(dt, justAppeared, headWorldPos, facing, velocity, isMoving);
+
+            _lastHeadWorldPos = headWorldPos;
+            _hasLastHeadWorldPos = true;
         }
 
-        private int ResolveFacing()
+        private int ResolveFacing(SpriteRenderer activeVisual, bool isExternalPose)
         {
+            if (isExternalPose && activeVisual != null)
+                return activeVisual.flipX ? -1 : 1;
+            if (activeVisual != null)
+                return activeVisual.flipX ? -1 : 1;
             if (_context != null)
                 return _context.FacingDirection >= 0 ? 1 : -1;
-            if (_visual != null)
-                return _visual.flipX ? -1 : 1;
             return 1;
         }
 
@@ -402,27 +554,266 @@ namespace DeadCells.Player
             return _context != null && _context.IsGrounded && _context.IsCrouchHeld;
         }
 
-        private Vector2 ComputeNeckAnchor(int facing, Vector2 velocity, bool grounded, bool crouching)
+        private Vector2 ComputeHeadAnchorLocal(Sprite activeSprite, int facing, bool crouching, out bool behindBody)
         {
-            Vector2 baseOffset = crouching ? _crouchNeckOffset : _standingNeckOffset;
-            float x = baseOffset.x * facing;
-            float y = baseOffset.y + _visualFootLiftY;
-
-            float absVx = Mathf.Abs(velocity.x);
-            if (!crouching && grounded && absVx > 0.5f)
+            float headCenterLift = BeheadedHeadTrackTable.HeadCenterLiftUnits;
+            if (BeheadedHeadTrackTable.TryGetSample(activeSprite, out HeadTrackSample sample))
             {
-                x += 0.07f * facing;
-                y += Mathf.Abs(Mathf.Sin(_elapsed * 13f)) * 0.045f;
-            }
-            else if (!grounded)
-            {
-                y += Mathf.Clamp(-velocity.y * 0.008f, -0.07f, 0.07f);
+                behindBody = sample.BehindBody;
+                // Dead Cells HeroHead.hx: headNormalSb.y = hero.get_headY() - 3.0 (3 px up in Y-up Unity space).
+                return new Vector2(sample.LocalOffset.x * facing, sample.LocalOffset.y + headCenterLift);
             }
 
-            return new Vector2(x, y);
+            behindBody = false;
+            Vector2 fallback = crouching ? _crouchNeckOffset : _standingNeckOffset;
+            return new Vector2(fallback.x * facing, fallback.y + headCenterLift);
         }
 
-        private void UpdateEyeGlint(float dt, float eyeOffsetX, float eyeOffsetY, int facing)
+        private void ApplySorting(int layerId, int bodyOrder, bool behindBody)
+        {
+            if (layerId == _lastSortingLayerId &&
+                bodyOrder == _lastBodySortingOrder &&
+                behindBody == _lastBehindBody)
+                return;
+
+            _lastSortingLayerId = layerId;
+            _lastBodySortingOrder = bodyOrder;
+            _lastBehindBody = behindBody;
+
+            // When behindBody == true, draw immediately behind the active body renderer on the same sorting layer.
+            int baseOrder = behindBody ? bodyOrder - 7 : bodyOrder + 1;
+
+            int trailDarkOrder = baseOrder;
+            int darkParticleOrder = baseOrder + 1;
+            int trailFlameOrder = baseOrder + 2;
+            int additiveParticleOrder = baseOrder + 3;
+            int eyeAuraOrder = baseOrder + 4;
+            int eyeOrder = baseOrder + 5;
+            int glintOrder = baseOrder + 6;
+
+            SetRendererSorting(_motionStreakRenderer, layerId, trailDarkOrder);
+            for (int i = 0; i < SmokeTrailBlobCount; i++)
+                SetRendererSorting(_smokeTrailRenderers[i], layerId, trailDarkOrder);
+            for (int i = 0; i < FlameTrailBlobCount; i++)
+                SetRendererSorting(_flameTrailRenderers[i], layerId, trailFlameOrder);
+
+            for (int i = 0; i < DarkParticlePoolCount; i++)
+                SetRendererSorting(_particleRenderers[i], layerId, darkParticleOrder);
+            for (int i = DarkParticlePoolCount; i < TotalParticleCount; i++)
+                SetRendererSorting(_particleRenderers[i], layerId, additiveParticleOrder);
+
+            SetRendererSorting(_eyeAuraRenderer, layerId, eyeAuraOrder);
+            SetRendererSorting(_eyeSocketRenderer, layerId, eyeAuraOrder);
+            SetRendererSorting(_eyeRenderer, layerId, eyeOrder);
+            SetRendererSorting(_eyeGlintRenderer, layerId, glintOrder);
+        }
+
+        private static void SetRendererSorting(SpriteRenderer sr, int layerId, int order)
+        {
+            if (sr == null)
+                return;
+            sr.sortingLayerID = layerId;
+            sr.sortingOrder = order;
+        }
+
+        private void ResetTrailPositions(Vector2 headWorldPos)
+        {
+            for (int i = 0; i < SmokeTrailBlobCount; i++)
+                _smokeTrailWorld[i] = headWorldPos + new Vector2(0f, i * 0.045f);
+            for (int i = 0; i < FlameTrailBlobCount; i++)
+                _flameTrailWorld[i] = headWorldPos + new Vector2(0f, 0.04f + i * 0.05f);
+        }
+
+        private void ClearActiveParticles()
+        {
+            if (_particleRenderers == null)
+                return;
+            for (int i = 0; i < TotalParticleCount; i++)
+            {
+                _particles[i].Active = false;
+                if (_particleRenderers[i] != null)
+                    _particleRenderers[i].enabled = false;
+            }
+        }
+
+        private void UpdateSpringTrailBlobs(float dt, Vector2 headWorldPos, int facing, Vector2 velocity, float breathe)
+        {
+            // Smoke trail chain: blob 0 hugs the organic dark head mass; blobs 1..3 lag smoothly opposite movement
+            // and rise gently into a wispy flame plume when idle — zero hard circular collar ring.
+            Vector2 velLag = new Vector2(
+                Mathf.Clamp(-velocity.x * 0.018f, -0.22f, 0.22f),
+                Mathf.Clamp(-velocity.y * 0.012f, -0.14f, 0.16f));
+
+            for (int i = 0; i < SmokeTrailBlobCount; i++)
+            {
+                float frac = i / (float)(SmokeTrailBlobCount - 1);
+                float sway = Mathf.Sin(_elapsed * (6.2f + i * 1.4f) + i * 1.35f) * (0.012f + frac * 0.028f);
+                Vector2 restOffset = new Vector2(
+                    sway - facing * (0.018f + frac * 0.04f) + velLag.x * (0.5f + frac),
+                    0.015f + frac * 0.165f + velLag.y * frac);
+
+                Vector2 target = i == 0
+                    ? headWorldPos + restOffset
+                    : _smokeTrailWorld[i - 1] + (restOffset - new Vector2(-facing * 0.015f, 0.015f)) * 0.45f;
+
+                if (dt > 0f)
+                {
+                    float stiffness = Mathf.Lerp(34f, 15f, frac);
+                    float k = 1f - Mathf.Exp(-stiffness * dt);
+                    _smokeTrailWorld[i] = Vector2.Lerp(_smokeTrailWorld[i], target, k);
+                }
+                else
+                {
+                    _smokeTrailWorld[i] = target;
+                }
+
+                // Clamp lag so high-speed knocks never pull the dark core too far off the neck.
+                Vector2 rel = _smokeTrailWorld[i] - headWorldPos;
+                float maxR = 0.09f + i * 0.16f;
+                if (rel.sqrMagnitude > maxR * maxR)
+                {
+                    rel = rel.normalized * maxR;
+                    _smokeTrailWorld[i] = headWorldPos + rel;
+                }
+
+                SpriteRenderer sr = _smokeTrailRenderers[i];
+                if (sr == null)
+                    continue;
+
+                sr.enabled = true;
+                sr.transform.localPosition = new Vector3(rel.x, rel.y, 0f);
+                float pulse = 1f + (breathe - 0.5f) * (0.08f + frac * 0.06f);
+                float baseScale = i == 0 ? 0.88f : Mathf.Lerp(0.78f, 0.44f, frac);
+                sr.transform.localScale = new Vector3(baseScale * pulse, baseScale * (1.06f + frac * 0.18f) * pulse, 1f);
+                sr.transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(_elapsed * 4.5f + i * 2.1f) * 18f);
+                float alpha = Mathf.Lerp(0.95f, 0.58f, frac);
+                sr.color = new Color(_plumeBaseColor.r, _plumeBaseColor.g, _plumeBaseColor.b, alpha);
+            }
+
+            // Inner crimson-orange-gold additive flame trail chain nestled inside/rising from the dark smoke.
+            for (int i = 0; i < FlameTrailBlobCount; i++)
+            {
+                float frac = i / (float)(FlameTrailBlobCount - 1);
+                float sway = Mathf.Cos(_elapsed * (8.5f + i * 1.9f) + i * 1.7f) * (0.015f + frac * 0.032f);
+                Vector2 target = i == 0
+                    ? headWorldPos + new Vector2(sway + _eyeDir * 0.025f, 0.045f)
+                    : _flameTrailWorld[i - 1] + new Vector2(sway + velLag.x * 0.55f, 0.065f + velLag.y * 0.35f);
+
+                if (dt > 0f)
+                {
+                    float stiffness = Mathf.Lerp(28f, 13f, frac);
+                    float k = 1f - Mathf.Exp(-stiffness * dt);
+                    _flameTrailWorld[i] = Vector2.Lerp(_flameTrailWorld[i], target, k);
+                }
+                else
+                {
+                    _flameTrailWorld[i] = target;
+                }
+
+                Vector2 rel = _flameTrailWorld[i] - headWorldPos;
+                float maxR = 0.14f + i * 0.18f;
+                if (rel.sqrMagnitude > maxR * maxR)
+                {
+                    rel = rel.normalized * maxR;
+                    _flameTrailWorld[i] = headWorldPos + rel;
+                }
+
+                SpriteRenderer sr = _flameTrailRenderers[i];
+                if (sr == null)
+                    continue;
+
+                sr.enabled = true;
+                sr.transform.localPosition = new Vector3(rel.x, rel.y, 0f);
+                float scale = Mathf.Lerp(0.56f, 0.32f, frac) * (0.94f + 0.12f * breathe);
+                sr.transform.localScale = new Vector3(scale, scale * 1.18f, 1f);
+                sr.transform.localRotation = Quaternion.Euler(0f, 0f, sway * 420f);
+                Color flameCol = i == 0
+                    ? Color.Lerp(CrimsonEyeAuraColor, _flameEmberColor, 0.45f)
+                    : i == 1
+                        ? _flameEmberColor
+                        : _flameGoldColor;
+                float flicker = 0.86f + 0.14f * Mathf.Sin(_elapsed * 11f + i * 2.3f);
+                sr.color = new Color(flameCol.r, flameCol.g, flameCol.b, Mathf.Lerp(0.72f, 0.42f, frac) * flicker);
+            }
+        }
+
+        private void UpdateMotionStreak(Vector2 headWorldPos, Vector2 headDelta, bool behindBody)
+        {
+            if (_motionStreakRenderer == null)
+                return;
+
+            // Authentic HeroHead.hx tailEyeFx streak when head moves swiftly (run, lunge, roll, jump).
+            float dist = headDelta.magnitude;
+            if (dist < 0.045f)
+            {
+                _motionStreakRenderer.enabled = false;
+                return;
+            }
+
+            float angleDeg = Mathf.Atan2(headDelta.y, headDelta.x) * Mathf.Rad2Deg;
+            float clampedDist = Mathf.Min(dist, 0.55f);
+            _motionStreakRenderer.enabled = true;
+            _motionStreakRenderer.transform.localPosition = new Vector3(-headDelta.x * 0.5f, -headDelta.y * 0.5f, 0f);
+            _motionStreakRenderer.transform.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
+            _motionStreakRenderer.transform.localScale = new Vector3(Mathf.Clamp(clampedDist * 3.0f, 0.35f, 1.45f), 0.72f, 1f);
+            float alpha = Mathf.Clamp01(dist * 5.0f) * (behindBody ? 0.35f : 0.62f);
+            _motionStreakRenderer.color = new Color(_plumeBaseColor.r, _plumeBaseColor.g, _plumeBaseColor.b, alpha);
+        }
+
+        private void UpdateSingleGoldenEye(
+            float dt,
+            int facing,
+            Vector2 velocity,
+            float breathe,
+            bool behindBody,
+            bool isCarryPose)
+        {
+            // Faithful HeroHead.hx eye offset: x = headX + (1 + eyeDir * 5) px, y = headY + (1 - sign(vy)) px
+            float eyeOffsetX = (1f * facing + _eyeDir * 4.5f) / SpritePpu;
+            float verticalSign = velocity.y > 0.6f ? 1f : (velocity.y < -0.6f ? -1f : 0f);
+            float eyeOffsetY = (1.0f + verticalSign + (isCarryPose ? 2.5f : 0f)) / SpritePpu + (breathe - 0.5f) * 0.012f;
+
+            // Authentic HeroHead.hx: fxSmallStar rotated 90 deg (1.57 rad), tilting slightly with vertical velocity / carryItem.
+            float tiltRad = verticalSign * facing * -0.18f + (isCarryPose ? 0.2f * facing : 0f);
+            float eyeRotDeg = 90f + tiltRad * Mathf.Rad2Deg;
+            float eyeAlpha = behindBody ? 0.52f : (0.92f + 0.08f * Mathf.Cos(_elapsed * 6.5f));
+
+            if (_eyeAuraRenderer != null)
+            {
+                _eyeAuraRenderer.enabled = true;
+                _eyeAuraRenderer.transform.localPosition = new Vector3(eyeOffsetX * 0.85f, eyeOffsetY, 0f);
+                float auraScale = 0.58f + 0.08f * breathe;
+                _eyeAuraRenderer.transform.localScale = new Vector3(auraScale, auraScale, 1f);
+                _eyeAuraRenderer.color = new Color(
+                    CrimsonEyeAuraColor.r,
+                    CrimsonEyeAuraColor.g,
+                    CrimsonEyeAuraColor.b,
+                    (behindBody ? 0.30f : 0.58f));
+            }
+
+            if (_eyeSocketRenderer != null)
+            {
+                _eyeSocketRenderer.enabled = true;
+                _eyeSocketRenderer.transform.localPosition = new Vector3(eyeOffsetX, eyeOffsetY, 0f);
+                _eyeSocketRenderer.transform.localScale = new Vector3(0.42f, 0.36f, 1f);
+                _eyeSocketRenderer.color = new Color(0.05f, 0.03f, 0.08f, behindBody ? 0.45f : 0.88f);
+            }
+
+            if (_eyeRenderer != null)
+            {
+                _eyeRenderer.enabled = true;
+                _eyeRenderer.transform.localPosition = new Vector3(eyeOffsetX, eyeOffsetY, 0f);
+                _eyeRenderer.transform.localRotation = Quaternion.Euler(0f, 0f, eyeRotDeg);
+                float eyeScale = s_resEyeStar != null ? 0.62f : 0.92f;
+                _eyeRenderer.transform.localScale = new Vector3(eyeScale, eyeScale, 1f);
+                _eyeRenderer.flipX = false;
+                _eyeRenderer.color = new Color(_eyeColor.r, _eyeColor.g, _eyeColor.b, eyeAlpha);
+            }
+
+            UpdateEyeGlint(dt, eyeOffsetX, eyeOffsetY, eyeRotDeg, behindBody);
+        }
+
+        private void UpdateEyeGlint(float dt, float eyeOffsetX, float eyeOffsetY, float baseRotDeg, bool behindBody)
         {
             if (_eyeGlintRenderer == null)
                 return;
@@ -444,7 +835,7 @@ namespace DeadCells.Player
                 }
             }
 
-            if (_glintElapsed < 0f)
+            if (_glintElapsed < 0f || behindBody)
             {
                 _eyeGlintRenderer.enabled = false;
                 return;
@@ -454,47 +845,57 @@ namespace DeadCells.Player
             float open = Mathf.Sin(k * Mathf.PI);
             _eyeGlintRenderer.enabled = open > 0.04f;
             _eyeGlintRenderer.transform.localPosition = new Vector3(eyeOffsetX, eyeOffsetY, 0f);
-            _eyeGlintRenderer.transform.localScale = Vector3.one * (0.45f + 0.85f * open);
-            _eyeGlintRenderer.flipX = facing < 0;
-            Color glintBase = Color.Lerp(_eyeColor, Color.white, 0.55f);
-            _eyeGlintRenderer.color = new Color(glintBase.r, glintBase.g, glintBase.b, open);
+            _eyeGlintRenderer.transform.localRotation = Quaternion.Euler(0f, 0f, baseRotDeg + k * 42f);
+            float glintScale = (s_resGoldSpark != null ? 0.55f : 0.45f) + 0.65f * open;
+            _eyeGlintRenderer.transform.localScale = new Vector3(glintScale, glintScale, 1f);
+            Color glintCol = Color.Lerp(_eyeColor, _flameCoreColor, 0.5f);
+            _eyeGlintRenderer.color = new Color(glintCol.r, glintCol.g, glintCol.b, open * 0.95f);
         }
 
-        private void UpdateFlameParticles(float dt, bool seedBurst, int facing, Vector2 velocity)
+        private void UpdateFlameParticles(
+            float dt,
+            bool seedBurst,
+            Vector2 headWorldPos,
+            int facing,
+            Vector2 velocity,
+            bool isMoving)
         {
-            bool moving = velocity.sqrMagnitude > 0.25f;
             if (seedBurst)
             {
-                for (int s = 0; s < 3; s++)
+                for (int s = 0; s < 5; s++)
                 {
-                    SpawnDarkPlumeParticle(facing, velocity);
-                    SpawnAdditiveFlameParticle(facing, velocity);
+                    SpawnDarkSmokeParticle(headWorldPos, facing, velocity, s == 0);
+                    SpawnAdditiveFlameParticle(headWorldPos, facing, velocity, isMoving);
                 }
-                // Pre-age initial burst slightly so first rendered frame already displays a full rising flame crown.
+
                 for (int i = 0; i < TotalParticleCount; i++)
                 {
                     if (_particles[i].Active)
                     {
-                        float seedAge = _particles[i].Lifetime * NextRange(0.12f, 0.45f);
+                        float seedAge = _particles[i].Lifetime * NextRange(0.10f, 0.45f);
                         _particles[i].Age = seedAge;
-                        _particles[i].LocalPos += _particles[i].Velocity * (seedAge * 0.65f);
+                        _particles[i].WorldPos += _particles[i].Velocity * (seedAge * 0.65f);
                     }
                 }
             }
 
             if (dt > 0f)
             {
-                float interval = moving ? EmitIntervalMoving : EmitIntervalIdle;
+                float interval = isMoving ? EmitIntervalMoving : EmitIntervalIdle;
                 _emitTimer += dt;
                 int emitGuard = 0;
                 while (_emitTimer >= interval && emitGuard < 3)
                 {
                     _emitTimer -= interval;
                     emitGuard++;
-                    SpawnDarkPlumeParticle(facing, velocity);
-                    SpawnAdditiveFlameParticle(facing, velocity);
-                    if (moving)
-                        SpawnAdditiveFlameParticle(facing, velocity);
+                    bool homunculus = NextFloat() < 0.22f;
+                    SpawnDarkSmokeParticle(headWorldPos, facing, velocity, homunculus);
+                    SpawnAdditiveFlameParticle(headWorldPos, facing, velocity, isMoving);
+                    if (isMoving)
+                    {
+                        SpawnDarkSmokeParticle(headWorldPos, facing, velocity, false);
+                        SpawnAdditiveFlameParticle(headWorldPos, facing, velocity, true);
+                    }
                 }
             }
 
@@ -519,91 +920,181 @@ namespace DeadCells.Player
                         continue;
                     }
 
-                    p.Velocity.y += (p.IsAdditive ? 2.6f : 1.7f) * dt;
+                    // Faithful HeroHead.hx _headPartUpdate drag opposite hero velocity + rising buoyancy
+                    if (!p.IsHomunculus)
+                    {
+                        p.Velocity.x += Mathf.Clamp(-velocity.x * 0.35f, -3.0f, 3.0f) * dt;
+                        p.Velocity.y += (p.IsAdditive ? 2.4f : 1.55f) * dt;
+                    }
+
                     p.Velocity *= drag;
-                    p.LocalPos += p.Velocity * dt;
+                    p.WorldPos += p.Velocity * dt;
+                    p.RotationDeg += p.AngularVelDeg * dt;
+                }
+
+                Vector2 rel = p.WorldPos - headWorldPos;
+                if (rel.sqrMagnitude > MaxParticleLagRadius * MaxParticleLagRadius)
+                {
+                    rel = rel.normalized * MaxParticleLagRadius;
+                    p.WorldPos = headWorldPos + rel;
                 }
 
                 float t = Mathf.Clamp01(p.Age / p.Lifetime);
                 float fadeIn = Mathf.Clamp01(t / 0.16f);
-                float fadeOut = 1f - Mathf.Clamp01((t - 0.35f) / 0.65f);
-                float flicker = 0.84f + 0.16f * Mathf.Sin((_elapsed * 14f) + p.Phase);
+                float fadeOut = 1f - Mathf.Clamp01((t - 0.32f) / 0.68f);
+                float flicker = 0.85f + 0.15f * Mathf.Sin((_elapsed * 13f) + p.Phase);
                 float alpha = p.BaseAlpha * fadeIn * fadeOut * flicker;
                 float scale = Mathf.Lerp(p.StartScale, p.EndScale, t);
 
                 Transform pt = sr.transform;
-                pt.localPosition = new Vector3(p.LocalPos.x, p.LocalPos.y, 0f);
-                pt.localScale = new Vector3(scale, scale * (p.IsAdditive ? 1.25f : 1.0f), 1f);
+                pt.localPosition = new Vector3(rel.x, rel.y, 0f);
+                pt.localRotation = Quaternion.Euler(0f, 0f, p.RotationDeg);
+                pt.localScale = new Vector3(scale, scale * (p.IsAdditive && !p.UseFireSprite ? 1.15f : 1.0f), 1f);
                 sr.color = new Color(p.Tint.r, p.Tint.g, p.Tint.b, alpha);
                 sr.enabled = alpha > 0.02f;
             }
         }
 
-        private void SpawnDarkPlumeParticle(int facing, Vector2 velocity)
+        private void SpawnDarkSmokeParticle(Vector2 headWorldPos, int facing, Vector2 velocity, bool isHomunculus)
         {
             int idx = _darkCursor;
-            _darkCursor = (_darkCursor + 1) % DarkPlumePoolCount;
+            _darkCursor = (_darkCursor + 1) % DarkParticlePoolCount;
 
-            float trailX = Mathf.Clamp(-velocity.x * 0.14f, -1.6f, 1.6f);
+            SpriteRenderer sr = _particleRenderers[idx];
+            if (isHomunculus)
+            {
+                sr.sprite = PickDirtSprite();
+            }
+            else
+            {
+                sr.sprite = NextFloat() < 0.55f ? GetDotWhiteSprite() : GetDotLargeSprite();
+            }
+
+            float trailX = Mathf.Clamp(-velocity.x * 0.14f, -1.8f, 1.8f);
             ref FlameParticle p = ref _particles[idx];
             p.Active = true;
             p.IsAdditive = false;
-            p.LocalPos = new Vector2(NextRange(-0.10f, 0.10f) - facing * 0.02f, NextRange(0.0f, 0.12f));
-            p.Velocity = new Vector2(trailX + NextRange(-0.28f, 0.28f), NextRange(0.55f, 1.15f));
+            p.IsHomunculus = isHomunculus;
+            p.UseFireSprite = false;
+
+            Vector2 jitter = isHomunculus
+                ? new Vector2(NextRange(-0.05f, 0.05f), NextRange(-0.03f, 0.06f))
+                : new Vector2(NextRange(-0.11f, 0.11f) - facing * 0.025f, NextRange(-0.04f, 0.11f));
+
+            p.WorldPos = headWorldPos + jitter;
+            p.Velocity = isHomunculus
+                ? new Vector2(NextRange(-0.08f, 0.08f), NextRange(0.05f, 0.25f))
+                : new Vector2(trailX + NextRange(-0.30f, 0.30f), NextRange(0.45f, 1.05f));
             p.Age = 0f;
-            p.Lifetime = NextRange(0.28f, 0.48f);
-            p.StartScale = NextRange(0.75f, 1.15f);
-            p.EndScale = 0.22f;
-            p.BaseAlpha = NextRange(0.72f, 0.92f);
+            p.Lifetime = isHomunculus ? NextRange(0.35f, 0.55f) : NextRange(0.26f, 0.52f);
+
+            bool isLarge = sr.sprite == s_resDotLarge && s_resDotLarge != null;
+            p.StartScale = isHomunculus
+                ? NextRange(0.55f, 0.85f)
+                : (isLarge ? NextRange(0.32f, 0.52f) : NextRange(1.1f, 2.2f));
+            p.EndScale = p.StartScale * 0.25f;
+            p.BaseAlpha = isHomunculus ? NextRange(0.70f, 0.92f) : NextRange(0.62f, 0.90f);
             p.Phase = NextRange(0f, 6.283185f);
-            p.Tint = _plumeBaseColor;
+            p.RotationDeg = NextRange(0f, 360f);
+            p.AngularVelDeg = NextRange(-45f, 45f);
+            p.Tint = isHomunculus ? HomunculusTealColor : _plumeBaseColor;
         }
 
-        private void SpawnAdditiveFlameParticle(int facing, Vector2 velocity)
+        private void SpawnAdditiveFlameParticle(Vector2 headWorldPos, int facing, Vector2 velocity, bool isMoving)
         {
-            int idx = DarkPlumePoolCount + _additiveCursor;
-            _additiveCursor = (_additiveCursor + 1) % AdditiveWispPoolCount;
+            int idx = DarkParticlePoolCount + _additiveCursor;
+            _additiveCursor = (_additiveCursor + 1) % AdditiveParticlePoolCount;
 
-            float trailX = Mathf.Clamp(-velocity.x * 0.18f, -2.0f, 2.0f);
+            SpriteRenderer sr = _particleRenderers[idx];
             float roll = NextFloat();
-            Color tint = roll < 0.24f
-                ? _flameCoreColor
-                : roll < 0.72f
-                    ? _flameGoldColor
-                    : _flameEmberColor;
+            bool useFireRise = roll < 0.34f && s_resFireRise != null && s_resFireRise.Length > 0;
+            bool useFireCore = !useFireRise && roll < 0.58f && s_resFireCore != null && s_resFireCore.Length > 0;
 
+            Color tint;
+            float startScale;
+            if (useFireRise)
+            {
+                sr.sprite = PickFromArray(s_resFireRise, GetDotWhiteSprite());
+                // fxFireRise0..2 already bake Dead Cells crimson-orange-gold ramp; warm tint keeps hues rich.
+                tint = Color.Lerp(Color.white, _flameGoldColor, 0.25f);
+                startScale = NextRange(0.38f, 0.62f);
+            }
+            else if (useFireCore)
+            {
+                sr.sprite = PickFromArray(s_resFireCore, GetDotLargeSprite());
+                tint = roll < 0.46f ? CrimsonEyeAuraColor : _flameEmberColor;
+                startScale = NextRange(0.24f, 0.40f);
+            }
+            else
+            {
+                sr.sprite = GetDotWhiteSprite();
+                tint = roll < 0.72f
+                    ? CrimsonEyeAuraColor
+                    : roll < 0.90f
+                        ? _flameEmberColor
+                        : _flameGoldColor;
+                startScale = NextRange(1.0f, 1.9f);
+            }
+
+            float trailX = Mathf.Clamp(-velocity.x * 0.18f, -2.2f, 2.2f);
             ref FlameParticle p = ref _particles[idx];
             p.Active = true;
             p.IsAdditive = true;
-            p.LocalPos = new Vector2(NextRange(-0.11f, 0.11f) - facing * 0.02f, NextRange(0.10f, 0.24f));
-            p.Velocity = new Vector2(trailX + NextRange(-0.32f, 0.32f), NextRange(1.05f, 2.05f));
+            p.IsHomunculus = false;
+            p.UseFireSprite = useFireRise || useFireCore;
+            p.WorldPos = headWorldPos + new Vector2(
+                NextRange(-0.09f, 0.09f) + _eyeDir * 0.03f,
+                NextRange(0.02f, 0.14f));
+            p.Velocity = new Vector2(
+                trailX + NextRange(-0.28f, 0.28f) - facing * (isMoving ? 0.22f : 0.04f),
+                NextRange(0.80f, 1.65f));
             p.Age = 0f;
-            p.Lifetime = NextRange(0.28f, 0.52f);
-            p.StartScale = NextRange(0.75f, 1.25f);
-            p.EndScale = 0.22f;
-            p.BaseAlpha = NextRange(0.72f, 0.96f);
+            p.Lifetime = isMoving ? NextRange(0.20f, 0.36f) : NextRange(0.26f, 0.48f);
+            p.StartScale = startScale;
+            p.EndScale = startScale * 0.22f;
+            p.BaseAlpha = NextRange(0.55f, 0.88f);
             p.Phase = NextRange(0f, 6.283185f);
+            p.RotationDeg = useFireRise ? NextRange(-18f, 18f) : NextRange(0f, 360f);
+            p.AngularVelDeg = useFireRise ? NextRange(-24f, 24f) : NextRange(-60f, 60f);
             p.Tint = tint;
+        }
+
+        private void SetCoreRenderersEnabled(bool enabled)
+        {
+            if (_eyeAuraRenderer != null)
+                _eyeAuraRenderer.enabled = enabled;
+            if (_eyeSocketRenderer != null)
+                _eyeSocketRenderer.enabled = enabled;
+            if (_eyeRenderer != null)
+                _eyeRenderer.enabled = enabled;
+            if (_smokeTrailRenderers != null)
+            {
+                for (int i = 0; i < _smokeTrailRenderers.Length; i++)
+                {
+                    if (_smokeTrailRenderers[i] != null)
+                        _smokeTrailRenderers[i].enabled = enabled;
+                }
+            }
+            if (_flameTrailRenderers != null)
+            {
+                for (int i = 0; i < _flameTrailRenderers.Length; i++)
+                {
+                    if (_flameTrailRenderers[i] != null)
+                        _flameTrailRenderers[i].enabled = enabled;
+                }
+            }
         }
 
         private void SetRigVisible(bool visible)
         {
             _isVisible = visible;
-            if (_corePlumeRenderer != null)
-                _corePlumeRenderer.enabled = visible;
-            if (_eyeRenderer != null)
-                _eyeRenderer.enabled = visible;
+            SetCoreRenderersEnabled(visible);
             if (_eyeGlintRenderer != null)
                 _eyeGlintRenderer.enabled = false;
-            if (_particleRenderers != null)
-            {
-                for (int i = 0; i < _particleRenderers.Length; i++)
-                {
-                    _particles[i].Active = false;
-                    if (_particleRenderers[i] != null)
-                        _particleRenderers[i].enabled = false;
-                }
-            }
+            if (_motionStreakRenderer != null)
+                _motionStreakRenderer.enabled = false;
+            if (!visible)
+                ClearActiveParticles();
         }
 
         private void BuildRigIfNeeded()
@@ -613,45 +1104,80 @@ namespace DeadCells.Player
 
             EnsureSharedAssets();
 
-            int actorsLayerId = SortingLayer.NameToID(ActorsSortingLayerName);
-            int vfxLayerId = SortingLayer.NameToID(VfxSortingLayerName);
             Material darkMat = RuntimeSprites.UnlitMaterial;
             Material additiveMat = GetOrCreateHdrAdditiveMaterial() ?? darkMat;
+            int defaultLayerId = _visual != null ? _visual.sortingLayerID : 0;
 
             _rigRoot = new GameObject("FlameHeadRig");
             _rigTransform = _rigRoot.transform;
             _rigTransform.SetParent(transform, false);
 
-            _corePlumeRenderer = CreateChildRenderer("FlameCore", _rigTransform, s_plumeSprite, darkMat, actorsLayerId, 2);
-            _eyeRenderer = CreateChildRenderer("FlameEye", _rigTransform, s_eyeSprite, darkMat, vfxLayerId, 3);
-            _eyeGlintRenderer = CreateChildRenderer("FlameEyeGlint", _rigTransform, s_glintSprite, additiveMat, vfxLayerId, 4);
+            _motionStreakRenderer = CreateChildRenderer("MotionStreak", _rigTransform, GetLineWhiteSprite(), darkMat, defaultLayerId, 1);
+            _motionStreakRenderer.enabled = false;
+
+            _smokeTrailRenderers = new SpriteRenderer[SmokeTrailBlobCount];
+            for (int i = 0; i < SmokeTrailBlobCount; i++)
+            {
+                _smokeTrailRenderers[i] = CreateChildRenderer(
+                    $"SmokeTrail_{i}",
+                    _rigTransform,
+                    GetDotLargeSprite(),
+                    darkMat,
+                    defaultLayerId,
+                    1);
+                _smokeTrailRenderers[i].enabled = false;
+            }
+
+            _flameTrailRenderers = new SpriteRenderer[FlameTrailBlobCount];
+            for (int i = 0; i < FlameTrailBlobCount; i++)
+            {
+                Sprite flameTrailSprite = (s_resFireCore != null && s_resFireCore.Length > 0)
+                    ? s_resFireCore[i % s_resFireCore.Length]
+                    : GetDotLargeSprite();
+                _flameTrailRenderers[i] = CreateChildRenderer(
+                    $"FlameTrail_{i}",
+                    _rigTransform,
+                    flameTrailSprite,
+                    additiveMat,
+                    defaultLayerId,
+                    2);
+                _flameTrailRenderers[i].enabled = false;
+            }
+
+            _eyeAuraRenderer = CreateChildRenderer("EyeAura", _rigTransform, GetDotLargeSprite(), additiveMat, defaultLayerId, 4);
+            _eyeSocketRenderer = CreateChildRenderer("EyeSocket", _rigTransform, GetDotLargeSprite(), darkMat, defaultLayerId, 4);
+            _eyeRenderer = CreateChildRenderer("FlameEye", _rigTransform, GetEyeSprite(), darkMat, defaultLayerId, 5);
+            _eyeGlintRenderer = CreateChildRenderer("FlameEyeGlint", _rigTransform, GetGlintSprite(), additiveMat, defaultLayerId, 6);
             _eyeGlintRenderer.enabled = false;
 
             _particleRenderers = new SpriteRenderer[TotalParticleCount];
-            for (int i = 0; i < DarkPlumePoolCount; i++)
+            for (int i = 0; i < DarkParticlePoolCount; i++)
             {
                 _particleRenderers[i] = CreateChildRenderer(
-                    $"PlumeWisp_{i}",
+                    $"SmokePuff_{i}",
                     _rigTransform,
-                    s_wispSprite,
+                    GetDotWhiteSprite(),
                     darkMat,
-                    actorsLayerId,
-                    1);
+                    defaultLayerId,
+                    2);
                 _particleRenderers[i].enabled = false;
             }
 
-            for (int i = 0; i < AdditiveWispPoolCount; i++)
+            for (int i = 0; i < AdditiveParticlePoolCount; i++)
             {
-                int slot = DarkPlumePoolCount + i;
+                int slot = DarkParticlePoolCount + i;
                 _particleRenderers[slot] = CreateChildRenderer(
-                    $"FlameWisp_{i}",
+                    $"FlameEmber_{i}",
                     _rigTransform,
-                    s_wispSprite,
+                    GetDotWhiteSprite(),
                     additiveMat,
-                    vfxLayerId,
-                    1);
+                    defaultLayerId,
+                    3);
                 _particleRenderers[slot].enabled = false;
             }
+
+            _lastSortingLayerId = int.MinValue;
+            _lastBodySortingOrder = int.MinValue;
         }
 
         private static SpriteRenderer CreateChildRenderer(
@@ -668,11 +1194,31 @@ namespace DeadCells.Player
             sr.sprite = sprite;
             if (material != null)
                 sr.sharedMaterial = material;
-            if (sortingLayerId != 0)
-                sr.sortingLayerID = sortingLayerId;
+            sr.sortingLayerID = sortingLayerId;
             sr.sortingOrder = sortingOrder;
             return sr;
         }
+
+        private Sprite PickDirtSprite()
+        {
+            return PickFromArray(s_resDirt, GetDotWhiteSprite());
+        }
+
+        private Sprite PickFromArray(Sprite[] sprites, Sprite fallback)
+        {
+            if (sprites == null || sprites.Length == 0)
+                return fallback;
+            int idx = (int)(NextFloat() * sprites.Length);
+            if (idx >= sprites.Length)
+                idx = sprites.Length - 1;
+            return sprites[idx] != null ? sprites[idx] : fallback;
+        }
+
+        private static Sprite GetDotWhiteSprite() => s_resDotWhite != null ? s_resDotWhite : s_fallbackDotSprite;
+        private static Sprite GetDotLargeSprite() => s_resDotLarge != null ? s_resDotLarge : s_fallbackSoftBlobSprite;
+        private static Sprite GetEyeSprite() => s_resEyeStar != null ? s_resEyeStar : s_fallbackEyeSprite;
+        private static Sprite GetGlintSprite() => s_resGoldSpark != null ? s_resGoldSpark : GetEyeSprite();
+        private static Sprite GetLineWhiteSprite() => s_resLineWhite != null ? s_resLineWhite : s_fallbackStreakSprite;
 
         private float NextFloat()
         {
@@ -704,146 +1250,158 @@ namespace DeadCells.Player
                 hideFlags = HideFlags.HideAndDontSave,
             };
             s_hdrAdditiveMat.SetFloat(DstBlendId, 1f);
-            s_hdrAdditiveMat.SetColor(EmissionColorId, new Color(1.55f, 1.55f, 1.55f, 1f));
-            s_hdrAdditiveMat.SetFloat(PulseSpeedId, 1.8f);
-            s_hdrAdditiveMat.SetFloat(PulseAmountId, 0.08f);
+            s_hdrAdditiveMat.SetColor(EmissionColorId, new Color(1.45f, 1.45f, 1.45f, 1f));
+            s_hdrAdditiveMat.SetFloat(PulseSpeedId, 1.65f);
+            s_hdrAdditiveMat.SetFloat(PulseAmountId, 0.06f);
             return s_hdrAdditiveMat;
         }
 
         private static void EnsureSharedAssets()
         {
-            if (s_plumeSprite == null || s_plumeTex == null)
-                (s_plumeTex, s_plumeSprite) = CreatePlumeCoreSprite();
-            if (s_wispSprite == null || s_wispTex == null)
-                (s_wispTex, s_wispSprite) = CreateFlameWispSprite();
-            if (s_eyeSprite == null || s_eyeTex == null)
-                (s_eyeTex, s_eyeSprite) = CreateEyeSprite();
-            if (s_glintSprite == null || s_glintTex == null)
-                (s_glintTex, s_glintSprite) = CreateEyeGlintSprite();
+            if (!s_resourcesLoaded)
+            {
+                s_resourcesLoaded = true;
+                s_resDotWhite = Resources.Load<Sprite>("fxDotWhite");
+                s_resDotLarge = Resources.Load<Sprite>("fxDotLarge0");
+                s_resEyeStar = Resources.Load<Sprite>("fxSmallStar");
+                s_resGoldSpark = Resources.Load<Sprite>("goldSpark");
+                s_resLineWhite = Resources.Load<Sprite>("fxLineWhite");
+                s_resDirt = LoadSpriteSeries("fxDirt", 4);
+                s_resFireRise = LoadSpriteSeries("fxFireRise", 3);
+                s_resFireCore = LoadSpriteSeries("fxFireCore", 3);
+            }
+
+            if (s_fallbackSoftBlobSprite == null || s_fallbackSoftBlobTex == null)
+                (s_fallbackSoftBlobTex, s_fallbackSoftBlobSprite) = CreateSoftBlobFallback();
+            if (s_fallbackDotSprite == null || s_fallbackDotTex == null)
+                (s_fallbackDotTex, s_fallbackDotSprite) = CreateDotFallback();
+            if (s_fallbackEyeSprite == null || s_fallbackEyeTex == null)
+                (s_fallbackEyeTex, s_fallbackEyeSprite) = CreateStarEyeFallback();
+            if (s_fallbackStreakSprite == null || s_fallbackStreakTex == null)
+                (s_fallbackStreakTex, s_fallbackStreakSprite) = CreateStreakFallback();
         }
 
-        private static (Texture2D, Sprite) CreatePlumeCoreSprite()
+        private static Sprite[] LoadSpriteSeries(string prefix, int count)
         {
-            const int w = 20;
-            const int h = 24;
-            var pixels = new Color32[w * h];
-            float cx = (w - 1) * 0.5f;
-            float cy = 7.5f;
-
-            // Backlit Beheaded flame crown: deep obsidian-plum interior framed by vivid crimson-ember & cyan-teal lower rim
-            // so the head silhouette reads unmistakably against both pitch-dark dungeon masonry and bright glass pods.
-            Color32 darkCore = new Color32(28, 12, 34, 250);
-            Color32 midCrimson = new Color32(196, 36, 52, 245);
-            Color32 outerEmber = new Color32(255, 92, 34, 245);
-            Color32 coolBaseRim = new Color32(58, 226, 212, 225);
-
-            for (int y = 0; y < h; y++)
+            var loaded = new Sprite[count];
+            int valid = 0;
+            for (int i = 0; i < count; i++)
             {
-                for (int x = 0; x < w; x++)
+                Sprite s = Resources.Load<Sprite>(prefix + i);
+                if (s != null)
                 {
-                    float sway = y > cy ? Mathf.Sin((y - cy) * 0.45f) * 1.15f : 0f;
-                    float dx = (x - (cx + sway)) / 7.4f;
-                    float dy = (y - cy) / (y >= cy ? 14.5f : 6.5f);
-                    float pinch = y > cy ? 1f + ((y - cy) / 15f) * 0.95f : 1f;
-                    float dist = Mathf.Sqrt(dx * dx * pinch * pinch + dy * dy);
-                    if (dist <= 1f)
-                    {
-                        Color32 col;
-                        if (dist < 0.58f && y < 14)
-                            col = darkCore;
-                        else if (dist < 0.80f)
-                            col = midCrimson;
-                        else
-                            col = y < 8 ? coolBaseRim : outerEmber;
+                    loaded[valid] = s;
+                    valid++;
+                }
+            }
 
-                        if (dist > 0.90f)
-                            col.a = 180;
-                        pixels[y * w + x] = col;
+            if (valid == 0)
+                return null;
+            if (valid == count)
+                return loaded;
+
+            var trimmed = new Sprite[valid];
+            Array.Copy(loaded, trimmed, valid);
+            return trimmed;
+        }
+
+        private static (Texture2D, Sprite) CreateSoftBlobFallback()
+        {
+            const int size = 18;
+            var pixels = new Color32[size * size];
+            float c = (size - 1) * 0.5f;
+            float r = size * 0.44f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - c) / r;
+                    float dy = (y - c) / r;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (d <= 1f)
+                    {
+                        float falloff = Mathf.SmoothStep(1f, 0f, d);
+                        byte a = (byte)Mathf.RoundToInt(falloff * 255f);
+                        pixels[y * size + x] = new Color32(255, 255, 255, a);
                     }
                 }
             }
 
-            return BuildPixelSprite("PlayerFlameHead_Core", w, h, pixels, new Vector2(0.5f, 0.26f));
+            return BuildPixelSprite("PlayerFlameHead_FallbackBlob", size, size, pixels, new Vector2(0.5f, 0.5f));
         }
 
-        private static (Texture2D, Sprite) CreateFlameWispSprite()
+        private static (Texture2D, Sprite) CreateDotFallback()
         {
-            const int w = 10;
-            const int h = 14;
-            var pixels = new Color32[w * h];
-            float cx = (w - 1) * 0.5f;
-            float cy = 4.5f;
-
-            for (int y = 0; y < h; y++)
+            const int size = 5;
+            var pixels = new Color32[size * size];
+            float c = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
             {
-                for (int x = 0; x < w; x++)
+                for (int x = 0; x < size; x++)
                 {
-                    float dx = (x - cx) / 3.8f;
-                    float dy = (y - cy) / (y >= cy ? 8.2f : 4.0f);
-                    float pinch = y > cy ? 1f + ((y - cy) / 8.5f) * 0.9f : 1f;
-                    float dist = Mathf.Sqrt(dx * dx * pinch * pinch + dy * dy);
-                    if (dist <= 1f)
+                    float d = Vector2.Distance(new Vector2(x, y), new Vector2(c, c));
+                    if (d <= 2.2f)
                     {
-                        byte alpha = dist < 0.65f ? (byte)255 : (byte)165;
-                        pixels[y * w + x] = new Color32(255, 255, 255, alpha);
+                        byte a = d <= 1.2f ? (byte)255 : (byte)150;
+                        pixels[y * size + x] = new Color32(255, 255, 255, a);
                     }
                 }
             }
 
-            return BuildPixelSprite("PlayerFlameHead_Wisp", w, h, pixels, new Vector2(0.5f, 0.30f));
+            return BuildPixelSprite("PlayerFlameHead_FallbackDot", size, size, pixels, new Vector2(0.5f, 0.5f));
         }
 
-        private static (Texture2D, Sprite) CreateEyeSprite()
+        private static (Texture2D, Sprite) CreateStarEyeFallback()
         {
-            const int size = 6;
-            var pixels = new Color32[size * size];
-            Color32 darkSocket = new Color32(12, 10, 18, 255);
-            Color32 eyeCore = new Color32(240, 240, 240, 255);
-            Color32 whiteHot = new Color32(255, 255, 255, 255);
+            // Horizontal star matching fxSmallStar (17x9) so 90-degree rotation yields crisp vertical-tapered eye.
+            const int w = 13;
+            const int h = 7;
+            var pixels = new Color32[w * h];
+            int cx = w / 2;
+            int cy = h / 2;
 
-            // 1-px dark socket border framing a white-core 3x2 Beheaded eye tinted at runtime by _eyeColor.
-            for (int y = 1; y <= 4; y++)
+            for (int x = 0; x < w; x++)
             {
-                for (int x = 0; x <= 5; x++)
+                float fx = 1f - Mathf.Abs(x - cx) / (float)(cx + 1);
+                byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(fx * 1.2f) * 255f);
+                pixels[cy * w + x] = new Color32(255, 255, 255, a);
+            }
+
+            for (int y = 0; y < h; y++)
+            {
+                float fy = 1f - Mathf.Abs(y - cy) / (float)(cy + 1);
+                byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(fy * 1.2f) * 255f);
+                pixels[y * w + cx] = new Color32(255, 255, 255, a);
+            }
+
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                    pixels[(cy + dy) * w + (cx + dx)] = new Color32(255, 255, 255, 255);
+            }
+
+            return BuildPixelSprite("PlayerFlameHead_FallbackEye", w, h, pixels, new Vector2(0.5f, 0.5f));
+        }
+
+        private static (Texture2D, Sprite) CreateStreakFallback()
+        {
+            const int w = 16;
+            const int h = 5;
+            var pixels = new Color32[w * h];
+            float cy = (h - 1) * 0.5f;
+            for (int y = 0; y < h; y++)
+            {
+                float fy = 1f - Mathf.Abs(y - cy) / (cy + 0.5f);
+                for (int x = 0; x < w; x++)
                 {
-                    bool corner = (x == 0 || x == 5) && (y == 1 || y == 4);
-                    if (!corner)
-                        pixels[y * size + x] = darkSocket;
+                    float fx = Mathf.Sin((x + 0.5f) / w * Mathf.PI);
+                    byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(fx * fy) * 255f);
+                    pixels[y * w + x] = new Color32(255, 255, 255, a);
                 }
             }
 
-            pixels[2 * size + 1] = eyeCore;
-            pixels[2 * size + 2] = eyeCore;
-            pixels[2 * size + 3] = eyeCore;
-            pixels[2 * size + 4] = eyeCore;
-            pixels[3 * size + 2] = whiteHot;
-            pixels[3 * size + 3] = eyeCore;
-
-            return BuildPixelSprite("PlayerFlameHead_Eye", size, size, pixels, new Vector2(0.5f, 0.5f));
-        }
-
-        private static (Texture2D, Sprite) CreateEyeGlintSprite()
-        {
-            const int size = 13;
-            const int c = size / 2;
-            var pixels = new Color32[size * size];
-
-            for (int i = -c; i <= c; i++)
-            {
-                float falloff = 1f - Mathf.Abs(i) / (float)(c + 1);
-                byte alpha = (byte)Mathf.RoundToInt(Mathf.Clamp01(falloff * 1.15f) * 255f);
-                pixels[c * size + (c + i)] = new Color32(255, 255, 255, alpha);
-                pixels[(c + i) * size + c] = new Color32(255, 255, 255, alpha);
-            }
-
-            // Tight 3x3 hot center diamond.
-            Color32 centerGlow = new Color32(255, 255, 255, 220);
-            pixels[(c - 1) * size + (c - 1)] = centerGlow;
-            pixels[(c - 1) * size + (c + 1)] = centerGlow;
-            pixels[(c + 1) * size + (c - 1)] = centerGlow;
-            pixels[(c + 1) * size + (c + 1)] = centerGlow;
-
-            return BuildPixelSprite("PlayerFlameHead_Glint", size, size, pixels, new Vector2(0.5f, 0.5f));
+            return BuildPixelSprite("PlayerFlameHead_FallbackStreak", w, h, pixels, new Vector2(0.5f, 0.5f));
         }
 
         private static (Texture2D, Sprite) BuildPixelSprite(string baseName, int w, int h, Color32[] pixels, Vector2 pivot)

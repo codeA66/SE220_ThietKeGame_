@@ -45,6 +45,13 @@ namespace DeadCells.HUD
         private bool _stripWasVisible;
         private float _toastUntil;
 
+        /// <summary>
+        /// Active Carry pose renderer during scroll pickup reveal, or null when idle.
+        /// Used alongside <see cref="PlayerFlameHead.SetExternalPoseOverride"/> so the Beheaded
+        /// flame-head stays attached and mirrors <c>_pose.flipX</c> across <c>Carry_00..11</c>.
+        /// </summary>
+        public SpriteRenderer ActivePoseRenderer => (_pose != null && _pose.enabled) ? _pose : null;
+
         public IEnumerator Play(PowerScrollPickup pickup)
         {
             _pickup = pickup;
@@ -74,6 +81,7 @@ namespace DeadCells.HUD
                     _audio.PlayOneShot(_glass, 0.82f);
                     _playerSprite.enabled = false;
                     _pose.enabled = true;
+                    PlayerFlameHead.SetExternalPoseOverride(_pose);
                     _scroll.enabled = true;
                 }
                 if (elapsed >= BurstAt && !burst)
@@ -128,6 +136,7 @@ namespace DeadCells.HUD
             }
 
             SetBars(0f);
+            PlayerFlameHead.ClearExternalPoseOverride(_pose);
             Hide(_pose);
             Hide(_scroll);
             Hide(_halo);
@@ -145,8 +154,14 @@ namespace DeadCells.HUD
             ReleaseBlurredFrame();
         }
 
+        private void OnDisable()
+        {
+            PlayerFlameHead.ClearExternalPoseOverride(_pose);
+        }
+
         private void OnDestroy()
         {
+            PlayerFlameHead.ClearExternalPoseOverride(_pose);
             if (_blur != null)
                 _blur.texture = null;
             ReleaseBlurredFrame();
