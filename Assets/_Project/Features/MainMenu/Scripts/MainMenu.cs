@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Reflection;
 using DeadCells.Core;
 using DeadCells.Core.Audio;
 using DeadCells.HUD;
@@ -12,9 +11,11 @@ using UnityEngine.UI;
 namespace DeadCells.MainMenu
 {
     /// <summary>
-    /// Bellwell title screen built with Dead Cells editorial left-aligned framing over the live 24-PPU
-    /// gothic prison backdrop, shared GothicUiChrome controls, docked Audio Settings side-pane,
-    /// dynamic KBM/Gamepad footer prompts, and unbroken MenuFocusGuard navigation.
+    /// Bellwell Dead Cells-authentic title screen over the live 24-PPU gothic prison sanctuary:
+    /// layered dark dungeon scrim &amp; torchlight glow, animated Dead Cells flame aura &amp; rising ember sparks,
+    /// crimson/gold BELLWELL title crest, sleek translucent Dead Cells left menu rail with beveled
+    /// selection highlight bar &amp; pulsing chevron synced 1:1 across mouse hover + keyboard/gamepad,
+    /// docked Audio Settings side-pane, and unbroken MenuFocusGuard navigation.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class MainMenu : MonoBehaviour
@@ -23,20 +24,24 @@ namespace DeadCells.MainMenu
         public const string SubtitleText = "NGỤC GIẾNG CHUÔNG";
         public const string BuildTagText = "Bellwell · SE220 Studio Build";
 
-        private const float LeftEditorialInsetPx = 128f;
-        private const float ButtonWidthPx = 340f;
-        private const float ButtonHeightPx = 58f;
-        private const float ButtonGapPx = 14f;
-        private const float FooterBottomInsetPx = 42f;
+        private const float LeftEditorialInsetPx = 118f;
+        private const float RailItemWidthPx = 396f;
+        private const float RailItemHeightPx = 60f;
+        private const float RailItemGapPx = 10f;
+        private const float FooterBottomInsetPx = 40f;
         private const float FooterHorizontalMarginPx = 68f;
-        private const float SettingsDockOffsetX = 320f;
+        private const float SettingsDockOffsetX = 328f;
         private const float FadeInDurationSeconds = 0.35f;
         private const float FadeOutDurationSeconds = 0.20f;
-        private const int EmberMoteCount = 24;
+        private const int EmberMoteCount = 36;
+        private const float FlameAnimFps = 10f;
 
-        private static readonly Color ScrimBase = new Color32(8, 10, 15, 255);
-        private static readonly Color WarmEmberGold = new Color32(255, 204, 122, 255);
-        private static readonly Color WarmEmberAmber = new Color32(236, 154, 62, 255);
+        private static readonly Color ScrimBase = new Color32(8, 11, 18, 255);
+        private static readonly Color WarmEmberGold = new Color32(255, 208, 116, 255);
+        private static readonly Color WarmEmberAmber = new Color32(236, 128, 46, 255);
+        private static readonly Color WarmEmberCrimson = new Color32(217, 59, 59, 255);
+        private static readonly Color RailIdleTextColor = new Color32(204, 196, 184, 255);
+        private static readonly Color RailDangerIdleTextColor = new Color32(226, 152, 152, 255);
 
         [SerializeField] private string _gameScene = "NhaGiamGiengChuong";
         [SerializeField] private string _title = CanonicalTitle;
@@ -77,8 +82,18 @@ namespace DeadCells.MainMenu
         private Texture2D _horizontalScrimTexture;
         private Texture2D _verticalVignetteTexture;
         private Texture2D _fallbackBackdropTexture;
+        private Texture2D _torchGlowTexture;
+        private Sprite _torchGlowSprite;
+        private Texture2D _railHighlightGradientTexture;
+        private Sprite _railHighlightFallbackSprite;
 
         private EmberMote[] _emberMotes;
+        private Image _torchGlowImage;
+        private Image _titleFlameAuraImage;
+        private Image _sanctuaryTorchImage;
+        private Sprite[] _titleFireFrames;
+        private Sprite[] _sanctuaryTorchFrames;
+        private float _flameAnimTime;
         private float _fadeInElapsed;
         private bool _isFadingIn;
 
@@ -126,6 +141,7 @@ namespace DeadCells.MainMenu
             }
 
             TickEmberMotes(dt);
+            TickTitleVfx(dt);
 
             if (_isSettingsOpen && !_loading && InputPromptGlyphProvider.WasCancelPressedThisFrame())
             {
@@ -141,6 +157,10 @@ namespace DeadCells.MainMenu
             DestroyOwnedObject(ref _horizontalScrimTexture);
             DestroyOwnedObject(ref _verticalVignetteTexture);
             DestroyOwnedObject(ref _fallbackBackdropTexture);
+            DestroyOwnedObject(ref _torchGlowSprite);
+            DestroyOwnedObject(ref _torchGlowTexture);
+            DestroyOwnedObject(ref _railHighlightFallbackSprite);
+            DestroyOwnedObject(ref _railHighlightGradientTexture);
         }
 
         public void ToggleSettings(bool open)
@@ -266,6 +286,19 @@ namespace DeadCells.MainMenu
                 return;
             _uiBuilt = true;
 
+            _titleFireFrames = GothicUiChrome.LoadDeadCellsVfxFrames("dc_fx_fire", 8);
+            _sanctuaryTorchFrames = GothicUiChrome.LoadDeadCellsVfxFrames("dc_fx_torch", 6);
+            if (_sanctuaryTorchFrames.Length == 0)
+                _sanctuaryTorchFrames = GothicUiChrome.LoadDeadCellsVfxFrames("dc_fx_candle", 6);
+
+            _railHighlightGradientTexture = CreateRailHighlightGradientTexture();
+            _railHighlightFallbackSprite = Sprite.Create(
+                _railHighlightGradientTexture,
+                new Rect(0f, 0f, _railHighlightGradientTexture.width, _railHighlightGradientTexture.height),
+                new Vector2(0.5f, 0.5f),
+                100f);
+            _railHighlightFallbackSprite.hideFlags = HideFlags.HideAndDontSave;
+
             var canvasObject = new GameObject("MenuCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(CanvasGroup));
             canvasObject.transform.SetParent(transform, false);
 
@@ -309,6 +342,44 @@ namespace DeadCells.MainMenu
             _verticalVignetteTexture = CreateVerticalVignetteTexture();
             CreateFullScreenRawImage("VerticalVignette", parent, _verticalVignetteTexture);
 
+            // Soft breathing torchlight glow bathing the right sanctuary vault + title edge (<= 0.7 Hz).
+            _torchGlowTexture = CreateRadialTorchGlowTexture();
+            var glowGo = new GameObject("TorchlightGlowOverlay", typeof(RectTransform), typeof(Image));
+            glowGo.transform.SetParent(parent, false);
+            var glowRect = (RectTransform)glowGo.transform;
+            glowRect.anchorMin = new Vector2(0.55f, 0.30f);
+            glowRect.anchorMax = new Vector2(0.98f, 0.92f);
+            glowRect.offsetMin = Vector2.zero;
+            glowRect.offsetMax = Vector2.zero;
+            _torchGlowImage = glowGo.GetComponent<Image>();
+            _torchGlowSprite = Sprite.Create(
+                _torchGlowTexture,
+                new Rect(0f, 0f, _torchGlowTexture.width, _torchGlowTexture.height),
+                new Vector2(0.5f, 0.5f),
+                100f);
+            _torchGlowSprite.hideFlags = HideFlags.HideAndDontSave;
+            _torchGlowImage.sprite = _torchGlowSprite;
+            _torchGlowImage.color = new Color(1.0f, 0.62f, 0.24f, 0.22f);
+            _torchGlowImage.raycastTarget = false;
+
+            // Ambient animated Dead Cells sanctuary torch flame in lower-right foreground if extracted frames exist.
+            if (_sanctuaryTorchFrames != null && _sanctuaryTorchFrames.Length > 0)
+            {
+                var torchGo = new GameObject("SanctuaryTorchVfx", typeof(RectTransform), typeof(Image));
+                torchGo.transform.SetParent(parent, false);
+                var torchRect = (RectTransform)torchGo.transform;
+                torchRect.anchorMin = new Vector2(1f, 0f);
+                torchRect.anchorMax = new Vector2(1f, 0f);
+                torchRect.pivot = new Vector2(1f, 0f);
+                torchRect.anchoredPosition = new Vector2(-118f, 118f);
+                torchRect.sizeDelta = new Vector2(138f, 138f);
+                _sanctuaryTorchImage = torchGo.GetComponent<Image>();
+                _sanctuaryTorchImage.sprite = _sanctuaryTorchFrames[0];
+                _sanctuaryTorchImage.preserveAspect = true;
+                _sanctuaryTorchImage.color = new Color(1f, 0.88f, 0.72f, 0.72f);
+                _sanctuaryTorchImage.raycastTarget = false;
+            }
+
             BuildEmberMotes(parent);
         }
 
@@ -323,6 +394,7 @@ namespace DeadCells.MainMenu
             container.transform.SetParent(parent, false);
             Stretch((RectTransform)container.transform);
 
+            Sprite emberSprite = GothicUiChrome.LoadDeadCellsSprite("dc_title_ember");
             _emberMotes = new EmberMote[EmberMoteCount];
             var rng = new System.Random(22019);
 
@@ -332,17 +404,31 @@ namespace DeadCells.MainMenu
                 moteGo.transform.SetParent(container.transform, false);
 
                 var rect = (RectTransform)moteGo.transform;
-                float nx = 0.08f + (float)rng.NextDouble() * 0.88f;
+                float nx = 0.04f + (float)rng.NextDouble() * 0.92f;
                 float ny = (float)rng.NextDouble();
                 rect.anchorMin = rect.anchorMax = new Vector2(nx, ny);
                 rect.pivot = new Vector2(0.5f, 0.5f);
 
-                float size = 3f + (float)rng.NextDouble() * 3.5f;
+                bool isHeroSpark = i % 4 == 0;
+                float size = emberSprite != null
+                    ? (isHeroSpark ? 10f + (float)rng.NextDouble() * 7f : 6f + (float)rng.NextDouble() * 5f)
+                    : (isHeroSpark ? 4.5f + (float)rng.NextDouble() * 3.5f : 2.5f + (float)rng.NextDouble() * 2.5f);
                 rect.sizeDelta = new Vector2(size, size);
 
                 var img = moteGo.GetComponent<Image>();
-                Color tint = Color.Lerp(WarmEmberAmber, WarmEmberGold, (float)rng.NextDouble());
-                float baseAlpha = 0.16f + (float)rng.NextDouble() * 0.34f;
+                if (emberSprite != null)
+                {
+                    img.sprite = emberSprite;
+                    img.preserveAspect = true;
+                }
+
+                float roll = (float)rng.NextDouble();
+                Color tint = roll < 0.25f
+                    ? Color.Lerp(WarmEmberCrimson, WarmEmberAmber, (float)rng.NextDouble())
+                    : Color.Lerp(WarmEmberAmber, WarmEmberGold, (float)rng.NextDouble());
+                float baseAlpha = isHeroSpark
+                    ? 0.34f + (float)rng.NextDouble() * 0.38f
+                    : 0.18f + (float)rng.NextDouble() * 0.30f;
                 tint.a = baseAlpha;
                 img.color = tint;
                 img.raycastTarget = false;
@@ -352,9 +438,9 @@ namespace DeadCells.MainMenu
                     Rect = rect,
                     Image = img,
                     BaseNormalizedPos = new Vector2(nx, ny),
-                    SpeedY = 18f + (float)rng.NextDouble() * 34f,
-                    DriftAmpX = 8f + (float)rng.NextDouble() * 22f,
-                    DriftFreq = 0.35f + (float)rng.NextDouble() * 0.65f,
+                    SpeedY = 22f + (float)rng.NextDouble() * 44f,
+                    DriftAmpX = 10f + (float)rng.NextDouble() * 28f,
+                    DriftFreq = 0.40f + (float)rng.NextDouble() * 0.72f,
                     Phase = (float)rng.NextDouble() * Mathf.PI * 2f,
                     BaseAlpha = baseAlpha,
                     // Strictly <= 1.2 Hz smooth breathing (< 3 Hz WCAG photosensitivity ceiling).
@@ -378,18 +464,48 @@ namespace DeadCells.MainMenu
 
                 mote.OffsetY += mote.SpeedY * dt;
                 float baseY = mote.BaseNormalizedPos.y * 1080f + mote.OffsetY;
-                if (baseY > 1120f)
-                    mote.OffsetY -= 1160f;
+                if (baseY > 1130f)
+                    mote.OffsetY -= 1180f;
 
                 float xOffset = Mathf.Sin(time * mote.DriftFreq + mote.Phase) * mote.DriftAmpX;
                 mote.Rect.anchoredPosition = new Vector2(xOffset, mote.OffsetY);
 
-                float breathe = 0.65f + 0.35f * Mathf.Sin(time * Mathf.PI * 2f * mote.PulseFreq + mote.Phase);
+                float breathe = 0.62f + 0.38f * Mathf.Sin(time * Mathf.PI * 2f * mote.PulseFreq + mote.Phase);
                 Color c = mote.Image.color;
                 c.a = mote.BaseAlpha * breathe;
                 mote.Image.color = c;
 
                 _emberMotes[i] = mote;
+            }
+        }
+
+        private void TickTitleVfx(float dt)
+        {
+            float time = Time.unscaledTime;
+            _flameAnimTime += dt;
+
+            if (_torchGlowImage != null)
+            {
+                float torchPulse = 0.78f + 0.22f * Mathf.Sin(time * 2.4f) * Mathf.Cos(time * 1.1f);
+                _torchGlowImage.color = new Color(1.0f, 0.58f, 0.22f, 0.20f * torchPulse);
+            }
+
+            if (_titleFlameAuraImage != null)
+            {
+                if (_titleFireFrames != null && _titleFireFrames.Length > 0)
+                {
+                    int frameIndex = Mathf.FloorToInt(_flameAnimTime * FlameAnimFps) % _titleFireFrames.Length;
+                    _titleFlameAuraImage.sprite = _titleFireFrames[frameIndex];
+                }
+
+                float auraPulse = 0.80f + 0.20f * Mathf.Sin(time * 3.1f);
+                _titleFlameAuraImage.color = new Color(0.95f, 0.32f, 0.18f, 0.42f * auraPulse);
+            }
+
+            if (_sanctuaryTorchImage != null && _sanctuaryTorchFrames != null && _sanctuaryTorchFrames.Length > 0)
+            {
+                int frameIndex = Mathf.FloorToInt(_flameAnimTime * (FlameAnimFps * 0.9f)) % _sanctuaryTorchFrames.Length;
+                _sanctuaryTorchImage.sprite = _sanctuaryTorchFrames[frameIndex];
             }
         }
 
@@ -402,83 +518,293 @@ namespace DeadCells.MainMenu
             stackRect.anchorMin = new Vector2(0f, 0.5f);
             stackRect.anchorMax = new Vector2(0f, 0.5f);
             stackRect.pivot = new Vector2(0f, 0.5f);
-            stackRect.anchoredPosition = new Vector2(LeftEditorialInsetPx, 28f);
-            stackRect.sizeDelta = new Vector2(640f, 540f);
+            stackRect.anchoredPosition = new Vector2(LeftEditorialInsetPx, 36f);
+            stackRect.sizeDelta = new Vector2(680f, 580f);
 
-            // Display Title: BELLWELL (96pt crimson_pro_bold, BrightGold, crisp dark drop shadow)
+            // Subtle crimson-gold Dead Cells animated flame aura glowing behind the BELLWELL emblem & title
+            var auraGo = new GameObject("TitleFlameAura", typeof(RectTransform), typeof(Image));
+            auraGo.transform.SetParent(stackRect, false);
+            PlaceTopLeft((RectTransform)auraGo.transform, new Vector2(-38f, 24f), new Vector2(180f, 168f));
+            _titleFlameAuraImage = auraGo.GetComponent<Image>();
+            if (_titleFireFrames != null && _titleFireFrames.Length > 0)
+            {
+                _titleFlameAuraImage.sprite = _titleFireFrames[0];
+                _titleFlameAuraImage.preserveAspect = true;
+            }
+            else if (_torchGlowImage != null)
+            {
+                _titleFlameAuraImage.sprite = _torchGlowImage.sprite;
+            }
+            _titleFlameAuraImage.color = new Color(0.95f, 0.32f, 0.18f, 0.38f);
+            _titleFlameAuraImage.raycastTarget = false;
+
+            // Crimson & gold gothic crest badge accenting the BELLWELL title lockup
+            BuildTitleEmblemCrest(stackRect);
+
+            // Display Title: BELLWELL (98pt Display serif, DeadCellsGold #F0C65A, deep dark shadow)
             Text title = CreateText(
                 "Title",
                 stackRect,
                 DisplayTitle,
                 GothicUiChrome.ResolveDisplayFont(),
-                96,
+                98,
                 FontStyle.Bold,
                 TextAnchor.MiddleLeft,
-                GothicUiChrome.BrightGold,
+                GothicUiChrome.DeadCellsGold,
                 lineSpacing: 1.05f);
-            PlaceTopLeft(title.rectTransform, new Vector2(0f, -12f), new Vector2(640f, 118f));
-            AddDropShadow(title.gameObject, new Vector2(3f, -6f), 0.94f);
+            PlaceTopLeft(title.rectTransform, new Vector2(0f, -14f), new Vector2(660f, 118f));
+            AddDropShadow(title.gameObject, new Vector2(3.5f, -6.5f), 0.96f);
 
-            // Subtitle: NGỤC GIẾNG CHUÔNG (26pt crimson_pro_regular, Bone)
+            // Subtitle: NGỤC GIẾNG CHUÔNG (25pt Body serif, crisp Bone with crimson accent pip)
             Text subtitle = CreateText(
                 "Subtitle",
                 stackRect,
                 SubtitleText,
                 GothicUiChrome.ResolveBodyFont(),
-                26,
-                FontStyle.Normal,
+                25,
+                FontStyle.Bold,
                 TextAnchor.MiddleLeft,
                 GothicUiChrome.Bone,
                 lineSpacing: 1.2f);
-            PlaceTopLeft(subtitle.rectTransform, new Vector2(4f, -126f), new Vector2(560f, 40f));
-            AddDropShadow(subtitle.gameObject, new Vector2(1.5f, -2.5f), 0.9f);
+            PlaceTopLeft(subtitle.rectTransform, new Vector2(40f, -132f), new Vector2(560f, 38f));
+            AddDropShadow(subtitle.gameObject, new Vector2(1.5f, -2.5f), 0.92f);
 
-            // Hairline Gothic Divider (420px, TarnishedGold)
-            RectTransform divider = GothicUiChrome.CreateHairlineDivider(stackRect, "TitleDivider", 420f, GothicUiChrome.TarnishedGold);
+            // Ornate Dead Cells crimson-gold hairline divider under the title lockup
+            RectTransform divider = GothicUiChrome.CreateHairlineDivider(stackRect, "TitleDivider", 448f, GothicUiChrome.DeadCellsBrutality);
             divider.anchorMin = divider.anchorMax = new Vector2(0f, 1f);
             divider.pivot = new Vector2(0f, 0.5f);
-            divider.anchoredPosition = new Vector2(2f, -182f);
+            divider.anchoredPosition = new Vector2(2f, -186f);
 
-            // Vertical menu buttons (340x58, 14px gap)
-            float buttonY = -222f;
-            float stride = ButtonHeightPx + ButtonGapPx;
+            // Sleek borderless/translucent Dead Cells left menu rail (NO boxy SaaS rectangles!)
+            float buttonY = -224f;
+            float stride = RailItemHeightPx + RailItemGapPx;
 
-            _playButton = GothicUiChrome.CreateGothicButton(
+            _playButton = CreateDeadCellsRailButton(
                 stackRect,
                 "PlayButton",
                 "BẮT ĐẦU",
-                new Vector2(ButtonWidthPx, ButtonHeightPx),
+                "Khởi hành vào Ngục Giếng Chuông",
+                new Vector2(RailItemWidthPx, RailItemHeightPx),
                 Play,
-                isPrimary: true,
-                isDanger: false,
-                fontSize: 24);
-            PlaceTopLeft((RectTransform)_playButton.transform, new Vector2(0f, buttonY), new Vector2(ButtonWidthPx, ButtonHeightPx));
+                GothicUiChrome.DeadCellsGold,
+                isDanger: false);
+            PlaceTopLeft((RectTransform)_playButton.transform, new Vector2(0f, buttonY), new Vector2(RailItemWidthPx, RailItemHeightPx));
             buttonY -= stride;
 
-            _settingsButton = GothicUiChrome.CreateGothicButton(
+            _settingsButton = CreateDeadCellsRailButton(
                 stackRect,
                 "SettingsButton",
                 "CÀI ĐẶT",
-                new Vector2(ButtonWidthPx, ButtonHeightPx),
+                "Âm lượng & phụ đề trợ năng",
+                new Vector2(RailItemWidthPx, RailItemHeightPx),
                 () => SetSettingsOpen(!_isSettingsOpen, playSfx: false),
-                isPrimary: false,
-                isDanger: false,
-                fontSize: 24);
-            PlaceTopLeft((RectTransform)_settingsButton.transform, new Vector2(0f, buttonY), new Vector2(ButtonWidthPx, ButtonHeightPx));
+                GothicUiChrome.DeadCellsGold,
+                isDanger: false);
+            PlaceTopLeft((RectTransform)_settingsButton.transform, new Vector2(0f, buttonY), new Vector2(RailItemWidthPx, RailItemHeightPx));
             buttonY -= stride;
 
 #if !UNITY_WEBGL
-            _quitButton = GothicUiChrome.CreateGothicButton(
+            _quitButton = CreateDeadCellsRailButton(
                 stackRect,
                 "QuitButton",
                 "THOÁT GAME",
-                new Vector2(ButtonWidthPx, ButtonHeightPx),
+                null,
+                new Vector2(RailItemWidthPx, RailItemHeightPx),
                 Quit,
-                isPrimary: false,
-                isDanger: true,
-                fontSize: 24);
-            PlaceTopLeft((RectTransform)_quitButton.transform, new Vector2(0f, buttonY), new Vector2(ButtonWidthPx, ButtonHeightPx));
+                GothicUiChrome.DeadCellsBrutality,
+                isDanger: true);
+            PlaceTopLeft((RectTransform)_quitButton.transform, new Vector2(0f, buttonY), new Vector2(RailItemWidthPx, RailItemHeightPx));
 #endif
+        }
+
+        private void BuildTitleEmblemCrest(RectTransform stackRect)
+        {
+            var crestGo = new GameObject("TitleCrimsonEmblem", typeof(RectTransform), typeof(Image));
+            crestGo.transform.SetParent(stackRect, false);
+            PlaceTopLeft((RectTransform)crestGo.transform, new Vector2(4f, -138f), new Vector2(26f, 26f));
+
+            var crestImg = crestGo.GetComponent<Image>();
+            Sprite scrollBg = GothicUiChrome.LoadDeadCellsSprite("dc_scroll_up_bg");
+            if (scrollBg != null)
+            {
+                crestImg.sprite = scrollBg;
+                crestImg.preserveAspect = true;
+                crestImg.color = GothicUiChrome.DeadCellsBrutality;
+            }
+            else
+            {
+                crestImg.color = GothicUiChrome.DeadCellsBrutality;
+            }
+            crestImg.raycastTarget = false;
+
+            Sprite innerFlame = GothicUiChrome.LoadDeadCellsSprite("dc_icon_brutality");
+            if (innerFlame != null)
+            {
+                var sigilGo = new GameObject("EmblemSigil", typeof(RectTransform), typeof(Image));
+                sigilGo.transform.SetParent(crestGo.transform, false);
+                var sigilRect = (RectTransform)sigilGo.transform;
+                sigilRect.anchorMin = Vector2.zero;
+                sigilRect.anchorMax = Vector2.one;
+                sigilRect.offsetMin = new Vector2(4f, 4f);
+                sigilRect.offsetMax = new Vector2(-4f, -4f);
+                var sigilImg = sigilGo.GetComponent<Image>();
+                sigilImg.sprite = innerFlame;
+                sigilImg.preserveAspect = true;
+                sigilImg.color = GothicUiChrome.DeadCellsGold;
+                sigilImg.raycastTarget = false;
+            }
+        }
+
+        private Button CreateDeadCellsRailButton(
+            Transform parent,
+            string name,
+            string label,
+            string hintCaption,
+            Vector2 size,
+            UnityEngine.Events.UnityAction onClick,
+            Color accentColor,
+            bool isDanger)
+        {
+            var buttonGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            buttonGo.transform.SetParent(parent, false);
+
+            var rect = (RectTransform)buttonGo.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+            rect.sizeDelta = size;
+
+            // Translucent hover/focus hit area (NO clunky SaaS box border!)
+            var hitImage = buttonGo.GetComponent<Image>();
+            hitImage.color = Color.white;
+            hitImage.raycastTarget = true;
+
+            var button = buttonGo.GetComponent<Button>();
+            button.targetGraphic = hitImage;
+            button.transition = Selectable.Transition.ColorTint;
+            ColorBlock cb = button.colors;
+            cb.normalColor = new Color(0.05f, 0.07f, 0.10f, 0.08f);
+            cb.highlightedColor = new Color(0.09f, 0.11f, 0.17f, 0.42f);
+            cb.selectedColor = new Color(0.09f, 0.11f, 0.17f, 0.42f);
+            cb.pressedColor = new Color(0.28f, 0.09f, 0.11f, 0.60f);
+            cb.disabledColor = new Color(0.05f, 0.06f, 0.08f, 0.10f);
+            cb.colorMultiplier = 1f;
+            cb.fadeDuration = 0.09f;
+            button.colors = cb;
+
+            // Dead Cells TitleScreen.hx `selectLeftRight` beveled selection glow bar behind active item
+            var barGo = new GameObject("SelectionHighlightBar", typeof(RectTransform), typeof(Image));
+            barGo.transform.SetParent(buttonGo.transform, false);
+            var barRect = (RectTransform)barGo.transform;
+            Stretch(barRect);
+            barRect.offsetMin = new Vector2(-10f, 2f);
+            barRect.offsetMax = new Vector2(18f, -2f);
+            var barImg = barGo.GetComponent<Image>();
+            Sprite dcBar = GothicUiChrome.LoadDeadCellsSelectBarSprite(centered: false) ?? _railHighlightFallbackSprite;
+            barImg.sprite = dcBar;
+            barImg.type = (dcBar != null && dcBar.border.sqrMagnitude > 0.01f) ? Image.Type.Sliced : Image.Type.Simple;
+            barImg.color = new Color(accentColor.r, accentColor.g, accentColor.b, 0.56f);
+            barImg.raycastTarget = false;
+            barImg.enabled = false;
+
+            // Sharp 4px vertical crimson/gold edge bar on the active rail item
+            var edgeGo = new GameObject("SelectionEdgeBar", typeof(RectTransform), typeof(Image));
+            edgeGo.transform.SetParent(buttonGo.transform, false);
+            var edgeRect = (RectTransform)edgeGo.transform;
+            edgeRect.anchorMin = new Vector2(0f, 0.12f);
+            edgeRect.anchorMax = new Vector2(0f, 0.88f);
+            edgeRect.pivot = new Vector2(0f, 0.5f);
+            edgeRect.anchoredPosition = new Vector2(-6f, 0f);
+            edgeRect.sizeDelta = new Vector2(4f, 0f);
+            var edgeImg = edgeGo.GetComponent<Image>();
+            edgeImg.color = accentColor;
+            edgeImg.raycastTarget = false;
+            edgeImg.enabled = false;
+
+            // Animated pulsing Dead Cells chevron arrow indicator
+            var chevGo = new GameObject("SelectionChevron", typeof(RectTransform), typeof(Image));
+            chevGo.transform.SetParent(buttonGo.transform, false);
+            var chevRect = (RectTransform)chevGo.transform;
+            chevRect.anchorMin = new Vector2(0f, 0.5f);
+            chevRect.anchorMax = new Vector2(0f, 0.5f);
+            chevRect.pivot = new Vector2(0f, 0.5f);
+            chevRect.anchoredPosition = new Vector2(10f, 0f);
+            chevRect.sizeDelta = new Vector2(14f, 14f);
+            var chevImg = chevGo.GetComponent<Image>();
+            Sprite chevSpr = GothicUiChrome.LoadDeadCellsChevronSprite();
+            if (chevSpr != null)
+            {
+                chevImg.sprite = chevSpr;
+                chevImg.preserveAspect = true;
+            }
+            chevImg.color = accentColor;
+            chevImg.raycastTarget = false;
+            chevImg.enabled = false;
+
+            // Primary Menu Label (left-aligned editorial typography)
+            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            labelGo.transform.SetParent(buttonGo.transform, false);
+            var labelRect = (RectTransform)labelGo.transform;
+            labelRect.anchorMin = new Vector2(0f, 0f);
+            labelRect.anchorMax = new Vector2(1f, 1f);
+            labelRect.offsetMin = new Vector2(32f, string.IsNullOrEmpty(hintCaption) ? 2f : 18f);
+            labelRect.offsetMax = new Vector2(-12f, -2f);
+
+            var text = labelGo.GetComponent<Text>();
+            text.font = GothicUiChrome.ResolveDisplayFont();
+            text.text = label ?? string.Empty;
+            text.fontSize = 27;
+            text.fontStyle = FontStyle.Bold;
+            text.alignment = TextAnchor.MiddleLeft;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.color = isDanger ? RailDangerIdleTextColor : RailIdleTextColor;
+            text.raycastTarget = false;
+            AddDropShadow(labelGo, new Vector2(2f, -2.5f), 0.94f);
+
+            // Optional crisp micro-caption visible when the rail item is selected
+            Text captionText = null;
+            if (!string.IsNullOrEmpty(hintCaption))
+            {
+                var capGo = new GameObject("RailCaption", typeof(RectTransform), typeof(Text));
+                capGo.transform.SetParent(buttonGo.transform, false);
+                var capRect = (RectTransform)capGo.transform;
+                capRect.anchorMin = new Vector2(0f, 0f);
+                capRect.anchorMax = new Vector2(1f, 0f);
+                capRect.pivot = new Vector2(0f, 0f);
+                capRect.anchoredPosition = new Vector2(34f, 4f);
+                capRect.sizeDelta = new Vector2(-40f, 18f);
+
+                captionText = capGo.GetComponent<Text>();
+                captionText.font = GothicUiChrome.ResolveBodyFont();
+                captionText.text = hintCaption;
+                captionText.fontSize = 14;
+                captionText.fontStyle = FontStyle.Normal;
+                captionText.alignment = TextAnchor.MiddleLeft;
+                captionText.color = new Color(0.84f, 0.80f, 0.72f, 0.85f);
+                captionText.raycastTarget = false;
+                captionText.enabled = false;
+            }
+
+            button.onClick.AddListener(() =>
+            {
+                CombatAudioHub.Play(SfxId.UiConfirm);
+                onClick?.Invoke();
+            });
+
+            var railItem = buttonGo.AddComponent<DeadCellsRailItem>();
+            railItem.Configure(
+                button,
+                barImg,
+                edgeImg,
+                chevImg,
+                chevRect,
+                text,
+                labelRect,
+                captionText,
+                accentColor,
+                isDanger ? RailDangerIdleTextColor : RailIdleTextColor,
+                string.IsNullOrEmpty(hintCaption) ? 2f : 18f);
+
+            return button;
         }
 
         private void BuildSettingsSidePane(Transform parent)
@@ -510,6 +836,11 @@ namespace DeadCells.MainMenu
                 paneRect.pivot = new Vector2(0.5f, 0.5f);
                 paneRect.offsetMin = Vector2.zero;
                 paneRect.offsetMax = Vector2.zero;
+
+                if (paneRect.TryGetComponent(out Image paneBg))
+                    paneBg.color = GothicUiChrome.DeadCellsSlatePanel;
+
+                GothicUiChrome.EnsureDeadCellsCornerFlourishes(paneRect, new Color(0.94f, 0.78f, 0.35f, 0.72f), 0.65f);
 
                 // Keep Close button cleanly INSIDE the Settings 9-slice card frame (zero floating overhang).
                 Transform content = paneRect.Find("Content");
@@ -699,9 +1030,9 @@ namespace DeadCells.MainMenu
             for (int x = 0; x < width; x++)
             {
                 float u = x / (float)(width - 1);
-                // Left-weighted smooth editorial falloff: 88% left -> 22% right.
-                float curve = Mathf.SmoothStep(0f, 1f, Mathf.Pow(u, 0.85f));
-                float alpha = Mathf.Lerp(0.88f, 0.22f, curve);
+                // Smooth editorial vignette: 90% deep slate left -> 18% transparent right sanctuary window.
+                float curve = Mathf.SmoothStep(0f, 1f, Mathf.Pow(u, 0.80f));
+                float alpha = Mathf.Lerp(0.90f, 0.18f, curve);
                 var c = new Color(ScrimBase.r, ScrimBase.g, ScrimBase.b, alpha);
                 for (int y = 0; y < height; y++)
                     pixels[y * width + x] = c;
@@ -730,10 +1061,72 @@ namespace DeadCells.MainMenu
                 float v = y / (float)(height - 1);
                 float bottomFade = Mathf.Clamp01(1f - v / 0.28f);
                 float topFade = Mathf.Clamp01((v - 0.76f) / 0.24f);
-                float alpha = bottomFade * bottomFade * 0.56f + topFade * topFade * 0.36f;
+                float alpha = bottomFade * bottomFade * 0.60f + topFade * topFade * 0.38f;
                 var c = new Color(ScrimBase.r, ScrimBase.g, ScrimBase.b, alpha);
                 for (int x = 0; x < width; x++)
                     pixels[y * width + x] = c;
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+            return tex;
+        }
+
+        private static Texture2D CreateRadialTorchGlowTexture()
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "MainMenu_TorchGlow",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float dy = (y / (float)(size - 1) - 0.5f) * 2f;
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x / (float)(size - 1) - 0.5f) * 2f;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float falloff = Mathf.Clamp01(1f - dist);
+                    falloff = falloff * falloff * (3f - 2f * falloff);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, falloff);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+            return tex;
+        }
+
+        private static Texture2D CreateRailHighlightGradientTexture()
+        {
+            const int width = 128;
+            const int height = 16;
+            var tex = new Texture2D(width, height, TextureFormat.RGBA32, false)
+            {
+                name = "MainMenu_RailHighlightGradient",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+
+            var pixels = new Color[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                float v = y / (float)(height - 1);
+                float edgeRim = (y == 0 || y == height - 1) ? 0.55f : 1f;
+                float verticalSoft = 0.72f + 0.28f * Mathf.Sin(v * Mathf.PI);
+                for (int x = 0; x < width; x++)
+                {
+                    float u = x / (float)(width - 1);
+                    float horiz = Mathf.Pow(1f - u, 1.35f);
+                    float alpha = horiz * verticalSoft * edgeRim;
+                    pixels[y * width + x] = new Color(1f, 1f, 1f, alpha);
+                }
             }
 
             tex.SetPixels(pixels);
@@ -753,10 +1146,10 @@ namespace DeadCells.MainMenu
                 hideFlags = HideFlags.HideAndDontSave
             };
 
-            Color deepSlate = new Color32(13, 21, 33, 255);
-            Color vaultIndigo = new Color32(28, 43, 62, 255);
-            Color mossMid = new Color32(34, 58, 56, 255);
-            Color amberGlow = new Color32(158, 96, 38, 255);
+            Color deepSlate = new Color32(11, 16, 26, 255);
+            Color vaultIndigo = new Color32(24, 38, 56, 255);
+            Color crimsonHearth = new Color32(142, 42, 34, 255);
+            Color amberGlow = new Color32(178, 108, 42, 255);
 
             var pixels = new Color[width * height];
             for (int y = 0; y < height; y++)
@@ -766,16 +1159,15 @@ namespace DeadCells.MainMenu
                 {
                     float u = x / (float)(width - 1);
                     Color baseCol = Color.Lerp(deepSlate, vaultIndigo, Mathf.SmoothStep(0f, 1f, v * 0.85f));
-                    baseCol = Color.Lerp(baseCol, mossMid, Mathf.SmoothStep(0.25f, 0.9f, u) * (1f - Mathf.Abs(v - 0.55f)) * 0.45f);
 
-                    // Soft right-side cathedral torch warmth (zero harsh radial oval banding).
-                    float dx = (u - 0.72f) * 1.4f;
-                    float dy = (v - 0.56f) * 1.15f;
+                    float dx = (u - 0.70f) * 1.45f;
+                    float dy = (v - 0.54f) * 1.15f;
                     float dist = Mathf.Sqrt(dx * dx + dy * dy);
                     float glow = Mathf.Clamp01(1f - dist);
-                    glow = glow * glow * (3f - 2f * glow) * 0.48f;
+                    glow = glow * glow * (3f - 2f * glow);
 
-                    Color final = Color.Lerp(baseCol, amberGlow, glow);
+                    Color warmMix = Color.Lerp(crimsonHearth, amberGlow, Mathf.Clamp01(glow * 1.25f));
+                    Color final = Color.Lerp(baseCol, warmMix, glow * 0.54f);
                     final.a = 1f;
                     pixels[y * width + x] = final;
                 }
@@ -852,6 +1244,134 @@ namespace DeadCells.MainMenu
             else
                 DestroyImmediate(asset);
             asset = null;
+        }
+
+        /// <summary>
+        /// Drives a single Dead Cells left-rail title item: pointer hover syncs EventSystem selection
+        /// (preventing dual highlight), and the active item displays the beveled highlight bar, pulsing
+        /// chevron arrow, subtle horizontal glide, and micro-caption.
+        /// </summary>
+        private sealed class DeadCellsRailItem : MonoBehaviour,
+            IPointerEnterHandler,
+            ISelectHandler,
+            IDeselectHandler
+        {
+            private Button _button;
+            private Image _highlightBar;
+            private Image _edgeBar;
+            private Image _chevron;
+            private RectTransform _chevronRect;
+            private Text _label;
+            private RectTransform _labelRect;
+            private Text _caption;
+            private Color _accent;
+            private Color _idleTextColor;
+            private float _labelBottomOffset;
+            private bool _selected;
+            private float _slideOffset;
+
+            public void Configure(
+                Button button,
+                Image highlightBar,
+                Image edgeBar,
+                Image chevron,
+                RectTransform chevronRect,
+                Text label,
+                RectTransform labelRect,
+                Text caption,
+                Color accent,
+                Color idleTextColor,
+                float labelBottomOffset)
+            {
+                _button = button;
+                _highlightBar = highlightBar;
+                _edgeBar = edgeBar;
+                _chevron = chevron;
+                _chevronRect = chevronRect;
+                _label = label;
+                _labelRect = labelRect;
+                _caption = caption;
+                _accent = accent;
+                _idleTextColor = idleTextColor;
+                _labelBottomOffset = labelBottomOffset;
+                ApplyState(IsSelectedNow());
+            }
+
+            public void OnPointerEnter(PointerEventData eventData)
+            {
+                if (_button == null || !_button.IsInteractable() || !gameObject.activeInHierarchy)
+                    return;
+
+                if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != _button.gameObject)
+                    EventSystem.current.SetSelectedGameObject(_button.gameObject);
+            }
+
+            public void OnSelect(BaseEventData eventData) => ApplyState(true);
+
+            public void OnDeselect(BaseEventData eventData) => ApplyState(false);
+
+            private void OnEnable() => ApplyState(IsSelectedNow());
+
+            private void OnDisable() => ApplyState(false);
+
+            private void Update()
+            {
+                float targetOffset = _selected ? 10f : 0f;
+                if (!Mathf.Approximately(_slideOffset, targetOffset))
+                {
+                    _slideOffset = Mathf.MoveTowards(_slideOffset, targetOffset, Time.unscaledDeltaTime * 90f);
+                    if (_labelRect != null)
+                        _labelRect.offsetMin = new Vector2(32f + _slideOffset, _labelBottomOffset);
+                }
+
+                if (!_selected)
+                    return;
+
+                // Dead Cells TitleScreen.hx:1049 subtle breathing alpha (0.80 +/- 0.20)
+                float pulse = 0.80f + 0.20f * Mathf.Cos(Time.unscaledTime * 5.0f);
+                if (_highlightBar != null)
+                {
+                    Color c = _accent;
+                    c.a = 0.56f * pulse;
+                    _highlightBar.color = c;
+                }
+
+                if (_chevronRect != null)
+                {
+                    float nudge = Mathf.Sin(Time.unscaledTime * 6.0f) * 3.0f;
+                    _chevronRect.anchoredPosition = new Vector2(10f + nudge, 0f);
+                }
+            }
+
+            private bool IsSelectedNow()
+            {
+                return _button != null &&
+                       EventSystem.current != null &&
+                       EventSystem.current.currentSelectedGameObject == _button.gameObject;
+            }
+
+            private void ApplyState(bool selected)
+            {
+                _selected = selected;
+                if (_highlightBar != null)
+                {
+                    _highlightBar.enabled = selected;
+                    if (selected)
+                        _highlightBar.color = new Color(_accent.r, _accent.g, _accent.b, 0.56f);
+                }
+
+                if (_edgeBar != null)
+                    _edgeBar.enabled = selected;
+
+                if (_chevron != null)
+                    _chevron.enabled = selected;
+
+                if (_label != null)
+                    _label.color = selected ? GothicUiChrome.BoneBright : _idleTextColor;
+
+                if (_caption != null)
+                    _caption.enabled = selected;
+            }
         }
 
         private sealed class SettingsCancelCatcher : MonoBehaviour, ICancelHandler
