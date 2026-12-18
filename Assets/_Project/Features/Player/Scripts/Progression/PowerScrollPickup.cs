@@ -300,6 +300,23 @@ namespace DeadCells.Player
             Vector2 fillSize = new Vector2(Mathf.Max(1.45f, sizeLocal.x + padX), Mathf.Max(0.46f, sizeLocal.y + padY));
             Vector2 borderSize = new Vector2(fillSize.x + borderThickness * 2f, fillSize.y + borderThickness * 2f);
 
+            // Preserve an editor-baked 9-slice VaultA_UiFrame9Slice PromptBacking when already present.
+            Transform existingBacking = host.Find(BackingObjectName);
+            if (existingBacking != null &&
+                existingBacking.TryGetComponent<SpriteRenderer>(out var existingSr) &&
+                existingSr.sprite != null &&
+                existingSr.drawMode == SpriteDrawMode.Sliced)
+            {
+                existingSr.transform.localPosition = new Vector3(centerLocal.x, centerLocal.y, 0.01f);
+                existingSr.transform.localRotation = Quaternion.identity;
+                existingSr.transform.localScale = Vector3.one;
+                existingSr.size = fillSize;
+                if (sortingLayerId != 0)
+                    existingSr.sortingLayerID = sortingLayerId;
+                existingSr.sortingOrder = textOrder - 1;
+                return;
+            }
+
             SpriteRenderer borderSr = EnsureBackingChild(host, BorderObjectName);
             SpriteRenderer fillSr = EnsureBackingChild(host, BackingObjectName);
 
