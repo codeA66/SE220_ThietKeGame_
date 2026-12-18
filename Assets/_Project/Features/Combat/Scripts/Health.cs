@@ -17,6 +17,7 @@ namespace DeadCells.Combat
         public const float RallyDecayGraceSeconds = 0.50f;
         public const float RallyLossPctPerTick = 0.08f;
         public const float RallyLossTickSeconds = 0.30f;
+        public const float MaxDamageReduction = 0.80f;
 
         [Tooltip("Starting and maximum hit points. DC hero: HeroLife 100.")]
         [Min(1)]
@@ -30,6 +31,8 @@ namespace DeadCells.Combat
         private float _rallyPool;
         private float _rallyGraceRemaining;
         private float _rallyTickAccumulator;
+        private float _damageReduction;
+        private float _rallyHealMultiplier = 1f;
 
         /// <summary>Return false to ignore a hit before it is applied.</summary>
         public Func<DamageInfo, bool> DamageFilter { get; set; }
@@ -75,6 +78,22 @@ namespace DeadCells.Combat
             ? Mathf.Clamp01((Current + _rallyPool) / _maxHealth)
             : 0f;
 
+        /// <summary>Opt-in fractional incoming damage mitigation in [0, MaxDamageReduction] (default 0).</summary>
+        public float DamageReduction => _damageReduction;
+
+        /// <summary>Opt-in multiplier for Rally hit recovery per strike (default 1).</summary>
+        public float RallyHealMultiplier => _rallyHealMultiplier;
+
+        public void SetDamageReduction(float reduction)
+        {
+            _damageReduction = Mathf.Clamp(reduction, 0f, MaxDamageReduction);
+        }
+
+        public void SetRallyHealMultiplier(float multiplier)
+        {
+            _rallyHealMultiplier = Mathf.Clamp(multiplier, 0.1f, 3f);
+        }
+
         private void Awake() => Current = _maxHealth;
 
         private void Update() => TickRally(Time.deltaTime);
@@ -102,6 +121,8 @@ namespace DeadCells.Combat
             int effectiveAmount = DamageAmountModifier != null
                 ? Mathf.Max(1, DamageAmountModifier(info))
                 : info.Amount;
+            if (_damageReduction > 0f)
+                effectiveAmount = Mathf.Max(1, Mathf.RoundToInt(effectiveAmount * (1f - _damageReduction)));
             DamageInfo appliedInfo = effectiveAmount == info.Amount
                 ? info
                 : new DamageInfo(
@@ -156,8 +177,12 @@ namespace DeadCells.Combat
                 return 0;
 
             float frac = isCritical ? RallyRecoverPerHitCapFraction : RallyRecoverPerHitFraction;
-            int maxFromStat = Mathf.Max(1, Mathf.RoundToInt(_maxHealth * frac));
-            int recover = Mathf.Min(dealtDamage, Mathf.Min(maxFromStat, Mathf.CeilToInt(_rallyPool)));
+            float healMult = _rallyHealMultiplier > 0f ? _rallyHealMultiplier : 1f;
+            int maxFromStat = Mathf.Max(1, Mathf.RoundToInt(_maxHealth * frac * healMult));
+            int scaledDealt = healMult > 1f
+                ? Mathf.Max(1, Mathf.RoundToInt(dealtDamage * healMult))
+                : dealtDamage;
+            int recover = Mathf.Min(scaledDealt, Mathf.Min(maxFromStat, Mathf.CeilToInt(_rallyPool)));
             int missing = Mathf.Max(0, _maxHealth - Current);
             int expectedHealed = Mathf.Min(recover, missing);
             if (expectedHealed <= 0)
