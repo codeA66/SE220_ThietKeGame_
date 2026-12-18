@@ -39,6 +39,9 @@ namespace DeadCells.NhaGiamGiengChuong
         private CanvasGroup _bannerCanvasGroup;
         private Text _bannerTitleText;
         private Text _promptKeycapText;
+        private Text _promptSingleLabel;
+        private string _promptCachedSuffix;
+        private bool _promptLabelCached;
         private Text _dismissHintText;
         private string _dismissHintSuffix;
         private bool _deviceSubscribed;
@@ -266,6 +269,7 @@ namespace DeadCells.NhaGiamGiengChuong
             _bannerCanvasGroup = ResolveCanvasGroup(_loreBannerRoot);
             _bannerTitleText = FindDescendantText(_loreBannerRoot, "TitleText");
             _promptKeycapText = FindDescendantText(_promptIndicator, "KeycapGlyph");
+            InteractablePromptGlyphHelper.ResetCache(ref _promptKeycapText, ref _promptSingleLabel, ref _promptCachedSuffix, ref _promptLabelCached);
             _dismissHintText = FindDescendantText(_loreBannerRoot, "DismissHint");
             _dismissHintSuffix = ExtractDismissSuffix(_dismissHintText != null ? _dismissHintText.text : null);
         }
@@ -294,8 +298,12 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private void RefreshInputGlyphs()
         {
-            if (_promptKeycapText != null)
-                _promptKeycapText.text = InputPromptGlyphProvider.GetKeyLabel(PromptAction.Interact);
+            InteractablePromptGlyphHelper.RefreshInteractBadge(
+                _promptIndicator,
+                ref _promptKeycapText,
+                ref _promptSingleLabel,
+                ref _promptCachedSuffix,
+                ref _promptLabelCached);
 
             if (_dismissHintText != null)
             {
@@ -402,8 +410,11 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private bool IsInputBlocked()
         {
+            if (MenuPauseState.IsPaused || PowerScrollInteraction.AnyHasFocusedScroll)
+                return true;
+
             var p = ResolvePlayer();
-            return p != null && p.RunStats != null && p.RunStats.BlocksGameplayInput;
+            return p != null && ((p.RunStats != null && p.RunStats.BlocksGameplayInput) || p.IsInScriptedSequence);
         }
 
         private BoxCollider2D ResolvePlayerCollider()
