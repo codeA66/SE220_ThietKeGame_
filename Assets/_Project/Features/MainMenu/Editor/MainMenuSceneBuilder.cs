@@ -266,6 +266,77 @@ namespace DeadCells.MainMenu.Editor
 
             // 5. URP 2D Chiaroscuro Lighting (cool global fill + warm 3400K amber focal torches, 0 shadow RTs)
             BuildUrp2DLights(root.transform);
+
+            // 6. Subtle world-space rising sanctuary embers (GPU-cheap, zero shadows)
+            BuildWorldEmberVfx(root.transform);
+        }
+
+        private static void BuildWorldEmberVfx(Transform parent)
+        {
+            var emberGo = new GameObject("MainMenu_WorldEmbers");
+            emberGo.transform.SetParent(parent, false);
+            emberGo.transform.position = new Vector3(4.5f, -3.2f, 0f);
+
+            var ps = emberGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.prewarm = true;
+            main.duration = 4.0f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(3.2f, 5.8f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.45f, 1.15f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.14f);
+            main.maxParticles = 36;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1.00f, 0.78f, 0.34f, 0.85f),
+                new Color(0.92f, 0.32f, 0.18f, 0.75f));
+
+            var emission = ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 6.5f;
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(11.0f, 1.6f, 0.1f);
+
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.x = new ParticleSystem.MinMaxCurve(-0.22f, 0.28f);
+            vel.y = new ParticleSystem.MinMaxCurve(0.35f, 0.85f);
+
+            var colorOverLife = ps.colorOverLifetime;
+            colorOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(1.0f, 0.84f, 0.45f), 0f),
+                    new GradientColorKey(new Color(0.95f, 0.42f, 0.16f), 0.7f),
+                    new GradientColorKey(new Color(0.75f, 0.18f, 0.14f), 1f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0f, 0f),
+                    new GradientAlphaKey(0.85f, 0.18f),
+                    new GradientAlphaKey(0.55f, 0.72f),
+                    new GradientAlphaKey(0f, 1f)
+                });
+            colorOverLife.color = grad;
+
+            var renderer = emberGo.GetComponent<ParticleSystemRenderer>();
+            if (renderer != null)
+            {
+                renderer.sortingLayerName = "VFX";
+                renderer.sortingOrder = 6;
+                Shader defaultParticleShader = Shader.Find("Sprites/Default");
+                if (defaultParticleShader != null)
+                {
+                    Material spriteMat = AssetDatabase.GetBuiltinExtraResource<Material>("Sprites-Default.mat");
+                    if (spriteMat != null)
+                        renderer.sharedMaterial = spriteMat;
+                }
+            }
         }
 
         private static void BuildUrp2DLights(Transform parent)
