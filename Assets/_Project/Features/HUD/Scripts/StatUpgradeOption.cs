@@ -37,6 +37,7 @@ namespace DeadCells.HUD
         private Text _currentStats;
         private Image _innerSurface;
         private Image _focusFrame;
+        private Image _outerBackground;
         private Image _dcSelectGlowFrame;
         private Outline _focusInnerOutline;
         private Image _focusTopBar;
@@ -229,6 +230,7 @@ namespace DeadCells.HUD
             // Kill Unity double-tint: targetGraphic stays Color.white and ColorBlock drives >= 5.4:1 focus highlight.
             Image outerBackground = _button.GetComponent<Image>() ?? _button.gameObject.AddComponent<Image>();
             outerBackground.raycastTarget = true;
+            _outerBackground = outerBackground;
             _button.targetGraphic = outerBackground;
 
             if (_button.TryGetComponent(out Outline legacyOutline))
@@ -240,7 +242,9 @@ namespace DeadCells.HUD
                 FocusedOuterPlate,
                 CardPressedOuter,
                 CardDisabledOuter,
-                fadeDuration: 0.10f);
+                fadeDuration: 0f);
+            _button.transition = Selectable.Transition.None;
+            _outerBackground.color = CardNormalOuter;
 
             // Crisp continuous 9-slice card frame placed BEHIND InnerCardSurface so the highlight rim shines cleanly.
             var frameGo = new GameObject("GothicCardFrame", typeof(RectTransform), typeof(Image));
@@ -580,6 +584,12 @@ namespace DeadCells.HUD
 
         private void ApplyFocusChrome(bool focused)
         {
+            if (_outerBackground != null)
+            {
+                _outerBackground.color = focused ? FocusedOuterPlate : CardNormalOuter;
+                _outerBackground.CrossFadeColor(Color.white, 0f, true, true);
+            }
+
             if (_innerSurface != null)
                 _innerSurface.color = focused ? InnerSurfaceFocused : InnerSurfaceIdle;
 

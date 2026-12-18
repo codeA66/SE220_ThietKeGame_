@@ -1078,18 +1078,18 @@ namespace DeadCells.Tools.Editor
                 EditorUtility.SetDirty(fillLight);
             }
 
-            // Subtle deep-amber crypt doorway rim behind Exit Door (bounds.min.y = 0.98 >= 0.25) so dark crypt interior
-            // preserves rich contrast behind the hero's golden FlameHead (legacy glaring yellow PortalBeacon/PortalCore removed).
+            // Restrained warm amber-ochre crypt doorway interior fill behind Exit Door (bounds.min.y >= 0.30 >= 0.25)
+            // illuminating the stone exit arch & separating the hero's dark silhouette while keeping HDR FlameHead crisp.
             var exitBackGlow = CreateDressingSprite(
                 root,
                 "ExitDoor_BackGlow",
                 fxGlowSprite,
-                new Vector3(108f, 2.20f, 0f),
+                new Vector3(108f, 2.15f, 0f),
                 bgLayerId,
-                -11,
+                -15,
                 exitGlowMat,
-                new Color(0.85f, 0.48f, 0.16f, 0.28f));
-            exitBackGlow.transform.localScale = new Vector3(0.68f, 0.78f, 1f);
+                new Color(0.92f, 0.56f, 0.22f, 0.44f));
+            exitBackGlow.transform.localScale = new Vector3(1.10f, 1.25f, 1f);
             EditorUtility.SetDirty(exitBackGlow.transform);
 
             // Power Scroll emissive halos (Mat_Emissive_Scroll) parented under _icon so Reveal(true) hides them
@@ -1558,11 +1558,11 @@ namespace DeadCells.Tools.Editor
                     light.transform.parent != null &&
                     light.transform.parent.name == "Exit Door")
                 {
-                    light.color = new Color(0.95f, 0.62f, 0.28f, 1f);
-                    light.intensity = 1.05f;
-                    light.pointLightInnerRadius = 0.8f;
-                    light.pointLightOuterRadius = 6.5f;
-                    light.falloffIntensity = 0.50f;
+                    light.color = new Color(1.00f, 0.72f, 0.36f, 1f);
+                    light.intensity = 1.68f;
+                    light.pointLightInnerRadius = 1.6f;
+                    light.pointLightOuterRadius = 7.4f;
+                    light.falloffIntensity = 0.44f;
                 }
 
                 if (IsPrimaryLanternLight(light))
