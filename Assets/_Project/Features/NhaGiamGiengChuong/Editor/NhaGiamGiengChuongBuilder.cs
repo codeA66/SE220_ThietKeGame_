@@ -3269,9 +3269,10 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
 
         private static StarterWeaponPickup CreateWestImpactSword(Scene sourceScene, Scene targetScene)
         {
+            string badge = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Interact);
             var pickup = CloneVariantPickup(sourceScene, targetScene, "Starter Sword",
                 "I26_ImpactSword_WestCatacombs", new Vector3(-90f, 16f, 0f), new Color(0.55f, 0.9f, 1f, 1f),
-                "Kiếm Chấn\n[E/△/Y] Đổi kiếm\n-20% sát thương · +50% đẩy lùi");
+                $"Kiếm Chấn\n{badge} Đổi kiếm\n-20% sát thương · +50% đẩy lùi");
             var settings = new SerializedObject(pickup);
             settings.FindProperty("_swordVariant").intValue = (int)DeadCells.Combat.MeleeVariant.Impact;
             settings.ApplyModifiedPropertiesWithoutUndo();
@@ -3281,9 +3282,10 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
         private static StarterWeaponPickup CreateUpperKShortstringBow(Scene sourceScene, Scene targetScene)
         {
             var tint = new Color(1f, 0.72f, 0.9f, 1f);
+            string badge = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Interact);
             var pickup = CloneVariantPickup(sourceScene, targetScene, "Starter Bow",
                 "I28_ShortstringBow_UpperK", new Vector3(-20f, 24f, 0f), tint,
-                "Cung Dây Ngắn\n[E/△/Y] Đổi cung\n-30% thời gian kéo · -28% sát thương");
+                $"Cung Dây Ngắn\n{badge} Đổi cung\n-30% thời gian kéo · -28% sát thương");
             var settings = new SerializedObject(pickup);
             settings.FindProperty("_bowVariant").intValue = (int)DeadCells.Combat.RangedVariant.Shortstring;
             settings.ApplyModifiedPropertiesWithoutUndo();
@@ -3312,10 +3314,26 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             var settings = new SerializedObject(pickup);
             var icon = (SpriteRenderer)settings.FindProperty("_icon").objectReferenceValue;
             icon.color = tint;
-            var label = ((GameObject)settings.FindProperty("_prompt").objectReferenceValue).GetComponentInChildren<TextMesh>(true);
+            var promptGo = (GameObject)settings.FindProperty("_prompt").objectReferenceValue;
+            Vector3 promptLocal = promptGo.transform.localPosition;
+            if (promptLocal.y < StarterWeaponPickup.MinPromptLocalY)
+            {
+                promptLocal.y = StarterWeaponPickup.MinPromptLocalY;
+                promptGo.transform.localPosition = promptLocal;
+            }
+
+            var label = promptGo.GetComponentInChildren<TextMesh>(true);
             label.text = prompt;
+            label.color = new Color(0.97f, 0.94f, 0.86f, 1f);
+
+            int vfxLayerId = SortingLayerSetup.GetSortingLayerId("VFX");
             foreach (var renderer in clone.GetComponentsInChildren<Renderer>(true))
-                renderer.sortingLayerID = SortingLayerSetup.GetSortingLayerId("VFX");
+                renderer.sortingLayerID = vfxLayerId;
+
+            Sprite frameSprite = LoadWorldUiFrame9SliceSprite();
+            if (frameSprite != null && label != null)
+                VisualStyleLockAndLightingAuditFixer.EnsureTextMeshVaultABacking(label, frameSprite, vfxLayerId);
+
             return pickup;
         }
 
@@ -5923,7 +5941,7 @@ namespace DeadCells.NhaGiamGiengChuong.Editor
             (float x, float floorTop)[] mushroomSpecs =
             {
                 (43.5f, 0f),
-                (58.5f, 0f),
+                (55.2f, 0f),
                 (-28.5f, 16f),
                 (-14.5f, 24f),
                 (113.8f, 0f),
