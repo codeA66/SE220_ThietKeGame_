@@ -246,7 +246,7 @@ namespace DeadCells.RunFlow
             frameRect.offsetMin = Vector2.zero;
             frameRect.offsetMax = Vector2.zero;
             var frameImg = frameGo.GetComponent<Image>();
-            GothicUiChrome.ApplyNineSliceFrame(frameImg, new Color(1f, 1f, 1f, 0.96f), ppuMultiplier: 4.85f, raycastTarget: false);
+            GothicUiChrome.ApplyNineSliceFrame(frameImg, new Color(1f, 1f, 1f, 0.96f), pixelsPerUnitMultiplier: 4.85f, raycastTarget: false);
             frameImg.fillCenter = false;
 
             var textGo = new GameObject("ActionLabel", typeof(RectTransform), typeof(Text), typeof(Shadow));
