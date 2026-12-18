@@ -20,13 +20,24 @@ namespace DeadCells.VFX
             if (_prewarm == null)
                 return;
             foreach (var definition in _prewarm)
-            {
-                if (definition == null)
-                    continue;
-                var pool = GetPool(definition);
-                for (int i = pool.Count; i < definition.PrewarmCount; i++)
-                    pool.Push(Create(definition));
-            }
+                Prewarm(definition);
+        }
+
+        private void Start()
+        {
+            GeneratedVfx.PrewarmCommon(this);
+        }
+
+        /// <summary>
+        /// Ensures at least <see cref="VfxDefinition.PrewarmCount"/> pooled instances exist for the definition.
+        /// </summary>
+        public void Prewarm(VfxDefinition definition)
+        {
+            if (definition == null)
+                return;
+            var pool = GetPool(definition);
+            for (int i = pool.Count; i < definition.PrewarmCount; i++)
+                pool.Push(Create(definition));
         }
 
         /// <summary>

@@ -33,6 +33,7 @@ namespace DeadCells.Player
         private const float LedgeTopProbeInset = 0.1f;
         private const float LedgeStandInset = 0.05f;
         private const float OneWaySideProbeInset = 0.01f;
+        public const float PerfectDodgeCritBuffDuration = 2.5f;
 
         private readonly Rigidbody2D _body;
         private readonly BoxCollider2D _collider;
@@ -57,6 +58,8 @@ namespace DeadCells.Player
         private float _dropRestoreTime;
         private float _lastAirborneVelocityY;
         private float _perfectDodgeUntil = float.NegativeInfinity;
+        private float _perfectDodgeCritUntil = float.NegativeInfinity;
+        private bool _skipNextRollCooldown;
         private float _wallJumpLockUntil = float.NegativeInfinity;
         private float _wallRegrabReadyAt = float.NegativeInfinity;
         private bool _wasOnSlope;
@@ -180,6 +183,15 @@ namespace DeadCells.Player
         public bool IsDroppingThrough => _droppedPlatform != null;
         public Vector2 PerfectDodgeGhostPosition { get; private set; }
         public bool IsPerfectDodgeWindowOpen => Time.time <= _perfectDodgeUntil;
+        public bool HasPerfectDodgeCritBuff => Time.time < _perfectDodgeCritUntil;
+
+        public bool ConsumePerfectDodgeCritBuff()
+        {
+            if (!HasPerfectDodgeCritBuff)
+                return false;
+            _perfectDodgeCritUntil = float.NegativeInfinity;
+            return true;
+        }
 
         public bool CanAirJump =>
             Config.AirJumpEnabled && AirJumpsRemaining > 0 && Input != null && Input.JumpPressed && !IsDownHeld && !WithinCoyoteTime;
@@ -395,6 +407,8 @@ namespace DeadCells.Player
 
             IsInvulnerable = false;
             _perfectDodgeUntil = float.NegativeInfinity;
+            _perfectDodgeCritUntil = float.NegativeInfinity;
+            _skipNextRollCooldown = false;
             ClearExternalPush();
             ClearJumpBuffer();
 
@@ -460,6 +474,7 @@ namespace DeadCells.Player
         public void BeginRoll()
         {
             ClearExternalPush();
+            _skipNextRollCooldown = false;
             if (!IsGrounded)
                 AirRollsRemaining--;
             IsInvulnerable = true;
@@ -478,6 +493,9 @@ namespace DeadCells.Player
             if (!IsPerfectDodgeWindowOpen)
                 return false;
             _perfectDodgeUntil = float.NegativeInfinity;
+            _perfectDodgeCritUntil = Time.time + PerfectDodgeCritBuffDuration;
+            _rollReadyTime = float.NegativeInfinity;
+            _skipNextRollCooldown = true;
             PerfectDodged?.Invoke();
             return true;
         }
@@ -487,7 +505,8 @@ namespace DeadCells.Player
             IsInvulnerable = false;
             _perfectDodgeUntil = float.NegativeInfinity;
             _body.excludeLayers = _defaultExcludeLayers;
-            _rollReadyTime = Time.time + Config.RollCooldown;
+            _rollReadyTime = _skipNextRollCooldown ? float.NegativeInfinity : Time.time + Config.RollCooldown;
+            _skipNextRollCooldown = false;
         }
 
         // ---------- Combo carry over a roll ----------

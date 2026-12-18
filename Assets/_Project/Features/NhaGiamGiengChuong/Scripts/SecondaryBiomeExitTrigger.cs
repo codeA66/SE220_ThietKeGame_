@@ -7,6 +7,7 @@ using DeadCells.HUD;
 using DeadCells.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 namespace DeadCells.NhaGiamGiengChuong
 {
@@ -39,6 +40,11 @@ namespace DeadCells.NhaGiamGiengChuong
         private bool _subscribed;
         private bool _lockedPromptVisible;
         private bool _promptVisible;
+        private Text _promptKeycapGlyph;
+        private Text _promptSingleLabel;
+        private string _promptCachedSuffix;
+        private bool _promptLabelCached;
+        private bool _deviceSubscribed;
 
         public string ExitId => _exitId;
         public string BiomeName => _biomeName;
@@ -91,11 +97,13 @@ namespace DeadCells.NhaGiamGiengChuong
             _inputActions = inputActions;
             _promptIndicator = promptIndicator;
             _defeatedGuardians.Clear();
+            InteractablePromptGlyphHelper.ResetCache(ref _promptKeycapGlyph, ref _promptSingleLabel, ref _promptCachedSuffix, ref _promptLabelCached);
 
             if (isActiveAndEnabled)
             {
                 SubscribeGuardians();
                 SubscribeInput();
+                SubscribeDeviceChanges();
             }
             RefreshVisualState();
         }
@@ -110,6 +118,7 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             SubscribeGuardians();
             SubscribeInput();
+            SubscribeDeviceChanges();
             RefreshVisualState();
         }
 
@@ -117,12 +126,14 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             UnsubscribeGuardians();
             UnsubscribeInput();
+            UnsubscribeDeviceChanges();
         }
 
         private void OnDestroy()
         {
             UnsubscribeGuardians();
             UnsubscribeInput();
+            UnsubscribeDeviceChanges();
         }
 
         private void Update()
@@ -138,13 +149,17 @@ namespace DeadCells.NhaGiamGiengChuong
             bool playing = _run != null && _run.IsPlaying;
             bool unlocked = IsUnlocked;
 
-            _lockedPromptVisible = playing && alive && !unlocked && inTrigger;
+            _lockedPromptVisible = playing && alive && !unlocked && !MenuPauseState.IsPaused && inTrigger;
             _promptVisible = playing && alive && unlocked && !IsInputBlocked() && inTrigger;
 
             if (_lockedPromptIndicator != null)
                 _lockedPromptIndicator.SetActive(_lockedPromptVisible);
             if (_promptIndicator != null)
+            {
+                if (_promptVisible)
+                    RefreshPromptGlyph();
                 _promptIndicator.SetActive(_promptVisible);
+            }
         }
 
         public bool NotifyGuardianDied(EnemyController enemy)
@@ -219,8 +234,45 @@ namespace DeadCells.NhaGiamGiengChuong
             _interactAction = null;
         }
 
+        private void RefreshPromptGlyph()
+        {
+            InteractablePromptGlyphHelper.RefreshInteractBadge(
+                _promptIndicator,
+                ref _promptKeycapGlyph,
+                ref _promptSingleLabel,
+                ref _promptCachedSuffix,
+                ref _promptLabelCached);
+        }
+
+        private void HandleInputDeviceChanged(bool _)
+        {
+            RefreshPromptGlyph();
+        }
+
+        private void SubscribeDeviceChanges()
+        {
+            if (_deviceSubscribed)
+                return;
+
+            InputPromptGlyphProvider.EnsureListening();
+            InputPromptGlyphProvider.DeviceChanged += HandleInputDeviceChanged;
+            _deviceSubscribed = true;
+        }
+
+        private void UnsubscribeDeviceChanges()
+        {
+            if (!_deviceSubscribed)
+                return;
+
+            InputPromptGlyphProvider.DeviceChanged -= HandleInputDeviceChanged;
+            _deviceSubscribed = false;
+        }
+
         private bool IsInputBlocked()
         {
+            if (MenuPauseState.IsPaused || PowerScrollInteraction.AnyHasFocusedScroll)
+                return true;
+
             var p = ResolvePlayer();
             return p != null && ((p.RunStats != null && p.RunStats.BlocksGameplayInput) || p.IsInScriptedSequence);
         }

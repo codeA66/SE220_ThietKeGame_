@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DeadCells.Combat;
+using DeadCells.Core;
 using DeadCells.Core.Audio;
 using UnityEngine;
 using UnityEngine.Pool;
@@ -35,6 +36,7 @@ namespace DeadCells.Player
 
         public BowWeaponData Data => _data;
         public int Ammo { get; private set; }
+        public float TempoMultiplier => _stats != null ? _stats.TacticsDrawSpeedMultiplier : 1f;
         public bool CanShoot => _pool != null && Ammo > 0 && Time.time >= _readyAt;
         public event Action<int, int> AmmoChanged;
         public event Action<DamageInfo> HitDealt;
@@ -77,7 +79,7 @@ namespace DeadCells.Player
             return _data.GetShot(_nextShot, variant);
         }
 
-        public bool TryFire(Vector2 feet, int facing, bool crouching, BowWeaponData.Shot shot)
+        public bool TryFire(Vector2 feet, int facing, bool crouching, BowWeaponData.Shot shot, bool isCritical = false)
         {
             if (!CanShoot)
                 return false;
@@ -96,9 +98,11 @@ namespace DeadCells.Player
             Ammo--;
             _nextShot = (_nextShot + 1) % _data.ShotCount;
             _comboExpiresAt = Time.time + _data.ComboResetTime;
-            _readyAt = Time.time + shot.Cooldown;
+            _readyAt = Time.time + shot.Cooldown * TempoMultiplier;
             int damage = _stats.ScaleDamage(shot.Damage, _data.ScalingStat);
-            arrow.Launch(spawnOrigin, aimDir, _data, damage, _targets, _ground, gameObject, heavy);
+            if (isCritical)
+                damage = Mathf.Max(1, Mathf.RoundToInt(damage * WeaponData.DefaultCritMultiplier));
+            arrow.Launch(spawnOrigin, aimDir, _data, damage, _targets, _ground, gameObject, heavy, isCritical);
             CombatAudioHub.Play(SfxId.BowRelease, 0.80f);
             Fired?.Invoke(spawnOrigin, facing, heavy);
             AmmoChanged?.Invoke(Ammo, _data.AmmoCapacity);
@@ -310,12 +314,21 @@ namespace DeadCells.Player
             var arrow = Instantiate(_arrowPrefab, transform);
             arrow.gameObject.SetActive(false);
             arrow.Initialize(OnArrowReturned);
-            arrow.HitDealt += OnArrowHit;
+            arrow.HitDealt += damage => OnArrowHit(arrow, damage);
             arrow.WorldHit += OnArrowWorldHit;
             return arrow;
         }
 
-        private void OnArrowHit(DamageInfo damage) => HitDealt?.Invoke(damage);
+        private void OnArrowHit(RecoverableArrow arrow, DamageInfo damage)
+        {
+            if (damage.IsCritical)
+            {
+                Vector3 hitPos = arrow != null ? arrow.transform.position : transform.position;
+                bool isFatal = arrow != null && arrow.LastHitWasFatal;
+                CombatFeedbackBus.EmitPlayerCrit(hitPos, isFatal);
+            }
+            HitDealt?.Invoke(damage);
+        }
 
         private void OnArrowWorldHit(Vector2 point, int direction, bool heavy) => ArrowWorldHit?.Invoke(point, direction, heavy);
 

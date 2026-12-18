@@ -2410,6 +2410,8 @@ GameObject:
   - component: {fileID: 4504736479429095215}
   - component: {fileID: 7593926378827119951}
   - component: {fileID: 3625282525215014192}
+  - component: {fileID: 3043065279614713316}
+  - component: {fileID: 8715214737004806232}
   m_Layer: 7
   m_Name: Player
   m_TagString: Player
@@ -2564,6 +2566,7 @@ MonoBehaviour:
   _weapon: {fileID: 11400000, guid: eccaa66cd57486a4a98e1063f80d63df, type: 2}
   _bow: {fileID: 3625282525215014192}
   _starterWeaponPickups: []
+  _variantWeaponPickups: []
   _attackTargets:
     serializedVersion: 2
     m_Bits: 256
@@ -2588,8 +2591,14 @@ MonoBehaviour:
   _airJumpVfx: {fileID: 11400000, guid: 8180cdfe5d3d1b543af983180b0e5062, type: 2}
   _landVfx: {fileID: 11400000, guid: 62fd20028f6838245aeadbd26ff0f020, type: 2}
   _dodgeGlintVfx: {fileID: 11400000, guid: 9111b74c40664e042aa9b9c215021136, type: 2}
+  _runDustVfx: {fileID: 0}
+  _rollDustVfx: {fileID: 0}
+  _stompLandScale: 1.8
+  _stompStreaks: 1
+  _rollAfterimages: 1
   _jumpVfxOnGroundJump: 0
   _minLandSpeed: 8
+  _rollTrailInterval: 0.06
 --- !u!114 &3891670474457966963
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2633,6 +2642,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Combat::DeadCells.Combat.Hurtbox
   _health: {fileID: 3905777086750246925}
+  _renderer: {fileID: 0}
 --- !u!114 &7593926378827119951
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2649,6 +2659,17 @@ MonoBehaviour:
   _sprite: {fileID: 1325374163017810342}
   _hitStop: {fileID: 0}
   _camera: {fileID: 0}
+  _critFreeze: 0.035
+  _critSlowDuration: 0.25
+  _critSlowScale: 0.35
+  _finisherShakeAmplitude: 0.07
+  _finisherShakeDuration: 0.08
+  _killHitStop: 0.09
+  _killShakeAmplitude: 0.14
+  _killShakeDuration: 0.15
+  _stompHitStop: 0.06
+  _stompShakeAmplitude: 0.35
+  _stompShakeDuration: 0.3
 --- !u!114 &3625282525215014192
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2663,6 +2684,50 @@ MonoBehaviour:
   m_EditorClassIdentifier: Player::DeadCells.Player.PlayerBow
   _data: {fileID: 11400000, guid: 8a8443ea573c28445a24abb95c62fdd0, type: 2}
   _arrowPrefab: {fileID: 2913355541369124257, guid: 3f3419675c5b5724ba3eb58135e9869f, type: 3}
+--- !u!114 &3043065279614713316
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4671979237564268328}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 66d35807bfe51f541af462d75be81c7d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Player::DeadCells.Player.PlayerFlameHead
+  _controller: {fileID: 0}
+  _spawnHead: {fileID: 0}
+  _visual: {fileID: 0}
+  _health: {fileID: 0}
+  _visualFootLiftY: 0.0625
+  _standingNeckOffset: {x: 0.05, y: 1.32}
+  _crouchNeckOffset: {x: 0.11, y: 0.9}
+  _plumeBaseColor: {r: 0.094, g: 0.071, b: 0.133, a: 0.96}
+  _flameCoreColor: {r: 0.86, g: 0.98, b: 1, a: 1}
+  _flameGoldColor: {r: 1, g: 0.745, b: 0, a: 1}
+  _flameEmberColor: {r: 1, g: 0.44, b: 0.08, a: 1}
+  _eyeColor: {r: 1, g: 0.745, b: 0, a: 1}
+--- !u!114 &8715214737004806232
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4671979237564268328}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 17abe575c370d7e4e9b12cdc5704b700, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: VFX::DeadCells.VFX.GroundedContactShadow2D
+  _target: {fileID: 610629292699073842}
+  _groundMask:
+    serializedVersion: 2
+    m_Bits: 576
+  _groundedScale: {x: 0.86, y: 0.2}
+  _groundedAlpha: 0.68
+  _maxHeightUnits: 5.5
+  _shadowTint: {r: 0.03, g: 0.04, b: 0.08, a: 1}
 --- !u!1 &5026816980125781225
 GameObject:
   m_ObjectHideFlags: 0

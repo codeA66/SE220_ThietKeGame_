@@ -1,3 +1,4 @@
+using DeadCells.Core;
 using DeadCells.VFX;
 using UnityEngine;
 
@@ -10,7 +11,7 @@ namespace DeadCells.Enemies.States
     public abstract class EnemyAttackStateBase : EnemyStateBase
     {
         private const float TelegraphGlow = 0.6f;
-        private const float TelegraphPulseHz = 8f;
+        public const float TelegraphPulseHz = 2.0f;
         protected const float ClipFps = 30f;
 
         private enum Phase { Charge, Execute, Recover }
@@ -20,6 +21,7 @@ namespace DeadCells.Enemies.States
         private readonly int _executeAnim;
         private Phase _phase;
         private float _phaseTimer;
+        private bool _reachedExecute;
 
         protected EnemyAttackStateBase(EnemyContext context, EnemyStateMachine machine, int skillIndex) : base(context, machine)
         {
@@ -39,15 +41,20 @@ namespace DeadCells.Enemies.States
         {
             _phase = Phase.Charge;
             _phaseTimer = 0f;
+            _reachedExecute = false;
             Ctx.SetHorizontalVelocity(0f);
             Ctx.Animator.Play(_chargeAnim);
+            CombatFeedbackBus.EmitEnemyTelegraph(Ctx.Data.DcId, (int)Skill.Kind, Ctx.Bounds.center);
             OnChargeStart();
         }
 
         public override void Exit()
         {
             Ctx.Animator.SetFlash(0f);
-            Ctx.StartSkillCooldown(_skillIndex);
+            if (_reachedExecute)
+                Ctx.StartSkillCooldown(_skillIndex);
+            else
+                Ctx.StartPartialSkillCooldown(_skillIndex, 0.35f, 0.35f);
         }
 
         public override void Tick() => Tick(Time.deltaTime);
@@ -59,15 +66,17 @@ namespace DeadCells.Enemies.States
             switch (_phase)
             {
                 case Phase.Charge:
-                    bool on = Mathf.Repeat(_phaseTimer * TelegraphPulseHz, 1f) < 0.5f;
-                    Ctx.Animator.SetFlash(on ? TelegraphGlow : 0f, Ctx.Data.GlowColor);
+                    float flash = Mathf.Lerp(0.18f, TelegraphGlow, 0.5f + 0.5f * Mathf.Sin(_phaseTimer * TelegraphPulseHz * Mathf.PI * 2f));
+                    Ctx.Animator.SetFlash(flash, Ctx.Data.GlowColor);
                     if (_phaseTimer >= Skill.Charge)
                     {
                         Ctx.Animator.SetFlash(0f);
                         _phase = Phase.Execute;
                         _phaseTimer = 0f;
+                        _reachedExecute = true;
                         Ctx.BeginSwing();
                         Ctx.Animator.Play(_executeAnim);
+                        CombatFeedbackBus.EmitEnemyAttack(Ctx.Data.DcId, (int)Skill.Kind, Ctx.Bounds.center);
                         // The glint marks the moment the swing begins, after the glow has charged it up.
                         if (Ctx.Vfx != null)
                         {

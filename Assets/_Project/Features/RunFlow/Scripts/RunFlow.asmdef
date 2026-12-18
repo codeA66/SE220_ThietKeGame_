@@ -4,6 +4,7 @@
     "references": [
         "Combat",
         "Core",
+        "HUD",
         "Player",
         "UnityEngine.UI"
     ],

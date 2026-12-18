@@ -37,6 +37,7 @@ namespace DeadCells.Player.StateMachine.States
         private bool _hitDone;
         private bool _nextQueued;
         private WeaponData.Strike _strike;
+        private float _damageMultiplier = 1f;
         private float _lungeSpeed;
         private float _lungeTimer;
         private float _airStallTimer;
@@ -64,6 +65,7 @@ namespace DeadCells.Player.StateMachine.States
             _timer = 0f;
             _hitDone = false;
             _nextQueued = false;
+            _damageMultiplier = 1f;
             _lungeSpeed = 0f;
             _lungeTimer = 0f;
             _airStallTimer = 0f;
@@ -103,8 +105,13 @@ namespace DeadCells.Player.StateMachine.States
             {
                 _hitDone = true;
                 StartLunge();
+                if (Ctx.ConsumePerfectDodgeCritBuff())
+                {
+                    _strike = _strike.WithCrit(true);
+                    _damageMultiplier = Weapon != null ? Weapon.CritDamageMultiplier : WeaponData.DefaultCritMultiplier;
+                }
                 // The first active frame owns the swing event: one slash VFX and one sword whoosh.
-                int hits = Ctx.Combat.PerformStrike(_strike, Ctx.FacingDirection);
+                int hits = Ctx.Combat.PerformStrike(_strike, Ctx.FacingDirection, emitSwingEvent: true, damageMultiplier: _damageMultiplier);
                 if (Machine.Current != this)
                     return;
                 ApplyAirHitStall(hits);
@@ -113,7 +120,7 @@ namespace DeadCells.Player.StateMachine.States
             {
                 // Keep re-resolving for the rest of the active arc so a target that walks in mid-swing is
                 // still caught. HitQuery._alreadyHit keeps every target to a single hit per swing.
-                int hits = Ctx.Combat.PerformStrike(_strike, Ctx.FacingDirection, emitSwingEvent: false);
+                int hits = Ctx.Combat.PerformStrike(_strike, Ctx.FacingDirection, emitSwingEvent: false, damageMultiplier: _damageMultiplier);
                 if (Machine.Current != this)
                     return;
                 ApplyAirHitStall(hits);

@@ -84,17 +84,27 @@ namespace DeadCells.Player.StateMachine.States
                 return;
             }
 
-            if (Ctx.Input.AttackPressed && (_shot.ChargeTime <= 0f || _timer >= _shot.ChargeTime * 0.5f))
+            float tempo = Ctx.Bow != null ? Ctx.Bow.TempoMultiplier : 1f;
+            float effectiveChargeTime = _shot.ChargeTime * tempo;
+            if (Ctx.Input.AttackPressed && (effectiveChargeTime <= 0f || _timer >= effectiveChargeTime * 0.5f))
                 _queued = true;
 
             Ctx.FaceInput();
             if (!jumped)
                 UpdateCrouching();
-            Ctx.Animator.DrawBow(_crouching, Mathf.Clamp01(_timer / _shot.ChargeTime));
-            if (_timer < _shot.ChargeTime)
+            float chargeProgress = effectiveChargeTime > 0f ? Mathf.Clamp01(_timer / effectiveChargeTime) : 1f;
+            Ctx.Animator.DrawBow(_crouching, chargeProgress);
+            if (_timer < effectiveChargeTime)
                 return;
 
-            if (!Ctx.Bow.TryFire(Ctx.Position, Ctx.FacingDirection, _crouching, _shot))
+            if (!Ctx.Bow.CanShoot)
+            {
+                FinishAttack();
+                return;
+            }
+
+            bool isCritical = Ctx.ConsumePerfectDodgeCritBuff();
+            if (!Ctx.Bow.TryFire(Ctx.Position, Ctx.FacingDirection, _crouching, _shot, isCritical))
             {
                 FinishAttack();
                 return;
@@ -102,8 +112,9 @@ namespace DeadCells.Player.StateMachine.States
 
             _released = true;
             _timer = 0f;
-            float releaseDuration = Ctx.Animator.ReleaseBow(_crouching, _shot.AnimationSpeed);
-            _recoveryDuration = Mathf.Max(_shot.RecoveryTime, releaseDuration);
+            float releaseAnimSpeed = _shot.AnimationSpeed / Mathf.Max(0.25f, tempo);
+            float releaseDuration = Ctx.Animator.ReleaseBow(_crouching, releaseAnimSpeed);
+            _recoveryDuration = Mathf.Max(_shot.RecoveryTime * tempo, releaseDuration);
         }
 
         public override void FixedTick()

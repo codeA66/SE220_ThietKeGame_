@@ -1,0 +1,47 @@
+{
+  "nodes": [
+    "Spawn_RoomA",
+    "Central_Hub_RoomG",
+    "VaultA_Sanctuary",
+    "East_Courtyard_W1",
+    "Sewer_Cistern_W2",
+    "West_Bastion_W3",
+    "Upper_Promenade_U1",
+    "MainExit_Gate",
+    "SewerExit_Gate",
+    "PromenadeExit_Gate",
+    "Stage2_GothicCathedral",
+    "Stage2_ExitSanctuary"
+  ],
+  "start": "Spawn_RoomA",
+  "goals": [
+    "Stage2_ExitSanctuary",
+    "SewerExit_Gate",
+    "PromenadeExit_Gate"
+  ],
+  "initial_flags": [
+    "tp_0_spawn"
+  ],
+  "max_states": 50000,
+  "edges": [
+    { "from": "Spawn_RoomA", "to": "Central_Hub_RoomG", "requires": [], "grants": ["tp_2_cistern"] },
+    { "from": "Spawn_RoomA", "to": "VaultA_Sanctuary", "requires": [], "grants": ["vaulta_cracked_masonry", "vaulta_scrolls"] },
+    { "from": "VaultA_Sanctuary", "to": "Spawn_RoomA", "requires": [], "grants": [] },
+    { "from": "Central_Hub_RoomG", "to": "Spawn_RoomA", "requires": [], "grants": [] },
+    { "from": "Central_Hub_RoomG", "to": "East_Courtyard_W1", "requires": [], "grants": ["tp_1_east", "room_n_shop"] },
+    { "from": "Central_Hub_RoomG", "to": "Sewer_Cistern_W2", "requires": [], "grants": ["tp_3_sewer", "sd2_switch"] },
+    { "from": "Central_Hub_RoomG", "to": "West_Bastion_W3", "requires": [], "grants": ["tp_4_west", "impact_sword"] },
+    { "from": "Central_Hub_RoomG", "to": "Upper_Promenade_U1", "requires": [], "grants": ["tp_5_bastion", "shortstring_bow"] },
+    { "from": "East_Courtyard_W1", "to": "Central_Hub_RoomG", "requires": [], "grants": [] },
+    { "from": "East_Courtyard_W1", "to": "Spawn_RoomA", "requires": ["tp_1_east", "tp_0_spawn"], "grants": [] },
+    { "from": "East_Courtyard_W1", "to": "MainExit_Gate", "requires": [], "grants": ["main_exit_clear"] },
+    { "from": "Sewer_Cistern_W2", "to": "Central_Hub_RoomG", "requires": [], "grants": [] },
+    { "from": "Sewer_Cistern_W2", "to": "SewerExit_Gate", "requires": ["sd2_switch"], "grants": ["supply_reserve"] },
+    { "from": "West_Bastion_W3", "to": "Central_Hub_RoomG", "requires": [], "grants": [] },
+    { "from": "West_Bastion_W3", "to": "Upper_Promenade_U1", "requires": ["tp_4_west", "tp_5_bastion"], "grants": [] },
+    { "from": "Upper_Promenade_U1", "to": "Central_Hub_RoomG", "requires": [], "grants": [] },
+    { "from": "Upper_Promenade_U1", "to": "PromenadeExit_Gate", "requires": [], "grants": ["promenade_clear"] },
+    { "from": "MainExit_Gate", "to": "Stage2_GothicCathedral", "requires": ["main_exit_clear"], "grants": ["stage2_entered"] },
+    { "from": "Stage2_GothicCathedral", "to": "Stage2_ExitSanctuary", "requires": ["stage2_entered"], "grants": ["stage2_clear"] }
+  ]
+}

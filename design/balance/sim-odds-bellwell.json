@@ -1,0 +1,17 @@
+{
+  "deck_size": 34,
+  "successes_in_deck": 12,
+  "hand_size": 5,
+  "min_hits": 1,
+  "base_rate": 0.35,
+  "soft_pity_start": 4,
+  "hard_pity": 7,
+  "fifty_fifty": false,
+  "drops": [
+    { "id": "gem_sapphire", "weight": 51 },
+    { "id": "gem_emerald", "weight": 30 },
+    { "id": "gem_amethyst", "weight": 15 },
+    { "id": "gem_ruby", "weight": 4 }
+  ],
+  "trials": 20000
+}

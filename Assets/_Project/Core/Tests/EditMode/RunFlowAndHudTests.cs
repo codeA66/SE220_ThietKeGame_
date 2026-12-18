@@ -10,6 +10,7 @@ using DeadCells.RunFlow;
 using DeadCells.VFX;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
@@ -825,7 +826,11 @@ namespace DeadCells.Core.Tests
             var onTriggerEnter = typeof(LevelExitTrigger).GetMethod(
                 "OnTriggerEnter2D",
                 BindingFlags.Instance | BindingFlags.NonPublic);
+            var onTriggerExit = typeof(LevelExitTrigger).GetMethod(
+                "OnTriggerExit2D",
+                BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.IsNotNull(onTriggerEnter);
+            Assert.IsNotNull(onTriggerExit);
 
             var healthGo = new GameObject("ExitTestPlayerHealth");
             healthGo.transform.SetParent(_root.transform);
@@ -841,6 +846,10 @@ namespace DeadCells.Core.Tests
             var exitGo = new GameObject("ExitDoorTrigger");
             exitGo.transform.SetParent(_root.transform);
             var trigger = exitGo.AddComponent<LevelExitTrigger>();
+            Assert.IsFalse(trigger.RequireExplicitInteract,
+                "Synthetic LevelExitTrigger must default RequireExplicitInteract to false for BossDeath DAExit compatibility.");
+            trigger.SetRequireExplicitInteract(true);
+            Assert.IsTrue(trigger.RequireExplicitInteract);
             trigger.Configure(run);
 
             var nonPlayerGo = new GameObject("NonPlayerCollider");
@@ -867,29 +876,44 @@ namespace DeadCells.Core.Tests
                 trigger.SetCustomTransitionHandler(interceptHandler);
                 Assert.AreSame(interceptHandler, trigger.CustomTransitionHandler);
 
-                // Non-player colliders must be ignored
+                // Non-player colliders must be ignored and must not allow TryTriggerExit.
                 onTriggerEnter.Invoke(trigger, new object[] { nonPlayerCol });
+                Assert.IsFalse(trigger.PlayerInside);
+                Assert.IsFalse(trigger.TryTriggerExit());
                 Assert.AreEqual(0, interceptCalls);
                 Assert.IsFalse(run.IsCompleted);
 
-                // Handler returning true intercepts without completing the run
+                // Touching the exit door must NEVER auto-complete; explicit Interact (TryTriggerExit) is required.
                 onTriggerEnter.Invoke(trigger, new object[] { playerCol });
+                Assert.IsTrue(trigger.PlayerInside);
+                Assert.AreEqual(0, interceptCalls, "OnTriggerEnter2D must not auto-invoke CustomTransitionHandler.");
+                Assert.IsFalse(run.IsCompleted, "OnTriggerEnter2D must not auto-complete the run.");
+
+                // Handler returning true intercepts without completing the run on explicit TryTriggerExit.
+                Assert.IsTrue(trigger.TryTriggerExit(), "Explicit TryTriggerExit while inside must invoke handler.");
                 Assert.AreEqual(1, interceptCalls);
                 Assert.AreSame(run, observedSession);
                 Assert.IsFalse(run.IsCompleted, "Returning true from CustomTransitionHandler must intercept CompleteRun.");
 
-                // Handler returning false falls back to CompleteRun()
+                // Leaving the trigger blocks TryTriggerExit until the player re-enters.
+                onTriggerExit.Invoke(trigger, new object[] { playerCol });
+                Assert.IsFalse(trigger.PlayerInside);
+                Assert.IsFalse(trigger.TryTriggerExit(), "TryTriggerExit outside trigger must return false.");
+                Assert.AreEqual(1, interceptCalls);
+
+                // Re-enter and verify handler returning false falls back to CompleteRun().
+                onTriggerEnter.Invoke(trigger, new object[] { playerCol });
                 int fallbackCalls = 0;
                 trigger.SetCustomTransitionHandler(_ =>
                 {
                     fallbackCalls++;
                     return false;
                 });
-                onTriggerEnter.Invoke(trigger, new object[] { playerCol });
+                Assert.IsTrue(trigger.TryTriggerExit(), "Fallback to CompleteRun must return true.");
                 Assert.AreEqual(1, fallbackCalls);
                 Assert.IsTrue(run.IsCompleted, "Returning false from CustomTransitionHandler must fall back to CompleteRun.");
 
-                // Clearing handler restores default CompleteRun() behavior on a fresh session
+                // Clearing handler restores default CompleteRun() behavior on explicit Interact for a fresh session.
                 var freshHealthGo = new GameObject("FreshExitHealth");
                 freshHealthGo.transform.SetParent(_root.transform);
                 var freshHealth = freshHealthGo.AddComponent<Health>();
@@ -903,11 +927,38 @@ namespace DeadCells.Core.Tests
 
                 try
                 {
+                    onTriggerExit.Invoke(trigger, new object[] { playerCol });
                     trigger.Configure(freshRun);
                     trigger.SetCustomTransitionHandler(null);
                     Assert.IsNull(trigger.CustomTransitionHandler);
+
                     onTriggerEnter.Invoke(trigger, new object[] { playerCol });
-                    Assert.IsTrue(freshRun.IsCompleted, "Null CustomTransitionHandler must invoke CompleteRun directly.");
+                    Assert.IsFalse(freshRun.IsCompleted, "OnTriggerEnter2D alone must not complete fresh session when RequireExplicitInteract is true.");
+                    Assert.IsTrue(trigger.TryTriggerExit(), "Explicit TryTriggerExit with null handler must complete run.");
+                    Assert.IsTrue(freshRun.IsCompleted, "Null CustomTransitionHandler must invoke CompleteRun directly on TryTriggerExit.");
+
+                    // Default opt-out parity (BossDeath DAExit): RequireExplicitInteract == false still completes on OnTriggerEnter2D.
+                    var autoHealth = new GameObject("AutoExitHealth").AddComponent<Health>();
+                    autoHealth.transform.SetParent(_root.transform);
+                    autoHealth.RestoreFull();
+                    var autoRun = new GameObject("AutoExitRun").AddComponent<RunSession>();
+                    autoRun.transform.SetParent(_root.transform);
+                    SetPrivateField(autoRun, "_playerHealth", autoHealth);
+                    InvokePrivateMethod(autoRun, "OnEnable");
+                    var autoTrigger = new GameObject("AutoExitDoor").AddComponent<LevelExitTrigger>();
+                    autoTrigger.transform.SetParent(_root.transform);
+                    autoTrigger.Configure(autoRun);
+                    try
+                    {
+                        Assert.IsFalse(autoTrigger.RequireExplicitInteract);
+                        onTriggerEnter.Invoke(autoTrigger, new object[] { playerCol });
+                        Assert.IsTrue(autoRun.IsCompleted,
+                            "Default LevelExitTrigger (RequireExplicitInteract == false) must preserve instant OnTriggerEnter2D completion for BossDeath DAExit.");
+                    }
+                    finally
+                    {
+                        InvokePrivateMethod(autoRun, "OnDisable");
+                    }
                 }
                 finally
                 {
@@ -1526,6 +1577,398 @@ namespace DeadCells.Core.Tests
             finally
             {
                 resetStatics?.Invoke(null, null);
+            }
+        }
+
+        [Test]
+        public void Wave1_HudFontCatalog_LoadsValidSlicedNineSliceFrame()
+        {
+            try
+            {
+                Sprite frame = HudFontCatalog.LoadUiFrame9Slice();
+                Assert.IsNotNull(frame, "HudFontCatalog.LoadUiFrame9Slice must always return a valid sprite.");
+                Assert.GreaterOrEqual(frame.rect.width, 32f, "9-slice UI frame width must be >= 32px.");
+                Assert.GreaterOrEqual(frame.rect.height, 32f, "9-slice UI frame height must be >= 32px.");
+                Assert.Greater(frame.border.x, 0f, "9-slice left border must be positive.");
+                Assert.Greater(frame.border.y, 0f, "9-slice bottom border must be positive.");
+                Assert.Greater(frame.border.z, 0f, "9-slice right border must be positive.");
+                Assert.Greater(frame.border.w, 0f, "9-slice top border must be positive.");
+
+                var imgGo = new GameObject("NineSliceTestFrame", typeof(RectTransform), typeof(Image));
+                imgGo.transform.SetParent(_root.transform, false);
+                var img = imgGo.GetComponent<Image>();
+                GothicUiChrome.ApplyNineSliceFrame(img, Color.white, pixelsPerUnitMultiplier: 2.78f, raycastTarget: false);
+
+                Assert.AreSame(frame, img.sprite);
+                Assert.AreEqual(Image.Type.Sliced, img.type);
+                Assert.AreEqual(2.78f, img.pixelsPerUnitMultiplier, 0.001f);
+                Assert.AreEqual(Color.white, img.color);
+                Assert.IsFalse(img.raycastTarget);
+
+                // Negative control: resetting static cache must cleanly recreate/reload a valid sliced sprite.
+                HudFontCatalog.ResetStaticCache();
+                Sprite reloaded = HudFontCatalog.LoadUiFrame9Slice();
+                Assert.IsNotNull(reloaded, "Reloaded 9-slice sprite after cache reset must not be null.");
+                Assert.Greater(reloaded.border.x, 0f);
+            }
+            finally
+            {
+                HudFontCatalog.ResetStaticCache();
+            }
+        }
+
+        [Test]
+        public void Wave1_GothicUiChrome_EnforcesZeroDoubleTintAndWcagContrast()
+        {
+            // Negative control on WCAG luminance helper: identical colors have 1:1 contrast; black vs white has 21:1.
+            Assert.AreEqual(1.0f, GothicUiChrome.ComputeContrastRatio(GothicUiChrome.Obsidian, GothicUiChrome.Obsidian), 0.01f);
+            Assert.AreEqual(21.0f, GothicUiChrome.ComputeContrastRatio(Color.white, Color.black), 0.05f);
+
+            var variants = new (string name, bool isPrimary, bool isDanger)[]
+            {
+                ("Standard", false, false),
+                ("Primary", true, false),
+                ("Danger", false, true),
+            };
+
+            Font bannedLegacy = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            for (int i = 0; i < variants.Length; i++)
+            {
+                var v = variants[i];
+
+                // 1. Pre-corrupted raw button (muddy pre-tinted targetGraphic + illegible dark label) -> must be repaired!
+                var rawGo = new GameObject($"RawBtn_{v.name}", typeof(RectTransform), typeof(Image), typeof(Button));
+                rawGo.transform.SetParent(_root.transform, false);
+                var rawImg = rawGo.GetComponent<Image>();
+                rawImg.color = new Color32(42, 34, 48, 255); // Negative-control double-tint trap!
+                var rawBtn = rawGo.GetComponent<Button>();
+                rawBtn.targetGraphic = rawImg;
+
+                var rawLabelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+                rawLabelGo.transform.SetParent(rawGo.transform, false);
+                var rawLabel = rawLabelGo.GetComponent<Text>();
+                rawLabel.color = new Color32(18, 16, 20, 255); // Negative-control illegible text!
+
+                GothicUiChrome.ApplyStandardGothicButton(rawBtn, isPrimary: v.isPrimary, isDanger: v.isDanger);
+
+                Assert.AreEqual(Color.white, rawBtn.targetGraphic.color,
+                    $"[{v.name}] targetGraphic.color MUST be Color.white to prevent ColorTint double-multiplication.");
+                Assert.AreEqual(Selectable.Transition.ColorTint, rawBtn.transition, $"[{v.name}]");
+
+                ColorBlock colors = rawBtn.colors;
+                float stateContrast = GothicUiChrome.ComputeContrastRatio(colors.normalColor, colors.highlightedColor);
+                float normalTextContrast = GothicUiChrome.ComputeContrastRatio(GothicUiChrome.BoneBright, colors.normalColor);
+                float highlightTextContrast = GothicUiChrome.ComputeContrastRatio(GothicUiChrome.BoneBright, colors.highlightedColor);
+
+                Assert.GreaterOrEqual(stateContrast, 3.0f,
+                    $"[{v.name}] Normal vs Highlighted contrast ({stateContrast:F2}:1) must be >= 3.0:1.");
+                Assert.GreaterOrEqual(normalTextContrast, 4.5f,
+                    $"[{v.name}] BoneBright on Normal contrast ({normalTextContrast:F2}:1) must be >= 4.5:1.");
+                Assert.GreaterOrEqual(highlightTextContrast, 4.5f,
+                    $"[{v.name}] BoneBright on Highlighted contrast ({highlightTextContrast:F2}:1) must be >= 4.5:1.");
+                Assert.AreEqual(GothicUiChrome.BoneBright, rawLabel.color,
+                    $"[{v.name}] Low-contrast label must be lifted to BoneBright.");
+
+                // 2. Factory-created Gothic button -> zero double tint, sliced frame, curated non-banned font.
+                Button built = GothicUiChrome.CreateGothicButton(
+                    _root.transform,
+                    $"BuiltBtn_{v.name}",
+                    v.name,
+                    new Vector2(280f, 56f),
+                    null,
+                    isPrimary: v.isPrimary,
+                    isDanger: v.isDanger);
+
+                Assert.AreEqual(Color.white, built.targetGraphic.color, $"[Built/{v.name}] targetGraphic.color == Color.white");
+                Image frameImg = built.transform.Find("Frame")?.GetComponent<Image>();
+                Assert.IsNotNull(frameImg, $"[Built/{v.name}] missing 9-slice Frame child.");
+                Assert.AreEqual(Image.Type.Sliced, frameImg.type, $"[Built/{v.name}] Frame must use Image.Type.Sliced.");
+
+                Text builtLabel = built.transform.Find("Label")?.GetComponent<Text>();
+                Assert.IsNotNull(builtLabel);
+                Assert.IsNotNull(builtLabel.font);
+                Assert.AreNotSame(bannedLegacy, builtLabel.font, $"[Built/{v.name}] must not use LegacyRuntime.ttf.");
+                Assert.GreaterOrEqual(
+                    GothicUiChrome.ComputeContrastRatio(builtLabel.color, built.colors.normalColor),
+                    4.5f,
+                    $"[Built/{v.name}] Label contrast on Normal must be >= 4.5:1.");
+            }
+        }
+
+        [Test]
+        public void Wave1_GothicUiChrome_AudioSettingsPane_BindsAllControlsToAudioSettingsService()
+        {
+            AudioSettingsService.ResetDefaults(savePrefs: false);
+            try
+            {
+                AudioSettingsPanelHandle pane = GothicUiChrome.BuildAudioSettingsPane(_root.transform, "TestAudioSettingsPane");
+                Assert.IsNotNull(pane);
+                Assert.IsNotNull(pane.Root);
+                Assert.IsNotNull(pane.MasterSlider);
+                Assert.IsNotNull(pane.MusicSlider);
+                Assert.IsNotNull(pane.SfxSlider);
+                Assert.IsNotNull(pane.UiSlider);
+                Assert.IsNotNull(pane.AmbienceSlider);
+                Assert.IsNotNull(pane.MuteToggle);
+                Assert.IsNotNull(pane.MonoToggle);
+                Assert.IsNotNull(pane.CaptionsToggle);
+                Assert.IsNotNull(pane.ResetButton);
+
+                // Mutate every slider and verify live binding into AudioSettingsService.
+                pane.MasterSlider.value = 0.72f;
+                pane.MusicSlider.value = 0.45f;
+                pane.SfxSlider.value = 0.83f;
+                pane.UiSlider.value = 0.61f;
+                pane.AmbienceSlider.value = 0.34f;
+
+                Assert.AreEqual(0.72f, AudioSettingsService.MasterVolume, 0.001f);
+                Assert.AreEqual(0.45f, AudioSettingsService.MusicVolume, 0.001f);
+                Assert.AreEqual(0.83f, AudioSettingsService.SfxVolume, 0.001f);
+                Assert.AreEqual(0.61f, AudioSettingsService.UiVolume, 0.001f);
+                Assert.AreEqual(0.34f, AudioSettingsService.AmbienceVolume, 0.001f);
+
+                // Mutate all accessibility toggles.
+                pane.MuteToggle.isOn = true;
+                pane.MonoToggle.isOn = true;
+                pane.CaptionsToggle.isOn = true;
+
+                Assert.IsTrue(AudioSettingsService.IsMuted);
+                Assert.IsTrue(AudioSettingsService.MonoDownmix);
+                Assert.IsTrue(AudioSettingsService.CaptionsEnabled);
+
+                // Click Reset Defaults button -> service + UI controls must restore cleanly.
+                pane.ResetButton.onClick.Invoke();
+
+                Assert.AreEqual(1f, AudioSettingsService.MasterVolume, 0.001f);
+                Assert.AreEqual(1f, AudioSettingsService.MusicVolume, 0.001f);
+                Assert.AreEqual(1f, AudioSettingsService.SfxVolume, 0.001f);
+                Assert.AreEqual(1f, AudioSettingsService.UiVolume, 0.001f);
+                Assert.AreEqual(1f, AudioSettingsService.AmbienceVolume, 0.001f);
+                Assert.IsFalse(AudioSettingsService.IsMuted);
+                Assert.IsFalse(AudioSettingsService.MonoDownmix);
+                Assert.IsFalse(AudioSettingsService.CaptionsEnabled);
+
+                Assert.AreEqual(1f, pane.MasterSlider.value, 0.001f);
+                Assert.IsFalse(pane.MuteToggle.isOn);
+                Assert.IsFalse(pane.MonoToggle.isOn);
+                Assert.IsFalse(pane.CaptionsToggle.isOn);
+            }
+            finally
+            {
+                AudioSettingsService.ResetDefaults(savePrefs: true);
+            }
+        }
+
+        [Test]
+        public void Wave1_InputPromptGlyphProvider_SwapsKbmAndGamepad_AndGuardsUiCancelFrame()
+        {
+            InputPromptGlyphProvider.ResetForDomainReload();
+            int deviceChangeCalls = 0;
+            bool lastReportedGamepad = false;
+            Action<bool> handler = isGamepad =>
+            {
+                deviceChangeCalls++;
+                lastReportedGamepad = isGamepad;
+            };
+
+            try
+            {
+                InputPromptGlyphProvider.DeviceChanged += handler;
+
+                // Default KBM state.
+                Assert.IsFalse(InputPromptGlyphProvider.IsGamepadActive);
+                Assert.AreEqual("E", InputPromptGlyphProvider.GetKeyLabel(PromptAction.Interact));
+                Assert.AreEqual("[E]", InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Interact));
+                Assert.AreEqual("F", InputPromptGlyphProvider.GetKeyLabel(PromptAction.Flask));
+                Assert.AreEqual("Tab", InputPromptGlyphProvider.GetKeyLabel(PromptAction.Map));
+                Assert.AreEqual("Esc", InputPromptGlyphProvider.GetKeyLabel(PromptAction.Cancel));
+
+                // Switch to Gamepad -> fires DeviceChanged once and swaps all prompts.
+                InputPromptGlyphProvider.SetGamepadActiveForTests(true);
+                Assert.IsTrue(InputPromptGlyphProvider.IsGamepadActive);
+                Assert.AreEqual(1, deviceChangeCalls);
+                Assert.IsTrue(lastReportedGamepad);
+                Assert.AreEqual("Y", InputPromptGlyphProvider.GetKeyLabel(PromptAction.Interact));
+                Assert.AreEqual("[Y]", InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Interact));
+                Assert.AreEqual("LB", InputPromptGlyphProvider.GetKeyLabel(PromptAction.Flask));
+                Assert.AreEqual("View", InputPromptGlyphProvider.GetKeyLabel(PromptAction.Map));
+                Assert.AreEqual("A", InputPromptGlyphProvider.GetKeyLabel(PromptAction.Confirm));
+                Assert.AreEqual("B", InputPromptGlyphProvider.GetKeyLabel(PromptAction.Cancel));
+
+                // Negative control: redundant same-device set must NOT re-fire DeviceChanged.
+                InputPromptGlyphProvider.SetGamepadActiveForTests(true);
+                Assert.AreEqual(1, deviceChangeCalls, "Setting identical device family must not double-fire DeviceChanged.");
+
+                // Switch back to KBM.
+                InputPromptGlyphProvider.SetGamepadActiveForTests(false);
+                Assert.IsFalse(InputPromptGlyphProvider.IsGamepadActive);
+                Assert.AreEqual(2, deviceChangeCalls);
+                Assert.IsFalse(lastReportedGamepad);
+                Assert.AreEqual("[E]", InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Interact));
+
+                // UI Cancel per-frame consumption guard (Negative control before -> Positive after).
+                Assert.IsFalse(InputPromptGlyphProvider.WasUiCancelConsumedThisFrame());
+                InputPromptGlyphProvider.ConsumeUiCancelFrame();
+                Assert.IsTrue(InputPromptGlyphProvider.WasUiCancelConsumedThisFrame());
+                Assert.AreEqual(Time.frameCount, InputPromptGlyphProvider.LastUiCancelFrame);
+            }
+            finally
+            {
+                InputPromptGlyphProvider.DeviceChanged -= handler;
+                InputPromptGlyphProvider.ResetForDomainReload();
+            }
+        }
+
+        [Test]
+        public void Wave1_MenuFocusGuard_RestoresNullSelection_WithoutDroppingFocus()
+        {
+            EventSystem previousEventSystem = EventSystem.current;
+            EventSystem eventSystem = null;
+            try
+            {
+                var esGo = new GameObject("FocusGuardTestEventSystem");
+                esGo.transform.SetParent(_root.transform, false);
+                eventSystem = esGo.AddComponent<EventSystem>();
+                InvokePrivateMethod(eventSystem, "OnEnable");
+                EventSystem.current = eventSystem;
+
+                var panelGo = new GameObject("FocusGuardMenuPanel", typeof(RectTransform));
+                panelGo.transform.SetParent(_root.transform, false);
+
+                Button btnA = GothicUiChrome.CreateGothicButton(panelGo.transform, "BtnA", "A", new Vector2(200f, 48f), null);
+                Button btnB = GothicUiChrome.CreateGothicButton(panelGo.transform, "BtnB", "B", new Vector2(200f, 48f), null);
+
+                MenuFocusGuard guard = MenuFocusGuard.Attach(panelGo, btnA);
+                Assert.IsNotNull(guard);
+                Assert.AreSame(btnA, guard.DefaultSelection);
+                Assert.AreSame(btnA.gameObject, eventSystem.currentSelectedGameObject,
+                    "Attaching MenuFocusGuard must immediately select the default button.");
+
+                // Move focus to BtnB and tick LateUpdate so MenuFocusGuard tracks BtnB as last valid selectable.
+                eventSystem.SetSelectedGameObject(btnB.gameObject);
+                InvokePrivateMethod(guard, "LateUpdate");
+                Assert.AreSame(btnB, guard.LastValidSelectable);
+
+                // Drop selection to null (e.g. background click) -> must restore BtnB without losing focus.
+                eventSystem.SetSelectedGameObject(null);
+                InvokePrivateMethod(guard, "LateUpdate");
+                Assert.AreSame(btnB.gameObject, eventSystem.currentSelectedGameObject,
+                    "MenuFocusGuard must restore last valid selectable when selection drops to null.");
+
+                // Negative control: disable BtnB and drop selection -> must fall back cleanly to DefaultSelection (BtnA).
+                btnB.interactable = false;
+                eventSystem.SetSelectedGameObject(null);
+                InvokePrivateMethod(guard, "LateUpdate");
+                Assert.AreSame(btnA.gameObject, eventSystem.currentSelectedGameObject,
+                    "MenuFocusGuard must fall back to DefaultSelection when last selectable becomes non-interactable.");
+            }
+            finally
+            {
+                if (eventSystem != null)
+                    InvokePrivateMethod(eventSystem, "OnDisable");
+                if (previousEventSystem != null)
+                    EventSystem.current = previousEventSystem;
+            }
+        }
+
+        [Test]
+        public void Wave1_DamagePopup_SpawnsOutlinedCritAndPlayerDamageWithoutErrors()
+        {
+            DamagePopup.ClearPoolForTests();
+            try
+            {
+                DamagePopup.Spawn(new Vector3(0f, 1f, 0f), 42, 1, critical: false);
+                DamagePopup.Spawn(new Vector3(0f, 1.5f, 0f), 99, -1, critical: true);
+
+                // Also exercise player-damage popup entrypoint if available (e.g. after W1-T02 merges).
+                bool spawnedPlayerDamage = false;
+                MethodInfo playerDmg3 = typeof(DamagePopup).GetMethod(
+                    "SpawnPlayerDamage",
+                    BindingFlags.Public | BindingFlags.Static,
+                    binder: null,
+                    types: new[] { typeof(Vector3), typeof(int), typeof(int) },
+                    modifiers: null);
+                MethodInfo playerDmg2 = playerDmg3 == null
+                    ? typeof(DamagePopup).GetMethod(
+                        "SpawnPlayerDamage",
+                        BindingFlags.Public | BindingFlags.Static,
+                        binder: null,
+                        types: new[] { typeof(Vector3), typeof(int) },
+                        modifiers: null)
+                    : null;
+                MethodInfo spawn5 = (playerDmg3 == null && playerDmg2 == null)
+                    ? typeof(DamagePopup).GetMethod(
+                        "Spawn",
+                        BindingFlags.Public | BindingFlags.Static,
+                        binder: null,
+                        types: new[] { typeof(Vector3), typeof(int), typeof(int), typeof(bool), typeof(bool) },
+                        modifiers: null)
+                    : null;
+
+                if (playerDmg3 != null)
+                {
+                    playerDmg3.Invoke(null, new object[] { new Vector3(0f, 2f, 0f), 18, 1 });
+                    spawnedPlayerDamage = true;
+                }
+                else if (playerDmg2 != null)
+                {
+                    playerDmg2.Invoke(null, new object[] { new Vector3(0f, 2f, 0f), 18 });
+                    spawnedPlayerDamage = true;
+                }
+                else if (spawn5 != null)
+                {
+                    spawn5.Invoke(null, new object[] { new Vector3(0f, 2f, 0f), 18, 1, false, true });
+                    spawnedPlayerDamage = true;
+                }
+
+                DamagePopup[] activePopups = Object.FindObjectsByType<DamagePopup>(FindObjectsInactive.Exclude);
+                int expectedMinCount = spawnedPlayerDamage ? 3 : 2;
+                Assert.GreaterOrEqual(activePopups.Length, expectedMinCount,
+                    "Expected normal, critical (and player-damage when present) DamagePopup instances to spawn cleanly.");
+
+                Font bannedLegacy = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                bool sawNormal = false;
+                bool sawCrit = false;
+
+                for (int i = 0; i < activePopups.Length; i++)
+                {
+                    DamagePopup popup = activePopups[i];
+                    Assert.IsNotNull(popup);
+                    TextMesh primary = popup.GetComponent<TextMesh>();
+                    Assert.IsNotNull(primary, "DamagePopup must carry a primary TextMesh.");
+                    Assert.IsFalse(string.IsNullOrEmpty(primary.text));
+                    Assert.IsNotNull(primary.font, "DamagePopup must load a valid non-null font.");
+                    Assert.AreNotSame(bannedLegacy, primary.font, "DamagePopup must not use banned LegacyRuntime.ttf.");
+
+                    if (primary.text.Contains("42"))
+                        sawNormal = true;
+                    if (primary.text.Contains("99!"))
+                        sawCrit = true;
+
+                    // If outline/shadow child TextMeshes exist, ensure they mirror primary text and font cleanly.
+                    TextMesh[] meshes = popup.GetComponentsInChildren<TextMesh>(true);
+                    for (int m = 0; m < meshes.Length; m++)
+                    {
+                        if (meshes[m] == primary)
+                            continue;
+                        Assert.AreEqual(primary.text, meshes[m].text, "Outline/shadow TextMesh must mirror primary popup text.");
+                        Assert.AreNotSame(bannedLegacy, meshes[m].font);
+                    }
+                }
+
+                Assert.IsTrue(sawNormal, "Normal damage popup ('42') was not found.");
+                Assert.IsTrue(sawCrit, "Critical damage popup ('99!') was not found.");
+            }
+            finally
+            {
+                DamagePopup[] leftovers = Object.FindObjectsByType<DamagePopup>(FindObjectsInactive.Include);
+                for (int i = 0; i < leftovers.Length; i++)
+                {
+                    if (leftovers[i] != null)
+                        Object.DestroyImmediate(leftovers[i].gameObject);
+                }
+                DamagePopup.ClearPoolForTests();
             }
         }
 

@@ -15,6 +15,7 @@ MonoBehaviour:
   _scalingStat: 1
   _impactVariantDamageScale: 0.8
   _impactVariantKnockbackScale: 1.5
+  _critDamageMultiplier: 1.6
   _combo:
   - AnimState: AttackA
     ClipName: Player_AttackA

@@ -1,0 +1,59 @@
+{
+  "armor_constant": 100,
+  "min_ttk_sec": 0.0,
+  "max_ttk_sec": 6.0,
+  "attackers": [
+    {
+      "id": "start_sword_standard_t1",
+      "base_damage": 33.33,
+      "attack_rate": 2.15,
+      "additive_bonus": 0.0,
+      "mult_bonus": 1.0,
+      "crit_chance": 0.15,
+      "crit_mult": 1.6
+    },
+    {
+      "id": "start_sword_impact_t1",
+      "base_damage": 26.67,
+      "attack_rate": 2.15,
+      "additive_bonus": 0.0,
+      "mult_bonus": 1.0,
+      "crit_chance": 0.15,
+      "crit_mult": 1.6
+    },
+    {
+      "id": "start_bow_standard_t1",
+      "base_damage": 45.0,
+      "attack_rate": 2.1,
+      "additive_bonus": 0.0,
+      "mult_bonus": 1.0,
+      "crit_chance": 0.15,
+      "crit_mult": 1.6
+    },
+    {
+      "id": "start_bow_shortstring_t1",
+      "base_damage": 32.4,
+      "attack_rate": 2.75,
+      "additive_bonus": 0.0,
+      "mult_bonus": 1.0,
+      "crit_chance": 0.15,
+      "crit_mult": 1.6
+    },
+    {
+      "id": "start_sword_standard_t4_scrolls",
+      "base_damage": 33.33,
+      "attack_rate": 2.15,
+      "additive_bonus": 0.0,
+      "mult_bonus": 1.5209,
+      "crit_chance": 0.15,
+      "crit_mult": 1.6
+    }
+  ],
+  "defenders": [
+    { "id": "enemy_rat", "hp": 20, "armor": 0, "flat_dr": 0 },
+    { "id": "enemy_archer", "hp": 60, "armor": 0, "flat_dr": 0 },
+    { "id": "enemy_shield", "hp": 100, "armor": 15, "flat_dr": 0 },
+    { "id": "enemy_grenadier", "hp": 100, "armor": 0, "flat_dr": 0 },
+    { "id": "enemy_zombie", "hp": 120, "armor": 0, "flat_dr": 0 }
+  ]
+}

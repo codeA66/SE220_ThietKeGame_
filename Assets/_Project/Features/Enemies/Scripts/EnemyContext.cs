@@ -15,6 +15,11 @@ namespace DeadCells.Enemies
         private const float LedgeProbeDepth = 0.6f;
         private const float PlayerChestHeight = 0.8f;
 
+        public const float StunDecayWindowSeconds = 3.5f;
+        public const int HeavyMobHealthThreshold = 80;
+        public const float PoiseHyperArmorSeconds = 1.2f;
+        public const float PoiseBreakKnockbackThreshold = 9.0f;
+
         private readonly Rigidbody2D _body;
         private readonly BoxCollider2D _collider;
         private readonly LayerMask _groundMask;
@@ -25,6 +30,9 @@ namespace DeadCells.Enemies
         private readonly HitQuery _hits;
         private readonly float[] _skillReadyTime;
         private float _turnTimer;
+        private int _recentStunCount;
+        private float _lastStunTime = float.NegativeInfinity;
+        private float _poiseHyperArmorUntil = float.NegativeInfinity;
 
         public EnemyContext(Rigidbody2D body, BoxCollider2D collider, EnemyAnimator animator, Health health,
             EnemyData data, LayerMask groundMask, LayerMask attackTargets)
@@ -63,6 +71,8 @@ namespace DeadCells.Enemies
         public int CurrentSkill { get; set; }
         public float NextBackstepTime { get; set; }
         public float NextTeleportTime { get; set; }
+        public float LastStunScale { get; set; } = 1f;
+        public bool HasPoiseHyperArmor => Time.time < _poiseHyperArmorUntil;
 
         public Vector2 Position => _body.position;
         public Vector2 Velocity => _body.linearVelocity;
@@ -82,6 +92,76 @@ namespace DeadCells.Enemies
         public bool IsSkillReady(int index) => Time.time >= _skillReadyTime[index];
 
         public void StartSkillCooldown(int index) => _skillReadyTime[index] = Time.time + Data.Skills[index].Cooldown;
+
+        public void StartPartialSkillCooldown(int index, float fraction, float minSeconds = 0.35f)
+        {
+            if (index < 0 || index >= _skillReadyTime.Length)
+                return;
+            float partial = Mathf.Max(minSeconds, Data.Skills[index].Cooldown * Mathf.Clamp01(fraction));
+            _skillReadyTime[index] = Mathf.Max(_skillReadyTime[index], Time.time + partial);
+        }
+
+        public bool HasSolidWallBetween(Vector2 from, Vector2 to) =>
+            Physics2D.Linecast(from, to, _solidWallFilter, _probeHits) > 0;
+
+        /// <summary>
+        /// Evaluates heavy-mob diminishing stun resistance and poise hyper-armor.
+        /// Fragile mobs (&lt; 80 HP) always stagger; crits, explicit stuns, and heavy-knockback hits
+        /// (&gt;= 9.0 u/s, e.g. Impact variant Hit 2/3) always shatter poise and clear hyper-armor.
+        /// </summary>
+        public bool TryConsumeHitStun(in DamageInfo info, out float stunScale) =>
+            TryConsumeHitStun(info, Time.time, out stunScale);
+
+        public bool TryConsumeHitStun(in DamageInfo info, float now, out float stunScale)
+        {
+            if (Data == null || Data.MaxHealth < HeavyMobHealthThreshold)
+            {
+                stunScale = 1f;
+                LastStunScale = 1f;
+                return true;
+            }
+
+            if (info.IsCritical || info.Stun > 0f || info.Knockback >= PoiseBreakKnockbackThreshold)
+            {
+                _poiseHyperArmorUntil = float.NegativeInfinity;
+                _recentStunCount = 0;
+                _lastStunTime = now;
+                stunScale = 1f;
+                LastStunScale = 1f;
+                return true;
+            }
+
+            if (now < _poiseHyperArmorUntil)
+            {
+                stunScale = 0f;
+                LastStunScale = 0f;
+                return false;
+            }
+
+            if (now - _lastStunTime > StunDecayWindowSeconds)
+                _recentStunCount = 0;
+
+            _recentStunCount++;
+            _lastStunTime = now;
+
+            if (_recentStunCount == 1)
+                stunScale = 1.0f;
+            else if (_recentStunCount == 2)
+                stunScale = 0.65f;
+            else if (_recentStunCount == 3)
+                stunScale = 0.35f;
+            else
+            {
+                _recentStunCount = 0;
+                _poiseHyperArmorUntil = now + PoiseHyperArmorSeconds;
+                stunScale = 0f;
+                LastStunScale = 0f;
+                return false;
+            }
+
+            LastStunScale = stunScale;
+            return true;
+        }
 
         /// <summary>First skill whose range contains the player's distance and whose cooldown is over, or -1.</summary>
         public int PickSkill(float distance) => PickSkill(distance, Player == null ? 0f : VerticalDistanceToPlayer);

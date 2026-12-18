@@ -2,6 +2,7 @@ using System.Collections;
 using DeadCells.Combat;
 using DeadCells.Player;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
@@ -44,6 +45,13 @@ namespace DeadCells.HUD
         private bool _stripWasVisible;
         private float _toastUntil;
 
+        /// <summary>
+        /// Active Carry pose renderer during scroll pickup reveal, or null when idle.
+        /// Used alongside <see cref="PlayerFlameHead.SetExternalPoseOverride"/> so the Beheaded
+        /// flame-head stays attached and mirrors <c>_pose.flipX</c> across <c>Carry_00..11</c>.
+        /// </summary>
+        public SpriteRenderer ActivePoseRenderer => (_pose != null && _pose.enabled) ? _pose : null;
+
         public IEnumerator Play(PowerScrollPickup pickup)
         {
             _pickup = pickup;
@@ -73,6 +81,7 @@ namespace DeadCells.HUD
                     _audio.PlayOneShot(_glass, 0.82f);
                     _playerSprite.enabled = false;
                     _pose.enabled = true;
+                    PlayerFlameHead.SetExternalPoseOverride(_pose);
                     _scroll.enabled = true;
                 }
                 if (elapsed >= BurstAt && !burst)
@@ -81,7 +90,21 @@ namespace DeadCells.HUD
                     _audio.PlayOneShot(_power, 0.78f);
                 }
                 if (broken)
+                {
                     RenderReveal(elapsed, origin);
+                    if (TryConsumeSkipInput(out bool usedCancel))
+                    {
+                        if (usedCancel)
+                            InputPromptGlyphProvider.ConsumeUiCancelFrame();
+                        if (!burst && _audio != null && _power != null)
+                        {
+                            burst = true;
+                            _audio.PlayOneShot(_power, 0.78f);
+                        }
+                        RenderReveal(RevealDuration, origin);
+                        break;
+                    }
+                }
                 yield return null;
             }
 
@@ -113,6 +136,7 @@ namespace DeadCells.HUD
             }
 
             SetBars(0f);
+            PlayerFlameHead.ClearExternalPoseOverride(_pose);
             Hide(_pose);
             Hide(_scroll);
             Hide(_halo);
@@ -130,8 +154,14 @@ namespace DeadCells.HUD
             ReleaseBlurredFrame();
         }
 
+        private void OnDisable()
+        {
+            PlayerFlameHead.ClearExternalPoseOverride(_pose);
+        }
+
         private void OnDestroy()
         {
+            PlayerFlameHead.ClearExternalPoseOverride(_pose);
             if (_blur != null)
                 _blur.texture = null;
             ReleaseBlurredFrame();
@@ -201,16 +231,68 @@ namespace DeadCells.HUD
 
         public void Confirm(CombatStat stat)
         {
-            _toastText.text = $"{stat} đã tăng!";
-            _toastText.color = stat switch
+            if (_toastText != null)
             {
-                CombatStat.Brutality => new Color(1f, 0.53f, 0.55f),
-                CombatStat.Tactics => new Color(0.8f, 0.64f, 1f),
-                _ => new Color(0.52f, 0.93f, 0.64f)
-            };
-            _toastIcon.sprite = _statIcons[(int)stat - 1];
+                Font displayFont = GothicUiChrome.ResolveDisplayFont();
+                if (displayFont != null)
+                    _toastText.font = displayFont;
+                _toastText.text = stat switch
+                {
+                    CombatStat.Brutality => "Tàn Bạo đã tăng!",
+                    CombatStat.Tactics => "Chiến Thuật đã tăng!",
+                    CombatStat.Survival => "Sinh Tồn đã tăng!",
+                    _ => $"{stat} đã tăng!"
+                };
+                _toastText.color = stat switch
+                {
+                    CombatStat.Brutality => GothicUiChrome.Brutality,
+                    CombatStat.Tactics => GothicUiChrome.Tactics,
+                    _ => GothicUiChrome.Survival
+                };
+            }
+            if (_toastIcon != null && _statIcons != null)
+            {
+                int iconIndex = (int)stat - 1;
+                if (iconIndex >= 0 && iconIndex < _statIcons.Length)
+                    _toastIcon.sprite = _statIcons[iconIndex];
+            }
             _toastUntil = Time.unscaledTime + 1.25f;
-            _toast.alpha = 1f;
+            if (_toast != null)
+                _toast.alpha = 1f;
+        }
+
+        private static bool TryConsumeSkipInput(out bool usedCancel)
+        {
+            usedCancel = false;
+            Keyboard kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.escapeKey.wasPressedThisFrame)
+                {
+                    usedCancel = true;
+                    return true;
+                }
+                if (kb.spaceKey.wasPressedThisFrame ||
+                    kb.enterKey.wasPressedThisFrame ||
+                    kb.numpadEnterKey.wasPressedThisFrame)
+                {
+                    return true;
+                }
+            }
+
+            Gamepad gp = Gamepad.current;
+            if (gp != null)
+            {
+                if (gp.buttonEast.wasPressedThisFrame)
+                {
+                    usedCancel = true;
+                    return true;
+                }
+                if (gp.buttonSouth.wasPressedThisFrame)
+                    return true;
+            }
+
+            return false;
         }
 
         private void Update() =>

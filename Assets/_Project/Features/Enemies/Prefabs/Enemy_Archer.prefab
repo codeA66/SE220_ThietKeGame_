@@ -130,6 +130,7 @@ GameObject:
   - component: {fileID: 2391538276011897837}
   - component: {fileID: 9139701541045420953}
   - component: {fileID: 4148845280610962185}
+  - component: {fileID: 1099595438290669897}
   m_Layer: 8
   m_Name: Enemy_Archer
   m_TagString: Untagged
@@ -253,6 +254,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Combat::DeadCells.Combat.Hurtbox
   _health: {fileID: 7203404190930181048}
+  _renderer: {fileID: 0}
 --- !u!114 &9139701541045420953
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -288,6 +290,27 @@ MonoBehaviour:
   _attackTargets:
     serializedVersion: 2
     m_Bits: 128
+  _showHealthBar: 1
   _player: {fileID: 0}
   _projectiles: {fileID: 0}
   _vfx: {fileID: 0}
+--- !u!114 &1099595438290669897
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8541183756860198003}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 17abe575c370d7e4e9b12cdc5704b700, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: VFX::DeadCells.VFX.GroundedContactShadow2D
+  _target: {fileID: 6030280222842141872}
+  _groundMask:
+    serializedVersion: 2
+    m_Bits: 576
+  _groundedScale: {x: 0.62, y: 0.13}
+  _groundedAlpha: 0.68
+  _maxHeightUnits: 5.5
+  _shadowTint: {r: 0.03, g: 0.04, b: 0.08, a: 1}

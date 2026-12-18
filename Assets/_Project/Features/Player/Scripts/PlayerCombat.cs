@@ -1,5 +1,6 @@
 using System;
 using DeadCells.Combat;
+using DeadCells.Core;
 using UnityEngine;
 
 namespace DeadCells.Player
@@ -51,7 +52,7 @@ namespace DeadCells.Player
         /// (slash VFX + sword whoosh) is opt-out: <c>HitQuery._alreadyHit</c> already stops a target
         /// taking damage twice, but the event would fire a fresh effect on every active frame.
         /// </summary>
-        public int PerformStrike(in WeaponData.Strike strike, int facing, bool emitSwingEvent = true)
+        public int PerformStrike(in WeaponData.Strike strike, int facing, bool emitSwingEvent = true, float damageMultiplier = 1f)
         {
             var bounds = _collider.bounds;
             if (emitSwingEvent)
@@ -63,12 +64,20 @@ namespace DeadCells.Player
                 bounds.center.x + facing * (strike.RangeWidth * 0.5f + strike.RangeOffset.x),
                 bounds.min.y + height * 0.5f + strike.RangeOffset.y);
 
+            bool isCritical = strike.CanCrit;
             int damage = _stats.ScaleDamage(strike.Damage, MeleeWeapon.ScalingStat);
-            var info = new DamageInfo(damage, facing, strike.Knockback, strike.Stun, strike.CanCrit, _owner.gameObject);
+            if (damageMultiplier > 1f)
+                damage = Mathf.Max(1, Mathf.RoundToInt(damage * damageMultiplier));
+
+            var info = new DamageInfo(damage, facing, strike.Knockback, strike.Stun, isCritical, _owner.gameObject);
             _anyFatalInStrike = false;
             int hits = _query.Strike(center, size, info, _onTargetHit, lineOfSightOrigin: (Vector2)bounds.center);
             if (hits > 0)
+            {
                 ImpactDealt?.Invoke(hits, info.IsCritical, _anyFatalInStrike, facing);
+                if (isCritical)
+                    CombatFeedbackBus.EmitPlayerCrit(center, _anyFatalInStrike);
+            }
             return hits;
         }
 

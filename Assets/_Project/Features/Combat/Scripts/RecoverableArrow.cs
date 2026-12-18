@@ -50,6 +50,8 @@ namespace DeadCells.Combat
         public event Action<DamageInfo> HitDealt;
         /// <summary>Hit a wall or floor. Arguments: impact point, flight direction (-1 or 1), heavy shot.</summary>
         public event Action<Vector2, int, bool> WorldHit;
+        /// <summary>True when the most recent target hit was fatal.</summary>
+        public bool LastHitWasFatal { get; private set; }
 
         public void Initialize(Action<RecoverableArrow> release)
         {
@@ -71,11 +73,11 @@ namespace DeadCells.Combat
         }
 
         public void Launch(Vector2 origin, int direction, BowWeaponData data, int damage,
-            LayerMask targets, LayerMask ground, GameObject owner, bool heavy = false) =>
-            Launch(origin, Vector2.right * direction, data, damage, targets, ground, owner, heavy);
+            LayerMask targets, LayerMask ground, GameObject owner, bool heavy = false, bool isCritical = false) =>
+            Launch(origin, Vector2.right * direction, data, damage, targets, ground, owner, heavy, isCritical);
 
         public void Launch(Vector2 origin, Vector2 direction, BowWeaponData data, int damage,
-            LayerMask targets, LayerMask ground, GameObject owner, bool heavy = false)
+            LayerMask targets, LayerMask ground, GameObject owner, bool heavy = false, bool isCritical = false)
         {
             Vector2 dir = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.right;
             int hitDirection = dir.x >= 0f ? 1 : -1;
@@ -94,14 +96,15 @@ namespace DeadCells.Combat
             _targetFilter = new ContactFilter2D { useTriggers = true };
             _targetFilter.SetLayerMask(targets);
 
-            _damage = new DamageInfo(damage, hitDirection, 0f, 0f, false, owner, isProjectile: true);
+            _damage = new DamageInfo(damage, hitDirection, 0f, 0f, isCritical, owner, isProjectile: true);
             _velocity = dir * data.ProjectileSpeed;
             _remainingLifetime = data.FlightLifetime;
             _embeddedLifetime = data.EmbeddedLifetime;
             _phase = Phase.Flying;
             _isHeavy = heavy;
+            LastHitWasFatal = false;
             _trail.Clear();
-            if (heavy)
+            if (heavy || isCritical)
                 _trail.SetStyle(HeavyTrailHead, HeavyTrailTail, 3.5f * Px);
             else
                 _trail.SetStyle(TrailHead, TrailTail, 2f * Px);
@@ -197,6 +200,7 @@ namespace DeadCells.Combat
                 if (_trail != null)
                     _trail.Emitting = false;
                 bool damaged = nearestHealth.TakeDamage(_damage);
+                LastHitWasFatal = damaged && !nearestHealth.IsAlive;
                 if (!damaged || !nearestHealth.IsAlive)
                 {
                     if (damaged)

@@ -121,6 +121,8 @@ namespace DeadCells.Player
             _context = new PlayerContext(_body, collider, _sprite, _groundMask, _rollPassThroughMask, _climbableMask, _config, _input, _animator);
             RunStats = new PlayerRunStats(_health);
             Flasks = new PlayerFlaskInventory(_health);
+            RunStats.Changed += SyncRunStatsToCombatSystems;
+            SyncRunStatsToCombatSystems();
             Flasks.DrinkCompleted += OnFlaskDrinkCompleted;
             _context.Combat = new PlayerCombat(transform, collider, _weapon, _attackTargets, RunStats, _context.SolidWallMask);
             if (_bow == null)
@@ -132,6 +134,10 @@ namespace DeadCells.Player
             _spawnPoint = _body.position;
 
             _context.Combat.TargetHit += OnMeleeTargetHit;
+            _context.Combat.TargetHit += OnPlayerCombatTargetHit;
+            _context.Bow.HitDealt += OnPlayerBowHitDealt;
+            _context.PerfectDodged += OnPerfectDodged;
+            _health.RallyEnabled = true;
             _health.DamageFilter = FilterDamage;
             _health.Damaged += OnDamaged;
             _health.Died += OnDied;
@@ -145,13 +151,24 @@ namespace DeadCells.Player
         private void OnDestroy()
         {
             RestorePlayerControlAndPhysics();
+            if (RunStats != null)
+                RunStats.Changed -= SyncRunStatsToCombatSystems;
             if (Flasks != null)
             {
                 Flasks.CancelDrink();
                 Flasks.DrinkCompleted -= OnFlaskDrinkCompleted;
             }
-            if (_context?.Combat != null)
-                _context.Combat.TargetHit -= OnMeleeTargetHit;
+            if (_context != null)
+            {
+                _context.PerfectDodged -= OnPerfectDodged;
+                if (_context.Combat != null)
+                {
+                    _context.Combat.TargetHit -= OnMeleeTargetHit;
+                    _context.Combat.TargetHit -= OnPlayerCombatTargetHit;
+                }
+                if (_context.Bow != null)
+                    _context.Bow.HitDealt -= OnPlayerBowHitDealt;
+            }
             if (_health == null)
                 return;
             _health.DamageFilter = null;
@@ -164,6 +181,35 @@ namespace DeadCells.Player
             if (victim != null)
                 _bow.ExtractArrowsFrom(victim);
         }
+
+        private void SyncRunStatsToCombatSystems()
+        {
+            if (RunStats == null)
+                return;
+
+            if (_health != null)
+            {
+                _health.SetDamageReduction(RunStats.SurvivalDamageReduction);
+                _health.SetRallyHealMultiplier(RunStats.SurvivalRecoveryMultiplier);
+            }
+
+            Flasks?.SetHealMultiplier(RunStats.SurvivalRecoveryMultiplier);
+        }
+
+        private void OnPlayerCombatTargetHit(Health victim, DamageInfo info) => TryRecoverRallyFromHit(info);
+
+        private void OnPlayerBowHitDealt(DamageInfo info) => TryRecoverRallyFromHit(info);
+
+        private void TryRecoverRallyFromHit(in DamageInfo info)
+        {
+            if (_health == null)
+                return;
+            int healed = _health.RecoverRallyFromHit(info.Amount, info.IsCritical);
+            if (healed > 0)
+                CombatFeedbackBus.EmitPlayerRallyHealed(transform.position + Vector3.up, healed);
+        }
+
+        private void OnPerfectDodged() => _health?.ExtendRallyGrace();
 
         private void Start()
         {

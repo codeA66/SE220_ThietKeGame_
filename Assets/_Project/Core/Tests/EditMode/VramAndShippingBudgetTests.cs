@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 using DeadCells.Tools.Editor;
 using NUnit.Framework;
@@ -224,6 +226,525 @@ namespace DeadCells.Core.Tests
 
                 Assert.IsTrue(boundNormal, $"Prone corpse sprite '{diffusePath}' must bind '{normalPath}' as _NormalMap.");
             }
+        }
+
+        // Hard BossDeath/DeathArena scope exclusion (276 entries): BossDeath & DeathArena assets are strictly
+        // frozen out of Wave 2 remediation; ALL non-BossDeath Standalone BC7 textures must be 0 offenders (mult-4).
+        private static readonly HashSet<string> LegacyNonMult4Bc7Allowlist = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Assets/_Project/Art/Characters/Bosses/Death/ChainAndWall/RottingHand.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/ChainAndWall/WallCorps3.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_Preshot/FXAtkfauchagePreshot_gradient_0000.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_Preshot/FXAtkfauchagePreshot_gradient_0001.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_Preshot/FXAtkfauchagePreshot_gradient_0002.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_0000.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_0001.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_0002.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_0003.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_0004.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_0005.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_0006.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0000.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0001.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0002.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0003.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0004.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0005.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0006.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0007.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0008.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0009.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0010.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0011.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0012.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0013.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0014.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_loop_0015.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_start_0000.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/FxAdele/fxAtkfauchage_PreshotBubble/FXAtkfauchagePreshot_start_0001.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_awaken/spr_bossdeath_p2_awaken_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_awaken/spr_bossdeath_p2_awaken_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_awaken/spr_bossdeath_p2_awaken_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_awaken/spr_bossdeath_p2_awaken_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_awaken/spr_bossdeath_p2_awaken_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_awaken/spr_bossdeath_p2_awaken_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_awaken/spr_bossdeath_p2_awaken_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_awaken/spr_bossdeath_p2_awaken_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_awaken/spr_bossdeath_p2_awaken_08.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_awaken/spr_bossdeath_p2_awaken_09.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_awaken/spr_bossdeath_p2_awaken_10.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_awaken/spr_bossdeath_p2_awaken_11.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_charge/spr_bossdeath_p2_blinkreap_charge_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_charge/spr_bossdeath_p2_blinkreap_charge_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_load/spr_bossdeath_p2_blinkreap_load_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_load/spr_bossdeath_p2_blinkreap_load_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_load/spr_bossdeath_p2_blinkreap_load_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_load/spr_bossdeath_p2_blinkreap_load_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_load/spr_bossdeath_p2_blinkreap_load_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_load/spr_bossdeath_p2_blinkreap_load_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_reap/spr_bossdeath_p2_blinkreap_end_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_reap/spr_bossdeath_p2_blinkreap_end_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_reap/spr_bossdeath_p2_blinkreap_end_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_reap/spr_bossdeath_p2_blinkreap_end_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_reap/spr_bossdeath_p2_blinkreap_end_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_reap/spr_bossdeath_p2_blinkreap_end_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_reap/spr_bossdeath_p2_blinkreap_end_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_reap/spr_bossdeath_p2_blinkreap_end_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_reap/spr_bossdeath_p2_blinkreap_end_08.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_reap/spr_bossdeath_p2_blinkreap_end_09.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_blink_reap/spr_bossdeath_p2_blinkreap_end_10.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_charge/spr_bossdeath_p2_crossrend_charge_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_charge/spr_bossdeath_p2_crossrend_charge_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_charge/spr_bossdeath_p2_crossrend_charge_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_load/spr_bossdeath_p2_crossrend_load_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_load/spr_bossdeath_p2_crossrend_load_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_load/spr_bossdeath_p2_crossrend_load_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_load/spr_bossdeath_p2_crossrend_load_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_load/spr_bossdeath_p2_crossrend_load_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_load/spr_bossdeath_p2_crossrend_load_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_load/spr_bossdeath_p2_crossrend_load_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_rend/spr_bossdeath_p2_crossrend_end_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_rend/spr_bossdeath_p2_crossrend_end_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_rend/spr_bossdeath_p2_crossrend_end_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_rend/spr_bossdeath_p2_crossrend_end_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_rend/spr_bossdeath_p2_crossrend_end_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_rend/spr_bossdeath_p2_crossrend_end_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_rend/spr_bossdeath_p2_crossrend_end_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_rend/spr_bossdeath_p2_crossrend_end_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_rend/spr_bossdeath_p2_crossrend_end_08.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_cross_rend/spr_bossdeath_p2_crossrend_end_09.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive/spr_bossdeath_p2_dive_end_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive/spr_bossdeath_p2_dive_end_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive/spr_bossdeath_p2_dive_end_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive/spr_bossdeath_p2_dive_end_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive/spr_bossdeath_p2_dive_end_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive/spr_bossdeath_p2_dive_end_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive/spr_bossdeath_p2_dive_end_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive/spr_bossdeath_p2_dive_end_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive/spr_bossdeath_p2_dive_end_08.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive/spr_bossdeath_p2_dive_end_09.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive/spr_bossdeath_p2_dive_end_10.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive/spr_bossdeath_p2_dive_end_11.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive_charge/spr_bossdeath_p2_dive_charge_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive_charge/spr_bossdeath_p2_dive_charge_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive_load/spr_bossdeath_p2_dive_load_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive_load/spr_bossdeath_p2_dive_load_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive_load/spr_bossdeath_p2_dive_load_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_dive_load/spr_bossdeath_p2_dive_load_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_08.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_09.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_10.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_11.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_12.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_13.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_14.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_idle/spr_bossdeath_p2_idle_15.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_charge/spr_bossdeath_p2_lance_charge_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_charge/spr_bossdeath_p2_lance_charge_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_charge/spr_bossdeath_p2_lance_charge_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_load/spr_bossdeath_p2_lance_load_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_load/spr_bossdeath_p2_lance_load_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_load/spr_bossdeath_p2_lance_load_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_load/spr_bossdeath_p2_lance_load_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_load/spr_bossdeath_p2_lance_load_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_load/spr_bossdeath_p2_lance_load_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_load/spr_bossdeath_p2_lance_load_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_strike/spr_bossdeath_p2_lance_strike_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_strike/spr_bossdeath_p2_lance_strike_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_strike/spr_bossdeath_p2_lance_strike_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_strike/spr_bossdeath_p2_lance_strike_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_strike/spr_bossdeath_p2_lance_strike_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_lance_strike/spr_bossdeath_p2_lance_strike_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_overdrive_scream/spr_bossdeath_p2_overdrive_scream_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_overdrive_scream/spr_bossdeath_p2_overdrive_scream_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_overdrive_scream/spr_bossdeath_p2_overdrive_scream_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_overdrive_scream/spr_bossdeath_p2_overdrive_scream_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_overdrive_scream/spr_bossdeath_p2_overdrive_scream_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_overdrive_scream/spr_bossdeath_p2_overdrive_scream_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_overdrive_scream/spr_bossdeath_p2_overdrive_scream_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_overdrive_scream/spr_bossdeath_p2_overdrive_scream_08.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_overdrive_scream/spr_bossdeath_p2_overdrive_scream_09.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire/spr_bossdeath_p2_spire_end_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire/spr_bossdeath_p2_spire_end_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire/spr_bossdeath_p2_spire_end_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire/spr_bossdeath_p2_spire_end_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire/spr_bossdeath_p2_spire_end_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire/spr_bossdeath_p2_spire_end_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire/spr_bossdeath_p2_spire_end_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire_charge/spr_bossdeath_p2_spire_charge_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire_charge/spr_bossdeath_p2_spire_charge_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire_load/spr_bossdeath_p2_spire_load_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire_load/spr_bossdeath_p2_spire_load_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire_load/spr_bossdeath_p2_spire_load_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire_load/spr_bossdeath_p2_spire_load_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire_load/spr_bossdeath_p2_spire_load_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire_load/spr_bossdeath_p2_spire_load_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_spire_load/spr_bossdeath_p2_spire_load_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_stun/spr_bossdeath_p2_stun_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_stun/spr_bossdeath_p2_stun_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_stun/spr_bossdeath_p2_stun_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_stun/spr_bossdeath_p2_stun_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_stun/spr_bossdeath_p2_stun_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_stun/spr_bossdeath_p2_stun_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_stun/spr_bossdeath_p2_stun_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_stun/spr_bossdeath_p2_stun_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_true_defeat/spr_bossdeath_p2_true_defeat_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_true_defeat/spr_bossdeath_p2_true_defeat_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_true_defeat/spr_bossdeath_p2_true_defeat_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_true_defeat/spr_bossdeath_p2_true_defeat_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_true_defeat/spr_bossdeath_p2_true_defeat_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_true_defeat/spr_bossdeath_p2_true_defeat_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_true_defeat/spr_bossdeath_p2_true_defeat_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_true_defeat/spr_bossdeath_p2_true_defeat_08.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_true_defeat/spr_bossdeath_p2_true_defeat_09.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_ult_conduct/spr_bossdeath_p2_ult_conduct_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_ult_conduct/spr_bossdeath_p2_ult_conduct_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_ult_conduct/spr_bossdeath_p2_ult_conduct_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_ult_conduct/spr_bossdeath_p2_ult_conduct_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_ult_overheat/spr_bossdeath_p2_ult_overheat_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_ult_overheat/spr_bossdeath_p2_ult_overheat_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walk/spr_bossdeath_p2_walk_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walk/spr_bossdeath_p2_walk_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walk/spr_bossdeath_p2_walk_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walk/spr_bossdeath_p2_walk_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walk/spr_bossdeath_p2_walk_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walk/spr_bossdeath_p2_walk_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walk/spr_bossdeath_p2_walk_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walk/spr_bossdeath_p2_walk_08.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walk/spr_bossdeath_p2_walk_09.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walkBack/spr_bossdeath_p2_walkBack_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walkBack/spr_bossdeath_p2_walkBack_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walkBack/spr_bossdeath_p2_walkBack_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walkBack/spr_bossdeath_p2_walkBack_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walkBack/spr_bossdeath_p2_walkBack_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walkBack/spr_bossdeath_p2_walkBack_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walkBack/spr_bossdeath_p2_walkBack_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walkBack/spr_bossdeath_p2_walkBack_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walkBack/spr_bossdeath_p2_walkBack_08.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Frames/p2_walkBack/spr_bossdeath_p2_walkBack_09.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/CrossSlash/vfx_p2_crossslash_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/CrossSlash/vfx_p2_crossslash_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/CrossSlash/vfx_p2_crossslash_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/CrossSlash/vfx_p2_crossslash_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/CrossSlash/vfx_p2_crossslash_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/CrossSlash/vfx_p2_crossslash_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/CrossSlash/vfx_p2_crossslash_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/CrossSlash/vfx_p2_crossslash_08.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/CrossSlash/vfx_p2_crossslash_09.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DissolveAsh/vfx_p2_dissolveash_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DissolveAsh/vfx_p2_dissolveash_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DissolveAsh/vfx_p2_dissolveash_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DissolveAsh/vfx_p2_dissolveash_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DissolveAsh/vfx_p2_dissolveash_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DissolveAsh/vfx_p2_dissolveash_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DissolveAsh/vfx_p2_dissolveash_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DissolveAsh/vfx_p2_dissolveash_08.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DissolveAsh/vfx_p2_dissolveash_09.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DiveSlam/vfx_p2_diveslam_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DiveSlam/vfx_p2_diveslam_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DiveSlam/vfx_p2_diveslam_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DiveSlam/vfx_p2_diveslam_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DiveSlam/vfx_p2_diveslam_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DiveSlam/vfx_p2_diveslam_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DiveSlam/vfx_p2_diveslam_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DiveSlam/vfx_p2_diveslam_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DiveSlam/vfx_p2_diveslam_08.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/DiveSlam/vfx_p2_diveslam_09.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/LightningSparks/vfx_p2_lightningsparks_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/LightningSparks/vfx_p2_lightningsparks_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/LightningSparks/vfx_p2_lightningsparks_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/LightningSparks/vfx_p2_lightningsparks_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/LightningSparks/vfx_p2_lightningsparks_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/LightningSparks/vfx_p2_lightningsparks_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/LightningSparks/vfx_p2_lightningsparks_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/LightningSparks/vfx_p2_lightningsparks_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/LightningSparks/vfx_p2_lightningsparks_08.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/LightningSparks/vfx_p2_lightningsparks_09.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/OverdriveWave/vfx_p2_overdrivewave_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/OverdriveWave/vfx_p2_overdrivewave_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/OverdriveWave/vfx_p2_overdrivewave_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/OverdriveWave/vfx_p2_overdrivewave_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/OverdriveWave/vfx_p2_overdrivewave_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/OverdriveWave/vfx_p2_overdrivewave_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/OverdriveWave/vfx_p2_overdrivewave_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/OverdriveWave/vfx_p2_overdrivewave_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Slashes/vfx_p2_slashes_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Slashes/vfx_p2_slashes_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Slashes/vfx_p2_slashes_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Slashes/vfx_p2_slashes_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Slashes/vfx_p2_slashes_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Slashes/vfx_p2_slashes_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Slashes/vfx_p2_slashes_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Slashes/vfx_p2_slashes_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Slashes/vfx_p2_slashes_08.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Slashes/vfx_p2_slashes_09.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Telegraphs/vfx_p2_ground_shockwave_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Telegraphs/vfx_p2_ground_shockwave_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Telegraphs/vfx_p2_ground_shockwave_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Telegraphs/vfx_p2_ground_shockwave_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Telegraphs/vfx_p2_plasma_crescent_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Telegraphs/vfx_p2_plasma_crescent_01.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Telegraphs/vfx_p2_plasma_crescent_02.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/Telegraphs/vfx_p2_plasma_crescent_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/TrueShatter/vfx_p2_trueshatter_00.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/TrueShatter/vfx_p2_trueshatter_03.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/TrueShatter/vfx_p2_trueshatter_04.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/TrueShatter/vfx_p2_trueshatter_05.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/TrueShatter/vfx_p2_trueshatter_06.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/TrueShatter/vfx_p2_trueshatter_07.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/TrueShatter/vfx_p2_trueshatter_08.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/TrueShatter/vfx_p2_trueshatter_09.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/TrueShatter/vfx_p2_trueshatter_10.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/Vfx/TrueShatter/vfx_p2_trueshatter_11.png",
+            "Assets/_Project/Art/Characters/Bosses/Death/Phase2/tex_deatharena_fogband_neutral.png",
+            "Assets/_Project/Art/Environment/DeathArena/Tiles/exitDoor-02.png",
+            "Assets/_Project/Art/Environment/DeathArena/Tiles/exitDoor-03.png",
+            "Assets/_Project/Art/Environment/DeathArena/Tiles/groundFoliage_0.png",
+        };
+
+        [Test]
+        public void BellwellIdentity_AndTelemetrySettings_AreLocked()
+        {
+            Assert.AreEqual(
+                "SE220 Studio",
+                PlayerSettings.companyName,
+                "PlayerSettings.companyName must be locked to 'SE220 Studio'.");
+            Assert.AreEqual(
+                "Bellwell",
+                PlayerSettings.productName,
+                "PlayerSettings.productName must be locked to 'Bellwell'.");
+            Assert.AreEqual(
+                "com.se220.bellwell",
+                PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Standalone),
+                "Standalone applicationIdentifier must be locked to 'com.se220.bellwell'.");
+
+            UnityEngine.Object[] projectSettingsAssets =
+                AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
+            Assert.IsNotNull(projectSettingsAssets, "Failed to load ProjectSettings/ProjectSettings.asset.");
+            Assert.GreaterOrEqual(
+                projectSettingsAssets.Length,
+                1,
+                "ProjectSettings/ProjectSettings.asset returned no serialized PlayerSettings object.");
+
+            using (var serializedSettings = new SerializedObject(projectSettingsAssets[0]))
+            {
+                SerializedProperty submitAnalyticsProp = serializedSettings.FindProperty("submitAnalytics");
+                Assert.IsNotNull(
+                    submitAnalyticsProp,
+                    "Missing 'submitAnalytics' SerializedProperty on ProjectSettings/ProjectSettings.asset.");
+
+                bool submitAnalyticsEnabled = submitAnalyticsProp.propertyType == SerializedPropertyType.Boolean
+                    ? submitAnalyticsProp.boolValue
+                    : submitAnalyticsProp.intValue != 0;
+                Assert.IsFalse(
+                    submitAnalyticsEnabled,
+                    "PlayerSettings submitAnalytics must be 0 (disabled) for shipping builds.");
+            }
+
+            string standaloneDefines = PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Standalone) ?? string.Empty;
+            string[] tokens = standaloneDefines.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                Assert.AreNotEqual(
+                    "SENTIS_ANALYTICS_ENABLED",
+                    tokens[i].Trim(),
+                    "Dead SENTIS_ANALYTICS_ENABLED define from pruned com.unity.ai.inference must not be present.");
+            }
+        }
+
+        [Test]
+        public void AllStandaloneBc7Textures_EnforceMult4AlignmentRatchet()
+        {
+            const string artRoot = "Assets/_Project/Art";
+            const int bc7FormatValue = (int)TextureImporterFormat.BC7;
+
+            var uniquePaths = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string filePath in Directory.EnumerateFiles(artRoot, "*.meta", SearchOption.AllDirectories))
+            {
+                string assetPath = filePath.Substring(0, filePath.Length - 5).Replace('\\', '/');
+                if (File.Exists(assetPath))
+                {
+                    uniquePaths.Add(assetPath);
+                }
+            }
+
+            int scannedBc7Count = 0;
+            var allOffenders = new List<string>();
+            var unexpectedOffenders = new List<string>();
+            var nonBossDeathOffenders = new List<string>();
+
+            foreach (string path in uniquePaths)
+            {
+                if (!TryReadStandaloneBc7Meta(path + ".meta", bc7FormatValue, out int maxTextureSize, out int npotScale))
+                {
+                    continue;
+                }
+
+                scannedBc7Count++;
+
+                int width = 0;
+                int height = 0;
+                bool readFromHeader =
+                    path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) &&
+                    TryReadPngDimensions(path, out width, out height);
+
+                bool needsImportedDimensions =
+                    !readFromHeader ||
+                    width <= 0 ||
+                    height <= 0 ||
+                    npotScale != 0 ||
+                    (maxTextureSize > 0 && Math.Max(width, height) > maxTextureSize);
+
+                if (needsImportedDimensions)
+                {
+                    Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                    Assert.IsNotNull(tex, $"Failed to load Standalone BC7 Texture2D at '{path}'.");
+                    width = tex.width;
+                    height = tex.height;
+                    Resources.UnloadAsset(tex);
+                }
+
+                if (width % 4 != 0 || height % 4 != 0)
+                {
+                    string entry = $"{path} ({width}x{height})";
+                    allOffenders.Add(entry);
+                    if (!LegacyNonMult4Bc7Allowlist.Contains(path))
+                    {
+                        unexpectedOffenders.Add(entry);
+                    }
+
+                    bool isBossDeathExcluded =
+                        path.StartsWith("Assets/_Project/Art/Characters/Bosses/Death/", StringComparison.OrdinalIgnoreCase) ||
+                        path.StartsWith("Assets/_Project/Art/Environment/DeathArena/", StringComparison.OrdinalIgnoreCase);
+                    if (!isBossDeathExcluded)
+                    {
+                        nonBossDeathOffenders.Add(entry);
+                    }
+                }
+            }
+
+            Assert.Greater(
+                scannedBc7Count,
+                0,
+                "Expected Standalone BC7 Texture2D assets under Assets/_Project/Art.");
+
+            Assert.AreEqual(
+                0,
+                nonBossDeathOffenders.Count,
+                $"Found {nonBossDeathOffenders.Count} non-BossDeath non-mult-4 Standalone BC7 texture(s):\n" +
+                string.Join("\n", nonBossDeathOffenders));
+
+            Assert.AreEqual(
+                0,
+                unexpectedOffenders.Count,
+                $"Found {unexpectedOffenders.Count} new non-mult-4 Standalone BC7 texture(s) outside LegacyNonMult4Bc7Allowlist:\n" +
+                string.Join("\n", unexpectedOffenders));
+
+            Assert.LessOrEqual(
+                allOffenders.Count,
+                LegacyNonMult4Bc7Allowlist.Count,
+                $"Total non-mult-4 Standalone BC7 textures ({allOffenders.Count}) exceeded ratchet ceiling ({LegacyNonMult4Bc7Allowlist.Count}).");
+        }
+
+        private static bool TryReadStandaloneBc7Meta(string metaPath, int bc7FormatValue, out int maxTextureSize, out int npotScale)
+        {
+            maxTextureSize = 0;
+            npotScale = 0;
+
+            string text = File.ReadAllText(metaPath);
+            if (text.IndexOf("TextureImporter:", StringComparison.Ordinal) < 0 ||
+                text.IndexOf("buildTarget: Standalone", StringComparison.Ordinal) < 0)
+            {
+                return false;
+            }
+
+            bool inStandalone = false;
+            int standaloneMaxSize = 0;
+            int defaultMaxSize = 0;
+            int standaloneFormat = -1;
+            int standaloneOverridden = 0;
+
+            using (var reader = new StringReader(text))
+            {
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    string trimmed = line.Trim();
+                    if (trimmed.StartsWith("nPOTScale:", StringComparison.Ordinal))
+                    {
+                        int.TryParse(trimmed.Substring("nPOTScale:".Length).Trim(), out npotScale);
+                    }
+                    else if (!inStandalone && defaultMaxSize == 0 && trimmed.StartsWith("maxTextureSize:", StringComparison.Ordinal))
+                    {
+                        int.TryParse(trimmed.Substring("maxTextureSize:".Length).Trim(), out defaultMaxSize);
+                    }
+                    else if (trimmed.StartsWith("buildTarget:", StringComparison.Ordinal))
+                    {
+                        string target = trimmed.Substring("buildTarget:".Length).Trim();
+                        inStandalone = string.Equals(target, "Standalone", StringComparison.Ordinal);
+                    }
+                    else if (inStandalone)
+                    {
+                        if (trimmed.StartsWith("- serializedVersion:", StringComparison.Ordinal))
+                        {
+                            inStandalone = false;
+                        }
+                        else if (trimmed.StartsWith("maxTextureSize:", StringComparison.Ordinal))
+                        {
+                            int.TryParse(trimmed.Substring("maxTextureSize:".Length).Trim(), out standaloneMaxSize);
+                        }
+                        else if (trimmed.StartsWith("textureFormat:", StringComparison.Ordinal))
+                        {
+                            int.TryParse(trimmed.Substring("textureFormat:".Length).Trim(), out standaloneFormat);
+                        }
+                        else if (trimmed.StartsWith("overridden:", StringComparison.Ordinal))
+                        {
+                            int.TryParse(trimmed.Substring("overridden:".Length).Trim(), out standaloneOverridden);
+                        }
+                    }
+                }
+            }
+
+            if (standaloneOverridden != 1 || standaloneFormat != bc7FormatValue)
+            {
+                return false;
+            }
+
+            maxTextureSize = standaloneMaxSize > 0 ? standaloneMaxSize : defaultMaxSize;
+            return true;
+        }
+
+        private static bool TryReadPngDimensions(string pngPath, out int width, out int height)
+        {
+            width = 0;
+            height = 0;
+            byte[] header = new byte[24];
+            using (var fs = new FileStream(pngPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                if (fs.Read(header, 0, header.Length) < 24)
+                {
+                    return false;
+                }
+            }
+
+            if (header[0] != 0x89 || header[1] != 0x50 || header[2] != 0x4E || header[3] != 0x47 ||
+                header[4] != 0x0D || header[5] != 0x0A || header[6] != 0x1A || header[7] != 0x0A ||
+                header[12] != (byte)'I' || header[13] != (byte)'H' || header[14] != (byte)'D' || header[15] != (byte)'R')
+            {
+                return false;
+            }
+
+            width = (header[16] << 24) | (header[17] << 16) | (header[18] << 8) | header[19];
+            height = (header[20] << 24) | (header[21] << 16) | (header[22] << 8) | header[23];
+            return width > 0 && height > 0;
         }
     }
 }

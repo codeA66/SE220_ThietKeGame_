@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Enemies::DeadCells.Enemies.EnemyData
   _dcId: Archer
   _fleshColor: {r: 0.29411766, g: 0.3529412, b: 0.52156866, a: 1}
-  _glowColor: {r: 1, g: 1, b: 1, a: 1}
+  _glowColor: {r: 1, g: 0.72, b: 0.22, a: 1}
   _maxHealth: 60
   _hitStun: 0.25
   _knockbackResistance: 0

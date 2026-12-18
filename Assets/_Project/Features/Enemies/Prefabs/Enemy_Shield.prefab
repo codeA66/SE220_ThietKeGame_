@@ -130,6 +130,7 @@ GameObject:
   - component: {fileID: 2469681343487689821}
   - component: {fileID: 6264920920827280446}
   - component: {fileID: 9049619576696527437}
+  - component: {fileID: 3335037623686136734}
   m_Layer: 8
   m_Name: Enemy_Shield
   m_TagString: Untagged
@@ -253,6 +254,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Combat::DeadCells.Combat.Hurtbox
   _health: {fileID: 1018171189291152582}
+  _renderer: {fileID: 0}
 --- !u!114 &6264920920827280446
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -288,6 +290,27 @@ MonoBehaviour:
   _attackTargets:
     serializedVersion: 2
     m_Bits: 128
+  _showHealthBar: 1
   _player: {fileID: 0}
   _projectiles: {fileID: 0}
   _vfx: {fileID: 0}
+--- !u!114 &3335037623686136734
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5282565742256525491}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 17abe575c370d7e4e9b12cdc5704b700, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: VFX::DeadCells.VFX.GroundedContactShadow2D
+  _target: {fileID: 5581558103176696279}
+  _groundMask:
+    serializedVersion: 2
+    m_Bits: 576
+  _groundedScale: {x: 0.74, y: 0.15}
+  _groundedAlpha: 0.68
+  _maxHeightUnits: 5.5
+  _shadowTint: {r: 0.03, g: 0.04, b: 0.08, a: 1}

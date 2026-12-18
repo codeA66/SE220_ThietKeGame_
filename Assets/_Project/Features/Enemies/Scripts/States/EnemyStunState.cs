@@ -25,7 +25,10 @@ namespace DeadCells.Enemies.States
         {
             var hit = Ctx.LastDamage;
             _timer = 0f;
-            _duration = Mathf.Max(Ctx.Data.HitStun, hit.Stun);
+            float scaledHitStun = Ctx.LastStunScale < 1f
+                ? Mathf.Max(0.08f, Ctx.Data.HitStun * Ctx.LastStunScale)
+                : Ctx.Data.HitStun;
+            _duration = Mathf.Max(scaledHitStun, hit.Stun);
             float push = hit.Knockback * (1f - Ctx.Data.KnockbackResistance);
             if (hit.Direction != 0)
             {

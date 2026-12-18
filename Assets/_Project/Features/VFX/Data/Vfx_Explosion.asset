@@ -36,3 +36,5 @@ MonoBehaviour:
   _scale: 1
   _sortingOrder: 2
   _prewarmCount: 3
+  _unlit: 1
+  _materialOverride: {fileID: 0}

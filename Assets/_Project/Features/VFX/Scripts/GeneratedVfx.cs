@@ -27,15 +27,22 @@ namespace DeadCells.VFX
         private static readonly Color32 Smoke = new Color32(214, 210, 205, 255);
         private static readonly Color32 SmokeShade = new Color32(150, 144, 150, 255);
         private static readonly Color32 SmokeLight = new Color32(244, 242, 238, 255);
-        private static readonly Color32 Gold = new Color32(255, 214, 90, 255);
+        private static readonly Color32 Gold = new Color32(255, 190, 0, 255);
         private static readonly Color32 BloodDark = new Color32(80, 3, 8, 255);
         // Enemy blood and the impact flares on enemies are blue.
         private static readonly Color32 BlueBlood = new Color32(24, 98, 200, 255);
         private static readonly Color32 BlueBloodDark = new Color32(10, 50, 120, 255);
         private static readonly Color32 BlueHot = new Color32(205, 238, 255, 255);
         private static readonly Color32 BlueTip = new Color32(52, 150, 255, 255);
-        private static readonly Color32 BlueCritHot = new Color32(150, 225, 255, 255);
+        private static readonly Color32 SpectralCyan = new Color32(115, 242, 255, 255);
+        private static readonly Color32 SpectralGold = new Color32(255, 243, 208, 255);
         private static readonly Color32 Rubble = new Color32(96, 86, 80, 255);
+
+        private const string EmissiveHdrShaderName = "DeadCells/EmissiveHdr2D";
+        private static readonly int DstBlendId = Shader.PropertyToID("_DstBlend");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        private static readonly int PulseSpeedId = Shader.PropertyToID("_PulseSpeed");
+        private static readonly int PulseAmountId = Shader.PropertyToID("_PulseAmount");
 
         // The big centred effects are flattened below their centre so they sit on the floor instead of
         // digging into it. These are how far (in units) each one still reaches below its centre.
@@ -71,6 +78,8 @@ namespace DeadCells.VFX
         private static VfxDefinition s_muzzleFlashHeavy;
         private static VfxDefinition s_arrowImpact;
         private static VfxDefinition s_arrowImpactHeavy;
+        private static Material s_hdrAdditiveMaterial;
+        private static bool s_hdrShaderSearched;
 
         // With domain reload turned off for Play Mode, statics survive between sessions, so cached
         // sprites could be stale or destroyed. Start each session from scratch.
@@ -93,12 +102,43 @@ namespace DeadCells.VFX
             s_critSpark = null;
             s_bloodMist = null;
             s_ascendBeam = null;
+            s_warpIn = null;
+            s_warpOut = null;
             s_stunStar = null;
             s_shieldClang = null;
+            s_windupGlint = null;
+            s_healBurst = null;
             s_muzzleFlash = null;
             s_muzzleFlashHeavy = null;
             s_arrowImpact = null;
             s_arrowImpactHeavy = null;
+            s_hdrAdditiveMaterial = null;
+            s_hdrShaderSearched = false;
+        }
+
+        private static Material GetHdrAdditiveMaterial()
+        {
+            if (s_hdrAdditiveMaterial != null)
+                return s_hdrAdditiveMaterial;
+            if (s_hdrShaderSearched)
+                return null;
+
+            s_hdrShaderSearched = true;
+            Shader shader = Shader.Find(EmissiveHdrShaderName);
+            if (shader == null)
+                return null;
+
+            s_hdrAdditiveMaterial = new Material(shader)
+            {
+                name = "GeneratedVfx_HdrAdditive",
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            s_hdrAdditiveMaterial.SetFloat(DstBlendId, 1f);
+            s_hdrAdditiveMaterial.SetColor(EmissionColorId, new Color(1.75f, 1.75f, 1.75f, 1f));
+            s_hdrAdditiveMaterial.SetFloat(PulseSpeedId, 0f);
+            s_hdrAdditiveMaterial.SetFloat(PulseAmountId, 0f);
+            s_owned.Add(s_hdrAdditiveMaterial);
+            return s_hdrAdditiveMaterial;
         }
 
         private static bool IsUsable(VfxDefinition definition) =>
@@ -116,19 +156,25 @@ namespace DeadCells.VFX
             {
                 if (!IsUsable(s_hitSpark))
                     s_hitSpark = Register(VfxDefinition.Create("Vfx_HitSpark",
-                        BuildHitSpark(HitSparkSize, 1f, BlueHot, BlueTip, false), Fps, 1f, 10, 4));
+                        BuildHitSpark(HitSparkSize, 1f, BlueHot, BlueTip, false), Fps, 1f, 10, 4).AsUnlit());
                 return s_hitSpark;
             }
         }
 
-        // Bigger, gold-hot version of the hit spark for critical hits.
+        // Bigger, gold-hot version of the hit spark for critical hits (Dead Cells #FFBE00 gold + ember + white core).
         public static VfxDefinition CritSpark
         {
             get
             {
                 if (!IsUsable(s_critSpark))
-                    s_critSpark = Register(VfxDefinition.Create("Vfx_CritSpark",
-                        BuildHitSpark(CritSparkSize, 1.35f, BlueCritHot, BlueTip, true), Fps, 1f, 11, 2));
+                {
+                    VfxDefinition def = VfxDefinition.Create("Vfx_CritSpark",
+                        BuildHitSpark(CritSparkSize, 1.35f, Gold, Ember, true), Fps, 1f, 11, 2).AsUnlit();
+                    Material hdrAdditive = GetHdrAdditiveMaterial();
+                    if (hdrAdditive != null)
+                        def.WithMaterialOverride(hdrAdditive);
+                    s_critSpark = Register(def);
+                }
                 return s_critSpark;
             }
         }
@@ -151,7 +197,7 @@ namespace DeadCells.VFX
             {
                 if (!IsUsable(s_playerHitSpark))
                     s_playerHitSpark = Register(VfxDefinition.Create("Vfx_PlayerHitSpark",
-                        BuildHitSpark(HitSparkSize, 1f, Cream, Ember, false), Fps, 1f, 10, 2));
+                        BuildHitSpark(HitSparkSize, 1f, Cream, Ember, false), Fps, 1f, 10, 2).AsUnlit());
                 return s_playerHitSpark;
             }
         }
@@ -295,7 +341,7 @@ namespace DeadCells.VFX
             get
             {
                 if (!IsUsable(s_muzzleFlash))
-                    s_muzzleFlash = Register(VfxDefinition.Create("Vfx_MuzzleFlash", BuildMuzzleFlash(1f, Cream), Fps, 1f, 6, 2));
+                    s_muzzleFlash = Register(VfxDefinition.Create("Vfx_MuzzleFlash", BuildMuzzleFlash(1f, Cream), Fps, 1f, 6, 2).AsUnlit());
                 return s_muzzleFlash;
             }
         }
@@ -305,7 +351,7 @@ namespace DeadCells.VFX
             get
             {
                 if (!IsUsable(s_muzzleFlashHeavy))
-                    s_muzzleFlashHeavy = Register(VfxDefinition.Create("Vfx_MuzzleFlashHeavy", BuildMuzzleFlash(1.5f, Gold), Fps, 1f, 6, 1));
+                    s_muzzleFlashHeavy = Register(VfxDefinition.Create("Vfx_MuzzleFlashHeavy", BuildMuzzleFlash(1.5f, Gold), Fps, 1f, 6, 1).AsUnlit());
                 return s_muzzleFlashHeavy;
             }
         }
@@ -317,7 +363,7 @@ namespace DeadCells.VFX
             get
             {
                 if (!IsUsable(s_arrowImpact))
-                    s_arrowImpact = Register(VfxDefinition.Create("Vfx_ArrowImpact", BuildArrowImpact(1f, 13), Fps, 1f, 6, 3));
+                    s_arrowImpact = Register(VfxDefinition.Create("Vfx_ArrowImpact", BuildArrowImpact(1f, 13), Fps, 1f, 6, 3).AsUnlit());
                 return s_arrowImpact;
             }
         }
@@ -327,7 +373,7 @@ namespace DeadCells.VFX
             get
             {
                 if (!IsUsable(s_arrowImpactHeavy))
-                    s_arrowImpactHeavy = Register(VfxDefinition.Create("Vfx_ArrowImpactHeavy", BuildArrowImpact(1.6f, 29), Fps, 1f, 6, 1));
+                    s_arrowImpactHeavy = Register(VfxDefinition.Create("Vfx_ArrowImpactHeavy", BuildArrowImpact(1.6f, 29), Fps, 1f, 6, 1).AsUnlit());
                 return s_arrowImpactHeavy;
             }
         }
@@ -338,7 +384,7 @@ namespace DeadCells.VFX
             get
             {
                 if (!IsUsable(s_shieldClang))
-                    s_shieldClang = Register(VfxDefinition.Create("Vfx_ShieldClang", BuildShieldClang(), Fps, 1f, 11, 2));
+                    s_shieldClang = Register(VfxDefinition.Create("Vfx_ShieldClang", BuildShieldClang(), Fps, 1f, 11, 2).AsUnlit());
                 return s_shieldClang;
             }
         }
@@ -407,21 +453,23 @@ namespace DeadCells.VFX
 
         /// <summary>
         /// Pre-builds common procedural combat and locomotion VFX textures up front during loading
-        /// so first-hit combat never hitches on CPU pixel rasterization.
+        /// so first-hit combat never hitches on CPU pixel rasterization, and optionally pre-populates pools.
         /// </summary>
-        public static void PrewarmCommon()
+        public static void PrewarmCommon(VfxSpawner spawner = null)
         {
-            _ = HitSpark;
-            _ = CritSpark;
-            _ = BloodMist;
-            _ = PlayerHitSpark;
-            _ = PlayerBloodMist;
-            _ = DeathPuff;
-            _ = ShieldClang;
-            _ = MuzzleFlash;
-            _ = MuzzleFlashHeavy;
-            _ = ArrowImpact;
-            _ = ArrowImpactHeavy;
+            VfxDefinition hitSpark = HitSpark;
+            VfxDefinition critSpark = CritSpark;
+            VfxDefinition playerHitSpark = PlayerHitSpark;
+            VfxDefinition bloodMist = BloodMist;
+            VfxDefinition playerBloodMist = PlayerBloodMist;
+            VfxDefinition deathPuff = DeathPuff;
+            VfxDefinition shieldClang = ShieldClang;
+            VfxDefinition windupGlint = WindupGlint;
+            VfxDefinition ascendBeam = AscendBeam;
+            VfxDefinition muzzleFlash = MuzzleFlash;
+            VfxDefinition muzzleFlashHeavy = MuzzleFlashHeavy;
+            VfxDefinition arrowImpact = ArrowImpact;
+            VfxDefinition arrowImpactHeavy = ArrowImpactHeavy;
             _ = StunStar;
 
             for (int i = 0; i < DustVariants; i++)
@@ -432,6 +480,30 @@ namespace DeadCells.VFX
                     s_rollDust[i] = Register(VfxDefinition.Create($"Vfx_RollDust{i}", BuildRollDust(77 + i * 13), Fps, 1f, 1, 1));
                 if (!IsUsable(s_ledgeDust[i]))
                     s_ledgeDust[i] = Register(VfxDefinition.Create($"Vfx_LedgeDust{i}", BuildDust(41 + i * 11), Fps, 0.55f, 1, 1));
+            }
+
+            if (spawner == null)
+                return;
+
+            spawner.Prewarm(hitSpark);
+            spawner.Prewarm(critSpark);
+            spawner.Prewarm(playerHitSpark);
+            spawner.Prewarm(bloodMist);
+            spawner.Prewarm(playerBloodMist);
+            spawner.Prewarm(deathPuff);
+            spawner.Prewarm(shieldClang);
+            spawner.Prewarm(windupGlint);
+            spawner.Prewarm(ascendBeam);
+            spawner.Prewarm(muzzleFlash);
+            spawner.Prewarm(muzzleFlashHeavy);
+            spawner.Prewarm(arrowImpact);
+            spawner.Prewarm(arrowImpactHeavy);
+
+            for (int i = 0; i < DustVariants; i++)
+            {
+                spawner.Prewarm(s_runDust[i]);
+                spawner.Prewarm(s_rollDust[i]);
+                spawner.Prewarm(s_ledgeDust[i]);
             }
         }
 
@@ -608,7 +680,8 @@ namespace DeadCells.VFX
                     float head = 4f * reach + sparkSpeed[i] * travel;
                     float tail = head - Mathf.Lerp(10f, 2f, t) * reach;
                     float drop = t * t * 6f;
-                    Color32 color = f < 2 ? White : f < 4 ? warm : tip;
+                    // Bold gold/amber sparks even on frames 0-1 so HDR CritSpark reads with rich #FFBE00 -> #FF7020 ramp (never chalk-white pancake).
+                    Color32 color = f < 3 ? warm : tip;
                     pixels.Line(c + Mathf.Cos(sparkAngle[i]) * tail, c + Mathf.Sin(sparkAngle[i]) * tail - drop,
                         c + Mathf.Cos(sparkAngle[i]) * head, c + Mathf.Sin(sparkAngle[i]) * head - drop,
                         color, f < 3 ? 0.6f : 0f);
@@ -618,23 +691,30 @@ namespace DeadCells.VFX
                 {
                     float length = (34f + f * 10f) * reach;
                     float width = Mathf.Max(0.6f, (5f - f * 1.4f) * reach);
-                    Color32 body = f == 0 ? White : warm;
-                    pixels.Lens(c, c, tilt, length, width, body);
+                    // Outer ember halo + rich gold main flare + tight hot-white specular pin (preserves gold/ember color under ACES).
+                    pixels.Lens(c, c, tilt, length * 1.12f, Mathf.Max(1.0f, width * 1.32f), tip);
+                    pixels.Lens(c, c, tilt, length * 0.96f, width, warm);
                     if (f < 3)
-                        pixels.Lens(c, c, tilt, length * 0.8f, Mathf.Max(0.5f, width * 0.35f), White);
+                        pixels.Lens(c, c, tilt, length * 0.52f, Mathf.Max(0.5f, width * 0.28f), White);
                     if (f < 2)
                     {
-                        pixels.Lens(c, c, tilt + Mathf.PI * 0.5f, length * 0.4f, width * 0.6f, White);
+                        pixels.Lens(c, c, tilt + Mathf.PI * 0.5f, length * 0.44f, width * 0.65f, tip);
+                        pixels.Lens(c, c, tilt + Mathf.PI * 0.5f, length * 0.36f, width * 0.44f, warm);
                         if (cross)
                         {
-                            pixels.Lens(c, c, tilt + Mathf.PI * 0.25f, length * 0.55f, width * 0.5f, White);
-                            pixels.Lens(c, c, tilt - Mathf.PI * 0.25f, length * 0.55f, width * 0.5f, White);
+                            pixels.Lens(c, c, tilt + Mathf.PI * 0.25f, length * 0.60f, width * 0.58f, tip);
+                            pixels.Lens(c, c, tilt - Mathf.PI * 0.25f, length * 0.60f, width * 0.58f, tip);
+                            pixels.Lens(c, c, tilt + Mathf.PI * 0.25f, length * 0.48f, width * 0.38f, warm);
+                            pixels.Lens(c, c, tilt - Mathf.PI * 0.25f, length * 0.48f, width * 0.38f, warm);
                         }
                     }
                 }
 
                 if (f < 2)
-                    pixels.Disc(c, c, (6f - f * 2.5f) * reach, White);
+                {
+                    pixels.Disc(c, c, (4.8f - f * 1.8f) * reach, warm);
+                    pixels.Disc(c, c, (2.4f - f * 1.0f) * reach, White);
+                }
 
                 pixels.Dissolve(Mathf.Clamp01((t - 0.55f) / 0.45f));
                 frames[f] = pixels.ToSprite(new Vector2(0.5f, 0.5f), LowerSquash);
@@ -894,51 +974,176 @@ namespace DeadCells.VFX
             return frames;
         }
 
-        // The ascension beam when the player finishes standing up: a solid column of white straight down from the sky
-        // to the feet. It slams in thin, swells to full width with a ragged flickering edge, holds, then narrows away,
-        // with a flat flash along the floor where it lands. Plain white only. Drawn behind the character. Pivot at the feet.
+        // Organic tapered Dead Cells spectral column for rebirth and teleport arrivals: hollow translucent
+        // cyan-gold aura rim (#73F2FF / #FFF3D0), flickering pixel-art edge wobble, rising interior energy
+        // streaks, and a crisp floor burst. Drawn behind the character with pivot at the feet.
         private static Sprite[] BuildAscendBeam()
         {
             const int width = 112;
             const int height = 300;
-            const int frameCount = 9;
+            const int frameCount = 10;
             const int baseY = 6;
-            // Half width of the column per frame (px): slam in, full, hold, narrow.
-            float[] half = { 4f, 16f, 16f, 16f, 16f, 16f, 16f, 10f, 3f };
+            const int streakCount = 8;
+            const int moteCount = 12;
+
+            float[] envelope = { 0.34f, 0.90f, 1.00f, 0.98f, 0.92f, 0.82f, 0.68f, 0.50f, 0.32f, 0.16f };
             int cx = width / 2;
-            var white = DustLight;
+            var random = new Random(77);
+
+            float[] streakOffset = new float[streakCount];
+            float[] streakPhase = new float[streakCount];
+            float[] streakSpeed = new float[streakCount];
+            float[] streakLength = new float[streakCount];
+            for (int i = 0; i < streakCount; i++)
+            {
+                streakOffset[i] = Mathf.Lerp(-0.78f, 0.78f, (i + (float)random.NextDouble() * 0.5f) / streakCount);
+                streakPhase[i] = (float)random.NextDouble() * 0.85f;
+                streakSpeed[i] = 0.72f + (float)random.NextDouble() * 0.55f;
+                streakLength[i] = 24f + (float)random.NextDouble() * 28f;
+            }
+
+            float[] moteSide = new float[moteCount];
+            float[] motePhase = new float[moteCount];
+            float[] moteRise = new float[moteCount];
+            for (int i = 0; i < moteCount; i++)
+            {
+                moteSide[i] = (i % 2 == 0 ? -1f : 1f) * (1.05f + (float)random.NextDouble() * 0.45f);
+                motePhase[i] = (float)random.NextDouble() * 0.75f;
+                moteRise[i] = 0.45f + (float)random.NextDouble() * 0.55f;
+            }
 
             var frames = new Sprite[frameCount];
-            var random = new System.Random(77);
             for (int f = 0; f < frameCount; f++)
             {
-                var pixels = new Pixels(width, height);
+                float t = f / (float)(frameCount - 1);
+                float env = envelope[f];
+                var pixels = new Pixels(width, height, SpectralCyan);
+
+                int leftWobble = 0;
+                int rightWobble = 0;
+                int rimThickness = Mathf.Clamp(Mathf.RoundToInt(3f * env), 1, 3);
+
                 for (int y = baseY; y < height; y++)
                 {
-                    // Ragged edge: each row wobbles a pixel or two so the column shimmers from frame to frame.
-                    int wobble = 0;
-                    int h = Mathf.Max(1, Mathf.RoundToInt(half[f]) + wobble);
-                    // Slight bloom: one thin translucent white halo hugging the solid rectangular core.
-                    // Slightly brighter near the floor where the light is most intense.
-                    float intensity = 0.75f + 0.25f * (1f - (y - baseY) / (float)(height - baseY));
-                    int[] reach = { 5 };
-                    byte[] alpha = { 90 };
-                    for (int layer = 0; layer < reach.Length; layer++)
+                    float yNorm = (y - baseY) / (float)(height - baseY);
+                    if ((y - baseY) % 3 == 0)
                     {
-                        int hh = h + reach[layer];
-                        var halo = new Color32(255, 255, 255, (byte)(alpha[layer] * intensity));
-                        for (int x = cx - hh; x < cx + hh; x++)
-                            pixels.Plot(x, y, halo);
+                        leftWobble = random.Next(-2, 3);
+                        rightWobble = random.Next(-2, 3);
                     }
-                    for (int x = cx - h; x < cx + h; x++)
-                        pixels.Plot(x, y, white);
+
+                    float spireTaper = Mathf.Lerp(1f, 0.12f, Mathf.Pow(yNorm, 0.82f));
+                    float floorFlare = Mathf.Pow(1f - yNorm, 3.2f) * 7.5f * env;
+                    float wave = Mathf.Sin(yNorm * 15f - f * 1.1f) * 1.8f
+                               + Mathf.Sin(yNorm * 31f + f * 1.7f) * 0.9f;
+                    float baseHalf = 15.5f * env * spireTaper + floorFlare;
+
+                    int leftHalf = Mathf.Max(1, Mathf.RoundToInt(baseHalf + wave) + leftWobble);
+                    int rightHalf = Mathf.Max(1, Mathf.RoundToInt(baseHalf - wave) + rightWobble);
+                    int leftEdge = cx - leftHalf;
+                    int rightEdge = cx + rightHalf;
+
+                    float verticalFade = Mathf.Lerp(1f, 0.24f, Mathf.Pow(yNorm, 0.88f)) * Mathf.Lerp(0.72f, 1f, env);
+
+                    // Soft outer spectral cyan halo outside the tapered rim.
+                    const int outerReach = 5;
+                    for (int d = outerReach; d >= 1; d--)
+                    {
+                        float haloAlpha = (1f - d / (float)(outerReach + 1)) * 0.34f * verticalFade;
+                        Color32 halo = WithAlpha(SpectralCyan, haloAlpha);
+                        pixels.Plot(leftEdge - d, y, halo);
+                        pixels.Plot(rightEdge + d, y, halo);
+                    }
+
+                    // Hollow translucent interior veil so the hero silhouette and stonework read through the beam.
+                    int innerLeft = leftEdge + rimThickness;
+                    int innerRight = rightEdge - rimThickness;
+                    if (innerLeft <= innerRight)
+                    {
+                        float floorBoost = Mathf.Pow(1f - yNorm, 4f) * 0.18f;
+                        float veilAlpha = (0.11f + floorBoost) * verticalFade;
+                        Color32 veil = WithAlpha(SpectralCyan, veilAlpha);
+                        for (int x = innerLeft; x <= innerRight; x++)
+                            pixels.Plot(x, y, veil);
+                    }
+
+                    // Crisp luminous cyan-gold aura rim along both spire edges.
+                    for (int r = 0; r < rimThickness; r++)
+                    {
+                        Color32 rimColor = r == 0
+                            ? WithAlpha(SpectralCyan, 0.82f * verticalFade)
+                            : r == 1
+                                ? WithAlpha(SpectralGold, 0.92f * verticalFade)
+                                : WithAlpha(SpectralCyan, 0.52f * verticalFade);
+                        int lx = leftEdge + r;
+                        int rx = rightEdge - r;
+                        if (lx <= rightEdge)
+                            pixels.Plot(lx, y, rimColor);
+                        if (rx >= leftEdge)
+                            pixels.Plot(rx, y, rimColor);
+                    }
                 }
-                // The flash along the floor at the foot of the column.
-                if (f <= 4)
+
+                // Rising interior spectral energy streaks climbing upward through the hollow column.
+                for (int i = 0; i < streakCount; i++)
                 {
-                    float reach = (f == 0 ? 12f : 24f) - f * 2f;
-                    pixels.Lens(cx, baseY, 0f, reach * 2f, Mathf.Max(1f, 3.2f - f * 0.5f), white);
+                    float progress = (streakPhase[i] + t * streakSpeed[i]) % 1.05f;
+                    float yHead = baseY + progress * (height - baseY - 12f);
+                    float yNormHead = Mathf.Clamp01((yHead - baseY) / (float)(height - baseY));
+                    float len = streakLength[i] * Mathf.Lerp(1f, 0.45f, yNormHead) * Mathf.Lerp(0.55f, 1f, env);
+                    float yTail = Mathf.Max(baseY, yHead - len);
+                    float spireSpan = (13.5f * env * Mathf.Lerp(1f, 0.14f, Mathf.Pow(yNormHead, 0.82f)));
+                    float sway = Mathf.Sin(yNormHead * 14f + i * 1.7f - f * 0.8f) * 1.6f;
+                    float sx = cx + streakOffset[i] * spireSpan + sway;
+
+                    int y0 = Mathf.RoundToInt(yTail);
+                    int y1 = Mathf.RoundToInt(yHead);
+                    int span = Mathf.Max(1, y1 - y0);
+                    for (int sy = y0; sy <= y1; sy++)
+                    {
+                        float k = (sy - y0) / (float)span;
+                        int ix = Mathf.RoundToInt(sx + Mathf.Sin(k * Mathf.PI) * (i % 2 == 0 ? 0.8f : -0.8f));
+                        Color32 streakColor = k > 0.84f
+                            ? WithAlpha(White, 0.96f * env)
+                            : k > 0.35f
+                                ? WithAlpha(SpectralGold, Mathf.Lerp(0.55f, 0.92f, k) * env)
+                                : WithAlpha(SpectralCyan, Mathf.Lerp(0.25f, 0.72f, k / 0.35f) * env);
+                        pixels.Plot(ix, sy, streakColor);
+                    }
                 }
+
+                // Rising rim motes flaking off the flickering spire edges.
+                for (int i = 0; i < moteCount; i++)
+                {
+                    float progress = (motePhase[i] + t * moteRise[i]) % 1f;
+                    float my = baseY + progress * (height - baseY) * 0.88f;
+                    float yNormM = Mathf.Clamp01((my - baseY) / (float)(height - baseY));
+                    float spireHalf = 15.5f * env * Mathf.Lerp(1f, 0.12f, Mathf.Pow(yNormM, 0.82f));
+                    int mx = Mathf.RoundToInt(cx + moteSide[i] * (spireHalf + 2f) + Mathf.Sin(progress * 10f + i) * 2f);
+                    int imy = Mathf.RoundToInt(my);
+                    Color32 moteColor = i % 3 == 0
+                        ? WithAlpha(SpectralGold, (1f - progress * 0.65f) * env)
+                        : WithAlpha(SpectralCyan, (1f - progress * 0.7f) * env);
+                    pixels.Plot(mx, imy, moteColor);
+                    if (progress < 0.6f)
+                        pixels.Plot(mx, imy - 1, WithAlpha(SpectralCyan, 0.55f * env));
+                }
+
+                // Crisp floor burst at the foot of the spectral column.
+                if (f <= 5)
+                {
+                    float burstK = f / 5f;
+                    float reach = Mathf.Lerp(16f, 34f, 1f - (1f - burstK) * (1f - burstK)) * (1f - burstK * 0.35f);
+                    float thickness = Mathf.Max(1f, 3.6f - f * 0.5f);
+                    pixels.Lens(cx, baseY, 0f, reach * 2.15f, thickness * 1.15f, WithAlpha(SpectralCyan, 0.85f * (1f - burstK * 0.45f)));
+                    pixels.Lens(cx, baseY, 0f, reach * 1.65f, thickness * 0.8f, WithAlpha(SpectralGold, 0.95f * (1f - burstK * 0.35f)));
+                    if (f <= 3)
+                        pixels.Lens(cx, baseY, 0f, reach * 0.95f, Mathf.Max(0.8f, thickness * 0.45f), White);
+                }
+
+                if (f >= 6)
+                    pixels.Dissolve(Mathf.Clamp01((f - 5f) / 4.2f), 0.6f);
+
                 frames[f] = pixels.ToSprite(new Vector2(0.5f, baseY / (float)height));
             }
             return frames;

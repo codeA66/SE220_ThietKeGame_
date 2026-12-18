@@ -30,8 +30,9 @@ namespace DeadCells.Enemies
         private EnemyStateMachine _machine;
         private float _shieldFlashUntil = -1f;
 
-        private const float ShieldFlash = 0.5f;
+        private const float ShieldFlash = 0.26f;
         private const float ShieldFlashTime = 0.08f;
+        private static readonly Color ShieldBlockFlashColor = new Color(0.95f, 0.88f, 0.72f, 1f);
 
         public event Action<EnemyController> Died;
 
@@ -117,7 +118,7 @@ namespace DeadCells.Enemies
             if (!fromFront || info.Stun > 0f || _machine.Current == _machine.Stun)
                 return true;
 
-            _animator.SetFlash(ShieldFlash);
+            _animator.SetFlash(ShieldFlash, ShieldBlockFlashColor);
             _shieldFlashUntil = Time.time + ShieldFlashTime;
             if (!info.IsProjectile && info.Source != null && info.Source.TryGetComponent<IStaggerable>(out var attacker))
                 attacker.Stagger(_data.ShieldStaggerDuration, -info.Direction);
@@ -127,6 +128,15 @@ namespace DeadCells.Enemies
         private void OnDamaged(DamageInfo info)
         {
             _context.LastDamage = info;
+            if (!_context.TryConsumeHitStun(info, out _))
+            {
+                if (_animator != null)
+                {
+                    _animator.SetFlash(ShieldFlash);
+                    _shieldFlashUntil = Time.time + ShieldFlashTime;
+                }
+                return;
+            }
             _machine.ForceChangeState(_machine.Stun);
         }
 
@@ -134,6 +144,7 @@ namespace DeadCells.Enemies
         {
             _context.LastDamage = info;
             _machine.ForceChangeState(_machine.Dead);
+            CombatFeedbackBus.EmitEnemyDefeated(_data != null ? _data.DcId : string.Empty, _context.Bounds.center);
             LootDropper.Drop(_data, _context.Bounds.center, _context.Player, _groundMask);
             KillCounter.AddKill();
             Died?.Invoke(this);
