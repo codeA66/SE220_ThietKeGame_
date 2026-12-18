@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
+using DeadCells.Combat;
 using DeadCells.Core.Audio;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace DeadCells.HUD
@@ -150,6 +153,16 @@ namespace DeadCells.HUD
         public static readonly Color Tactics = new Color32(184, 134, 247, 255);
         public static readonly Color Survival = new Color32(54, 240, 71, 255);
 
+        // Authentic Dead Cells obsidian-slate + high-chroma stat & gold accent tokens
+        public static readonly Color DeadCellsSlatePanel = new Color32(13, 17, 25, 244); // #0D1119
+        public static readonly Color DeadCellsSlateInset = new Color32(9, 12, 19, 242);
+        public static readonly Color DeadCellsGold = new Color32(240, 198, 90, 255);     // #F0C65A
+        public static readonly Color DeadCellsBrutality = new Color32(217, 59, 59, 255); // #D93B3B
+        public static readonly Color DeadCellsTactics = new Color32(138, 92, 246, 255);  // #8A5CF6
+        public static readonly Color DeadCellsSurvival = new Color32(50, 201, 106, 255); // #32C96A
+
+        public const string DeadCellsUiResourcePrefix = "DeadCellsUi/";
+
         // WCAG-calibrated button state colors:
         // Normal vs Highlighted/Selected >= 3.0:1 AND BoneBright label vs both states >= 4.5:1.
         private static readonly Color StandardHighlightPlate = new Color32(132, 98, 40, 255);
@@ -164,6 +177,8 @@ namespace DeadCells.HUD
 
         private static readonly string[] AllowedSerifFonts = { "Georgia", "Palatino Linotype", "Cambria" };
         private static readonly string[] AllowedMonoFonts = { "Consolas", "Courier New" };
+        private static readonly Dictionary<string, Sprite> s_deadCellsSpriteCache =
+            new Dictionary<string, Sprite>(StringComparer.Ordinal);
 
         private static Font s_fallbackDisplayFont;
         private static Font s_fallbackBodyFont;
@@ -175,6 +190,164 @@ namespace DeadCells.HUD
             s_fallbackDisplayFont = null;
             s_fallbackBodyFont = null;
             s_fallbackMonoFont = null;
+            s_deadCellsSpriteCache.Clear();
+        }
+
+        public static Sprite LoadDeadCellsSprite(string spriteName)
+        {
+            if (string.IsNullOrEmpty(spriteName))
+                return null;
+
+            if (s_deadCellsSpriteCache.TryGetValue(spriteName, out Sprite cached))
+                return cached;
+
+            Sprite loaded = Resources.Load<Sprite>(DeadCellsUiResourcePrefix + spriteName);
+            s_deadCellsSpriteCache[spriteName] = loaded;
+            return loaded;
+        }
+
+        public static Sprite LoadDeadCellsFrameSprite(string spriteName = "dc_box_main")
+        {
+            return LoadDeadCellsSprite(spriteName) ?? HudFontCatalog.LoadUiFrame9Slice();
+        }
+
+        public static Sprite LoadDeadCellsSelectFrameSprite()
+        {
+            return LoadDeadCellsSprite("dc_box_select_tint")
+                ?? LoadDeadCellsSprite("dc_box_select")
+                ?? HudFontCatalog.LoadUiFrame9Slice();
+        }
+
+        public static Sprite LoadDeadCellsSelectBarSprite(bool centered = false)
+        {
+            return centered
+                ? (LoadDeadCellsSprite("dc_select_mid_tint") ?? LoadDeadCellsSprite("dc_select_mid"))
+                : (LoadDeadCellsSprite("dc_select_leftright_tint") ?? LoadDeadCellsSprite("dc_select_leftright"));
+        }
+
+        public static Sprite LoadDeadCellsChevronSprite()
+        {
+            return LoadDeadCellsSprite("dc_list_arrow_tint")
+                ?? LoadDeadCellsSprite("dc_arrow_right");
+        }
+
+        public static Sprite LoadDeadCellsStatIcon(CombatStat stat, bool big = false)
+        {
+            string key = stat switch
+            {
+                CombatStat.Brutality => big ? "dc_icon_brutality_big" : "dc_icon_brutality",
+                CombatStat.Tactics => big ? "dc_icon_tactics_big" : "dc_icon_tactics",
+                CombatStat.Survival => big ? "dc_icon_survival_big" : "dc_icon_survival",
+                _ => null
+            };
+            return LoadDeadCellsSprite(key);
+        }
+
+        public static Sprite[] LoadDeadCellsVfxFrames(string prefix, int frameCount)
+        {
+            if (string.IsNullOrEmpty(prefix) || frameCount <= 0)
+                return Array.Empty<Sprite>();
+
+            var frames = new List<Sprite>(frameCount);
+            for (int i = 0; i < frameCount; i++)
+            {
+                Sprite s = LoadDeadCellsSprite($"{prefix}_{i:00}");
+                if (s != null)
+                    frames.Add(s);
+            }
+            return frames.ToArray();
+        }
+
+        public static void ApplyDeadCellsSlicedFrame(
+            Image image,
+            Color tint,
+            string spriteName = "dc_box_main",
+            float pixelsPerUnitMultiplier = 2.0f,
+            bool fillCenter = false,
+            bool raycastTarget = false)
+        {
+            if (image == null)
+                return;
+
+            Sprite sprite = LoadDeadCellsFrameSprite(spriteName);
+            image.sprite = sprite;
+            bool hasBorder = sprite != null && sprite.border.sqrMagnitude > 0.01f;
+            image.type = hasBorder ? Image.Type.Sliced : Image.Type.Simple;
+            image.fillCenter = fillCenter;
+            if (hasBorder)
+                image.pixelsPerUnitMultiplier = Mathf.Max(0.1f, pixelsPerUnitMultiplier);
+            image.color = tint;
+            image.raycastTarget = raycastTarget;
+        }
+
+        public static void AttachPointerSelectSync(Selectable selectable)
+        {
+            if (selectable == null)
+                return;
+
+            var sync = selectable.GetComponent<PointerSelectSync>()
+                ?? selectable.gameObject.AddComponent<PointerSelectSync>();
+            sync.Bind(selectable);
+        }
+
+        public static void AttachDeadCellsButtonHighlight(
+            Button button,
+            Color accentColor,
+            bool showChevron = true,
+            bool centeredBar = true)
+        {
+            if (button == null)
+                return;
+
+            var chrome = button.GetComponent<DeadCellsButtonHighlight>()
+                ?? button.gameObject.AddComponent<DeadCellsButtonHighlight>();
+            chrome.Configure(button, accentColor, showChevron, centeredBar);
+        }
+
+        public static void EnsureDeadCellsCornerFlourishes(
+            Transform parent,
+            Color tint,
+            float scale = 0.65f)
+        {
+            if (parent == null)
+                return;
+
+            Sprite leftSpr = LoadDeadCellsSprite("dc_corner_left");
+            Sprite rightSpr = LoadDeadCellsSprite("dc_corner_right");
+            if (leftSpr != null)
+                CreateCornerFlourish(parent, "DcCornerLeft", leftSpr, new Vector2(0f, 1f), new Vector2(4f, -4f), tint, scale);
+            if (rightSpr != null)
+                CreateCornerFlourish(parent, "DcCornerRight", rightSpr, new Vector2(1f, 1f), new Vector2(-4f, -4f), tint, scale * 0.72f);
+        }
+
+        private static void CreateCornerFlourish(
+            Transform parent,
+            string name,
+            Sprite sprite,
+            Vector2 cornerAnchor,
+            Vector2 offset,
+            Color tint,
+            float scale)
+        {
+            Transform existing = parent.Find(name);
+            GameObject go = existing != null
+                ? existing.gameObject
+                : new GameObject(name, typeof(RectTransform), typeof(Image));
+            if (existing == null)
+                go.transform.SetParent(parent, false);
+
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = cornerAnchor;
+            rect.anchorMax = cornerAnchor;
+            rect.pivot = cornerAnchor;
+            rect.anchoredPosition = offset;
+            rect.sizeDelta = new Vector2(sprite.rect.width * scale, sprite.rect.height * scale);
+
+            var img = go.GetComponent<Image>();
+            img.sprite = sprite;
+            img.preserveAspect = true;
+            img.color = tint;
+            img.raycastTarget = false;
         }
 
         public static Font ResolveDisplayFont()
@@ -329,6 +502,9 @@ namespace DeadCells.HUD
                 onClick?.Invoke();
             });
 
+            Color highlightAccent = isDanger ? DeadCellsBrutality : (isPrimary ? DeadCellsGold : BrightGold);
+            AttachDeadCellsButtonHighlight(button, highlightAccent, showChevron: true, centeredBar: true);
+
             return button;
         }
 
@@ -394,6 +570,12 @@ namespace DeadCells.HUD
             ruleRect.sizeDelta = new Vector2(Mathf.Max(24f, width), 2f);
 
             var ruleImage = ruleGo.GetComponent<Image>();
+            Sprite dcDivider = LoadDeadCellsSprite("dc_divider_line_tint");
+            if (dcDivider != null)
+            {
+                ruleImage.sprite = dcDivider;
+                ruleImage.type = dcDivider.border.sqrMagnitude > 0.01f ? Image.Type.Sliced : Image.Type.Simple;
+            }
             ruleImage.color = color;
             ruleImage.raycastTarget = false;
 
@@ -783,6 +965,7 @@ namespace DeadCells.HUD
                 CombatAudioHub.Play(SfxId.UiHover);
             });
 
+            AttachPointerSelectSync(slider);
             return slider;
         }
 
@@ -867,6 +1050,7 @@ namespace DeadCells.HUD
                 CombatAudioHub.Play(SfxId.UiConfirm);
             });
 
+            AttachPointerSelectSync(toggle);
             return toggle;
         }
 
@@ -989,6 +1173,226 @@ namespace DeadCells.HUD
             private void HandleSettingsChanged()
             {
                 _handle?.SyncFromService();
+            }
+        }
+
+        private sealed class PointerSelectSync : MonoBehaviour, IPointerEnterHandler
+        {
+            private Selectable _selectable;
+
+            public void Bind(Selectable selectable) => _selectable = selectable;
+
+            public void OnPointerEnter(PointerEventData eventData)
+            {
+                if (_selectable == null || !_selectable.IsInteractable() || !_selectable.gameObject.activeInHierarchy)
+                    return;
+
+                if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != _selectable.gameObject)
+                    EventSystem.current.SetSelectedGameObject(_selectable.gameObject);
+            }
+        }
+
+        /// <summary>
+        /// Drives Dead Cells authentic single-selection focus chrome on any button:
+        /// pointer hover syncs EventSystem selection (eliminating dual-highlight), and the active
+        /// button reveals a softly pulsing selection highlight bar + crisp side chevron.
+        /// </summary>
+        private sealed class DeadCellsButtonHighlight : MonoBehaviour,
+            IPointerEnterHandler,
+            ISelectHandler,
+            IDeselectHandler
+        {
+            private Button _button;
+            private Color _accent = DeadCellsGold;
+            private Image _glowBar;
+            private Image _leftChevron;
+            private RectTransform _leftChevronRect;
+            private Image _selectRim;
+            private bool _selected;
+            private bool _showChevron;
+            private bool _centeredBar;
+
+            public void Configure(Button button, Color accent, bool showChevron, bool centeredBar)
+            {
+                _button = button;
+                _accent = accent;
+                _showChevron = showChevron;
+                _centeredBar = centeredBar;
+                EnsureHighlightChildren();
+                SyncSelectedVisual(IsCurrentlySelected());
+            }
+
+            public void OnPointerEnter(PointerEventData eventData)
+            {
+                if (_button == null || !_button.IsInteractable() || !_button.gameObject.activeInHierarchy)
+                    return;
+
+                if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != _button.gameObject)
+                    EventSystem.current.SetSelectedGameObject(_button.gameObject);
+            }
+
+            public void OnSelect(BaseEventData eventData)
+            {
+                SyncSelectedVisual(true);
+            }
+
+            public void OnDeselect(BaseEventData eventData)
+            {
+                SyncSelectedVisual(false);
+            }
+
+            private void OnEnable()
+            {
+                SyncSelectedVisual(IsCurrentlySelected());
+            }
+
+            private void OnDisable()
+            {
+                SyncSelectedVisual(false);
+            }
+
+            private void Update()
+            {
+                if (!_selected)
+                    return;
+
+                // Dead Cells TitleScreen.hx:1049 subtle selection glow breathing (<= 1.6 Hz, WCAG safe).
+                float pulse = 0.78f + 0.22f * Mathf.Cos(Time.unscaledTime * 5.2f);
+                if (_glowBar != null)
+                {
+                    Color c = _accent;
+                    c.a = 0.28f * pulse;
+                    _glowBar.color = c;
+                }
+
+                if (_leftChevronRect != null)
+                {
+                    float nudge = Mathf.Sin(Time.unscaledTime * 6.0f) * 2.5f;
+                    _leftChevronRect.anchoredPosition = new Vector2(12f + nudge, 0f);
+                }
+            }
+
+            private bool IsCurrentlySelected()
+            {
+                return _button != null &&
+                       EventSystem.current != null &&
+                       EventSystem.current.currentSelectedGameObject == _button.gameObject;
+            }
+
+            private void EnsureHighlightChildren()
+            {
+                if (_button == null)
+                    return;
+
+                if (_glowBar == null)
+                {
+                    Transform existing = transform.Find("DcSelectionGlow");
+                    GameObject glowGo = existing != null
+                        ? existing.gameObject
+                        : new GameObject("DcSelectionGlow", typeof(RectTransform), typeof(Image));
+                    if (existing == null)
+                    {
+                        glowGo.transform.SetParent(transform, false);
+                        glowGo.transform.SetAsFirstSibling();
+                    }
+
+                    var rect = (RectTransform)glowGo.transform;
+                    rect.anchorMin = Vector2.zero;
+                    rect.anchorMax = Vector2.one;
+                    rect.offsetMin = new Vector2(3f, 3f);
+                    rect.offsetMax = new Vector2(-3f, -3f);
+
+                    _glowBar = glowGo.GetComponent<Image>();
+                    Sprite barSpr = LoadDeadCellsSelectBarSprite(_centeredBar);
+                    if (barSpr != null)
+                    {
+                        _glowBar.sprite = barSpr;
+                        _glowBar.type = barSpr.border.sqrMagnitude > 0.01f ? Image.Type.Sliced : Image.Type.Simple;
+                    }
+                    _glowBar.raycastTarget = false;
+                }
+
+                if (_selectRim == null)
+                {
+                    Sprite rimSpr = LoadDeadCellsSprite("dc_box_select_tint");
+                    if (rimSpr != null)
+                    {
+                        Transform existingRim = transform.Find("DcSelectRim");
+                        GameObject rimGo = existingRim != null
+                            ? existingRim.gameObject
+                            : new GameObject("DcSelectRim", typeof(RectTransform), typeof(Image));
+                        if (existingRim == null)
+                            rimGo.transform.SetParent(transform, false);
+
+                        var rimRect = (RectTransform)rimGo.transform;
+                        rimRect.anchorMin = Vector2.zero;
+                        rimRect.anchorMax = Vector2.one;
+                        rimRect.offsetMin = new Vector2(-3f, -3f);
+                        rimRect.offsetMax = new Vector2(3f, 3f);
+
+                        _selectRim = rimGo.GetComponent<Image>();
+                        _selectRim.sprite = rimSpr;
+                        _selectRim.type = rimSpr.border.sqrMagnitude > 0.01f ? Image.Type.Sliced : Image.Type.Simple;
+                        _selectRim.fillCenter = false;
+                        _selectRim.pixelsPerUnitMultiplier = 2.0f;
+                        _selectRim.color = _accent;
+                        _selectRim.raycastTarget = false;
+                    }
+                }
+
+                if (_showChevron && _leftChevron == null)
+                {
+                    Transform existingChev = transform.Find("DcFocusChevron");
+                    GameObject chevGo = existingChev != null
+                        ? existingChev.gameObject
+                        : new GameObject("DcFocusChevron", typeof(RectTransform), typeof(Image));
+                    if (existingChev == null)
+                        chevGo.transform.SetParent(transform, false);
+
+                    _leftChevronRect = (RectTransform)chevGo.transform;
+                    _leftChevronRect.anchorMin = new Vector2(0f, 0.5f);
+                    _leftChevronRect.anchorMax = new Vector2(0f, 0.5f);
+                    _leftChevronRect.pivot = new Vector2(0f, 0.5f);
+                    _leftChevronRect.anchoredPosition = new Vector2(12f, 0f);
+                    _leftChevronRect.sizeDelta = new Vector2(12f, 12f);
+
+                    _leftChevron = chevGo.GetComponent<Image>();
+                    Sprite chevSpr = LoadDeadCellsChevronSprite();
+                    if (chevSpr != null)
+                    {
+                        _leftChevron.sprite = chevSpr;
+                        _leftChevron.preserveAspect = true;
+                    }
+                    _leftChevron.color = _accent;
+                    _leftChevron.raycastTarget = false;
+                }
+            }
+
+            private void SyncSelectedVisual(bool selected)
+            {
+                _selected = selected;
+                if (_glowBar != null)
+                {
+                    _glowBar.enabled = selected;
+                    if (selected)
+                    {
+                        Color c = _accent;
+                        c.a = 0.28f;
+                        _glowBar.color = c;
+                    }
+                }
+
+                if (_selectRim != null)
+                {
+                    _selectRim.enabled = selected;
+                    _selectRim.color = _accent;
+                }
+
+                if (_leftChevron != null)
+                {
+                    _leftChevron.enabled = selected && _leftChevron.sprite != null;
+                    _leftChevron.color = _accent;
+                }
             }
         }
     }
