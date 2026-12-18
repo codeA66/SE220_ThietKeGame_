@@ -4,6 +4,7 @@ using DeadCells.Core;
 using DeadCells.Core.Audio;
 using DeadCells.Player;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
@@ -97,6 +98,64 @@ namespace DeadCells.HUD
         public void ChooseBrutality() => Choose(CombatStat.Brutality);
         public void ChooseTactics() => Choose(CombatStat.Tactics);
         public void ChooseSurvival() => Choose(CombatStat.Survival);
+
+        /// <summary>Returns the single currently active option card, or null if none is selected.</summary>
+        public StatUpgradeOption ActiveOption
+        {
+            get
+            {
+                if (_options == null)
+                    return null;
+                for (int i = 0; i < _options.Length; i++)
+                {
+                    if (_options[i] != null && _options[i].IsSelected)
+                        return _options[i];
+                }
+                return null;
+            }
+        }
+
+        /// <summary>Counts how many cards currently render active focus chrome (strictly &lt;= 1).</summary>
+        public int SelectedVisualCount
+        {
+            get
+            {
+                if (_options == null)
+                    return 0;
+                int count = 0;
+                for (int i = 0; i < _options.Length; i++)
+                {
+                    if (_options[i] != null && (_options[i].IsSelected || _options[i].IsFocusBadgeVisible))
+                        count++;
+                }
+                return count;
+            }
+        }
+
+        public void SelectOption(StatUpgradeOption option)
+        {
+            if (option == null || option.Button == null)
+                return;
+
+            NotifyOptionSelected(option);
+            if (EventSystem.current != null && option.Button.gameObject.activeInHierarchy && option.Button.interactable)
+                EventSystem.current.SetSelectedGameObject(option.Button.gameObject);
+            else
+                option.Button.Select();
+        }
+
+        internal void NotifyOptionSelected(StatUpgradeOption active)
+        {
+            if (_options == null)
+                return;
+
+            for (int i = 0; i < _options.Length; i++)
+            {
+                StatUpgradeOption opt = _options[i];
+                if (opt != null)
+                    opt.SetSelectedVisual(opt == active);
+            }
+        }
 
         private void Update()
         {
@@ -249,14 +308,24 @@ namespace DeadCells.HUD
             if (_options != null)
             {
                 for (int i = 0; i < _options.Length; i++)
-                    _options[i]?.ResetFocusVisual();
+                {
+                    if (_options[i] != null)
+                    {
+                        _options[i].BindMenu(this);
+                        _options[i].ResetFocusVisual();
+                    }
+                }
             }
 
             if (_panel != null && firstButton != null)
             {
                 _focusGuard = MenuFocusGuard.Attach(_panel, firstButton);
                 _focusGuard?.RestoreFocusNow();
-                firstButton.Select();
+                if (EventSystem.current != null)
+                    EventSystem.current.SetSelectedGameObject(firstButton.gameObject);
+                else
+                    firstButton.Select();
+                NotifyOptionSelected(_options[0]);
             }
         }
 
@@ -399,7 +468,7 @@ namespace DeadCells.HUD
                 legacyOutline.enabled = false;
 
             Image panelImage = panelTransform.GetComponent<Image>() ?? panelTransform.gameObject.AddComponent<Image>();
-            panelImage.color = GothicUiChrome.ObsidianPanel;
+            panelImage.color = GothicUiChrome.DeadCellsSlatePanel;
             panelImage.raycastTarget = false;
 
             Transform existingFrame = panelTransform.Find("GothicFrame");
@@ -417,6 +486,8 @@ namespace DeadCells.HUD
             var frameImg = frameGo.GetComponent<Image>();
             GothicUiChrome.ApplyNineSliceFrame(frameImg, Color.white, 2.2f, raycastTarget: false);
             frameImg.fillCenter = false;
+
+            GothicUiChrome.EnsureDeadCellsCornerFlourishes(panelTransform, new Color(0.94f, 0.78f, 0.35f, 0.72f), 0.72f);
 
             // Title & Instruction positioned cleanly with >= 18px gap above divider and >= 24px gap above cards.
             Text titleText = panelTransform.Find("Title")?.GetComponent<Text>();
@@ -500,6 +571,7 @@ namespace DeadCells.HUD
                 if (option == null)
                     continue;
 
+                option.BindMenu(this);
                 if (option.transform is RectTransform cardRect)
                     PlaceCentered(cardRect, new Vector2(startX + i * stride, cardY), new Vector2(cardWidth, cardHeight));
 
