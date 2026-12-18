@@ -224,14 +224,14 @@ namespace DeadCells.Tools.Editor
                 updatedCount++;
             }
 
-            // Wave 2 Stage 2 GothicDungeon & Combat VFX materials (MaterialPaths[0..11] remain untouched).
+            // Wave 2 / Stage 2 Ossuary & Combat VFX materials (MaterialPaths[0..11] remain untouched; Wave2MaterialPaths stays length 6).
             if (EnsureParallaxMaterial(
                     Wave2MaterialPaths[0],
                     parallaxShader,
-                    ParseHex("#0F0A1B"),
-                    ParseHex("#24163A"),
-                    ParseHex("#472B66"),
-                    ParseHex("#8764A6"),
+                    ParseHex("#0D0E14"),
+                    ParseHex("#25262E"),
+                    ParseHex("#4A464B"),
+                    ParseHex("#8D7E6A"),
                     scrollSpeed: 0.0f,
                     litBlend: 0.0f))
             {
@@ -241,10 +241,10 @@ namespace DeadCells.Tools.Editor
             if (EnsureParallaxMaterial(
                     Wave2MaterialPaths[1],
                     parallaxShader,
-                    ParseHex("#191029"),
-                    ParseHex("#331F4D"),
-                    ParseHex("#593978"),
-                    ParseHex("#9B78B8"),
+                    ParseHex("#15161E"),
+                    ParseHex("#3A383E"),
+                    ParseHex("#665E57"),
+                    ParseHex("#9C8B74"),
                     scrollSpeed: 0.0f,
                     litBlend: 0.25f))
             {
@@ -254,7 +254,7 @@ namespace DeadCells.Tools.Editor
             if (EnsureGroundMistMaterial(
                     Wave2MaterialPaths[2],
                     mistShader,
-                    new Color(0.76f, 0.34f, 0.54f, 0.68f),
+                    new Color(0.31f, 0.34f, 0.38f, 0.44f),
                     scrollSpeed: 0.035f,
                     noiseScale: 3.2f))
             {
@@ -286,9 +286,9 @@ namespace DeadCells.Tools.Editor
             if (EnsureGodRayMaterial(
                     MoonlightGodRayMaterialPath,
                     godRayShader,
-                    new Color(0.28f, 0.56f, 1.00f, 0.48f),
+                    new Color(0.56f, 0.72f, 0.92f, 0.34f),
                     scrollSpeed: 0.12f,
-                    shimmerStrength: 0.22f))
+                    shimmerStrength: 0.20f))
             {
                 updatedCount++;
             }
