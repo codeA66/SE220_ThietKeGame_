@@ -20,8 +20,13 @@ namespace DeadCells.NhaGiamGiengChuong
     {
         public const string GemSacrificeCaption = "[Hiến tế Ngọc — Phục hồi & Tăng Máu]";
         public const string GoldSacrificeCaption = "[Hiến tế Vàng — Phục hồi & Tăng Máu]";
+        public const float DefaultTriggerWidth = 3.6f;
+        public const float TwoLinePromptWidth = 476f;
+        public const float TwoLinePromptHeight = 82f;
+        public const float TwoLinePromptLocalY = 2.22f;
 
         private static readonly Color DepletedTint = new Color(0.56f, 0.58f, 0.64f, 1f);
+        private static readonly Color32 PromptObsidianFill = new Color32(13, 15, 22, 236);
 
         [SerializeField] private string _shrineId = "SanctuaryShrine";
         [SerializeField, Min(0)] private int _gemCost = 3;
@@ -54,6 +59,7 @@ namespace DeadCells.NhaGiamGiengChuong
         private bool _hasCachedPrompt;
         private string _cachedPromptText;
         private bool _promptVisible;
+        private bool _deviceSubscribed;
 
         public string ShrineId => _shrineId;
         public int GemCost => Mathf.Max(0, _gemCost);
@@ -120,11 +126,15 @@ namespace DeadCells.NhaGiamGiengChuong
             _usesCompleted = 0;
             _isActivating = false;
             _promptLabel = null;
+            _hasCachedPrompt = false;
             _capturedInitialColor = false;
 
             CaptureVisualDefaults();
             if (isActiveAndEnabled)
+            {
                 SubscribeInput();
+                SubscribeDeviceChanges();
+            }
             RefreshVisualState();
         }
 
@@ -133,6 +143,7 @@ namespace DeadCells.NhaGiamGiengChuong
             if (_triggerZone == null)
                 _triggerZone = GetComponent<BoxCollider2D>();
 
+            EnsureGenerousTriggerWidth();
             CaptureVisualDefaults();
             RefreshVisualState();
         }
@@ -140,17 +151,20 @@ namespace DeadCells.NhaGiamGiengChuong
         private void OnEnable()
         {
             SubscribeInput();
+            SubscribeDeviceChanges();
             RefreshVisualState();
         }
 
         private void OnDisable()
         {
             UnsubscribeInput();
+            UnsubscribeDeviceChanges();
         }
 
         private void OnDestroy()
         {
             UnsubscribeInput();
+            UnsubscribeDeviceChanges();
         }
 
         private void Update()
@@ -300,22 +314,42 @@ namespace DeadCells.NhaGiamGiengChuong
             int gemCost = GemCost;
             int goldCost = GoldCost;
             string interactBadge = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Interact);
+            int hpPct = Mathf.RoundToInt(Mathf.Clamp01(_maxHpBonusFraction) * 100f);
+            int healPct = Mathf.RoundToInt(Mathf.Clamp01(_healFraction) * 100f);
+            string fullReward = _grantFlaskCharge
+                ? $"+{hpPct}% Máu tối đa · Hồi {healPct}% HP · +1 Bình máu"
+                : $"+{hpPct}% Máu tối đa · Hồi {healPct}% HP";
+            string shortReward = _grantFlaskCharge
+                ? $"+{hpPct}% Máu · Hồi {healPct}% HP · +1 Bình máu"
+                : $"+{hpPct}% Máu · Hồi {healPct}% HP";
 
             if (gemCost > 0 && gems >= gemCost)
-                return $"{interactBadge} Hiến tế {gemCost} Ngọc ({remaining} lượt)";
+                return $"{interactBadge} Hiến tế {gemCost} Ngọc ({remaining} lượt)\n{fullReward}";
             if (goldCost > 0 && gold >= goldCost)
-                return $"{interactBadge} Hiến tế {goldCost} Vàng ({remaining} lượt)";
+                return $"{interactBadge} Hiến tế {goldCost} Vàng ({remaining} lượt)\n{fullReward}";
             if (gemCost > 0 && goldCost > 0)
-                return $"Cần {gemCost} Ngọc / {goldCost} Vàng";
+                return $"Cần {gemCost} Ngọc / {goldCost} Vàng\n{shortReward}";
             if (gemCost > 0)
-                return $"Cần {gemCost} Ngọc";
-            return $"Cần {goldCost} Vàng";
+                return $"Cần {gemCost} Ngọc · {shortReward}";
+            return $"Cần {goldCost} Vàng · {shortReward}";
+        }
+
+        private void EnsureGenerousTriggerWidth()
+        {
+            if (_triggerZone == null)
+                return;
+
+            // Widen legacy 2.6u shrine triggers (half-width 1.3u -> 1.8u, total 3.6u) for reliable approach detection.
+            if (_triggerZone.size.x < DefaultTriggerWidth && Mathf.Abs(_triggerZone.size.x - 2.6f) < 0.05f)
+                _triggerZone.size = new Vector2(DefaultTriggerWidth, _triggerZone.size.y);
         }
 
         private void CaptureVisualDefaults()
         {
             if (_promptIndicator != null && _promptLabel == null)
                 _promptLabel = _promptIndicator.GetComponentInChildren<Text>(true);
+
+            EnsureTwoLinePromptPanelLayout();
 
             if (_shrineRenderer != null && !_capturedInitialColor)
             {
@@ -324,9 +358,86 @@ namespace DeadCells.NhaGiamGiengChuong
             }
         }
 
+        private void EnsureTwoLinePromptPanelLayout()
+        {
+            if (_promptIndicator == null)
+                return;
+
+            if (!_promptIndicator.TryGetComponent<Canvas>(out var canvas) || canvas.renderMode != RenderMode.WorldSpace)
+                return;
+
+            if (_promptIndicator.transform is RectTransform promptRect)
+            {
+                if (promptRect.sizeDelta.x < TwoLinePromptWidth || promptRect.sizeDelta.y < TwoLinePromptHeight)
+                {
+                    promptRect.sizeDelta = new Vector2(
+                        Mathf.Max(promptRect.sizeDelta.x, TwoLinePromptWidth),
+                        Mathf.Max(promptRect.sizeDelta.y, TwoLinePromptHeight));
+                }
+
+                // Keep the 2-line panel neatly below the Room G alchemy shelf (y = 3.20).
+                Vector3 lp = promptRect.localPosition;
+                if (lp.y > TwoLinePromptLocalY + 0.05f)
+                {
+                    lp.y = TwoLinePromptLocalY;
+                    promptRect.localPosition = lp;
+                }
+            }
+
+            if (_promptIndicator.transform.Find("DarkBacking") == null)
+            {
+                var backingGo = new GameObject("DarkBacking", typeof(RectTransform), typeof(Image));
+                backingGo.transform.SetParent(_promptIndicator.transform, false);
+                backingGo.transform.SetSiblingIndex(0);
+                var backingRect = (RectTransform)backingGo.transform;
+                backingRect.anchorMin = Vector2.zero;
+                backingRect.anchorMax = Vector2.one;
+                backingRect.offsetMin = new Vector2(3f, 3f);
+                backingRect.offsetMax = new Vector2(-3f, -3f);
+                var backingImg = backingGo.GetComponent<Image>();
+                backingImg.color = PromptObsidianFill;
+                backingImg.raycastTarget = false;
+            }
+
+            if (_promptLabel != null)
+            {
+                if (_promptLabel.fontSize <= 0 || _promptLabel.fontSize > 18)
+                    _promptLabel.fontSize = 18;
+                _promptLabel.lineSpacing = 1.12f;
+                _promptLabel.alignment = TextAnchor.MiddleCenter;
+                _promptLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+                _promptLabel.verticalOverflow = VerticalWrapMode.Overflow;
+            }
+        }
+
         private void OnInteractStarted(InputAction.CallbackContext context)
         {
             TryInteract();
+        }
+
+        private void HandleInputDeviceChanged(bool _)
+        {
+            _hasCachedPrompt = false;
+            RefreshVisualState();
+        }
+
+        private void SubscribeDeviceChanges()
+        {
+            if (_deviceSubscribed)
+                return;
+
+            InputPromptGlyphProvider.EnsureListening();
+            InputPromptGlyphProvider.DeviceChanged += HandleInputDeviceChanged;
+            _deviceSubscribed = true;
+        }
+
+        private void UnsubscribeDeviceChanges()
+        {
+            if (!_deviceSubscribed)
+                return;
+
+            InputPromptGlyphProvider.DeviceChanged -= HandleInputDeviceChanged;
+            _deviceSubscribed = false;
         }
 
         private void SubscribeInput()
@@ -363,6 +474,9 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private bool IsInputBlocked()
         {
+            if (PowerScrollInteraction.AnyHasFocusedScroll)
+                return true;
+
             PlayerController player = ResolvePlayer();
             if (player == null)
                 return false;

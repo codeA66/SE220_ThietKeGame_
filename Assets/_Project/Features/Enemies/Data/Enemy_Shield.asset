@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Enemies::DeadCells.Enemies.EnemyData
   _dcId: Shield
   _fleshColor: {r: 0.7294118, g: 0.33333334, b: 0.19215687, a: 1}
-  _glowColor: {r: 1, g: 1, b: 1, a: 1}
+  _glowColor: {r: 1, g: 0.72, b: 0.22, a: 1}
   _maxHealth: 100
   _hitStun: 0.25
   _knockbackResistance: 0.3

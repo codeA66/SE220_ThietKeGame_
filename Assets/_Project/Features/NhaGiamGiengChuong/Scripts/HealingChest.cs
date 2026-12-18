@@ -2,6 +2,7 @@ using System;
 using DeadCells.Combat;
 using DeadCells.Core;
 using DeadCells.Core.Audio;
+using DeadCells.HUD;
 using DeadCells.Player;
 using DeadCells.VFX;
 using UnityEngine;
@@ -18,8 +19,8 @@ namespace DeadCells.NhaGiamGiengChuong
     {
         public const string FullHealthMessage = "Đầy máu";
         public const string FullFlasksMessage = "Bình máu đã đầy";
-        private const string LegacyPromptText = "[E] Hồi đầy máu";
-        private const string DefaultFlaskPromptText = "[E] Hồi bình máu";
+        private const string LegacyPromptVerb = "Hồi đầy máu";
+        private const string DefaultFlaskPromptVerb = "Hồi bình máu";
 
         [SerializeField] private LevelRunController _run;
         [SerializeField] private PlayerController _player;
@@ -49,7 +50,10 @@ namespace DeadCells.NhaGiamGiengChuong
         private bool _glowVisible = true;
         private string _lastFeedbackMessage = string.Empty;
         private Text _promptLabel;
-        private string _basePromptLabel;
+        private Text _keycapGlyph;
+        private GameObject _keycapPlate;
+        private string _basePromptVerb;
+        private bool _deviceSubscribed;
 
         private bool HasSupplyReserve => _run != null && _run.HasSupplyReserve;
         public int RemainingUses => Mathf.Max(0, (HasSupplyReserve ? 2 : 1) - _usesSpent);
@@ -101,7 +105,10 @@ namespace DeadCells.NhaGiamGiengChuong
             _isGranting = false;
             _lastFeedbackMessage = string.Empty;
             if (isActiveAndEnabled)
+            {
                 SubscribeInput();
+                SubscribeDeviceChanges();
+            }
             RefreshVisualState();
         }
 
@@ -116,17 +123,20 @@ namespace DeadCells.NhaGiamGiengChuong
         private void OnEnable()
         {
             SubscribeInput();
+            SubscribeDeviceChanges();
             RefreshVisualState();
         }
 
         private void OnDisable()
         {
             UnsubscribeInput();
+            UnsubscribeDeviceChanges();
         }
 
         private void OnDestroy()
         {
             UnsubscribeInput();
+            UnsubscribeDeviceChanges();
         }
 
         private void Update()
@@ -159,16 +169,32 @@ namespace DeadCells.NhaGiamGiengChuong
                 _fullHealthFeedback.SetActive(false);
             }
 
+            string badge = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Interact);
+            if (_keycapGlyph != null)
+                _keycapGlyph.text = InputPromptGlyphProvider.GetKeyLabel(PromptAction.Interact);
+
             if (_promptLabel != null && hasReward)
-                _promptLabel.text = HasSupplyReserve
-                    ? (remainingUses == 2 ? "[E] Hồi bình máu (còn 2)" : "[E] Hồi bình máu (còn 1)")
-                    : (string.IsNullOrEmpty(_basePromptLabel) || _basePromptLabel == LegacyPromptText
-                        ? DefaultFlaskPromptText
-                        : _basePromptLabel);
+            {
+                if (_keycapPlate != null)
+                    _keycapPlate.SetActive(true);
+
+                string verb = HasSupplyReserve
+                    ? (remainingUses == 2 ? "Hồi bình máu (còn 2)" : "Hồi bình máu (còn 1)")
+                    : (string.IsNullOrEmpty(_basePromptVerb) || string.Equals(_basePromptVerb, LegacyPromptVerb, StringComparison.Ordinal)
+                        ? DefaultFlaskPromptVerb
+                        : _basePromptVerb);
+                _promptLabel.text = _keycapGlyph != null ? verb : $"{badge} {verb}";
+            }
             else if (_promptLabel != null && _promptVisible)
             {
                 int price = PaidHealGoldCost;
-                _promptLabel.text = Wallet.Gold >= price ? $"[E] Hồi bình máu · {price} vàng" : $"Cần {price} vàng";
+                bool affordable = Wallet.Gold >= price;
+                if (_keycapPlate != null)
+                    _keycapPlate.SetActive(affordable);
+
+                _promptLabel.text = affordable
+                    ? (_keycapGlyph != null ? $"Hồi bình máu · {price} vàng" : $"{badge} Hồi bình máu · {price} vàng")
+                    : $"Cần {price} vàng";
             }
             if (_promptIndicator != null)
                 _promptIndicator.SetActive(_promptVisible);
@@ -274,12 +300,49 @@ namespace DeadCells.NhaGiamGiengChuong
 
         private void CachePromptLabel()
         {
-            var label = _promptIndicator != null ? _promptIndicator.GetComponentInChildren<Text>(true) : null;
-            if (_promptLabel == label)
+            _keycapGlyph = null;
+            _keycapPlate = null;
+            Text primaryLabel = null;
+
+            if (_promptIndicator != null)
+            {
+                Text[] texts = _promptIndicator.GetComponentsInChildren<Text>(true);
+                for (int i = 0; i < texts.Length; i++)
+                {
+                    Text candidate = texts[i];
+                    if (candidate == null)
+                        continue;
+
+                    if (string.Equals(candidate.gameObject.name, "KeycapGlyph", StringComparison.Ordinal))
+                    {
+                        _keycapGlyph = candidate;
+                    }
+                    else if (primaryLabel == null)
+                    {
+                        primaryLabel = candidate;
+                    }
+                }
+
+                Transform plate = _promptIndicator.transform.Find("KeycapPlate");
+                if (plate != null)
+                    _keycapPlate = plate.gameObject;
+            }
+
+            if (_promptLabel == primaryLabel && _basePromptVerb != null)
                 return;
 
-            _promptLabel = label;
-            _basePromptLabel = label != null ? label.text : null;
+            _promptLabel = primaryLabel;
+            string raw = primaryLabel != null ? primaryLabel.text : null;
+            if (!string.IsNullOrWhiteSpace(raw))
+            {
+                _basePromptVerb = InteractablePromptGlyphHelper.TryStripLeadingBadge(raw, out string suffix)
+                    ? suffix.Trim()
+                    : raw.Trim();
+            }
+            else
+            {
+                _basePromptVerb = null;
+            }
         }
 
         public bool IsColliderInTrigger(Collider2D candidate)
@@ -322,11 +385,38 @@ namespace DeadCells.NhaGiamGiengChuong
             _interactAction = null;
         }
 
+        private void HandleInputDeviceChanged(bool _)
+        {
+            RefreshVisualState();
+        }
+
+        private void SubscribeDeviceChanges()
+        {
+            if (_deviceSubscribed)
+                return;
+
+            InputPromptGlyphProvider.EnsureListening();
+            InputPromptGlyphProvider.DeviceChanged += HandleInputDeviceChanged;
+            _deviceSubscribed = true;
+        }
+
+        private void UnsubscribeDeviceChanges()
+        {
+            if (!_deviceSubscribed)
+                return;
+
+            InputPromptGlyphProvider.DeviceChanged -= HandleInputDeviceChanged;
+            _deviceSubscribed = false;
+        }
+
         private PlayerController ResolvePlayer() =>
             _player != null ? _player : (_run != null ? _run.Player : null);
 
         private bool IsInputBlocked()
         {
+            if (MenuPauseState.IsPaused || PowerScrollInteraction.AnyHasFocusedScroll)
+                return true;
+
             var p = ResolvePlayer();
             return p != null && ((p.RunStats != null && p.RunStats.BlocksGameplayInput) || p.IsInScriptedSequence);
         }

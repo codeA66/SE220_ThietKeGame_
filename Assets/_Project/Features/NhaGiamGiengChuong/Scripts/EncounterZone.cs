@@ -34,6 +34,7 @@ namespace DeadCells.NhaGiamGiengChuong
         private bool _asleep;
         private bool _activated;
         private bool _formationSelected;
+        private bool _deviceSubscribed;
         private EnemyController _excludedEnemy;
 
         public string ZoneId => _zoneId;
@@ -83,6 +84,11 @@ namespace DeadCells.NhaGiamGiengChuong
             _excludedEnemy = null;
         }
 
+        private void OnEnable()
+        {
+            SubscribeDeviceChanges();
+        }
+
         private void Start()
         {
             SelectFormation();
@@ -104,6 +110,7 @@ namespace DeadCells.NhaGiamGiengChuong
             var player = ResolvePlayer();
             var collider = ResolvePlayerCollider();
             bool canInteract = _run != null && _run.IsPlaying && !_run.GameplayLocked &&
+                !MenuPauseState.IsPaused && !PowerScrollInteraction.AnyHasFocusedScroll &&
                 player != null && !player.IsInScriptedSequence && player.RunStats?.BlocksGameplayInput != true &&
                 collider != null && ResolvePlayerHealth()?.IsAlive == true;
             bool nearby = canInteract && _clearReward.IsNear(GetColliderFeet(collider));
@@ -119,7 +126,40 @@ namespace DeadCells.NhaGiamGiengChuong
             _clearReward.Tick(nearby, defeated, required);
         }
 
-        private void OnDisable() => _clearReward?.HidePrompt();
+        private void OnDisable()
+        {
+            UnsubscribeDeviceChanges();
+            _clearReward?.HidePrompt();
+        }
+
+        private void OnDestroy()
+        {
+            UnsubscribeDeviceChanges();
+        }
+
+        private void HandleInputDeviceChanged(bool _)
+        {
+            _clearReward?.InvalidatePromptCache();
+        }
+
+        private void SubscribeDeviceChanges()
+        {
+            if (_deviceSubscribed)
+                return;
+
+            InputPromptGlyphProvider.EnsureListening();
+            InputPromptGlyphProvider.DeviceChanged += HandleInputDeviceChanged;
+            _deviceSubscribed = true;
+        }
+
+        private void UnsubscribeDeviceChanges()
+        {
+            if (!_deviceSubscribed)
+                return;
+
+            InputPromptGlyphProvider.DeviceChanged -= HandleInputDeviceChanged;
+            _deviceSubscribed = false;
+        }
 
         private void FixedUpdate()
         {
@@ -311,10 +351,14 @@ namespace DeadCells.NhaGiamGiengChuong
         private InputAction _interact;
         private int _displayedCount = -1;
         private int _displayedRequired = -1;
+        private bool _displayedGamepad;
+        private bool _hasDisplayed;
 
         public bool IsConfigured => _gold > 0 && _anchor != null && _chest != null;
         public bool IsClaimed { get; private set; }
         public Vector2 MarkerPosition => (Vector2)_anchor.position + Vector2.up * 0.6f;
+
+        public void InvalidatePromptCache() => _hasDisplayed = false;
 
         public bool IsNear(Vector2 feet)
         {
@@ -332,12 +376,19 @@ namespace DeadCells.NhaGiamGiengChuong
             if (!nearby || IsClaimed)
                 return;
 
-            if (_label != null && (_displayedCount != defeated || _displayedRequired != required))
+            bool isGamepad = InputPromptGlyphProvider.IsGamepadActive;
+            if (_label != null && (!_hasDisplayed || _displayedCount != defeated || _displayedRequired != required || _displayedGamepad != isGamepad))
             {
                 _displayedCount = defeated;
                 _displayedRequired = required;
-                _label.text = ready ? $"[E/△/Y] Nhận {_gold} vàng" : $"Dọn khu chứa · {defeated}/{required}";
+                _displayedGamepad = isGamepad;
+                _hasDisplayed = true;
+                string badge = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Interact);
+                _label.text = ready ? $"{badge} Nhận {_gold} vàng" : $"Dọn khu chứa · {defeated}/{required}";
             }
+
+            if (MenuPauseState.IsPaused || PowerScrollInteraction.AnyHasFocusedScroll)
+                return;
 
             _interact ??= _inputActions?.FindActionMap("Player")?.FindAction("Interact");
             if (ready && _interact != null && _interact.enabled && _interact.WasPressedThisFrame())
@@ -365,6 +416,92 @@ namespace DeadCells.NhaGiamGiengChuong
             Wallet.AddGold(_gold);
             if (_vfx != null && _claimVfx != null)
                 _vfx.Play(_claimVfx, _chest.transform.position + Vector3.up * 0.65f);
+        }
+    }
+
+    internal static class InteractablePromptGlyphHelper
+    {
+        private static readonly string[] LeadingBadges =
+        {
+            "[E / △ / Y]",
+            "[E/△/Y]",
+            "[E / Y]",
+            "[E/Y]",
+            "[E]",
+            "[Y]"
+        };
+
+        public static void ResetCache(ref Text keycapGlyph, ref Text singleLabel, ref string cachedSuffix, ref bool initialized)
+        {
+            keycapGlyph = null;
+            singleLabel = null;
+            cachedSuffix = null;
+            initialized = false;
+        }
+
+        public static void RefreshInteractBadge(
+            GameObject promptIndicator,
+            ref Text keycapGlyph,
+            ref Text singleLabel,
+            ref string cachedSuffix,
+            ref bool initialized)
+        {
+            if (promptIndicator == null)
+                return;
+
+            if (!initialized)
+            {
+                initialized = true;
+                Text[] texts = promptIndicator.GetComponentsInChildren<Text>(true);
+                for (int i = 0; i < texts.Length; i++)
+                {
+                    Text candidate = texts[i];
+                    if (candidate == null)
+                        continue;
+
+                    if (string.Equals(candidate.gameObject.name, "KeycapGlyph", StringComparison.Ordinal))
+                    {
+                        keycapGlyph = candidate;
+                        break;
+                    }
+                }
+
+                if (keycapGlyph == null && texts.Length > 0)
+                {
+                    singleLabel = texts[0];
+                    if (singleLabel != null && TryStripLeadingBadge(singleLabel.text, out string suffix))
+                        cachedSuffix = suffix;
+                }
+            }
+
+            if (keycapGlyph != null)
+            {
+                keycapGlyph.text = InputPromptGlyphProvider.GetKeyLabel(PromptAction.Interact);
+                return;
+            }
+
+            if (singleLabel != null && !string.IsNullOrEmpty(cachedSuffix))
+                singleLabel.text = $"{InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Interact)}{cachedSuffix}";
+        }
+
+        public static bool TryStripLeadingBadge(string text, out string suffix)
+        {
+            suffix = null;
+            if (string.IsNullOrEmpty(text))
+                return false;
+
+            string trimmed = text.TrimStart();
+            for (int i = 0; i < LeadingBadges.Length; i++)
+            {
+                string prefix = LeadingBadges[i];
+                if (trimmed.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    suffix = trimmed.Substring(prefix.Length);
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }

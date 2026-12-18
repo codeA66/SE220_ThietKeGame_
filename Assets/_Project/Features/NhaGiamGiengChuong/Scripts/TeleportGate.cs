@@ -10,6 +10,7 @@ using DeadCells.VFX;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace DeadCells.NhaGiamGiengChuong
 {
@@ -83,6 +84,11 @@ namespace DeadCells.NhaGiamGiengChuong
         private bool _lockedHintVisible;
         private int _teleportCount;
         private float _cooldownUntilTime = -10f;
+        private Text _promptKeycapGlyph;
+        private Text _promptSingleLabel;
+        private string _promptCachedSuffix;
+        private bool _promptLabelCached;
+        private bool _deviceSubscribed;
 
         public string GateId => _gateId;
         public TeleportGate PairedGate => _pairedGate;
@@ -144,12 +150,14 @@ namespace DeadCells.NhaGiamGiengChuong
             _isDiscovered = startsDiscovered;
             _teleportCount = 0;
             _cooldownUntilTime = -10f;
+            InteractablePromptGlyphHelper.ResetCache(ref _promptKeycapGlyph, ref _promptSingleLabel, ref _promptCachedSuffix, ref _promptLabelCached);
 
             ApplyStoneSprite();
             if (isActiveAndEnabled)
             {
                 RegisterActiveGate(this);
                 SubscribeInput();
+                SubscribeDeviceChanges();
             }
             RefreshVisualState();
         }
@@ -170,6 +178,7 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             RegisterActiveGate(this);
             SubscribeInput();
+            SubscribeDeviceChanges();
             RefreshVisualState();
         }
 
@@ -177,12 +186,14 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             UnregisterActiveGate(this);
             UnsubscribeInput();
+            UnsubscribeDeviceChanges();
         }
 
         private void OnDestroy()
         {
             UnregisterActiveGate(this);
             UnsubscribeInput();
+            UnsubscribeDeviceChanges();
         }
 
         private void Update()
@@ -221,7 +232,11 @@ namespace DeadCells.NhaGiamGiengChuong
                 && Time.unscaledTime >= _cooldownUntilTime;
 
             if (_promptIndicator != null)
+            {
+                if (_promptVisible)
+                    RefreshPromptGlyph();
                 _promptIndicator.SetActive(_promptVisible);
+            }
 
             bool showLockedHint = playingAndAlive
                 && inTrigger
@@ -447,8 +462,45 @@ namespace DeadCells.NhaGiamGiengChuong
             return LayerMask.GetMask("Ground", "OneWayPlatform");
         }
 
+        private void RefreshPromptGlyph()
+        {
+            InteractablePromptGlyphHelper.RefreshInteractBadge(
+                _promptIndicator,
+                ref _promptKeycapGlyph,
+                ref _promptSingleLabel,
+                ref _promptCachedSuffix,
+                ref _promptLabelCached);
+        }
+
+        private void HandleInputDeviceChanged(bool _)
+        {
+            RefreshPromptGlyph();
+        }
+
+        private void SubscribeDeviceChanges()
+        {
+            if (_deviceSubscribed)
+                return;
+
+            InputPromptGlyphProvider.EnsureListening();
+            InputPromptGlyphProvider.DeviceChanged += HandleInputDeviceChanged;
+            _deviceSubscribed = true;
+        }
+
+        private void UnsubscribeDeviceChanges()
+        {
+            if (!_deviceSubscribed)
+                return;
+
+            InputPromptGlyphProvider.DeviceChanged -= HandleInputDeviceChanged;
+            _deviceSubscribed = false;
+        }
+
         private bool IsInputBlocked()
         {
+            if (PowerScrollInteraction.AnyHasFocusedScroll)
+                return true;
+
             var p = ResolvePlayer();
             if (p != null && p.RunStats != null && p.RunStats.BlocksGameplayInput)
                 return true;

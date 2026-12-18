@@ -92,6 +92,37 @@ Shader "DeadCells/MobFleshSwapLit2D"
                 return step(dot(diff, diff), 0.008h) * step(0.05h, s.a);
             }
 
+            half ComputeMagentaDespill(half4 s)
+            {
+                // Smoothly removes BC7 #FF00FF boundary pink fringes where R & B both strongly dominate G
+                // while staying mutually balanced, preserving Rat fur/pink accents, Grenadier burgundy,
+                // Archer cloak, and bright neutral eye glints.
+                half rbMin = min(s.r, s.b);
+                half rbMax = max(max(s.r, s.b), 1e-4h);
+                half magDom = rbMin - s.g;
+                half magRatio = magDom / rbMax;
+                half rbBalance = 1.0h - abs(s.r - s.b) / rbMax;
+                half fringe = smoothstep(0.06h, 0.15h, magDom)
+                            * smoothstep(0.45h, 0.70h, magRatio)
+                            * smoothstep(0.56h, 0.76h, rbBalance)
+                            * step(0.05h, s.a);
+                return max(IsMagentaKey(s), fringe);
+            }
+
+            half ComputeShieldVioletWeight(half4 s)
+            {
+                // Remaps ZombieShield muted violet body pixels (~sRGB 140,82,191 -> linear 0.262,0.084,0.521)
+                // and their BC7 edges into dark gothic iron-undead flesh/cloth while keeping steel shield
+                // highlights (g > r), warm rust/orange rim (r > b), and Rat dark fur (b-r <= 0.082) crisp.
+                half bOverR = s.b - s.r;
+                half rOverG = s.r - s.g;
+                half bOverG = s.b - s.g;
+                return smoothstep(0.13h, 0.20h, bOverR)
+                     * smoothstep(0.08h, 0.14h, rOverG)
+                     * smoothstep(0.26h, 0.36h, bOverG)
+                     * step(0.05h, s.a);
+            }
+
             half SampleGlowKeyHalo(float2 uv, float spreadTexels)
             {
                 // Derive texel size via GetDimensions to preserve URP 2D SRP Batcher compatibility.
@@ -154,8 +185,19 @@ Shader "DeadCells/MobFleshSwapLit2D"
                 }
 
                 half isMagenta = IsMagentaKey(albedo);
-                half3 flatSwapped = lerp(albedo.rgb, _FleshColor.rgb, isMagenta);
-                albedo.rgb = lerp(flatSwapped, lerp(albedo.rgb, _GlowInnerColor.rgb, isMagenta), glowActive);
+                half magentaDespill = ComputeMagentaDespill(albedo);
+                half shieldViolet = ComputeShieldVioletWeight(albedo);
+
+                half fringeShade = lerp(saturate(max(albedo.r, albedo.b) * 0.92h + 0.08h), 1.0h, isMagenta);
+                half3 fleshTarget = _FleshColor.rgb * fringeShade;
+                half3 flatSwapped = lerp(albedo.rgb, fleshTarget, magentaDespill);
+
+                half violetLum = saturate(dot(albedo.rgb, half3(0.2126h, 0.7152h, 0.0722h)) / 0.155h);
+                half3 gothicUndead = lerp(half3(0.065h, 0.058h, 0.062h), _FleshColor.rgb * 0.28h, 0.32h) * clamp(violetLum, 0.65h, 1.15h);
+                flatSwapped = lerp(flatSwapped, gothicUndead, shieldViolet * (1.0h - magentaDespill));
+
+                half3 glowSwapped = lerp(flatSwapped, _GlowInnerColor.rgb, isMagenta);
+                albedo.rgb = lerp(flatSwapped, glowSwapped, glowActive);
                 albedo *= input.color;
 
                 half4 mask = SAMPLE_TEXTURE2D(_MaskTex, sampler_MaskTex, input.uv);
