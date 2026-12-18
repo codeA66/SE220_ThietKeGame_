@@ -1153,9 +1153,9 @@ namespace DeadCells.HUD
 
             var entries = new[]
             {
-                ("Brutality counter", "SỨC", GothicUiChrome.Brutality),
-                ("Tactics counter", "MƯU", GothicUiChrome.Tactics),
-                ("Survival counter", "BỀN", GothicUiChrome.Survival),
+                ("Brutality counter", "SỨC", GothicUiChrome.DeadCellsBrutality, CombatStat.Brutality),
+                ("Tactics counter", "MƯU", GothicUiChrome.DeadCellsTactics, CombatStat.Tactics),
+                ("Survival counter", "BỀN", GothicUiChrome.DeadCellsSurvival, CombatStat.Survival),
             };
 
             for (int i = 0; i < entries.Length; i++)
@@ -1177,7 +1177,7 @@ namespace DeadCells.HUD
                 Image cardBg = counter.GetComponent<Image>();
                 if (cardBg != null)
                 {
-                    cardBg.color = Obsidian;
+                    cardBg.color = GothicUiChrome.DeadCellsSlatePanel;
                     cardBg.raycastTarget = false;
                 }
 
@@ -1207,6 +1207,29 @@ namespace DeadCells.HUD
                     accentImg.raycastTarget = false;
                 }
 
+                // Crisp extracted Dead Cells micro stat icon flanking the top-left of the stat badge when imported.
+                Sprite statIconSprite = GothicUiChrome.LoadDeadCellsStatIcon(entry.Item4, big: false);
+                if (statIconSprite != null)
+                {
+                    Transform existingIcon = counter.Find("StatMiniIcon");
+                    GameObject miniIconGo = existingIcon != null
+                        ? existingIcon.gameObject
+                        : new GameObject("StatMiniIcon", typeof(RectTransform), typeof(Image));
+                    if (existingIcon == null)
+                        miniIconGo.transform.SetParent(counter, false);
+                    var miniRect = (RectTransform)miniIconGo.transform;
+                    miniRect.anchorMin = new Vector2(0f, 1f);
+                    miniRect.anchorMax = new Vector2(0f, 1f);
+                    miniRect.pivot = new Vector2(0f, 1f);
+                    miniRect.anchoredPosition = new Vector2(9f, -13f);
+                    miniRect.sizeDelta = new Vector2(15f, 15f);
+                    var miniImg = miniIconGo.GetComponent<Image>();
+                    miniImg.sprite = statIconSprite;
+                    miniImg.preserveAspect = true;
+                    miniImg.color = entry.Item3;
+                    miniImg.raycastTarget = false;
+                }
+
                 // 18pt Vietnamese label ("SỨC", "MƯU", "BỀN") — ZERO 8-10pt English micro-text.
                 Transform existingLabel = counter.Find("StatName");
                 GameObject labelGo = existingLabel != null
@@ -1218,8 +1241,8 @@ namespace DeadCells.HUD
                 labelRect.anchorMin = new Vector2(0f, 1f);
                 labelRect.anchorMax = new Vector2(1f, 1f);
                 labelRect.pivot = new Vector2(0.5f, 1f);
-                labelRect.anchoredPosition = new Vector2(0f, -11f);
-                labelRect.sizeDelta = new Vector2(-12f, 22f);
+                labelRect.anchoredPosition = new Vector2(statIconSprite != null ? 8f : 0f, -11f);
+                labelRect.sizeDelta = new Vector2(statIconSprite != null ? -24f : -12f, 22f);
                 var label = labelGo.GetComponent<Text>();
                 if (label != null)
                 {
@@ -1396,15 +1419,20 @@ namespace DeadCells.HUD
             if (existing == null)
                 toastGo.transform.SetParent(_rootCanvas.transform, false);
 
+            // Lift AudioCaptionToast strictly >= 48px above ControlsHintBadge top edge (y=24+40=64 -> y=118 => 54px clear gap).
             var rect = (RectTransform)toastGo.transform;
             rect.anchorMin = new Vector2(0.5f, 0f);
             rect.anchorMax = new Vector2(0.5f, 0f);
             rect.pivot = new Vector2(0.5f, 0f);
-            rect.anchoredPosition = new Vector2(0f, 74f);
-            rect.sizeDelta = new Vector2(460f, 34f);
+            rect.anchoredPosition = new Vector2(0f, 118f);
+            rect.sizeDelta = new Vector2(460f, 36f);
 
             Image bg = toastGo.GetComponent<Image>() ?? toastGo.AddComponent<Image>();
-            bg.color = new Color(Obsidian.r, Obsidian.g, Obsidian.b, 0.90f);
+            bg.color = new Color(
+                GothicUiChrome.DeadCellsSlatePanel.r,
+                GothicUiChrome.DeadCellsSlatePanel.g,
+                GothicUiChrome.DeadCellsSlatePanel.b,
+                0.92f);
             bg.raycastTarget = false;
 
             EnsureNineSliceFrameOverlay(rect, "GothicFrame", Gold, 7.5f, behindContent: true);
