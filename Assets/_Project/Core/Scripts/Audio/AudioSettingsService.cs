@@ -710,7 +710,45 @@ namespace DeadCells.Core.Audio
         }
 
         /// <summary>
+        /// Returns true when a caption cue is a non-gameplay UI click or raw internal SFX key
+        /// (e.g., <c>SFX.UiConfirm</c>, <c>SFX_UiCancel</c>, <c>UiHover</c>) that must never
+        /// leak onto the player closed-caption toast.
+        /// </summary>
+        public static bool ShouldSuppressCaption(string eventKey, string displayText, AudioBus bus)
+        {
+            if (bus == AudioBus.SfxUi)
+                return true;
+
+            if (string.IsNullOrWhiteSpace(displayText))
+                return true;
+
+            string trimmedDisplay = displayText.Trim();
+            if (trimmedDisplay.StartsWith("SFX.", StringComparison.OrdinalIgnoreCase) ||
+                trimmedDisplay.StartsWith("SFX_", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (IsUiClickCaptionToken(trimmedDisplay) || IsUiClickCaptionToken(eventKey))
+                return true;
+
+            return false;
+        }
+
+        private static bool IsUiClickCaptionToken(string token)
+        {
+            if (string.IsNullOrWhiteSpace(token))
+                return false;
+
+            string s = token.Trim();
+            return s.IndexOf("UiConfirm", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   s.IndexOf("UiCancel", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   s.IndexOf("UiHover", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
         /// Emits a closed-caption / directional sound-radar cue for accessibility listeners.
+        /// Suppresses non-gameplay UI click keys and raw internal <c>SFX.</c>/<c>SFX_</c> keys.
         /// </summary>
         public static void EmitCaption(
             string eventKey,
@@ -719,6 +757,9 @@ namespace DeadCells.Core.Audio
             AudioPriority priority,
             float panStereo = 0f)
         {
+            if (ShouldSuppressCaption(eventKey, displayText, bus))
+                return;
+
             Action<AudioCaptionEvent> handler = OnAudioCaptionEvent;
             if (handler == null)
                 return;

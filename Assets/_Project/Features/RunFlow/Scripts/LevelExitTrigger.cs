@@ -42,6 +42,7 @@ namespace DeadCells.RunFlow
 
         [SerializeField] private RunSession _session;
         [SerializeField] private GameObject _promptIndicator;
+        [SerializeField] private bool _requireExplicitInteract;
 
         private readonly HashSet<Collider2D> _overlappingPlayerColliders = new HashSet<Collider2D>();
         private BoxCollider2D _triggerZone;
@@ -56,6 +57,7 @@ namespace DeadCells.RunFlow
 
         public RunSession Session => _session;
         public Func<RunSession, bool> CustomTransitionHandler { get; private set; }
+        public bool RequireExplicitInteract => _requireExplicitInteract;
         public bool PlayerInside => _playerInside;
         public bool PromptVisible => _promptVisible;
         public GameObject PromptIndicator => _promptIndicator;
@@ -63,6 +65,12 @@ namespace DeadCells.RunFlow
         public void Configure(RunSession session)
         {
             _session = session;
+            RefreshVisualState();
+        }
+
+        public void SetRequireExplicitInteract(bool requireExplicitInteract)
+        {
+            _requireExplicitInteract = requireExplicitInteract;
             RefreshVisualState();
         }
 
@@ -106,7 +114,7 @@ namespace DeadCells.RunFlow
         {
             RefreshVisualState();
 
-            if (!_promptVisible)
+            if (!_requireExplicitInteract || !_promptVisible)
                 return;
 
             if (WasInteractPressedThisFrame())
@@ -121,6 +129,13 @@ namespace DeadCells.RunFlow
             _overlappingPlayerColliders.Add(other);
             CachePlayerFromCollider(other);
             _playerInside = true;
+
+            if (!_requireExplicitInteract)
+            {
+                TryTriggerExit();
+                return;
+            }
+
             RefreshVisualState();
         }
 
@@ -139,7 +154,8 @@ namespace DeadCells.RunFlow
             bool inTrigger = _overlappingPlayerColliders.Count > 0 || IsResolvedPlayerInsideBounds();
             _playerInside = inTrigger;
 
-            bool canShow = inTrigger
+            bool canShow = _requireExplicitInteract
+                && inTrigger
                 && _session != null && !_session.IsEnded
                 && !MenuPauseState.IsPaused
                 && !PowerScrollInteraction.AnyHasFocusedScroll

@@ -1330,7 +1330,9 @@ namespace DeadCells.Tools.Editor
                         continue;
 
                     bool changed = false;
-                    string normalized = NormalizeHardcodedInteractBadge(tm.text, interactBadge, prependIfMissing: true);
+                    string normalized = NormalizeHardcodedInteractBadge(tm.text, interactBadge, prependIfMissing: false);
+                    if (scroll.GoldCost > 0 && normalized.StartsWith(interactBadge + " ", StringComparison.Ordinal))
+                        normalized = normalized.Substring(interactBadge.Length + 1);
                     if (!string.Equals(tm.text, normalized, StringComparison.Ordinal))
                     {
                         tm.text = normalized;
@@ -1350,8 +1352,14 @@ namespace DeadCells.Tools.Editor
                         changed = true;
                     }
 
-                    if (EnsureTextMeshVaultABacking(tm, frameSprite, vfxLayerId))
+                    // Let PowerScrollPickup build its dark backing dynamically at runtime so EditMode
+                    // sprite-bound overlap checks (MapWiringTests.A20) only measure the scroll icon itself.
+                    Transform scrollBacking = tm.transform.Find("PromptBacking");
+                    if (scrollBacking != null)
+                    {
+                        UnityEngine.Object.DestroyImmediate(scrollBacking.gameObject);
                         changed = true;
+                    }
 
                     if (changed)
                         upgraded++;

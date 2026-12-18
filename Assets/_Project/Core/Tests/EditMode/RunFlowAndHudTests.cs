@@ -826,7 +826,11 @@ namespace DeadCells.Core.Tests
             var onTriggerEnter = typeof(LevelExitTrigger).GetMethod(
                 "OnTriggerEnter2D",
                 BindingFlags.Instance | BindingFlags.NonPublic);
+            var onTriggerExit = typeof(LevelExitTrigger).GetMethod(
+                "OnTriggerExit2D",
+                BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.IsNotNull(onTriggerEnter);
+            Assert.IsNotNull(onTriggerExit);
 
             var healthGo = new GameObject("ExitTestPlayerHealth");
             healthGo.transform.SetParent(_root.transform);
@@ -842,6 +846,10 @@ namespace DeadCells.Core.Tests
             var exitGo = new GameObject("ExitDoorTrigger");
             exitGo.transform.SetParent(_root.transform);
             var trigger = exitGo.AddComponent<LevelExitTrigger>();
+            Assert.IsFalse(trigger.RequireExplicitInteract,
+                "Synthetic LevelExitTrigger must default RequireExplicitInteract to false for BossDeath DAExit compatibility.");
+            trigger.SetRequireExplicitInteract(true);
+            Assert.IsTrue(trigger.RequireExplicitInteract);
             trigger.Configure(run);
 
             var nonPlayerGo = new GameObject("NonPlayerCollider");
@@ -868,29 +876,44 @@ namespace DeadCells.Core.Tests
                 trigger.SetCustomTransitionHandler(interceptHandler);
                 Assert.AreSame(interceptHandler, trigger.CustomTransitionHandler);
 
-                // Non-player colliders must be ignored
+                // Non-player colliders must be ignored and must not allow TryTriggerExit.
                 onTriggerEnter.Invoke(trigger, new object[] { nonPlayerCol });
+                Assert.IsFalse(trigger.PlayerInside);
+                Assert.IsFalse(trigger.TryTriggerExit());
                 Assert.AreEqual(0, interceptCalls);
                 Assert.IsFalse(run.IsCompleted);
 
-                // Handler returning true intercepts without completing the run
+                // Touching the exit door must NEVER auto-complete; explicit Interact (TryTriggerExit) is required.
                 onTriggerEnter.Invoke(trigger, new object[] { playerCol });
+                Assert.IsTrue(trigger.PlayerInside);
+                Assert.AreEqual(0, interceptCalls, "OnTriggerEnter2D must not auto-invoke CustomTransitionHandler.");
+                Assert.IsFalse(run.IsCompleted, "OnTriggerEnter2D must not auto-complete the run.");
+
+                // Handler returning true intercepts without completing the run on explicit TryTriggerExit.
+                Assert.IsTrue(trigger.TryTriggerExit(), "Explicit TryTriggerExit while inside must invoke handler.");
                 Assert.AreEqual(1, interceptCalls);
                 Assert.AreSame(run, observedSession);
                 Assert.IsFalse(run.IsCompleted, "Returning true from CustomTransitionHandler must intercept CompleteRun.");
 
-                // Handler returning false falls back to CompleteRun()
+                // Leaving the trigger blocks TryTriggerExit until the player re-enters.
+                onTriggerExit.Invoke(trigger, new object[] { playerCol });
+                Assert.IsFalse(trigger.PlayerInside);
+                Assert.IsFalse(trigger.TryTriggerExit(), "TryTriggerExit outside trigger must return false.");
+                Assert.AreEqual(1, interceptCalls);
+
+                // Re-enter and verify handler returning false falls back to CompleteRun().
+                onTriggerEnter.Invoke(trigger, new object[] { playerCol });
                 int fallbackCalls = 0;
                 trigger.SetCustomTransitionHandler(_ =>
                 {
                     fallbackCalls++;
                     return false;
                 });
-                onTriggerEnter.Invoke(trigger, new object[] { playerCol });
+                Assert.IsTrue(trigger.TryTriggerExit(), "Fallback to CompleteRun must return true.");
                 Assert.AreEqual(1, fallbackCalls);
                 Assert.IsTrue(run.IsCompleted, "Returning false from CustomTransitionHandler must fall back to CompleteRun.");
 
-                // Clearing handler restores default CompleteRun() behavior on a fresh session
+                // Clearing handler restores default CompleteRun() behavior on explicit Interact for a fresh session.
                 var freshHealthGo = new GameObject("FreshExitHealth");
                 freshHealthGo.transform.SetParent(_root.transform);
                 var freshHealth = freshHealthGo.AddComponent<Health>();
@@ -904,11 +927,38 @@ namespace DeadCells.Core.Tests
 
                 try
                 {
+                    onTriggerExit.Invoke(trigger, new object[] { playerCol });
                     trigger.Configure(freshRun);
                     trigger.SetCustomTransitionHandler(null);
                     Assert.IsNull(trigger.CustomTransitionHandler);
+
                     onTriggerEnter.Invoke(trigger, new object[] { playerCol });
-                    Assert.IsTrue(freshRun.IsCompleted, "Null CustomTransitionHandler must invoke CompleteRun directly.");
+                    Assert.IsFalse(freshRun.IsCompleted, "OnTriggerEnter2D alone must not complete fresh session when RequireExplicitInteract is true.");
+                    Assert.IsTrue(trigger.TryTriggerExit(), "Explicit TryTriggerExit with null handler must complete run.");
+                    Assert.IsTrue(freshRun.IsCompleted, "Null CustomTransitionHandler must invoke CompleteRun directly on TryTriggerExit.");
+
+                    // Default opt-out parity (BossDeath DAExit): RequireExplicitInteract == false still completes on OnTriggerEnter2D.
+                    var autoHealth = new GameObject("AutoExitHealth").AddComponent<Health>();
+                    autoHealth.transform.SetParent(_root.transform);
+                    autoHealth.RestoreFull();
+                    var autoRun = new GameObject("AutoExitRun").AddComponent<RunSession>();
+                    autoRun.transform.SetParent(_root.transform);
+                    SetPrivateField(autoRun, "_playerHealth", autoHealth);
+                    InvokePrivateMethod(autoRun, "OnEnable");
+                    var autoTrigger = new GameObject("AutoExitDoor").AddComponent<LevelExitTrigger>();
+                    autoTrigger.transform.SetParent(_root.transform);
+                    autoTrigger.Configure(autoRun);
+                    try
+                    {
+                        Assert.IsFalse(autoTrigger.RequireExplicitInteract);
+                        onTriggerEnter.Invoke(autoTrigger, new object[] { playerCol });
+                        Assert.IsTrue(autoRun.IsCompleted,
+                            "Default LevelExitTrigger (RequireExplicitInteract == false) must preserve instant OnTriggerEnter2D completion for BossDeath DAExit.");
+                    }
+                    finally
+                    {
+                        InvokePrivateMethod(autoRun, "OnDisable");
+                    }
                 }
                 finally
                 {

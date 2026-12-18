@@ -188,7 +188,7 @@ namespace DeadCells.NhaGiamGiengChuong
                     borderImg.raycastTarget = true;
                 }
 
-                EnsureNineSliceOverlay(cardBorder, "GothicFrame", Color.white, 2.4f);
+                EnsureNineSliceOverlay(cardBorder, "GothicFrame", GothicUiChrome.TarnishedGold, 0.34f);
                 GothicUiChrome.EnsureDeadCellsCornerFlourishes(cardBorder, new Color(0.94f, 0.78f, 0.35f, 0.72f), 0.65f);
             }
 
@@ -333,7 +333,7 @@ namespace DeadCells.NhaGiamGiengChuong
             _recordStatValue = CreateStatChip(stripRect, "RecordChip", "KỶ LỤC", "—", GothicUiChrome.BoneBright);
             _killsStatValue = CreateStatChip(stripRect, "KillsChip", "TIÊU DIỆT", "0", GothicUiChrome.DeadCellsBrutality);
             _goldStatValue = CreateStatChip(stripRect, "GoldChip", "VÀNG", "0", GothicUiChrome.DeadCellsGold);
-            _scrollsStatValue = CreateStatChip(stripRect, "ScrollsChip", "CUỘN", "1/1/1", GothicUiChrome.DeadCellsTactics);
+            _scrollsStatValue = CreateStatChip(stripRect, "ScrollsChip", "CUỘN", FormatScrollsRichText(1, 1, 1), GothicUiChrome.BoneBright);
         }
 
         private static Text CreateStatChip(Transform parent, string name, string caption, string initialValue, Color valueColor)
@@ -343,8 +343,8 @@ namespace DeadCells.NhaGiamGiengChuong
                 name,
                 new Vector2(150f, 82f),
                 new Color32(18, 15, 22, 236),
-                new Color32(186, 166, 134, 220),
-                ppuMultiplier: 6.5f,
+                new Color32(176, 138, 64, 210),
+                ppuMultiplier: 0.40f,
                 raycastTarget: false);
 
             var captionGo = new GameObject("Caption", typeof(RectTransform), typeof(Text));
@@ -376,6 +376,7 @@ namespace DeadCells.NhaGiamGiengChuong
             valText.fontSize = 22;
             valText.fontStyle = FontStyle.Bold;
             valText.alignment = TextAnchor.MiddleCenter;
+            valText.supportRichText = true;
             valText.color = valueColor;
             valText.raycastTarget = false;
             AddDropShadow(valueGo, new Vector2(1f, -1.5f), 0.9f);
@@ -421,7 +422,8 @@ namespace DeadCells.NhaGiamGiengChuong
             if (_subtitleText != null)
             {
                 string recordLabel = route != null ? "Kỷ lục tuyến" : "Kỷ lục";
-                string details = $"Thời gian {elapsed}  •  {recordLabel} {best}  •  {actionLabel} [R]/Enter";
+                string shortcutPrompt = _cardTransform != null ? "[R] / [Enter]" : "[R]/Enter";
+                string details = $"Thời gian {elapsed}  •  {recordLabel} {best}  •  {actionLabel} {shortcutPrompt}";
                 bool unlockedReserve = _run?.UnlockedSupplyReserveThisRun == true;
                 if (route != null)
                     details = $"Lối ra · {route}\n{details}";
@@ -460,19 +462,25 @@ namespace DeadCells.NhaGiamGiengChuong
 
             if (_scrollsStatValue != null)
             {
+                _scrollsStatValue.supportRichText = true;
                 PlayerRunStats stats = _run != null && _run.Player != null ? _run.Player.RunStats : null;
                 if (stats != null)
                 {
                     int b = stats.Level(CombatStat.Brutality);
                     int t = stats.Level(CombatStat.Tactics);
                     int s = stats.Level(CombatStat.Survival);
-                    _scrollsStatValue.text = $"{b}/{t}/{s}";
+                    _scrollsStatValue.text = FormatScrollsRichText(b, t, s);
                 }
                 else
                 {
-                    _scrollsStatValue.text = "1/1/1";
+                    _scrollsStatValue.text = FormatScrollsRichText(1, 1, 1);
                 }
             }
+        }
+
+        private static string FormatScrollsRichText(int brutality, int tactics, int survival)
+        {
+            return $"<color=#E05252>{brutality}</color><color=#949CA8>/</color><color=#9D78FF>{tactics}</color><color=#949CA8>/</color><color=#4ADE80>{survival}</color>";
         }
 
         private void ClearPendingReveal()
@@ -640,7 +648,11 @@ namespace DeadCells.NhaGiamGiengChuong
             }
 
             GothicUiChrome.ApplyStandardGothicButton(button, isPrimary: isPrimary, isDanger: false);
-            EnsureNineSliceOverlay(button.transform, "GothicFrame", Color.white, 7.2f);
+            EnsureNineSliceOverlay(
+                button.transform,
+                "GothicFrame",
+                isPrimary ? GothicUiChrome.DeadCellsGold : GothicUiChrome.TarnishedGold,
+                0.40f);
             GothicUiChrome.AttachDeadCellsButtonHighlight(button, GothicUiChrome.DeadCellsGold, showChevron: true, centeredBar: true);
 
             Text label = button.GetComponentInChildren<Text>(true);
@@ -678,8 +690,7 @@ namespace DeadCells.NhaGiamGiengChuong
                 frameImage = existing.GetComponent<Image>();
             }
 
-            GothicUiChrome.ApplyNineSliceFrame(frameImage, tint, ppuMultiplier, raycastTarget: false);
-            frameImage.fillCenter = false;
+            GothicUiChrome.ApplyCrispBorderFrame(frameImage, tint, Mathf.Min(ppuMultiplier, 0.40f), fillCenter: false, raycastTarget: false);
         }
 
         private static void ConfigureParentCanvas(Transform descendant)

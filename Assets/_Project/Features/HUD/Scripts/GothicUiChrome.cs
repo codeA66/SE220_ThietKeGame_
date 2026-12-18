@@ -172,9 +172,6 @@ namespace DeadCells.HUD
         private static readonly Color DangerHighlightPlate = new Color32(204, 34, 40, 255);
         private static readonly Color DisabledPlate = new Color32(34, 30, 36, 185);
 
-        private static readonly Color StandardFrameTint = new Color32(224, 214, 198, 255);
-        private static readonly Color DangerFrameTint = new Color32(255, 165, 165, 255);
-
         private static readonly string[] AllowedSerifFonts = { "Georgia", "Palatino Linotype", "Cambria" };
         private static readonly string[] AllowedMonoFonts = { "Consolas", "Courier New" };
         private static readonly Dictionary<string, Sprite> s_deadCellsSpriteCache =
@@ -262,7 +259,7 @@ namespace DeadCells.HUD
             Image image,
             Color tint,
             string spriteName = "dc_box_main",
-            float pixelsPerUnitMultiplier = 2.0f,
+            float pixelsPerUnitMultiplier = 0.40f,
             bool fillCenter = false,
             bool raycastTarget = false)
         {
@@ -278,6 +275,38 @@ namespace DeadCells.HUD
                 image.pixelsPerUnitMultiplier = Mathf.Max(0.1f, pixelsPerUnitMultiplier);
             image.color = tint;
             image.raycastTarget = raycastTarget;
+        }
+
+        /// <summary>
+        /// Applies a continuous, non-aliasing 9-slice border frame rendered at >= 2.5px at 1080p
+        /// (>= 1.65px at 720p) with zero dashed dropouts under CanvasScaler downscaling.
+        /// Prefers Dead Cells' solid tintable hollow frame (<c>dc_box_line</c>), falling back to
+        /// <see cref="HudFontCatalog.LoadUiFrame9Slice"/> at low PPU multiplier.
+        /// </summary>
+        public static void ApplyCrispBorderFrame(
+            Image image,
+            Color tint,
+            float pixelsPerUnitMultiplier = 0.38f,
+            bool fillCenter = false,
+            bool raycastTarget = false)
+        {
+            if (image == null)
+                return;
+
+            Sprite dcLine = LoadDeadCellsSprite("dc_box_line");
+            if (dcLine != null && dcLine.border.sqrMagnitude > 0.01f)
+            {
+                image.sprite = dcLine;
+                image.type = Image.Type.Sliced;
+                image.fillCenter = fillCenter;
+                image.pixelsPerUnitMultiplier = Mathf.Clamp(pixelsPerUnitMultiplier, 0.1f, 0.45f);
+                image.color = tint;
+                image.raycastTarget = raycastTarget;
+                return;
+            }
+
+            ApplyNineSliceFrame(image, tint, Mathf.Clamp(pixelsPerUnitMultiplier * 2.5f, 0.75f, 1.25f), raycastTarget);
+            image.fillCenter = fillCenter;
         }
 
         public static void AttachPointerSelectSync(Selectable selectable)
@@ -313,11 +342,35 @@ namespace DeadCells.HUD
                 return;
 
             Sprite leftSpr = LoadDeadCellsSprite("dc_corner_left");
-            Sprite rightSpr = LoadDeadCellsSprite("dc_corner_right");
+            Sprite rightSpr = leftSpr ?? LoadDeadCellsSprite("dc_corner_right");
             if (leftSpr != null)
-                CreateCornerFlourish(parent, "DcCornerLeft", leftSpr, new Vector2(0f, 1f), new Vector2(4f, -4f), tint, scale);
+            {
+                CreateCornerFlourish(
+                    parent,
+                    "DcCornerLeft",
+                    leftSpr,
+                    cornerAnchor: new Vector2(0f, 1f),
+                    pivot: new Vector2(0f, 1f),
+                    offset: new Vector2(4f, -4f),
+                    tint: tint,
+                    scale: scale,
+                    localScale: Vector3.one);
+            }
+
             if (rightSpr != null)
-                CreateCornerFlourish(parent, "DcCornerRight", rightSpr, new Vector2(1f, 1f), new Vector2(-4f, -4f), tint, scale * 0.72f);
+            {
+                bool mirrorLeft = ReferenceEquals(rightSpr, leftSpr);
+                CreateCornerFlourish(
+                    parent,
+                    "DcCornerRight",
+                    rightSpr,
+                    cornerAnchor: new Vector2(1f, 1f),
+                    pivot: mirrorLeft ? new Vector2(0f, 1f) : new Vector2(1f, 1f),
+                    offset: new Vector2(-4f, -4f),
+                    tint: tint,
+                    scale: scale,
+                    localScale: mirrorLeft ? new Vector3(-1f, 1f, 1f) : Vector3.one);
+            }
         }
 
         private static void CreateCornerFlourish(
@@ -325,9 +378,11 @@ namespace DeadCells.HUD
             string name,
             Sprite sprite,
             Vector2 cornerAnchor,
+            Vector2 pivot,
             Vector2 offset,
             Color tint,
-            float scale)
+            float scale,
+            Vector3 localScale)
         {
             Transform existing = parent.Find(name);
             GameObject go = existing != null
@@ -339,9 +394,10 @@ namespace DeadCells.HUD
             var rect = (RectTransform)go.transform;
             rect.anchorMin = cornerAnchor;
             rect.anchorMax = cornerAnchor;
-            rect.pivot = cornerAnchor;
+            rect.pivot = pivot;
             rect.anchoredPosition = offset;
             rect.sizeDelta = new Vector2(sprite.rect.width * scale, sprite.rect.height * scale);
+            rect.localScale = localScale;
 
             var img = go.GetComponent<Image>();
             img.sprite = sprite;
@@ -472,9 +528,10 @@ namespace DeadCells.HUD
             frameGo.transform.SetParent(buttonGo.transform, false);
             Stretch((RectTransform)frameGo.transform);
             var frameImage = frameGo.GetComponent<Image>();
-            Color frameTint = isDanger ? DangerFrameTint : (isPrimary ? Color.white : StandardFrameTint);
-            ApplyNineSliceFrame(frameImage, frameTint, 7.2f, raycastTarget: false);
-            frameImage.fillCenter = false;
+            Color frameTint = isDanger
+                ? DeadCellsBrutality
+                : (isPrimary ? DeadCellsGold : TarnishedGold);
+            ApplyCrispBorderFrame(frameImage, frameTint, 0.40f, fillCenter: false, raycastTarget: false);
 
             var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
             labelGo.transform.SetParent(buttonGo.transform, false);
@@ -550,8 +607,7 @@ namespace DeadCells.HUD
             Stretch((RectTransform)frameGo.transform);
 
             var frameImage = frameGo.GetComponent<Image>();
-            ApplyNineSliceFrame(frameImage, frameTint, ppuMultiplier, raycastTarget: false);
-            frameImage.fillCenter = false;
+            ApplyCrispBorderFrame(frameImage, frameTint, Mathf.Min(ppuMultiplier, 0.40f), fillCenter: false, raycastTarget: false);
 
             return rect;
         }
@@ -673,8 +729,8 @@ namespace DeadCells.HUD
                 name,
                 new Vector2(640f, 556f),
                 ObsidianPanel,
-                Color.white,
-                ppuMultiplier: 2.5f,
+                TarnishedGold,
+                ppuMultiplier: 0.36f,
                 raycastTarget: true);
 
             var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup));
@@ -1020,8 +1076,7 @@ namespace DeadCells.HUD
             borderGo.transform.SetParent(bgGo.transform, false);
             Stretch((RectTransform)borderGo.transform);
             var borderImg = borderGo.GetComponent<Image>();
-            ApplyNineSliceFrame(borderImg, TarnishedGold, 8.0f, raycastTarget: false);
-            borderImg.fillCenter = false;
+            ApplyCrispBorderFrame(borderImg, TarnishedGold, 0.44f, fillCenter: false, raycastTarget: false);
 
             var checkGo = new GameObject("Checkmark", typeof(RectTransform), typeof(Image));
             checkGo.transform.SetParent(bgGo.transform, false);
@@ -1334,7 +1389,7 @@ namespace DeadCells.HUD
                         _selectRim.sprite = rimSpr;
                         _selectRim.type = rimSpr.border.sqrMagnitude > 0.01f ? Image.Type.Sliced : Image.Type.Simple;
                         _selectRim.fillCenter = false;
-                        _selectRim.pixelsPerUnitMultiplier = 2.0f;
+                        _selectRim.pixelsPerUnitMultiplier = 0.80f;
                         _selectRim.color = _accent;
                         _selectRim.raycastTarget = false;
                     }

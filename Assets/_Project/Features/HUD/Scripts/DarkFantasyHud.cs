@@ -30,7 +30,6 @@ namespace DeadCells.HUD
         private static readonly Color Gold = GothicUiChrome.TarnishedGold;
         private static readonly Color BrightGold = GothicUiChrome.BrightGold;
         private static readonly Color GemCyan = new Color32(128, 220, 255, 255);      // Dead Cells #80DCFF (tc_ce)
-        private static readonly Color GemRim = new Color32(104, 176, 208, 255);
         private static readonly Color GemGlint = new Color32(216, 247, 255, 255);
         private static readonly Color Bone = GothicUiChrome.Bone;
         private static readonly Color BoneBright = GothicUiChrome.BoneBright;
@@ -579,10 +578,10 @@ namespace DeadCells.HUD
                 _health.EnsureTrailSpark();
             }
 
-            // Crisp 9-slice Gothic frame placed BEHIND Track/Fill/Trail so full 24px crimson fill shines unoccluded.
+            // Crisp 9-slice Gothic border around the 5px-inset Track so the 2.6px rim stays vivid and never occludes the crimson fill.
             if (root is RectTransform bar)
             {
-                _healthRimGlow = EnsureNineSliceFrameOverlay(bar, "GothicFrame", Gold, 7.5f, behindContent: true);
+                _healthRimGlow = EnsureNineSliceFrameOverlay(bar, "GothicFrame", Gold, 0.38f, behindContent: false);
                 if (trackTransform is RectTransform trackInsetRect)
                 {
                     trackInsetRect.anchorMin = Vector2.zero;
@@ -657,7 +656,7 @@ namespace DeadCells.HUD
             }
 
             Image nineSliceRim = slot.transform is RectTransform frameHost
-                ? EnsureNineSliceFrameOverlay(frameHost, "GothicFrame", Gold, 6.0f, behindContent: true)
+                ? EnsureNineSliceFrameOverlay(frameHost, "GothicFrame", Gold, 0.40f, behindContent: true)
                 : null;
 
             // Centered 48x48 weapon icon.
@@ -921,7 +920,7 @@ namespace DeadCells.HUD
                 pillBg.color = Obsidian;
                 pillBg.raycastTarget = false;
 
-                EnsureNineSliceFrameOverlay(pillRect, "GothicFrame", Gold, 6.5f, behindContent: true);
+                EnsureNineSliceFrameOverlay(pillRect, "GothicFrame", Gold, 0.40f, behindContent: true);
 
                 Transform iconTransform = pillTransform.Find("Gold icon");
                 if (iconTransform is RectTransform iconRect)
@@ -972,13 +971,13 @@ namespace DeadCells.HUD
             pillRect.anchorMax = Vector2.one;
             pillRect.pivot = Vector2.one;
             pillRect.anchoredPosition = new Vector2(-36f, -92f);
-            pillRect.sizeDelta = new Vector2(136f, 40f);
+            pillRect.sizeDelta = new Vector2(152f, 42f);
 
             Image pillBg = pillGo.GetComponent<Image>() ?? pillGo.AddComponent<Image>();
             pillBg.color = Obsidian;
             pillBg.raycastTarget = false;
 
-            EnsureNineSliceFrameOverlay(pillRect, "GothicFrame", GemRim, 6.5f, behindContent: true);
+            EnsureNineSliceFrameOverlay(pillRect, "GothicFrame", Gold, 0.40f, behindContent: true);
 
             EnsureGemIcon(pillRect);
 
@@ -1185,7 +1184,7 @@ namespace DeadCells.HUD
                 if (oldInner != null)
                     oldInner.gameObject.SetActive(false);
 
-                EnsureNineSliceFrameOverlay(counterRect, "GothicFrame", Gold, 6.5f, behindContent: true);
+                EnsureNineSliceFrameOverlay(counterRect, "GothicFrame", Gold, 0.40f, behindContent: true);
 
                 // 3px inner top accent bar inset 6px inside gold rim so it NEVER clips the border.
                 Transform existingAccent = counter.Find("StatAccent");
@@ -1345,25 +1344,25 @@ namespace DeadCells.HUD
             if (badge == null)
                 return;
 
-            // Anchor true bottom-center (0.5, 0) at y = +24, max width 596px (> 135px clearance even at 4:3 1024x768).
+            // Anchor true bottom-center (0.5, 0) at y = +24, width 640x42 for readable 15-16pt prompts.
             if (badge.transform is RectTransform badgeRect)
             {
                 badgeRect.anchorMin = new Vector2(0.5f, 0f);
                 badgeRect.anchorMax = new Vector2(0.5f, 0f);
                 badgeRect.pivot = new Vector2(0.5f, 0f);
                 badgeRect.anchoredPosition = new Vector2(0f, 24f);
-                badgeRect.sizeDelta = new Vector2(596f, 40f);
+                badgeRect.sizeDelta = new Vector2(640f, 42f);
             }
 
             if (badge.TryGetComponent(out Outline legacyOutline))
                 legacyOutline.enabled = false;
 
             Image background = badge.GetComponent<Image>() ?? badge.AddComponent<Image>();
-            background.color = new Color(Obsidian.r, Obsidian.g, Obsidian.b, 0.88f);
+            background.color = new Color(Obsidian.r, Obsidian.g, Obsidian.b, 0.90f);
             background.raycastTarget = false;
 
             if (badge.transform is RectTransform frameHost)
-                EnsureNineSliceFrameOverlay(frameHost, "GothicFrame", Gold, 7.5f, behindContent: true);
+                EnsureNineSliceFrameOverlay(frameHost, "GothicFrame", Gold, 0.40f, behindContent: true);
 
             Text text = badge.GetComponentInChildren<Text>(true);
             if (text != null)
@@ -1373,14 +1372,15 @@ namespace DeadCells.HUD
                 {
                     textRect.anchorMin = Vector2.zero;
                     textRect.anchorMax = Vector2.one;
-                    textRect.offsetMin = new Vector2(14f, 2f);
-                    textRect.offsetMax = new Vector2(-14f, -2f);
+                    textRect.offsetMin = new Vector2(16f, 2f);
+                    textRect.offsetMax = new Vector2(-16f, -2f);
                 }
 
-                StyleText(text, Bone, Serif, 16);
+                Font hintFont = s_hasExplicitCustomFont ? Serif : (GothicUiChrome.ResolveBodyFont() ?? Serif);
+                StyleText(text, BoneBright, hintFont, 16);
                 text.alignment = TextAnchor.MiddleCenter;
                 text.resizeTextForBestFit = true;
-                text.resizeTextMinSize = 14;
+                text.resizeTextMinSize = 15;
                 text.resizeTextMaxSize = 16;
                 text.horizontalOverflow = HorizontalWrapMode.Wrap;
                 text.verticalOverflow = VerticalWrapMode.Overflow;
@@ -1419,12 +1419,12 @@ namespace DeadCells.HUD
             if (existing == null)
                 toastGo.transform.SetParent(_rootCanvas.transform, false);
 
-            // Lift AudioCaptionToast strictly >= 48px above ControlsHintBadge top edge (y=24+40=64 -> y=118 => 54px clear gap).
+            // Lift AudioCaptionToast strictly >= 48px above ControlsHintBadge top edge (y=24+42=66 -> y=120 => 54px clear gap).
             var rect = (RectTransform)toastGo.transform;
             rect.anchorMin = new Vector2(0.5f, 0f);
             rect.anchorMax = new Vector2(0.5f, 0f);
             rect.pivot = new Vector2(0.5f, 0f);
-            rect.anchoredPosition = new Vector2(0f, 118f);
+            rect.anchoredPosition = new Vector2(0f, 120f);
             rect.sizeDelta = new Vector2(460f, 36f);
 
             Image bg = toastGo.GetComponent<Image>() ?? toastGo.AddComponent<Image>();
@@ -1435,7 +1435,7 @@ namespace DeadCells.HUD
                 0.92f);
             bg.raycastTarget = false;
 
-            EnsureNineSliceFrameOverlay(rect, "GothicFrame", Gold, 7.5f, behindContent: true);
+            EnsureNineSliceFrameOverlay(rect, "GothicFrame", Gold, 0.40f, behindContent: true);
 
             Transform labelTransform = toastGo.transform.Find("Label");
             GameObject labelGo = labelTransform != null
@@ -1466,8 +1466,11 @@ namespace DeadCells.HUD
 
         private void HandleAudioCaptionEvent(AudioCaptionEvent evt)
         {
-            if (!AudioSettingsService.CaptionsEnabled || string.IsNullOrWhiteSpace(evt.DisplayText))
+            if (!AudioSettingsService.CaptionsEnabled ||
+                AudioSettingsService.ShouldSuppressCaption(evt.EventKey, evt.DisplayText, evt.Bus))
+            {
                 return;
+            }
 
             EnsureAudioCaptionToast();
             if (_audioCaptionToastRoot == null || _audioCaptionToastText == null)
@@ -1541,8 +1544,7 @@ namespace DeadCells.HUD
             rect.localRotation = Quaternion.identity;
 
             var image = frameGo.GetComponent<Image>();
-            GothicUiChrome.ApplyNineSliceFrame(image, tint, ppuMultiplier, raycastTarget: false);
-            image.fillCenter = behindContent;
+            GothicUiChrome.ApplyCrispBorderFrame(image, tint, ppuMultiplier, fillCenter: false, raycastTarget: false);
             return image;
         }
 

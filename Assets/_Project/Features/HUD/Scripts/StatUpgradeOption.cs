@@ -25,6 +25,8 @@ namespace DeadCells.HUD
         private static readonly Color InnerSurfaceIdle = new Color32(13, 17, 25, 248);    // #0D1119
         private static readonly Color InnerSurfaceFocused = new Color32(28, 34, 48, 252);
         private static readonly Color RecessedStatsFill = new Color32(8, 11, 17, 248);
+        private static readonly Color UnfocusedCardBorder = new Color32(76, 84, 104, 185);
+        private static readonly Color FocusedOuterPlate = new Color32(182, 144, 66, 255);
 
         [SerializeField] private CombatStat _stat;
         [SerializeField] private Button _button;
@@ -78,11 +80,12 @@ namespace DeadCells.HUD
 
             if (_preview != null)
             {
+                string levelLine = $"<color=#F0C65A>CẤP ĐỘ:</color> {level} → <color=#FFF4DC>{level + 1}</color>\n";
                 switch (_stat)
                 {
                     case CombatStat.Brutality:
                         _preview.text =
-                            $"<color=#F0C65A>CẤP ĐỘ</color>\n  {level} → <color=#FFF4DC>{level + 1}</color>\n" +
+                            levelLine +
                             $"<color=#F0C65A>SÁT THƯƠNG KIẾM</color>\n  +{currentDamagePct}% → <color=#FFF4DC>+{nextDamagePct}%</color>\n" +
                             $"<color=#F0C65A>HP TỐI ĐA</color>\n  {currentMaxHealth} → {nextMaxHealth} <color=#FFF4DC>(+{hpDelta} · +{hpGainPercent}%)</color>";
                         break;
@@ -91,11 +94,13 @@ namespace DeadCells.HUD
                     {
                         int curTempoPct = Mathf.RoundToInt(stats.TacticsTempoBonus * 100f);
                         int nextTempoPct = Mathf.RoundToInt(stats.PreviewTacticsTempoBonus(CombatStat.Tactics) * 100f);
+                        string curTempoLabel = curTempoPct == 0 ? "0%" : $"-{curTempoPct}%";
+                        string nextTempoLabel = nextTempoPct == 0 ? "0%" : $"-{nextTempoPct}%";
                         _preview.text =
-                            $"<color=#F0C65A>CẤP ĐỘ</color>  {level} → <color=#FFF4DC>{level + 1}</color>\n" +
+                            levelLine +
                             $"<color=#F0C65A>SÁT THƯƠNG CUNG</color>\n  +{currentDamagePct}% → <color=#FFF4DC>+{nextDamagePct}%</color>\n" +
                             $"<color=#F0C65A>HP TỐI ĐA</color>\n  {currentMaxHealth} → {nextMaxHealth} <color=#FFF4DC>(+{hpDelta} · +{hpGainPercent}%)</color>\n" +
-                            $"<color=#F0C65A>NHỊP BẮN CUNG</color>  -{curTempoPct}% → <color=#FFF4DC>-{nextTempoPct}%</color>";
+                            $"<color=#F0C65A>NHỊP BẮN CUNG</color>  {curTempoLabel} → <color=#FFF4DC>{nextTempoLabel}</color>";
                         break;
                     }
 
@@ -106,7 +111,7 @@ namespace DeadCells.HUD
                         int curRecPct = Mathf.RoundToInt(stats.SurvivalRecoveryBonus * 100f);
                         int nextRecPct = Mathf.RoundToInt(stats.PreviewSurvivalRecoveryBonus(CombatStat.Survival) * 100f);
                         _preview.text =
-                            $"<color=#F0C65A>CẤP ĐỘ</color>  {level} → <color=#FFF4DC>{level + 1}</color>\n" +
+                            levelLine +
                             $"<color=#F0C65A>HP TỐI ĐA</color>\n  {currentMaxHealth} → {nextMaxHealth} <color=#FFF4DC>(+{hpDelta} · +{hpGainPercent}%)</color>\n" +
                             $"<color=#F0C65A>GIẢM SÁT THƯƠNG</color>  {curDrPct}% → <color=#FFF4DC>{nextDrPct}%</color>\n" +
                             $"<color=#F0C65A>HỒI MÁU & RALLY</color>  +{curRecPct}% → <color=#FFF4DC>+{nextRecPct}%</color>";
@@ -115,7 +120,7 @@ namespace DeadCells.HUD
 
                     default:
                         _preview.text =
-                            $"<color=#F0C65A>CẤP ĐỘ</color>\n  {level} → <color=#FFF4DC>{level + 1}</color>\n" +
+                            levelLine +
                             $"<color=#F0C65A>HP TỐI ĐA</color>\n  {currentMaxHealth} → {nextMaxHealth} <color=#FFF4DC>(+{hpDelta} · +{hpGainPercent}%)</color>";
                         break;
                 }
@@ -125,8 +130,7 @@ namespace DeadCells.HUD
             {
                 _currentStats.text =
                     $"<color=#F0C65A>LỐI CHƠI</color>\n" +
-                    $"{TacticalSummary(_stat)}\n" +
-                    $"<color=#949CA8>Máu: {currentHealth} / {currentMaxHealth}</color>";
+                    $"{TacticalSummary(_stat)}";
             }
         }
 
@@ -230,16 +234,15 @@ namespace DeadCells.HUD
             if (_button.TryGetComponent(out Outline legacyOutline))
                 legacyOutline.enabled = false;
 
-            Color highlightOuter = Color.Lerp(new Color32(182, 144, 66, 255), accent, 0.28f);
             GothicUiChrome.ApplySafeButtonColors(
                 _button,
                 CardNormalOuter,
-                highlightOuter,
+                FocusedOuterPlate,
                 CardPressedOuter,
                 CardDisabledOuter,
                 fadeDuration: 0.10f);
 
-            // 9-slice Gothic card frame placed BEHIND InnerCardSurface so the highlight rim shines clearly.
+            // Crisp continuous 9-slice card frame placed BEHIND InnerCardSurface so the highlight rim shines cleanly.
             var frameGo = new GameObject("GothicCardFrame", typeof(RectTransform), typeof(Image));
             frameGo.transform.SetParent(transform, false);
             frameGo.transform.SetAsFirstSibling();
@@ -249,10 +252,9 @@ namespace DeadCells.HUD
             frameRect.offsetMin = Vector2.zero;
             frameRect.offsetMax = Vector2.zero;
             _focusFrame = frameGo.GetComponent<Image>();
-            GothicUiChrome.ApplyNineSliceFrame(_focusFrame, new Color(accent.r, accent.g, accent.b, 0.72f), 5.0f, raycastTarget: false);
-            _focusFrame.fillCenter = false;
+            GothicUiChrome.ApplyCrispBorderFrame(_focusFrame, UnfocusedCardBorder, 0.36f, fillCenter: false, raycastTarget: false);
 
-            // Inner obsidian-slate surface plate keeps all typography >= 11:1 contrast.
+            // Inner obsidian-slate surface plate keeps all typography >= 11:1 contrast with zero overlapping watermark pixels.
             var innerGo = new GameObject("InnerCardSurface", typeof(RectTransform), typeof(Image), typeof(Outline));
             innerGo.transform.SetParent(transform, false);
             innerGo.transform.SetSiblingIndex(1);
@@ -269,25 +271,6 @@ namespace DeadCells.HUD
             _focusInnerOutline.effectDistance = new Vector2(3f, -3f);
             _focusInnerOutline.enabled = false;
 
-            // Subtle Dead Cells 87x87 watermark scroll emblem inside the card (TierInfo.hx style).
-            Sprite bigEmblem = GothicUiChrome.LoadDeadCellsStatIcon(_stat, big: true);
-            if (bigEmblem != null)
-            {
-                var wmGo = new GameObject("StatWatermark", typeof(RectTransform), typeof(Image));
-                wmGo.transform.SetParent(innerRect, false);
-                var wmRect = (RectTransform)wmGo.transform;
-                wmRect.anchorMin = new Vector2(1f, 0.5f);
-                wmRect.anchorMax = new Vector2(1f, 0.5f);
-                wmRect.pivot = new Vector2(1f, 0.5f);
-                wmRect.anchoredPosition = new Vector2(-12f, -4f);
-                wmRect.sizeDelta = new Vector2(126f, 126f);
-                var wmImg = wmGo.GetComponent<Image>();
-                wmImg.sprite = bigEmblem;
-                wmImg.preserveAspect = true;
-                wmImg.color = new Color(1f, 1f, 1f, 0.14f);
-                wmImg.raycastTarget = false;
-            }
-
             // Dead Cells TierSelect.hx authentic boxSelect outer glow rim shown ONLY on the active selected card.
             Sprite dcSelectSprite = GothicUiChrome.LoadDeadCellsSprite("dc_box_select_tint");
             if (dcSelectSprite != null)
@@ -303,7 +286,7 @@ namespace DeadCells.HUD
                 _dcSelectGlowFrame.sprite = dcSelectSprite;
                 _dcSelectGlowFrame.type = dcSelectSprite.border.sqrMagnitude > 0.01f ? Image.Type.Sliced : Image.Type.Simple;
                 _dcSelectGlowFrame.fillCenter = false;
-                _dcSelectGlowFrame.pixelsPerUnitMultiplier = 1.6f;
+                _dcSelectGlowFrame.pixelsPerUnitMultiplier = 0.80f;
                 _dcSelectGlowFrame.color = GothicUiChrome.DeadCellsGold;
                 _dcSelectGlowFrame.raycastTarget = false;
                 _dcSelectGlowFrame.enabled = false;
@@ -440,13 +423,13 @@ namespace DeadCells.HUD
             title.resizeTextMinSize = 22;
             title.resizeTextMaxSize = 28;
             title.raycastTarget = false;
-            Place(title.rectTransform, new Vector2(30f, 198f), new Vector2(256f, 34f));
+            Place(title.rectTransform, new Vector2(31f, 198f), new Vector2(258f, 34f));
 
             // Tactical Role Badge Pill ("CẬN CHIẾN · KIẾM" / "TẦM XA · CUNG" / "PHÒNG THỦ · SINH LỰC")
             var roleGo = new GameObject("StatRoleBadge", typeof(RectTransform), typeof(Image));
             roleGo.transform.SetParent(transform, false);
             var roleRect = (RectTransform)roleGo.transform;
-            Place(roleRect, new Vector2(26f, 162f), new Vector2(248f, 24f));
+            Place(roleRect, new Vector2(31f, 159f), new Vector2(258f, 30f));
             var roleBg = roleGo.GetComponent<Image>();
             roleBg.color = new Color(accent.r * 0.22f, accent.g * 0.22f, accent.b * 0.22f, 0.92f);
             roleBg.raycastTarget = false;
@@ -456,18 +439,18 @@ namespace DeadCells.HUD
             var roleTextRect = (RectTransform)roleTextGo.transform;
             roleTextRect.anchorMin = Vector2.zero;
             roleTextRect.anchorMax = Vector2.one;
-            roleTextRect.offsetMin = new Vector2(8f, 0f);
-            roleTextRect.offsetMax = new Vector2(-8f, 0f);
+            roleTextRect.offsetMin = new Vector2(10f, 0f);
+            roleTextRect.offsetMax = new Vector2(-10f, 0f);
             var roleText = roleTextGo.GetComponent<Text>();
-            roleText.font = GothicUiChrome.ResolveMonoFont();
-            roleText.fontSize = 14;
-            roleText.fontStyle = FontStyle.Bold;
-            roleText.color = Color.Lerp(accent, BoneBright, 0.55f);
+            roleText.font = GothicUiChrome.ResolveBodyFont();
+            roleText.fontSize = 16;
+            roleText.fontStyle = FontStyle.Normal;
+            roleText.color = Color.Lerp(accent, BoneBright, 0.58f);
             roleText.text = RoleBadgeText(_stat);
             roleText.alignment = TextAnchor.MiddleLeft;
             roleText.resizeTextForBestFit = true;
-            roleText.resizeTextMinSize = 11;
-            roleText.resizeTextMaxSize = 14;
+            roleText.resizeTextMinSize = 15;
+            roleText.resizeTextMaxSize = 16;
             roleText.raycastTarget = false;
         }
 
@@ -507,15 +490,34 @@ namespace DeadCells.HUD
             rect.anchorMax = new Vector2(1f, 0f);
             rect.pivot = new Vector2(0.5f, 0f);
             rect.anchoredPosition = new Vector2(0f, 18f);
-            rect.sizeDelta = new Vector2(-40f, 110f);
+            rect.sizeDelta = new Vector2(-40f, 92f);
 
             var image = panelGo.GetComponent<Image>();
             image.color = RecessedStatsFill;
             image.raycastTarget = false;
 
             var outline = panelGo.GetComponent<Outline>();
-            outline.effectColor = new Color(accent.r, accent.g, accent.b, 0.50f);
+            outline.effectColor = new Color(accent.r, accent.g, accent.b, 0.34f);
             outline.effectDistance = new Vector2(1.5f, -1.5f);
+
+            // Ultra-subtle (4% linear-safe) emblem tucked cleanly in bottom-right of LỐI CHƠI box — strictly clear of _preview text.
+            Sprite bigEmblem = GothicUiChrome.LoadDeadCellsStatIcon(_stat, big: true);
+            if (bigEmblem != null)
+            {
+                var wmGo = new GameObject("StatWatermark", typeof(RectTransform), typeof(Image));
+                wmGo.transform.SetParent(panelGo.transform, false);
+                var wmRect = (RectTransform)wmGo.transform;
+                wmRect.anchorMin = new Vector2(1f, 0f);
+                wmRect.anchorMax = new Vector2(1f, 0f);
+                wmRect.pivot = new Vector2(1f, 0f);
+                wmRect.anchoredPosition = new Vector2(-8f, 6f);
+                wmRect.sizeDelta = new Vector2(64f, 64f);
+                var wmImg = wmGo.GetComponent<Image>();
+                wmImg.sprite = bigEmblem;
+                wmImg.preserveAspect = true;
+                wmImg.color = new Color(1f, 1f, 1f, 0.04f);
+                wmImg.raycastTarget = false;
+            }
 
             var textGo = new GameObject("CurrentStatsText", typeof(RectTransform), typeof(Text));
             textGo.transform.SetParent(panelGo.transform, false);
@@ -548,7 +550,7 @@ namespace DeadCells.HUD
             rect.anchorMin = new Vector2(1f, 0f);
             rect.anchorMax = new Vector2(1f, 0f);
             rect.pivot = new Vector2(1f, 0f);
-            rect.anchoredPosition = new Vector2(-14f, 126f);
+            rect.anchoredPosition = new Vector2(-14f, 108f);
             rect.sizeDelta = new Vector2(138f, 26f);
 
             var bg = badgeGo.GetComponent<Image>();
@@ -578,7 +580,6 @@ namespace DeadCells.HUD
 
         private void ApplyFocusChrome(bool focused)
         {
-            Color accent = AccentColor(_stat);
             if (_innerSurface != null)
                 _innerSurface.color = focused ? InnerSurfaceFocused : InnerSurfaceIdle;
 
@@ -586,7 +587,7 @@ namespace DeadCells.HUD
             {
                 _focusFrame.color = focused
                     ? GothicUiChrome.DeadCellsGold
-                    : new Color(accent.r, accent.g, accent.b, 0.62f);
+                    : UnfocusedCardBorder;
             }
 
             if (_dcSelectGlowFrame != null)

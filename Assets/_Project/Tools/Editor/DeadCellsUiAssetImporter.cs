@@ -107,6 +107,23 @@ namespace DeadCells.Tools.Editor
                 if (!dirty)
                     continue;
 
+                settings.textureType = TextureImporterType.Sprite;
+                settings.spriteMode = (int)SpriteImportMode.Single;
+                settings.spritePixelsPerUnit = 100f;
+                settings.spriteBorder = targetBorder;
+                settings.filterMode = targetFilter;
+                settings.wrapMode = TextureWrapMode.Clamp;
+                settings.mipmapEnabled = false;
+                settings.readable = false;
+                settings.alphaIsTransparency = true;
+                settings.sRGBTexture = true;
+                settings.npotScale = TextureImporterNPOTScale.None;
+                settings.spriteMeshType = SpriteMeshType.FullRect;
+                settings.spriteGenerateFallbackPhysicsShape = false;
+                settings.spritePivot = new Vector2(0.5f, 0.5f);
+                settings.spriteAlignment = (int)SpriteAlignment.Center;
+                importer.SetTextureSettings(settings);
+
                 importer.textureType = TextureImporterType.Sprite;
                 importer.spriteImportMode = SpriteImportMode.Single;
                 importer.spritePixelsPerUnit = 100f;
@@ -120,12 +137,6 @@ namespace DeadCells.Tools.Editor
                 importer.npotScale = TextureImporterNPOTScale.None;
                 importer.textureCompression = TextureImporterCompression.Uncompressed;
                 importer.maxTextureSize = 2048;
-
-                settings.spriteMeshType = SpriteMeshType.FullRect;
-                settings.spriteGenerateFallbackPhysicsShape = false;
-                settings.spritePivot = new Vector2(0.5f, 0.5f);
-                settings.spriteAlignment = (int)SpriteAlignment.Center;
-                importer.SetTextureSettings(settings);
 
                 standalone.overridden = false;
                 importer.SetPlatformTextureSettings(standalone);

@@ -22,8 +22,8 @@ namespace DeadCells.NhaGiamGiengChuong
         public const string GoldSacrificeCaption = "[Hiến tế Vàng — Phục hồi & Tăng Máu]";
         public const float DefaultTriggerWidth = 3.6f;
         public const float TwoLinePromptWidth = 476f;
-        public const float TwoLinePromptHeight = 82f;
-        public const float TwoLinePromptLocalY = 2.22f;
+        public const float TwoLinePromptHeight = 66f;
+        public const float TwoLinePromptLocalY = 2.42f;
 
         private static readonly Color DepletedTint = new Color(0.56f, 0.58f, 0.64f, 1f);
         private static readonly Color32 PromptObsidianFill = new Color32(13, 15, 22, 236);
@@ -368,16 +368,16 @@ namespace DeadCells.NhaGiamGiengChuong
 
             if (_promptIndicator.transform is RectTransform promptRect)
             {
-                if (promptRect.sizeDelta.x < TwoLinePromptWidth || promptRect.sizeDelta.y < TwoLinePromptHeight)
+                float targetWidth = Mathf.Max(promptRect.sizeDelta.x, TwoLinePromptWidth);
+                if (Mathf.Abs(promptRect.sizeDelta.x - targetWidth) > 0.5f ||
+                    Mathf.Abs(promptRect.sizeDelta.y - TwoLinePromptHeight) > 0.5f)
                 {
-                    promptRect.sizeDelta = new Vector2(
-                        Mathf.Max(promptRect.sizeDelta.x, TwoLinePromptWidth),
-                        Mathf.Max(promptRect.sizeDelta.y, TwoLinePromptHeight));
+                    promptRect.sizeDelta = new Vector2(targetWidth, TwoLinePromptHeight);
                 }
 
-                // Keep the 2-line panel neatly below the Room G alchemy shelf (y = 3.20).
+                // Float cleanly above the hero's full FlameHead tip (~1.95-2.05u) and below Room G alchemy shelf brackets (~3.05u).
                 Vector3 lp = promptRect.localPosition;
-                if (lp.y > TwoLinePromptLocalY + 0.05f)
+                if (Mathf.Abs(lp.y - TwoLinePromptLocalY) > 0.02f)
                 {
                     lp.y = TwoLinePromptLocalY;
                     promptRect.localPosition = lp;
@@ -401,9 +401,15 @@ namespace DeadCells.NhaGiamGiengChuong
 
             if (_promptLabel != null)
             {
-                if (_promptLabel.fontSize <= 0 || _promptLabel.fontSize > 18)
-                    _promptLabel.fontSize = 18;
-                _promptLabel.lineSpacing = 1.12f;
+                if (_promptLabel.transform is RectTransform labelRect)
+                {
+                    labelRect.offsetMin = new Vector2(14f, 4f);
+                    labelRect.offsetMax = new Vector2(-14f, -4f);
+                }
+
+                if (_promptLabel.fontSize <= 0 || _promptLabel.fontSize > 17)
+                    _promptLabel.fontSize = 17;
+                _promptLabel.lineSpacing = 1.06f;
                 _promptLabel.alignment = TextAnchor.MiddleCenter;
                 _promptLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
                 _promptLabel.verticalOverflow = VerticalWrapMode.Overflow;

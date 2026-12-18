@@ -168,7 +168,6 @@ namespace DeadCells.MainMenu.Editor
 
             Material parallaxFarMat = LoadMaterial("Mat_ParallaxFar_Prison.mat");
             Material parallaxMidMat = LoadMaterial("Mat_ParallaxMid_Prison.mat");
-            Material bannerSwayMat = LoadMaterial("Mat_Banner_Sway.mat");
             Material royalBannerMat = LoadMaterial("Mat_VaultA_BannerSway.mat");
             Material ivySwayMat = LoadMaterial("Mat_VaultA_IvySway.mat");
             Material candleFlameMat = LoadMaterial("Mat_VaultA_CandleFlame.mat");
@@ -230,8 +229,7 @@ namespace DeadCells.MainMenu.Editor
             PlaceSprite(bgRoot, "SanctuaryDoor", "bigDoor_0_00.png", new Vector3(4.5f, -3.1f, 0f), "Background", -9, new Color32(176, 174, 178, 255));
             PlaceSprite(bgRoot, "AltarDais", "VaultA_AltarDais.png", new Vector3(4.5f, -4.6f, 0f), "Background", -6, columnTint);
 
-            // Hanging banners & ivy (using existing vertex-sway materials)
-            PlaceSprite(bgRoot, "Banner_Left", "bannerBig_00.png", new Vector3(-3.0f, 1.4f, 0f), "Background", -7, Color.white, bannerSwayMat);
+            // Hanging sanctuary banners & ivy framing the lit archway columns (no detached far-left dark banner)
             PlaceSprite(bgRoot, "RoyalBanner_Left", "VaultA_RoyalBanner.png", new Vector3(1.5f, 2.8f, 0f), "Background", -7, Color.white, royalBannerMat);
             PlaceSprite(bgRoot, "RoyalBanner_Right", "VaultA_RoyalBanner.png", new Vector3(7.5f, 2.8f, 0f), "Background", -7, Color.white, royalBannerMat, flipX: true);
             PlaceSprite(bgRoot, "HangingIvy_Top", "VaultA_HangingIvy.png", new Vector3(4.5f, 6.2f, 0f), "Background", -5, Color.white, ivySwayMat);
@@ -304,6 +302,7 @@ namespace DeadCells.MainMenu.Editor
             vel.enabled = true;
             vel.x = new ParticleSystem.MinMaxCurve(-0.22f, 0.28f);
             vel.y = new ParticleSystem.MinMaxCurve(0.35f, 0.85f);
+            vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
 
             var colorOverLife = ps.colorOverLifetime;
             colorOverLife.enabled = true;

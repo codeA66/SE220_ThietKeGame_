@@ -4,12 +4,15 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using DeadCells.CameraSystem;
+using DeadCells.Combat;
 using DeadCells.Core.Audio;
 using DeadCells.Enemies;
 using DeadCells.HUD;
 using DeadCells.Player;
+using DeadCells.Player.StateMachine;
 using DeadCells.Player.StateMachine.States;
 using DeadCells.RunFlow;
+using DeadCells.Core;
 using DeadCells.VFX;
 using NUnit.Framework;
 using UnityEngine;
@@ -36,10 +39,13 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
         private const string Wave1EvidenceRelativeDir = "production/qa/evidence/wave1-ui";
         private const string Wave1ModalRawRelativeDir = "Logs/wave1-ui-modals";
         private const string Wave2EvidenceRelativeDir = "production/qa/evidence/wave2-lookdev";
+        private const string Wave4EvidenceRelativeDir = "production/qa/evidence/wave4-remediation";
 
         public override void TearDown()
         {
             Time.timeScale = 1f;
+            Wallet.Reset();
+            MenuPauseState.ResetOnSingleSceneLoad();
             MinimapHud.CloseAnyFullMap();
             MinimapHud.SetSequenceBlocked(false);
             AudioSettingsService.SetPauseDucked(false);
@@ -629,24 +635,26 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
 
             AssertGroundMistSortsOnBackgroundMinus8("GroundMist_R4", "Wave2/Stage2");
 
-            Transform cathedralRoot = FindTransformInActiveScene("GothicDungeon_Cathedral_W2");
-            Assert.IsNotNull(cathedralRoot, "[Wave2/Stage2] GothicDungeon_Cathedral_W2 container missing in Main_Level.");
-            Assert.IsTrue(cathedralRoot.gameObject.activeInHierarchy,
-                "[Wave2/Stage2] GothicDungeon_Cathedral_W2 must be active in hierarchy.");
+            Assert.IsNull(FindTransformInActiveScene("GothicDungeon_Cathedral_W2"),
+                "[Wave2/Stage2] Legacy GothicDungeon_Cathedral_W2 must be replaced by Ossuary_Architecture_W4.");
+            Transform ossuaryRoot = FindTransformInActiveScene("Ossuary_Architecture_W4");
+            Assert.IsNotNull(ossuaryRoot, "[Wave2/Stage2] Ossuary_Architecture_W4 container missing in Main_Level.");
+            Assert.IsTrue(ossuaryRoot.gameObject.activeInHierarchy,
+                "[Wave2/Stage2] Ossuary_Architecture_W4 must be active in hierarchy.");
 
-            SpriteRenderer[] gothicRenderers = cathedralRoot.GetComponentsInChildren<SpriteRenderer>(false);
-            int litGothicCount = 0;
-            for (int i = 0; i < gothicRenderers.Length; i++)
+            SpriteRenderer[] ossuaryRenderers = ossuaryRoot.GetComponentsInChildren<SpriteRenderer>(false);
+            int litOssuaryCount = 0;
+            for (int i = 0; i < ossuaryRenderers.Length; i++)
             {
-                SpriteRenderer sr = gothicRenderers[i];
+                SpriteRenderer sr = ossuaryRenderers[i];
                 if (sr != null && sr.enabled && sr.sharedMaterial != null && sr.sharedMaterial.shader != null &&
                     sr.sharedMaterial.shader.name.IndexOf("Lit", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    litGothicCount++;
+                    litOssuaryCount++;
                 }
             }
-            Assert.GreaterOrEqual(litGothicCount, 20,
-                $"[Wave2/Stage2] GothicDungeon_Cathedral_W2 must have >= 20 active Lit Gothic renderers, found {litGothicCount}.");
+            Assert.GreaterOrEqual(litOssuaryCount, 30,
+                $"[Wave2/Stage2] Ossuary_Architecture_W4 must have >= 30 active Lit Ossuary renderers, found {litOssuaryCount}.");
 
             if (stage2CamFollow != null)
                 stage2CamFollow.enabled = false;
@@ -691,6 +699,222 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                 string shot06 = Path.Combine(wave2Dir, "06_stage2_gothic_exit_cathedral.png");
                 RenderPlayModeFrameToPng(stage2Cam, shot06, CaptureWidth, CaptureHeight);
                 AssertValidCapturedPng(shot06);
+            }
+            finally
+            {
+                RestoreOverlayCanvases(stage2Saved);
+                if (stage2CamFollow != null)
+                    stage2CamFollow.enabled = true;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Wave4_PlaytestRemediation_LiveGpuCaptures()
+        {
+            string wave4Dir = EnsureEvidenceDirectory(Wave4EvidenceRelativeDir);
+
+            // ------------------------------------------------------------------
+            // 1. Rebuilt Dead Cells MainMenu (1280x720)
+            // ------------------------------------------------------------------
+            yield return LoadSceneSafe("MainMenu", "Assets/_Project/Scenes/MainMenu.unity");
+            for (int i = 0; i < 6; i++)
+                yield return null;
+
+            Camera mainMenuCam = Camera.main ?? UnityEngine.Object.FindAnyObjectByType<Camera>();
+            Assert.IsNotNull(mainMenuCam, "[Wave4/MainMenu] Main Camera missing.");
+            AssertZeroBannedFonts("Wave4/MainMenu");
+
+            var mainMenuSaved = BindOverlayCanvasesToCamera(mainMenuCam);
+            try
+            {
+                yield return WaitForActiveRootCanvasGroupsOpaque(1.2f);
+                string mainMenuPng = Path.Combine(wave4Dir, "00_mainmenu_deadcells_w4.png");
+                RenderPlayModeFrameToPng(mainMenuCam, mainMenuPng, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(mainMenuPng);
+            }
+            finally
+            {
+                RestoreOverlayCanvases(mainMenuSaved);
+            }
+
+            // ------------------------------------------------------------------
+            // 2. Stage 1: Hero FlameHead (Roll + Attack), De-Clipped Shrine + Mushroom,
+            //    and Single-Selected ScrollUpgradeMenu (Survival hovered/focused)
+            // ------------------------------------------------------------------
+            yield return LoadSceneSafe("NhaGiamGiengChuong", "Assets/_Project/Scenes/NhaGiamGiengChuong.unity");
+            LevelRunController stage1Run = UnityEngine.Object.FindAnyObjectByType<LevelRunController>();
+            if (stage1Run != null)
+                yield return PlayModeTestHelper.WaitForPlaying(stage1Run);
+            yield return new WaitForSeconds(0.45f);
+
+            for (int i = 0; i < 4; i++)
+                yield return null;
+            yield return new WaitForFixedUpdate();
+            yield return null;
+
+            Camera stage1Cam = Camera.main ?? UnityEngine.Object.FindAnyObjectByType<Camera>();
+            CameraFollow2D stage1CamFollow = stage1Cam != null ? stage1Cam.GetComponent<CameraFollow2D>() : null;
+            PlayerController stage1Player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            ParallaxLayer2D[] stage1Parallax = UnityEngine.Object.FindObjectsByType<ParallaxLayer2D>(FindObjectsInactive.Include);
+
+            Assert.IsNotNull(stage1Cam, "[Wave4/Stage1] Main Camera missing.");
+            Assert.IsNotNull(stage1Player, "[Wave4/Stage1] PlayerController missing.");
+            PlayerFlameHead stage1FlameHead = stage1Player.GetComponent<PlayerFlameHead>();
+            Assert.IsNotNull(stage1FlameHead, "[Wave4/Stage1] PlayerFlameHead missing.");
+            AssertZeroBannedFonts("Wave4/Stage1");
+
+            if (stage1CamFollow != null)
+                stage1CamFollow.enabled = false;
+
+            var stage1Saved = BindOverlayCanvasesToCamera(stage1Cam);
+            try
+            {
+                // Shot A: Hero FlameHead mid-roll stays visible (never hides on PlayerRollState).
+                // Advance 4 physics steps (~0.08s into 0.40s roll) so hero enters genuine mid-roll tumble
+                // and opening RollDust trails cleanly behind starting feet instead of frame-0 stub under foot.
+                PlacePlayer(stage1Player, new Vector3(12.0f, 0.05f, 0f));
+                yield return new WaitForFixedUpdate();
+                FieldInfo machineField = typeof(PlayerController).GetField("_machine", BindingFlags.Instance | BindingFlags.NonPublic);
+                var machine = machineField?.GetValue(stage1Player) as PlayerStateMachine;
+                Assert.IsNotNull(machine, "[Wave4/Stage1] PlayerController._machine missing.");
+                machine.ForceChangeState(machine.Roll);
+                for (int step = 0; step < 4; step++)
+                    yield return new WaitForFixedUpdate();
+                yield return null;
+
+                Assert.IsTrue(stage1FlameHead.IsFlameVisible,
+                    "[Wave4/Stage1Roll] PlayerFlameHead must remain visible during PlayerRollState.");
+                FrameCameraAndParallax(
+                    stage1Cam,
+                    stage1Parallax,
+                    new Vector3(stage1Player.transform.position.x + 1.0f, 2.3f, -10f),
+                    5.6f);
+                yield return null;
+
+                string rollPng = Path.Combine(wave4Dir, "01_stage1_flamehead_roll.png");
+                RenderPlayModeFrameToPng(stage1Cam, rollPng, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(rollPng);
+
+                machine.ForceChangeState(machine.Idle);
+                yield return null;
+
+                // Shot B: Hub Shrine (I28_ReliquaryShrine_Hub @ 58.2) + de-clipped GlowingMushroom_1 (@ 55.2) + 2-line reward prompt.
+                Wallet.Reset();
+                Wallet.AddGems(3);
+                PlacePlayer(stage1Player, new Vector3(57.8f, 0.05f, 0f));
+                yield return new WaitForFixedUpdate();
+                SanctuaryShrine hubShrine = FindTransformInActiveScene("I28_ReliquaryShrine_Hub")?.GetComponent<SanctuaryShrine>();
+                Assert.IsNotNull(hubShrine, "[Wave4/Stage1Shrine] I28_ReliquaryShrine_Hub SanctuaryShrine missing.");
+                hubShrine.RefreshVisualState();
+                Assert.IsTrue(hubShrine.PromptVisible, "[Wave4/Stage1Shrine] Shrine 2-line reward prompt must be visible.");
+                FrameCameraAndParallax(stage1Cam, stage1Parallax, new Vector3(57.2f, 2.6f, -10f), 5.8f);
+                yield return null;
+
+                string shrinePng = Path.Combine(wave4Dir, "02_stage1_shrine_mushroom_declipped.png");
+                RenderPlayModeFrameToPng(stage1Cam, shrinePng, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(shrinePng);
+
+                // Shot C: ScrollUpgradeMenu open with Survival selected -> strictly SelectedVisualCount == 1 & zero fake damage text.
+                ScrollUpgradeMenu scrollMenu = UnityEngine.Object.FindAnyObjectByType<ScrollUpgradeMenu>(FindObjectsInactive.Include);
+                Assert.IsNotNull(scrollMenu, "[Wave4/Stage1Scroll] ScrollUpgradeMenu missing.");
+                GameObject scrollPanel = OpenScrollUpgradeMenuForCapture(scrollMenu, stage1Player);
+                yield return new WaitForSecondsRealtime(0.22f);
+
+                FieldInfo optionsField = typeof(ScrollUpgradeMenu).GetField("_options", BindingFlags.Instance | BindingFlags.NonPublic);
+                var options = optionsField?.GetValue(scrollMenu) as StatUpgradeOption[];
+                Assert.IsNotNull(options, "[Wave4/Stage1Scroll] ScrollUpgradeMenu._options missing.");
+                StatUpgradeOption survivalOpt = null;
+                for (int i = 0; i < options.Length; i++)
+                {
+                    if (options[i] != null && options[i].Stat == CombatStat.Survival)
+                        survivalOpt = options[i];
+                }
+                Assert.IsNotNull(survivalOpt, "[Wave4/Stage1Scroll] Survival StatUpgradeOption missing.");
+                scrollMenu.SelectOption(survivalOpt);
+                yield return null;
+                yield return null;
+
+                Assert.AreEqual(1, scrollMenu.SelectedVisualCount,
+                    "[Wave4/Stage1Scroll] Selecting Survival must keep strictly 1 focused card.");
+                BindAdditionalOverlayCanvases(stage1Cam, stage1Saved);
+                AssertZeroBannedFonts("Wave4/Stage1Scroll");
+
+                string scrollHoverPng = Path.Combine(wave4Dir, "07_stage1_scroll_menu_hover.png");
+                RenderPlayModeFrameToPng(stage1Cam, scrollHoverPng, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(scrollHoverPng);
+
+                CloseScrollUpgradeMenuForCapture(scrollMenu, scrollPanel);
+                yield return null;
+            }
+            finally
+            {
+                Wallet.Reset();
+                RestoreOverlayCanvases(stage1Saved);
+                if (stage1CamFollow != null)
+                    stage1CamFollow.enabled = true;
+            }
+
+            // ------------------------------------------------------------------
+            // 3. Stage 2 (Main_Level): Rebuilt Ossuary Corridor & Exit Sanctuary
+            //    with explicit Interact exit prompt (never auto-completing on touch)
+            // ------------------------------------------------------------------
+            yield return LoadSceneSafe("Main_Level", "Assets/_Project/Scenes/Main_Level.unity");
+            for (int i = 0; i < 4; i++)
+                yield return null;
+
+            PlayerController stage2Player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            Assert.IsNotNull(stage2Player, "[Wave4/Stage2] PlayerController missing.");
+            yield return WaitForPlayerAwake(stage2Player, 15f);
+            yield return new WaitForFixedUpdate();
+            yield return null;
+
+            Camera stage2Cam = Camera.main ?? UnityEngine.Object.FindAnyObjectByType<Camera>();
+            CameraFollow2D stage2CamFollow = stage2Cam != null ? stage2Cam.GetComponent<CameraFollow2D>() : null;
+            ParallaxLayer2D[] stage2Parallax = UnityEngine.Object.FindObjectsByType<ParallaxLayer2D>(FindObjectsInactive.Include);
+            Assert.IsNotNull(stage2Cam, "[Wave4/Stage2] Main Camera missing.");
+            AssertZeroBannedFonts("Wave4/Stage2");
+
+            Assert.IsNotNull(FindTransformInActiveScene("Ossuary_Architecture_W4"),
+                "[Wave4/Stage2] Ossuary_Architecture_W4 missing in Main_Level.");
+            Assert.IsNull(FindTransformInActiveScene("GothicDungeon_Cathedral_W2"),
+                "[Wave4/Stage2] Legacy GothicDungeon_Cathedral_W2 must not exist in Main_Level.");
+
+            if (stage2CamFollow != null)
+                stage2CamFollow.enabled = false;
+
+            var stage2Saved = BindOverlayCanvasesToCamera(stage2Cam);
+            try
+            {
+                // Shot D: Stage 2 Ossuary Mid-Corridor (open high-ceiling floor beside Reliquary Altar at x=60.4,
+                // completely clear of the low Gallery stairs platform at x=54..59, y=1.62).
+                PlacePlayer(stage2Player, new Vector3(62.2f, 0.05f, 0f));
+                yield return new WaitForFixedUpdate();
+                FrameCameraAndParallax(stage2Cam, stage2Parallax, new Vector3(61.5f, 2.7f, -10f), 6.2f);
+                yield return null;
+
+                string ossuaryCorridorPng = Path.Combine(wave4Dir, "05_stage2_ossuary_corridor.png");
+                RenderPlayModeFrameToPng(stage2Cam, ossuaryCorridorPng, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(ossuaryCorridorPng);
+
+                // Shot E: Stage 2 Ossuary Exit Sanctuary (player stands inside LevelExitTrigger -> prompt visible, ZERO auto-complete).
+                LevelExitTrigger exitTrigger = UnityEngine.Object.FindAnyObjectByType<LevelExitTrigger>();
+                Assert.IsNotNull(exitTrigger, "[Wave4/Stage2Exit] LevelExitTrigger missing.");
+                PlacePlayer(stage2Player, new Vector3(107.6f, 0.05f, 0f));
+                yield return new WaitForFixedUpdate();
+                exitTrigger.RefreshVisualState();
+                yield return null;
+
+                Assert.IsFalse(exitTrigger.Session.IsCompleted,
+                    "[Wave4/Stage2Exit] Standing in LevelExitTrigger must NOT auto-complete Stage 2.");
+                Assert.IsTrue(exitTrigger.PromptVisible,
+                    "[Wave4/Stage2Exit] LevelExitTrigger must display explicit Interact prompt while player stands inside.");
+
+                FrameCameraAndParallax(stage2Cam, stage2Parallax, new Vector3(104.0f, 2.9f, -10f), 6.2f);
+                yield return null;
+
+                string ossuaryExitPng = Path.Combine(wave4Dir, "06_stage2_ossuary_exit.png");
+                RenderPlayModeFrameToPng(stage2Cam, ossuaryExitPng, CaptureWidth, CaptureHeight);
+                AssertValidCapturedPng(ossuaryExitPng);
             }
             finally
             {

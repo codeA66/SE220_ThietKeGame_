@@ -319,7 +319,7 @@ namespace DeadCells.RunFlow
                 outerImg.raycastTarget = true;
             }
 
-            EnsureNineSliceOverlay(cardOuter, "GothicFrame", Color.white, 2.4f);
+            EnsureNineSliceOverlay(cardOuter, "GothicFrame", GothicUiChrome.TarnishedGold, 0.34f);
             GothicUiChrome.EnsureDeadCellsCornerFlourishes(cardOuter, new Color(0.94f, 0.78f, 0.35f, 0.72f), 0.65f);
 
             Transform cardInner = cardOuter.Find("Card") ?? cardOuter.Find("CardFill");
@@ -419,6 +419,32 @@ namespace DeadCells.RunFlow
 
             SetCenteredRect(_mainMenuButton.transform as RectTransform, new Vector2(300f, 58f), new Vector2(168f, -184f));
             WireHorizontalButtonNavigation(_retry, _mainMenuButton);
+            EnsureShortcutHintFooter(contentParent);
+        }
+
+        private static void EnsureShortcutHintFooter(Transform parent)
+        {
+            if (parent == null)
+                return;
+
+            Transform existing = parent.Find("ShortcutHintFooter");
+            GameObject hintGo = existing != null
+                ? existing.gameObject
+                : new GameObject("ShortcutHintFooter", typeof(RectTransform), typeof(Text));
+            if (existing == null)
+                hintGo.transform.SetParent(parent, false);
+
+            SetCenteredRect((RectTransform)hintGo.transform, new Vector2(720f, 26f), new Vector2(0f, -238f));
+
+            Text hint = hintGo.GetComponent<Text>();
+            hint.font = GothicUiChrome.ResolveMonoFont();
+            hint.text = "[R] / [Enter] Chơi lại  ·  [← / →] Chọn nút";
+            hint.fontSize = 16;
+            hint.fontStyle = FontStyle.Normal;
+            hint.alignment = TextAnchor.MiddleCenter;
+            hint.color = GothicUiChrome.MutedAsh;
+            hint.raycastTarget = false;
+            AddDropShadow(hintGo, new Vector2(1f, -1.5f), 0.88f);
         }
 
         private void BuildRunSummaryStrip(Transform parent)
@@ -448,7 +474,7 @@ namespace DeadCells.RunFlow
 
             _killsStatValue = CreateStatChip(stripRect, "KillsChip", "TIÊU DIỆT", "0", GothicUiChrome.DeadCellsBrutality);
             _goldStatValue = CreateStatChip(stripRect, "GoldChip", "VÀNG", "0", GothicUiChrome.DeadCellsGold);
-            _scrollsStatValue = CreateStatChip(stripRect, "ScrollsChip", "CUỘN SỨC MẠNH", "1/1/1", GothicUiChrome.DeadCellsTactics);
+            _scrollsStatValue = CreateStatChip(stripRect, "ScrollsChip", "CUỘN SỨC MẠNH", FormatScrollsRichText(1, 1, 1), GothicUiChrome.BoneBright);
         }
 
         private void RefreshRunSummaryTelemetry()
@@ -460,6 +486,7 @@ namespace DeadCells.RunFlow
 
             if (_scrollsStatValue != null)
             {
+                _scrollsStatValue.supportRichText = true;
                 PlayerController player = FindAnyObjectByType<PlayerController>();
                 PlayerRunStats stats = player != null ? player.RunStats : null;
                 if (stats != null)
@@ -467,13 +494,18 @@ namespace DeadCells.RunFlow
                     int b = stats.Level(CombatStat.Brutality);
                     int t = stats.Level(CombatStat.Tactics);
                     int s = stats.Level(CombatStat.Survival);
-                    _scrollsStatValue.text = $"{b}/{t}/{s}";
+                    _scrollsStatValue.text = FormatScrollsRichText(b, t, s);
                 }
                 else
                 {
-                    _scrollsStatValue.text = "1/1/1";
+                    _scrollsStatValue.text = FormatScrollsRichText(1, 1, 1);
                 }
             }
+        }
+
+        private static string FormatScrollsRichText(int brutality, int tactics, int survival)
+        {
+            return $"<color=#E05252>{brutality}</color><color=#949CA8>/</color><color=#9D78FF>{tactics}</color><color=#949CA8>/</color><color=#4ADE80>{survival}</color>";
         }
 
         private bool IsBespokeBossDeathModal()
@@ -584,8 +616,8 @@ namespace DeadCells.RunFlow
                 name,
                 new Vector2(216f, 84f),
                 new Color32(18, 15, 22, 236),
-                new Color32(186, 166, 134, 220),
-                ppuMultiplier: 6.5f,
+                new Color32(176, 138, 64, 210),
+                ppuMultiplier: 0.40f,
                 raycastTarget: false);
 
             var captionGo = new GameObject("Caption", typeof(RectTransform), typeof(Text));
@@ -617,6 +649,7 @@ namespace DeadCells.RunFlow
             valText.fontSize = 24;
             valText.fontStyle = FontStyle.Bold;
             valText.alignment = TextAnchor.MiddleCenter;
+            valText.supportRichText = true;
             valText.color = valueColor;
             valText.raycastTarget = false;
             AddDropShadow(valueGo, new Vector2(1f, -1.5f), 0.9f);
@@ -645,7 +678,11 @@ namespace DeadCells.RunFlow
             }
 
             GothicUiChrome.ApplyStandardGothicButton(button, isPrimary: isPrimary, isDanger: false);
-            EnsureNineSliceOverlay(button.transform, "GothicFrame", Color.white, 7.2f);
+            EnsureNineSliceOverlay(
+                button.transform,
+                "GothicFrame",
+                isPrimary ? GothicUiChrome.DeadCellsGold : GothicUiChrome.TarnishedGold,
+                0.40f);
             GothicUiChrome.AttachDeadCellsButtonHighlight(button, GothicUiChrome.DeadCellsGold, showChevron: true, centeredBar: true);
 
             Text label = button.GetComponentInChildren<Text>(true);
@@ -683,8 +720,7 @@ namespace DeadCells.RunFlow
                 frameImage = existing.GetComponent<Image>();
             }
 
-            GothicUiChrome.ApplyNineSliceFrame(frameImage, tint, ppuMultiplier, raycastTarget: false);
-            frameImage.fillCenter = false;
+            GothicUiChrome.ApplyCrispBorderFrame(frameImage, tint, Mathf.Min(ppuMultiplier, 0.40f), fillCenter: false, raycastTarget: false);
         }
 
         private static void ConfigureParentCanvas(Transform descendant)

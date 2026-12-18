@@ -100,6 +100,8 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
                     $"Legacy title 'DEAD CELLS' must not appear on MainMenu (found in '{texts[i].name}': '{label}').");
             }
             Assert.IsTrue(foundBellwellTitle, "MainMenu must render the canonical 'BELLWELL' title.");
+            Assert.IsNotNull(GameObject.Find("MainMenu_WorldEmbers"),
+                "Rebuilt Wave 4 MainMenu must contain MainMenu_WorldEmbers ambient sanctuary embers.");
 
             // Verify BiomeAudioDirector resolves MainMenu music track and boots cleanly.
             Assert.AreEqual(BiomeAudioDirector.MainMenuMusicResourcePath,
@@ -148,15 +150,25 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
             Assert.IsNotNull(player, "PlayerController missing in Main_Level.");
             yield return WaitForPlayerReady(player, 8f);
+            yield return new WaitForSeconds(0.35f);
             yield return new WaitForFixedUpdate();
             yield return null;
 
             Assert.IsNotNull(player.Health, "Player Health missing in Main_Level.");
             Assert.IsTrue(player.Health.RallyEnabled, "Player Health must have RallyEnabled == true.");
-            Assert.IsNotNull(player.GetComponent<PlayerFlameHead>(), "PlayerFlameHead missing on Stage 2 Player.");
+            PlayerFlameHead flameHead = player.GetComponent<PlayerFlameHead>();
+            Assert.IsNotNull(flameHead, "PlayerFlameHead missing on Stage 2 Player.");
+            Assert.IsTrue(flameHead.IsFlameVisible, "PlayerFlameHead must be visible in Stage 2 after spawn settles.");
             Assert.IsNotNull(player.GetComponent<GroundedContactShadow2D>(), "GroundedContactShadow2D missing on Stage 2 Player.");
 
-            // Verify Stage2_GothicReliquaryAltar present at scene root.
+            // Verify Wave 4 Stage 2 Ossuary rebuild replaced legacy GothicDungeon_Cathedral_W2.
+            Assert.IsNull(GameObject.Find("GothicDungeon_Cathedral_W2"),
+                "Legacy GothicDungeon_Cathedral_W2 must be absent after Wave 4 Ossuary rebuild.");
+            GameObject ossuaryRoot = GameObject.Find("Ossuary_Architecture_W4");
+            Assert.IsNotNull(ossuaryRoot, "Ossuary_Architecture_W4 missing in Main_Level.");
+            Assert.IsTrue(ossuaryRoot.activeInHierarchy, "Ossuary_Architecture_W4 must be active in Main_Level.");
+
+            // Verify Stage2_GothicReliquaryAltar present at scene root with widened trigger width (>= 3.5u).
             GameObject altarGo = GameObject.Find("Stage2_GothicReliquaryAltar");
             Assert.IsNotNull(altarGo, "Stage2_GothicReliquaryAltar missing in Main_Level.");
             Assert.IsNull(altarGo.transform.parent, "Stage2_GothicReliquaryAltar must sit at scene root.");
@@ -164,6 +176,15 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Play
             Assert.IsNotNull(altar, "Stage2_GothicReliquaryAltar must carry SanctuaryShrine.");
             Assert.AreEqual(3, altar.GemCost);
             Assert.AreEqual(55, altar.GoldCost);
+            Assert.IsNotNull(altar.TriggerZone);
+            Assert.GreaterOrEqual(altar.TriggerZone.size.x, 3.5f,
+                "Stage2_GothicReliquaryAltar runtime trigger width must be widened to >= 3.5u.");
+
+            // Verify Stage 2 LevelExitTrigger is wired and starts uncompleted.
+            LevelExitTrigger exitTrigger = UnityEngine.Object.FindAnyObjectByType<LevelExitTrigger>();
+            Assert.IsNotNull(exitTrigger, "LevelExitTrigger missing in Main_Level.");
+            Assert.IsNotNull(exitTrigger.Session, "LevelExitTrigger must be wired to RunSession.");
+            Assert.IsFalse(exitTrigger.Session.IsCompleted, "Stage 2 RunSession must start uncompleted.");
 
             // Verify BiomeAudioDirector active with Gothic Cathedral music + ambience.
             Assert.IsTrue(BiomeAudioDirector.HasInstance, "BiomeAudioDirector must be active in Main_Level.");

@@ -482,8 +482,12 @@ namespace DeadCells.Tools.Editor
                 if (!exitDoor.TryGetComponent<LevelExitTrigger>(out var trigger))
                     trigger = exitDoor.AddComponent<LevelExitTrigger>();
                 trigger.Configure(runSession);
+                trigger.SetRequireExplicitInteract(true);
                 var soTrigger = new SerializedObject(trigger);
                 soTrigger.FindProperty("_session").objectReferenceValue = runSession;
+                var reqInteractProp = soTrigger.FindProperty("_requireExplicitInteract");
+                if (reqInteractProp != null)
+                    reqInteractProp.boolValue = true;
                 soTrigger.ApplyModifiedPropertiesWithoutUndo();
                 EditorUtility.SetDirty(box);
                 EditorUtility.SetDirty(trigger);
@@ -851,7 +855,6 @@ namespace DeadCells.Tools.Editor
             var bannerSwayMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_Banner_Sway.mat");
             var roomBannerSwayMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_RoomBanner_Sway.mat");
             var moonlightRayMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_GodRay_Moonlight.mat");
-            var hdrAdditiveMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_Vfx_HdrAdditive.mat");
             var mushroomMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_Emissive_Mushroom.mat");
             var mushroomHaloMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_Emissive_MushroomHalo.mat");
             var exitGlowMat = LoadMaterialRequired(EnvMaterialsDir + "Mat_Emissive_Exit.mat");
@@ -994,7 +997,7 @@ namespace DeadCells.Tools.Editor
                 EditorUtility.SetDirty(go.transform);
             }
 
-            // 4 damp-corner glowing mushroom clusters at exact 1:1 24-PPU with tiny cap-aligned additive halo & isolated local cyan bounce light
+            // 4 damp-corner glowing mushroom clusters at exact 1:1 24-PPU with subtle Ossuary muted bone-teal tint & isolated local bounce light
             var fxGlowSprite = LoadSpriteRequired(FxGlowWhitePath);
             var mushroomBrightSprite = LoadSpriteRequired(PrisonSpritesDir + "glowingMushroom_3_00.png");
             float[] mushroomXs = { 16.5f, 51.0f, 69.0f, 93.0f };
@@ -1012,7 +1015,7 @@ namespace DeadCells.Tools.Editor
                     groundLayerId,
                     -7,
                     mushroomMat,
-                    Color.white);
+                    new Color(0.82f, 0.94f, 0.88f, 1f));
                 mGo.transform.localScale = Vector3.one;
                 if (mGo.TryGetComponent<SpriteRenderer>(out var mSr))
                 {
@@ -1032,7 +1035,7 @@ namespace DeadCells.Tools.Editor
                     groundLayerId,
                     -8,
                     mushroomHaloMat,
-                    new Color(1f, 1f, 1f, 0.24f));
+                    new Color(0.86f, 0.95f, 0.90f, 0.20f));
                 haloGo.transform.localScale = new Vector3(0.16f, 0.14f, 1f);
                 EditorUtility.SetDirty(haloGo.transform);
 
@@ -1041,19 +1044,20 @@ namespace DeadCells.Tools.Editor
                 lightGo.transform.position = new Vector3(budX, budY, 0f);
                 var mLight = lightGo.AddComponent<Light2D>();
                 mLight.lightType = Light2D.LightType.Point;
-                mLight.color = new Color(0.17f, 0.90f, 0.84f, 1f);
-                mLight.intensity = 0.72f;
+                mLight.color = new Color(0.38f, 0.78f, 0.72f, 1f);
+                mLight.intensity = 0.58f;
                 mLight.pointLightInnerRadius = 0.15f;
-                mLight.pointLightOuterRadius = 2.1f;
-                mLight.falloffIntensity = 0.55f;
+                mLight.pointLightOuterRadius = 1.9f;
+                mLight.falloffIntensity = 0.58f;
                 mLight.enabled = true;
                 EditorUtility.SetDirty(lightGo);
                 EditorUtility.SetDirty(mLight);
             }
 
+            // 3 GalleryFillLight_* fills (exact count == 3) lifting upper-left Ossuary corridor archway (x=46..58) out of crushed #000000
             Vector3[] galleryFillPositions =
             {
-                new Vector3(56.5f, 5.8f, 0f),
+                new Vector3(51.5f, 5.4f, 0f),
                 new Vector3(70.5f, 6.8f, 0f),
                 new Vector3(87.5f, 6.2f, 0f),
             };
@@ -1064,52 +1068,29 @@ namespace DeadCells.Tools.Editor
                 fillGo.transform.position = galleryFillPositions[i];
                 var fillLight = fillGo.AddComponent<Light2D>();
                 fillLight.lightType = Light2D.LightType.Point;
-                fillLight.color = new Color(1.0f, 0.84f, 0.58f, 1f);
-                fillLight.intensity = 0.80f;
-                fillLight.pointLightInnerRadius = 1.2f;
-                fillLight.pointLightOuterRadius = 6.8f;
-                fillLight.falloffIntensity = 0.50f;
+                fillLight.color = new Color(0.88f, 0.82f, 0.72f, 1f);
+                fillLight.intensity = 0.92f;
+                fillLight.pointLightInnerRadius = 2.0f;
+                fillLight.pointLightOuterRadius = 9.2f;
+                fillLight.falloffIntensity = 0.42f;
                 fillLight.enabled = true;
                 EditorUtility.SetDirty(fillGo);
                 EditorUtility.SetDirty(fillLight);
             }
 
-            // Exit Door back-glow + luminous additive doorway portal beacon on Ground/-9..-8 (in front of opaque Door art interior, behind Actors)
+            // Subtle deep-amber crypt doorway rim behind Exit Door (bounds.min.y = 0.98 >= 0.25) so dark crypt interior
+            // preserves rich contrast behind the hero's golden FlameHead (legacy glaring yellow PortalBeacon/PortalCore removed).
             var exitBackGlow = CreateDressingSprite(
                 root,
                 "ExitDoor_BackGlow",
                 fxGlowSprite,
-                new Vector3(108f, 2.85f, 0f),
+                new Vector3(108f, 2.20f, 0f),
                 bgLayerId,
                 -11,
                 exitGlowMat,
-                new Color(1f, 0.90f, 0.62f, 0.72f));
-            exitBackGlow.transform.localScale = new Vector3(1.40f, 1.40f, 1f);
+                new Color(0.85f, 0.48f, 0.16f, 0.28f));
+            exitBackGlow.transform.localScale = new Vector3(0.68f, 0.78f, 1f);
             EditorUtility.SetDirty(exitBackGlow.transform);
-
-            var exitPortalBeacon = CreateDressingSprite(
-                root,
-                "ExitDoor_PortalBeacon",
-                fxGlowSprite,
-                new Vector3(108f, 1.62f, 0f),
-                groundLayerId,
-                -9,
-                hdrAdditiveMat,
-                new Color(1f, 0.76f, 0.30f, 0.94f));
-            exitPortalBeacon.transform.localScale = new Vector3(0.74f, 0.88f, 1f);
-            EditorUtility.SetDirty(exitPortalBeacon.transform);
-
-            var exitPortalCore = CreateDressingSprite(
-                root,
-                "ExitDoor_PortalCore",
-                fxGlowSprite,
-                new Vector3(108f, 1.48f, 0f),
-                groundLayerId,
-                -8,
-                hdrAdditiveMat,
-                new Color(1f, 0.92f, 0.60f, 0.92f));
-            exitPortalCore.transform.localScale = new Vector3(0.42f, 0.76f, 1f);
-            EditorUtility.SetDirty(exitPortalCore.transform);
 
             // Power Scroll emissive halos (Mat_Emissive_Scroll) parented under _icon so Reveal(true) hides them
             var scrolls = UnityEngine.Object.FindObjectsByType<PowerScrollPickup>(FindObjectsInactive.Include)
@@ -1178,8 +1159,10 @@ namespace DeadCells.Tools.Editor
             var propTint = new Color(0.96f, 0.94f, 0.90f, 1f);
 
             // Mathematically verified zero-overlap 24-PPU Dead Cells Ossuary layout (38 normal-mapped props, exact 1:1 scale):
-            // 0 pairwise AABB collisions; 0 overlaps with Climbable chain (18.5), One Way Platforms, Archive gallery,
-            // Stage2_GothicReliquaryAltar (60.4), PowerScrollPickups, Lanterns, Mushrooms, CarvedArchBays, or Exit Door (108).
+            // 0 pairwise AABB collisions; 0 floor props under ANY low platform (y < 2.6u or headroom < 3.0u);
+            // entrance colonnade (x=6..14) completely clear of overlapping stone slabs; clears Climbable chain (18.5),
+            // One Way Platforms, Archive gallery, Stage2_GothicReliquaryAltar (60.4), PowerScrollPickups, Lanterns, Mushrooms,
+            // CarvedArchBays, and Exit Door (108).
             var placements = new (string name, string spriteFile, float x, float yOrOffset, bool groundToFloor, int order, Color tint)[]
             {
                 // Zone A: Ossuary Entrance Vestibule (x = 0..15, floorTop = 0; Spawn @ 5.5, Sword @ 8.0, Bow @ 11.0)
@@ -1187,43 +1170,43 @@ namespace DeadCells.Tools.Editor
                 ("Ossuary_Vestibule_WallSlab_High", "ossuary_wall_slab_big_0.png", 2.4f, 6.4f, false, -16, stoneReliefTint),
                 ("Ossuary_Vestibule_Brace_L", "ossuary_brace_left.png", 1.4f, 9.5f, false, -14, propTint),
                 ("Ossuary_Vestibule_Casket", "ossuary_stone_casket.png", 9.5f, 0f, true, -14, propTint),
-                ("Ossuary_Vestibule_WallSlab_Mid", "ossuary_wall_slab_med_0.png", 10.6f, 5.6f, false, -16, stoneReliefTint),
                 ("Ossuary_Vestibule_IronMaiden", "ossuary_iron_maiden.png", 13.4f, 0f, true, -14, propTint),
                 ("Ossuary_Vestibule_HangingShroud", "ossuary_hanging_shroud_1.png", 13.4f, 7.7f, false, -14, propTint),
                 ("Ossuary_Vestibule_Chain", "ossuary_chain_link.png", 13.4f, 9.3f, false, -15, propTint),
 
-                // Zone B: West Crypt & Step Terrace (x = 15..51; clears Climbable chain @ 18.5, One Way Platforms 16/21/28, Scroll @ 25.5)
-                ("Ossuary_West_BoneMound_0", "ossuary_bone_mound_mid_0.png", 21.8f, 0f, true, -15, propTint),
+                // Zone B: West Crypt & Step Terrace (x = 15..51; clears Platform 16 [16..21], Platform 28 [28..34], Chain @ 18.5, Scroll @ 25.5)
+                ("Ossuary_West_BoneMound_0", "ossuary_bone_mound_mid_0.png", 22.8f, 0f, true, -15, propTint),
+                ("Ossuary_Crypt_WallSlab_Mid", "ossuary_wall_slab_med_0.png", 72.2f, 7.4f, false, -16, stoneReliefTint),
                 ("Ossuary_West_DoorMeta_Pier", "ossuary_door_meta.png", 28.8f, 4.4f, false, -16, archTint),
-                ("Ossuary_West_BoneCart", "ossuary_bone_cart.png", 29.2f, 0f, true, -14, propTint),
                 ("Ossuary_West_CryptUrns", "ossuary_crypt_urns.png", 35.8f, 0f, true, -14, propTint),
                 ("Ossuary_Terrace_IronCage", "ossuary_iron_cage.png", 39.0f, 0f, true, -14, propTint),
                 ("Ossuary_Terrace_WallSlab", "ossuary_wall_slab_big_1.png", 39.2f, 6.8f, false, -16, stoneReliefTint),
                 ("Ossuary_Terrace_Coffin", "ossuary_coffin.png", 41.9f, 0f, true, -14, propTint),
                 ("Ossuary_Terrace_HangingShroud", "ossuary_hanging_shroud_0.png", 43.2f, 7.5f, false, -14, propTint),
                 ("Ossuary_Terrace_Chain", "ossuary_chain_link.png", 43.2f, 9.1f, false, -15, propTint),
+                ("Ossuary_Mid_BoneCart", "ossuary_bone_cart.png", 45.8f, 0f, true, -14, propTint),
                 ("Ossuary_Mid_BoneMound_Small", "ossuary_bone_mound_small.png", 47.6f, 0f, true, -15, propTint),
                 ("Ossuary_Mid_Alcove_Chained", "ossuary_alcove_chained.png", 49.2f, 2.6f, false, -16, archTint),
+                ("Ossuary_Mid_ArmorPedestal", "ossuary_armor_pedestal.png", 49.6f, 0f, true, -14, propTint),
 
-                // Zone C: Archive Gallery & Lower Ossuary Crypt (x = 52..94; frames Reliquary Altar @ 60.4 with generous clearance)
-                ("Ossuary_MidHall_TortureTable", "ossuary_torture_table.png", 55.6f, 0f, true, -14, propTint),
-                ("Ossuary_Altar_ArmorPedestal_L", "ossuary_armor_pedestal.png", 58.3f, 0f, true, -14, propTint),
-                ("Ossuary_Altar_TombChest_R", "ossuary_tomb_chest.png", 63.2f, 0f, true, -14, propTint),
-                ("Ossuary_Altar_IronMaiden_R", "ossuary_iron_maiden.png", 65.8f, 0f, true, -14, propTint),
+                // Zone C: Archive Gallery & Lower Ossuary Crypt (x = 52..94; ZERO floor props under low Gallery stairs [54..59, y=1.62])
+                ("Ossuary_Altar_TombChest_R", "ossuary_tomb_chest.png", 63.4f, 0f, true, -14, propTint),
+                ("Ossuary_Altar_IronMaiden_R", "ossuary_iron_maiden.png", 66.8f, 0f, true, -14, propTint),
                 ("Ossuary_Gallery_WallSlab", "ossuary_wall_slab_big_1.png", 66.5f, 7.2f, false, -16, stoneReliefTint),
                 ("Ossuary_Crypt_ReliquaryBust", "ossuary_reliquary_bust.png", 72.2f, 0f, true, -14, propTint),
                 ("Ossuary_Crypt_BoneMound_Big", "ossuary_bone_mound_big.png", 76.2f, 0f, true, -15, propTint),
                 ("Ossuary_Crypt_Pikes_0", "ossuary_pike_medium_0.png", 80.4f, 0f, true, -15, propTint),
-                ("Ossuary_Crypt_Stocks", "ossuary_stocks_rack.png", 84.2f, 0f, true, -14, propTint),
-                ("Ossuary_Crypt_BoneMound_Mid", "ossuary_bone_mound_mid_1.png", 89.2f, 0f, true, -15, propTint),
+                ("Ossuary_Crypt_Stocks", "ossuary_stocks_rack.png", 83.6f, 0f, true, -14, propTint),
+                ("Ossuary_Crypt_TortureTable", "ossuary_torture_table.png", 86.2f, 0f, true, -14, propTint),
+                ("Ossuary_Crypt_BoneMound_Mid", "ossuary_bone_mound_mid_1.png", 89.5f, 0f, true, -15, propTint),
                 ("Ossuary_Archive_Casket", "ossuary_stone_casket.png", 81.6f, 5.25f, false, -14, propTint),
                 ("Ossuary_Archive_WallSlab", "ossuary_wall_slab_med_0.png", 81.6f, 7.6f, false, -16, stoneReliefTint),
                 ("Ossuary_Gallery_HangingHook", "ossuary_hanging_shroud_1.png", 77.2f, 8.6f, false, -14, propTint),
                 ("Ossuary_Gallery_Chain", "ossuary_chain_link.png", 77.2f, 10.2f, false, -15, propTint),
 
-                // Zone D: Exit Ossuary Sanctuary (x = 94..111; zero pileups, open breathing room around Exit Door @ 108.0)
-                ("Ossuary_Sanctuary_BoneMound", "ossuary_bone_mound_small.png", 96.2f, 0f, true, -15, propTint),
-                ("Ossuary_Sanctuary_Pikes", "ossuary_pike_small_0.png", 100.0f, 0f, true, -15, propTint),
+                // Zone D: Exit Ossuary Sanctuary (x = 94..111; clears Return to main route [91..97, y=2.38], open room around Exit Door @ 108.0)
+                ("Ossuary_Sanctuary_BoneMound", "ossuary_bone_mound_small.png", 98.2f, 0f, true, -15, propTint),
+                ("Ossuary_Sanctuary_Pikes", "ossuary_pike_small_0.png", 100.5f, 0f, true, -15, propTint),
                 ("Ossuary_Sanctuary_HangingShroud", "ossuary_hanging_shroud_0.png", 100.0f, 7.2f, false, -14, propTint),
                 ("Ossuary_Sanctuary_Chain", "ossuary_chain_link.png", 100.0f, 8.8f, false, -15, propTint),
                 ("Ossuary_Sanctuary_GrandArch", "ossuary_arch_chained_1.png", 108.0f, 0f, true, -16, archTint),
@@ -1261,16 +1244,16 @@ namespace DeadCells.Tools.Editor
                 var wLight = lightGo.AddComponent<Light2D>();
                 wLight.lightType = Light2D.LightType.Point;
                 wLight.color = new Color(0.56f, 0.72f, 0.94f, 1f);
-                wLight.intensity = 0.86f;
-                wLight.pointLightInnerRadius = 1.6f;
-                wLight.pointLightOuterRadius = 8.4f;
-                wLight.falloffIntensity = 0.42f;
+                wLight.intensity = 0.92f;
+                wLight.pointLightInnerRadius = 2.4f;
+                wLight.pointLightOuterRadius = 10.8f;
+                wLight.falloffIntensity = 0.36f;
                 wLight.enabled = true;
                 EditorUtility.SetDirty(lightGo);
                 EditorUtility.SetDirty(wLight);
             }
 
-            // Subtle neutral-ash floor rim fills so walkable sandstone floors & contact shadows stay crisp without purple wash
+            // Subtle neutral-ash floor rim fills so walkable sandstone floors & corridor alcoves stay rich slate without #000000 voids
             float[] floorFillXs = { 8.0f, 22.0f, 36.0f, 52.0f, 70.0f, 88.0f, 102.0f };
             for (int i = 0; i < floorFillXs.Length; i++)
             {
@@ -1282,10 +1265,10 @@ namespace DeadCells.Tools.Editor
                 var fLight = fillGo.AddComponent<Light2D>();
                 fLight.lightType = Light2D.LightType.Point;
                 fLight.color = new Color(0.76f, 0.78f, 0.84f, 1f);
-                fLight.intensity = 0.72f;
-                fLight.pointLightInnerRadius = 1.8f;
-                fLight.pointLightOuterRadius = 9.0f;
-                fLight.falloffIntensity = 0.48f;
+                fLight.intensity = i == 3 ? 0.84f : 0.72f;
+                fLight.pointLightInnerRadius = i == 3 ? 2.2f : 1.8f;
+                fLight.pointLightOuterRadius = i == 3 ? 10.4f : 9.0f;
+                fLight.falloffIntensity = 0.45f;
                 fLight.enabled = true;
                 EditorUtility.SetDirty(fillGo);
                 EditorUtility.SetDirty(fLight);
@@ -1575,11 +1558,11 @@ namespace DeadCells.Tools.Editor
                     light.transform.parent != null &&
                     light.transform.parent.name == "Exit Door")
                 {
-                    light.color = new Color(1.0f, 0.76f, 0.42f, 1f);
-                    light.intensity = 1.95f;
-                    light.pointLightInnerRadius = 1.5f;
-                    light.pointLightOuterRadius = 8.4f;
-                    light.falloffIntensity = 0.36f;
+                    light.color = new Color(0.95f, 0.62f, 0.28f, 1f);
+                    light.intensity = 1.05f;
+                    light.pointLightInnerRadius = 0.8f;
+                    light.pointLightOuterRadius = 6.5f;
+                    light.falloffIntensity = 0.50f;
                 }
 
                 if (IsPrimaryLanternLight(light))
@@ -1589,10 +1572,10 @@ namespace DeadCells.Tools.Editor
                     {
                         if (light.gameObject.name == "Exit hall lantern")
                         {
-                            light.intensity = 1.75f;
-                            light.pointLightInnerRadius = 1.4f;
-                            light.pointLightOuterRadius = 8.4f;
-                            light.falloffIntensity = 0.38f;
+                            light.intensity = 1.38f;
+                            light.pointLightInnerRadius = 1.2f;
+                            light.pointLightOuterRadius = 7.6f;
+                            light.falloffIntensity = 0.44f;
                         }
                         else if (light.gameObject.name == "Spawn lantern")
                         {
@@ -2478,7 +2461,7 @@ namespace DeadCells.Tools.Editor
                 frameSprite,
                 displayFont,
                 vfxLayerId,
-                new Vector3(0f, 2.25f, 0f));
+                new Vector3(0f, 2.42f, 0f));
             promptGo.SetActive(false);
 
             Component shrine = altarGo.AddComponent(shrineType);

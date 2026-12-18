@@ -32,9 +32,10 @@ namespace DeadCells.NhaGiamGiengChuong
         private const float RightPaneWidth = 620f;
 
         private static readonly Color ScrimColor = new Color32(8, 10, 15, 224);
-        private static readonly Color TabActivePlate = new Color32(52, 40, 26, 255);
-        private static readonly Color TabInactivePlate = new Color32(22, 18, 25, 255);
+        private static readonly Color TabActivePlate = new Color32(84, 62, 26, 255);
+        private static readonly Color TabInactivePlate = new Color32(16, 18, 26, 238);
         private static readonly Color TabHighlightPlate = new Color32(126, 94, 40, 255);
+        private static readonly Color TabInactiveBorder = new Color32(72, 76, 92, 165);
 
         private static bool s_sceneHookRegistered;
 
@@ -62,6 +63,14 @@ namespace DeadCells.NhaGiamGiengChuong
         private Button _settingsTabButton;
         private Image _controlsTabUnderline;
         private Image _settingsTabUnderline;
+        private Image _controlsTabTopBar;
+        private Image _settingsTabTopBar;
+        private Image _controlsTabFrame;
+        private Image _settingsTabFrame;
+        private Image _resumeSidebarBar;
+        private Image _settingsSidebarBar;
+        private Image _resumeFrame;
+        private Image _settingsFrame;
         private GameObject _controlsTabRoot;
         private GameObject _settingsTabRoot;
         private Text _headerHintText;
@@ -547,13 +556,12 @@ namespace DeadCells.NhaGiamGiengChuong
         {
             _dynamicKeycaps.Clear();
 
-            // Shared VaultA 9-slice Gothic border frame
+            // Crisp continuous 9-slice Gothic border frame
             var frameGo = new GameObject("GothicFrame", typeof(RectTransform), typeof(Image));
             frameGo.transform.SetParent(cardRoot, false);
             Stretch((RectTransform)frameGo.transform);
             var frameImage = frameGo.GetComponent<Image>();
-            GothicUiChrome.ApplyNineSliceFrame(frameImage, Color.white, pixelsPerUnitMultiplier: 2.2f, raycastTarget: false);
-            frameImage.fillCenter = false;
+            GothicUiChrome.ApplyCrispBorderFrame(frameImage, GothicUiChrome.TarnishedGold, pixelsPerUnitMultiplier: 0.34f, fillCenter: false, raycastTarget: false);
 
             GothicUiChrome.EnsureDeadCellsCornerFlourishes(cardRoot, new Color(0.94f, 0.78f, 0.35f, 0.72f), 0.65f);
 
@@ -678,7 +686,9 @@ namespace DeadCells.NhaGiamGiengChuong
                 "TIẾP TỤC",
                 buttonHeight,
                 isPrimary: true,
-                isDanger: false);
+                isDanger: false,
+                out _resumeFrame,
+                out _resumeSidebarBar);
             actionOrder.Add(_resumeButton);
 
             // 2. CÀI ĐẶT (Toggles Right Pane between Controls & Audio Settings)
@@ -689,7 +699,9 @@ namespace DeadCells.NhaGiamGiengChuong
                 "CÀI ĐẶT",
                 buttonHeight,
                 isPrimary: false,
-                isDanger: false);
+                isDanger: false,
+                out _settingsFrame,
+                out _settingsSidebarBar);
             actionOrder.Add(_settingsButton);
 
             // 3. CHƠI LẠI / CHƠI LẠI MÀN NÀY (+ CHƠI LẠI TỪ ĐẦU in Stage 2+ RunSession)
@@ -701,7 +713,9 @@ namespace DeadCells.NhaGiamGiengChuong
                 restartLabel,
                 buttonHeight,
                 isPrimary: false,
-                isDanger: false);
+                isDanger: false,
+                out _,
+                out _);
             actionOrder.Add(_restartButton);
 
             if (isRunSession && showFullRunRestart)
@@ -713,7 +727,9 @@ namespace DeadCells.NhaGiamGiengChuong
                     "CHƠI LẠI TỪ ĐẦU",
                     buttonHeight,
                     isPrimary: false,
-                    isDanger: false);
+                    isDanger: false,
+                    out _,
+                    out _);
                 actionOrder.Add(_restartFullRunButton);
             }
 
@@ -725,7 +741,9 @@ namespace DeadCells.NhaGiamGiengChuong
                 "VỀ MENU CHÍNH",
                 buttonHeight,
                 isPrimary: false,
-                isDanger: false);
+                isDanger: false,
+                out _,
+                out _);
             actionOrder.Add(_mainMenuButton);
 
             // 5. THOÁT GAME (#if !UNITY_WEBGL)
@@ -737,7 +755,9 @@ namespace DeadCells.NhaGiamGiengChuong
                 "THOÁT GAME",
                 buttonHeight,
                 isPrimary: false,
-                isDanger: true);
+                isDanger: true,
+                out _,
+                out _);
             actionOrder.Add(_quitButton);
 #else
             if (_quitButton != null)
@@ -765,7 +785,9 @@ namespace DeadCells.NhaGiamGiengChuong
                 "ĐIỀU KHIỂN",
                 anchorMinX: 0f,
                 anchorMaxX: 0.49f,
-                out _controlsTabUnderline);
+                out _controlsTabUnderline,
+                out _controlsTabTopBar,
+                out _controlsTabFrame);
 
             _settingsTabButton = CreateTabButton(
                 tabBarRect,
@@ -773,7 +795,9 @@ namespace DeadCells.NhaGiamGiengChuong
                 "ÂM THANH & TRỢ NĂNG",
                 anchorMinX: 0.51f,
                 anchorMaxX: 1f,
-                out _settingsTabUnderline);
+                out _settingsTabUnderline,
+                out _settingsTabTopBar,
+                out _settingsTabFrame);
 
             // Content Host below Tab Strip (height ~444px inside 496px body)
             var contentHostGo = new GameObject("RightTabContent", typeof(RectTransform));
@@ -799,8 +823,8 @@ namespace DeadCells.NhaGiamGiengChuong
                 "ControlsPlate",
                 new Vector2(RightPaneWidth, 444f),
                 GothicUiChrome.DeadCellsSlateInset,
-                new Color32(198, 184, 158, 255),
-                ppuMultiplier: 2.8f,
+                new Color(GothicUiChrome.TarnishedGold.r, GothicUiChrome.TarnishedGold.g, GothicUiChrome.TarnishedGold.b, 0.85f),
+                ppuMultiplier: 0.38f,
                 raycastTarget: false);
             Stretch(plate);
 
@@ -997,8 +1021,17 @@ namespace DeadCells.NhaGiamGiengChuong
             if (_settingsTabRoot != null)
                 _settingsTabRoot.SetActive(showSettings);
 
-            UpdateTabVisual(_controlsTabButton, _controlsTabUnderline, active: !showSettings);
-            UpdateTabVisual(_settingsTabButton, _settingsTabUnderline, active: showSettings);
+            UpdateTabVisual(_controlsTabButton, _controlsTabUnderline, _controlsTabTopBar, _controlsTabFrame, active: !showSettings);
+            UpdateTabVisual(_settingsTabButton, _settingsTabUnderline, _settingsTabTopBar, _settingsTabFrame, active: showSettings);
+
+            if (_resumeSidebarBar != null)
+                _resumeSidebarBar.enabled = !showSettings;
+            if (_settingsSidebarBar != null)
+                _settingsSidebarBar.enabled = showSettings;
+            if (_resumeFrame != null)
+                _resumeFrame.color = !showSettings ? GothicUiChrome.DeadCellsGold : GothicUiChrome.TarnishedGold;
+            if (_settingsFrame != null)
+                _settingsFrame.color = showSettings ? GothicUiChrome.DeadCellsGold : GothicUiChrome.TarnishedGold;
 
             if (!moveFocus)
                 return;
@@ -1023,7 +1056,9 @@ namespace DeadCells.NhaGiamGiengChuong
             string label,
             float height,
             bool isPrimary,
-            bool isDanger)
+            bool isDanger,
+            out Image frameImage,
+            out Image sidebarActiveBar)
         {
             Button button = existingButton;
             if (button == null)
@@ -1061,9 +1096,8 @@ namespace DeadCells.NhaGiamGiengChuong
 
             GothicUiChrome.ApplyStandardGothicButton(button, isPrimary: isPrimary, isDanger: isDanger);
 
-            // Ensure crisp 9-slice gothic border child
+            // Ensure crisp continuous 9-slice gothic border child
             Transform frameTransform = button.transform.Find("GothicFrame");
-            Image frameImage;
             if (frameTransform == null)
             {
                 var frameGo = new GameObject("GothicFrame", typeof(RectTransform), typeof(Image));
@@ -1078,10 +1112,27 @@ namespace DeadCells.NhaGiamGiengChuong
             }
 
             Color frameTint = isDanger
-                ? new Color32(255, 165, 165, 255)
-                : (isPrimary ? Color.white : new Color32(224, 214, 198, 255));
-            GothicUiChrome.ApplyNineSliceFrame(frameImage, frameTint, pixelsPerUnitMultiplier: 7.2f, raycastTarget: false);
-            frameImage.fillCenter = false;
+                ? GothicUiChrome.DeadCellsBrutality
+                : (isPrimary ? GothicUiChrome.DeadCellsGold : GothicUiChrome.TarnishedGold);
+            GothicUiChrome.ApplyCrispBorderFrame(frameImage, frameTint, pixelsPerUnitMultiplier: 0.40f, fillCenter: false, raycastTarget: false);
+
+            // Persistent left-edge gold indicator bar marking the currently active sidebar view
+            Transform barTransform = button.transform.Find("SidebarActiveBar");
+            GameObject barGo = barTransform != null
+                ? barTransform.gameObject
+                : new GameObject("SidebarActiveBar", typeof(RectTransform), typeof(Image));
+            if (barTransform == null)
+                barGo.transform.SetParent(button.transform, false);
+            var barRect = (RectTransform)barGo.transform;
+            barRect.anchorMin = new Vector2(0f, 0.12f);
+            barRect.anchorMax = new Vector2(0f, 0.88f);
+            barRect.pivot = new Vector2(0f, 0.5f);
+            barRect.anchoredPosition = new Vector2(3f, 0f);
+            barRect.sizeDelta = new Vector2(5f, 0f);
+            sidebarActiveBar = barGo.GetComponent<Image>();
+            sidebarActiveBar.color = GothicUiChrome.DeadCellsGold;
+            sidebarActiveBar.raycastTarget = false;
+            sidebarActiveBar.enabled = false;
 
             // Ensure crisp Vietnamese-capable display label
             Text labelText = button.GetComponentInChildren<Text>(true);
@@ -1123,7 +1174,9 @@ namespace DeadCells.NhaGiamGiengChuong
             string label,
             float anchorMinX,
             float anchorMaxX,
-            out Image underline)
+            out Image underline,
+            out Image topBar,
+            out Image tabFrame)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
             go.transform.SetParent(parent, false);
@@ -1140,6 +1193,24 @@ namespace DeadCells.NhaGiamGiengChuong
             var button = go.GetComponent<Button>();
             button.targetGraphic = bg;
             button.navigation = new Navigation { mode = Navigation.Mode.Automatic };
+
+            var frameGo = new GameObject("TabFrame", typeof(RectTransform), typeof(Image));
+            frameGo.transform.SetParent(rect, false);
+            Stretch((RectTransform)frameGo.transform);
+            tabFrame = frameGo.GetComponent<Image>();
+            GothicUiChrome.ApplyCrispBorderFrame(tabFrame, TabInactiveBorder, pixelsPerUnitMultiplier: 0.40f, fillCenter: false, raycastTarget: false);
+
+            var topBarGo = new GameObject("ActiveTopBar", typeof(RectTransform), typeof(Image));
+            topBarGo.transform.SetParent(rect, false);
+            var topBarRect = (RectTransform)topBarGo.transform;
+            topBarRect.anchorMin = new Vector2(0f, 1f);
+            topBarRect.anchorMax = new Vector2(1f, 1f);
+            topBarRect.pivot = new Vector2(0.5f, 1f);
+            topBarRect.anchoredPosition = Vector2.zero;
+            topBarRect.sizeDelta = new Vector2(0f, 4f);
+            topBar = topBarGo.GetComponent<Image>();
+            topBar.color = GothicUiChrome.DeadCellsGold;
+            topBar.raycastTarget = false;
 
             Text text = CreateText(
                 "Label",
@@ -1159,7 +1230,7 @@ namespace DeadCells.NhaGiamGiengChuong
             lineRect.anchorMax = new Vector2(1f, 0f);
             lineRect.pivot = new Vector2(0.5f, 0f);
             lineRect.anchoredPosition = Vector2.zero;
-            lineRect.sizeDelta = new Vector2(0f, 3f);
+            lineRect.sizeDelta = new Vector2(0f, 4f);
 
             underline = lineGo.GetComponent<Image>();
             underline.color = GothicUiChrome.DeadCellsGold;
@@ -1169,7 +1240,7 @@ namespace DeadCells.NhaGiamGiengChuong
             return button;
         }
 
-        private static void UpdateTabVisual(Button tabButton, Image underline, bool active)
+        private static void UpdateTabVisual(Button tabButton, Image underline, Image topBar, Image tabFrame, bool active)
         {
             if (tabButton == null)
                 return;
@@ -1184,10 +1255,14 @@ namespace DeadCells.NhaGiamGiengChuong
 
             if (underline != null)
                 underline.enabled = active;
+            if (topBar != null)
+                topBar.enabled = active;
+            if (tabFrame != null)
+                tabFrame.color = active ? GothicUiChrome.DeadCellsGold : TabInactiveBorder;
 
             Text label = tabButton.GetComponentInChildren<Text>(true);
             if (label != null)
-                label.color = active ? GothicUiChrome.BrightGold : GothicUiChrome.Bone;
+                label.color = active ? GothicUiChrome.BoneBright : GothicUiChrome.MutedAsh;
         }
 
         private void HandleInputDeviceChanged(bool _)
@@ -1374,6 +1449,14 @@ namespace DeadCells.NhaGiamGiengChuong
             _settingsTabButton = null;
             _controlsTabUnderline = null;
             _settingsTabUnderline = null;
+            _controlsTabTopBar = null;
+            _settingsTabTopBar = null;
+            _controlsTabFrame = null;
+            _settingsTabFrame = null;
+            _resumeSidebarBar = null;
+            _settingsSidebarBar = null;
+            _resumeFrame = null;
+            _settingsFrame = null;
             _controlsTabRoot = null;
             _settingsTabRoot = null;
             _headerHintText = null;

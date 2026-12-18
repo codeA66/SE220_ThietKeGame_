@@ -36,6 +36,7 @@ namespace DeadCells.Player
 
         public BowWeaponData Data => _data;
         public int Ammo { get; private set; }
+        public float TempoMultiplier => _stats != null ? _stats.TacticsDrawSpeedMultiplier : 1f;
         public bool CanShoot => _pool != null && Ammo > 0 && Time.time >= _readyAt;
         public event Action<int, int> AmmoChanged;
         public event Action<DamageInfo> HitDealt;
@@ -97,7 +98,7 @@ namespace DeadCells.Player
             Ammo--;
             _nextShot = (_nextShot + 1) % _data.ShotCount;
             _comboExpiresAt = Time.time + _data.ComboResetTime;
-            _readyAt = Time.time + shot.Cooldown;
+            _readyAt = Time.time + shot.Cooldown * TempoMultiplier;
             int damage = _stats.ScaleDamage(shot.Damage, _data.ScalingStat);
             if (isCritical)
                 damage = Mathf.Max(1, Mathf.RoundToInt(damage * WeaponData.DefaultCritMultiplier));

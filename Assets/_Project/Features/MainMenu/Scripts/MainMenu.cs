@@ -26,7 +26,7 @@ namespace DeadCells.MainMenu
 
         private const float LeftEditorialInsetPx = 118f;
         private const float RailItemWidthPx = 396f;
-        private const float RailItemHeightPx = 60f;
+        private const float RailItemHeightPx = 66f;
         private const float RailItemGapPx = 10f;
         private const float FooterBottomInsetPx = 40f;
         private const float FooterHorizontalMarginPx = 68f;
@@ -90,9 +90,7 @@ namespace DeadCells.MainMenu
         private EmberMote[] _emberMotes;
         private Image _torchGlowImage;
         private Image _titleFlameAuraImage;
-        private Image _sanctuaryTorchImage;
         private Sprite[] _titleFireFrames;
-        private Sprite[] _sanctuaryTorchFrames;
         private float _flameAnimTime;
         private float _fadeInElapsed;
         private bool _isFadingIn;
@@ -287,9 +285,6 @@ namespace DeadCells.MainMenu
             _uiBuilt = true;
 
             _titleFireFrames = GothicUiChrome.LoadDeadCellsVfxFrames("dc_fx_fire", 8);
-            _sanctuaryTorchFrames = GothicUiChrome.LoadDeadCellsVfxFrames("dc_fx_torch", 6);
-            if (_sanctuaryTorchFrames.Length == 0)
-                _sanctuaryTorchFrames = GothicUiChrome.LoadDeadCellsVfxFrames("dc_fx_candle", 6);
 
             _railHighlightGradientTexture = CreateRailHighlightGradientTexture();
             _railHighlightFallbackSprite = Sprite.Create(
@@ -362,24 +357,6 @@ namespace DeadCells.MainMenu
             _torchGlowImage.color = new Color(1.0f, 0.62f, 0.24f, 0.22f);
             _torchGlowImage.raycastTarget = false;
 
-            // Ambient animated Dead Cells sanctuary torch flame in lower-right foreground if extracted frames exist.
-            if (_sanctuaryTorchFrames != null && _sanctuaryTorchFrames.Length > 0)
-            {
-                var torchGo = new GameObject("SanctuaryTorchVfx", typeof(RectTransform), typeof(Image));
-                torchGo.transform.SetParent(parent, false);
-                var torchRect = (RectTransform)torchGo.transform;
-                torchRect.anchorMin = new Vector2(1f, 0f);
-                torchRect.anchorMax = new Vector2(1f, 0f);
-                torchRect.pivot = new Vector2(1f, 0f);
-                torchRect.anchoredPosition = new Vector2(-118f, 118f);
-                torchRect.sizeDelta = new Vector2(138f, 138f);
-                _sanctuaryTorchImage = torchGo.GetComponent<Image>();
-                _sanctuaryTorchImage.sprite = _sanctuaryTorchFrames[0];
-                _sanctuaryTorchImage.preserveAspect = true;
-                _sanctuaryTorchImage.color = new Color(1f, 0.88f, 0.72f, 0.72f);
-                _sanctuaryTorchImage.raycastTarget = false;
-            }
-
             BuildEmberMotes(parent);
         }
 
@@ -406,6 +383,9 @@ namespace DeadCells.MainMenu
                 var rect = (RectTransform)moteGo.transform;
                 float nx = 0.04f + (float)rng.NextDouble() * 0.92f;
                 float ny = (float)rng.NextDouble();
+                // Keep BELLWELL title lockup zone (left 44%, upper half) completely free of overlapping ember dots.
+                if (nx < 0.45f && ny > 0.46f)
+                    nx = 0.46f + (float)rng.NextDouble() * 0.50f;
                 rect.anchorMin = rect.anchorMax = new Vector2(nx, ny);
                 rect.pivot = new Vector2(0.5f, 0.5f);
 
@@ -471,8 +451,10 @@ namespace DeadCells.MainMenu
                 mote.Rect.anchoredPosition = new Vector2(xOffset, mote.OffsetY);
 
                 float breathe = 0.62f + 0.38f * Mathf.Sin(time * Mathf.PI * 2f * mote.PulseFreq + mote.Phase);
+                float currentNormY = baseY / 1080f;
+                float titleMask = (mote.BaseNormalizedPos.x < 0.45f && currentNormY > 0.48f && currentNormY < 0.92f) ? 0f : 1f;
                 Color c = mote.Image.color;
-                c.a = mote.BaseAlpha * breathe;
+                c.a = mote.BaseAlpha * breathe * titleMask;
                 mote.Image.color = c;
 
                 _emberMotes[i] = mote;
@@ -499,13 +481,7 @@ namespace DeadCells.MainMenu
                 }
 
                 float auraPulse = 0.80f + 0.20f * Mathf.Sin(time * 3.1f);
-                _titleFlameAuraImage.color = new Color(0.95f, 0.32f, 0.18f, 0.42f * auraPulse);
-            }
-
-            if (_sanctuaryTorchImage != null && _sanctuaryTorchFrames != null && _sanctuaryTorchFrames.Length > 0)
-            {
-                int frameIndex = Mathf.FloorToInt(_flameAnimTime * (FlameAnimFps * 0.9f)) % _sanctuaryTorchFrames.Length;
-                _sanctuaryTorchImage.sprite = _sanctuaryTorchFrames[frameIndex];
+                _titleFlameAuraImage.color = new Color(0.95f, 0.32f, 0.18f, 0.26f * auraPulse);
             }
         }
 
@@ -521,10 +497,10 @@ namespace DeadCells.MainMenu
             stackRect.anchoredPosition = new Vector2(LeftEditorialInsetPx, 36f);
             stackRect.sizeDelta = new Vector2(680f, 580f);
 
-            // Subtle crimson-gold Dead Cells animated flame aura glowing behind the BELLWELL emblem & title
+            // Subtle animated flame aura tucked behind the crimson emblem crest (strictly clear of BELLWELL letters)
             var auraGo = new GameObject("TitleFlameAura", typeof(RectTransform), typeof(Image));
             auraGo.transform.SetParent(stackRect, false);
-            PlaceTopLeft((RectTransform)auraGo.transform, new Vector2(-38f, 24f), new Vector2(180f, 168f));
+            PlaceTopLeft((RectTransform)auraGo.transform, new Vector2(-14f, -120f), new Vector2(62f, 62f));
             _titleFlameAuraImage = auraGo.GetComponent<Image>();
             if (_titleFireFrames != null && _titleFireFrames.Length > 0)
             {
@@ -535,7 +511,7 @@ namespace DeadCells.MainMenu
             {
                 _titleFlameAuraImage.sprite = _torchGlowImage.sprite;
             }
-            _titleFlameAuraImage.color = new Color(0.95f, 0.32f, 0.18f, 0.38f);
+            _titleFlameAuraImage.color = new Color(0.95f, 0.32f, 0.18f, 0.26f);
             _titleFlameAuraImage.raycastTarget = false;
 
             // Crimson & gold gothic crest badge accenting the BELLWELL title lockup
@@ -569,14 +545,14 @@ namespace DeadCells.MainMenu
             PlaceTopLeft(subtitle.rectTransform, new Vector2(40f, -132f), new Vector2(560f, 38f));
             AddDropShadow(subtitle.gameObject, new Vector2(1.5f, -2.5f), 0.92f);
 
-            // Ornate Dead Cells crimson-gold hairline divider under the title lockup
-            RectTransform divider = GothicUiChrome.CreateHairlineDivider(stackRect, "TitleDivider", 448f, GothicUiChrome.DeadCellsBrutality);
+            // Ornate gold hairline divider under the title lockup with clean breathing space above the menu rail
+            RectTransform divider = GothicUiChrome.CreateHairlineDivider(stackRect, "TitleDivider", 448f, GothicUiChrome.TarnishedGold);
             divider.anchorMin = divider.anchorMax = new Vector2(0f, 1f);
             divider.pivot = new Vector2(0f, 0.5f);
-            divider.anchoredPosition = new Vector2(2f, -186f);
+            divider.anchoredPosition = new Vector2(2f, -184f);
 
             // Sleek borderless/translucent Dead Cells left menu rail (NO boxy SaaS rectangles!)
-            float buttonY = -224f;
+            float buttonY = -228f;
             float stride = RailItemHeightPx + RailItemGapPx;
 
             _playButton = CreateDeadCellsRailButton(
@@ -745,7 +721,7 @@ namespace DeadCells.MainMenu
             var labelRect = (RectTransform)labelGo.transform;
             labelRect.anchorMin = new Vector2(0f, 0f);
             labelRect.anchorMax = new Vector2(1f, 1f);
-            labelRect.offsetMin = new Vector2(32f, string.IsNullOrEmpty(hintCaption) ? 2f : 18f);
+            labelRect.offsetMin = new Vector2(32f, string.IsNullOrEmpty(hintCaption) ? 2f : 24f);
             labelRect.offsetMax = new Vector2(-12f, -2f);
 
             var text = labelGo.GetComponent<Text>();
@@ -760,7 +736,7 @@ namespace DeadCells.MainMenu
             text.raycastTarget = false;
             AddDropShadow(labelGo, new Vector2(2f, -2.5f), 0.94f);
 
-            // Optional crisp micro-caption visible when the rail item is selected
+            // Optional crisp subtitle caption (>= 16pt) visible when the rail item is selected
             Text captionText = null;
             if (!string.IsNullOrEmpty(hintCaption))
             {
@@ -771,15 +747,17 @@ namespace DeadCells.MainMenu
                 capRect.anchorMax = new Vector2(1f, 0f);
                 capRect.pivot = new Vector2(0f, 0f);
                 capRect.anchoredPosition = new Vector2(34f, 4f);
-                capRect.sizeDelta = new Vector2(-40f, 18f);
+                capRect.sizeDelta = new Vector2(-40f, 22f);
 
                 captionText = capGo.GetComponent<Text>();
                 captionText.font = GothicUiChrome.ResolveBodyFont();
                 captionText.text = hintCaption;
-                captionText.fontSize = 14;
+                captionText.fontSize = 16;
                 captionText.fontStyle = FontStyle.Normal;
                 captionText.alignment = TextAnchor.MiddleLeft;
-                captionText.color = new Color(0.84f, 0.80f, 0.72f, 0.85f);
+                captionText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                captionText.verticalOverflow = VerticalWrapMode.Overflow;
+                captionText.color = new Color(0.88f, 0.84f, 0.76f, 0.92f);
                 captionText.raycastTarget = false;
                 captionText.enabled = false;
             }
@@ -802,7 +780,7 @@ namespace DeadCells.MainMenu
                 captionText,
                 accentColor,
                 isDanger ? RailDangerIdleTextColor : RailIdleTextColor,
-                string.IsNullOrEmpty(hintCaption) ? 2f : 18f);
+                string.IsNullOrEmpty(hintCaption) ? 2f : 24f);
 
             return button;
         }
@@ -1030,9 +1008,9 @@ namespace DeadCells.MainMenu
             for (int x = 0; x < width; x++)
             {
                 float u = x / (float)(width - 1);
-                // Smooth editorial vignette: 90% deep slate left -> 18% transparent right sanctuary window.
-                float curve = Mathf.SmoothStep(0f, 1f, Mathf.Pow(u, 0.80f));
-                float alpha = Mathf.Lerp(0.90f, 0.18f, curve);
+                // Smooth editorial vignette: 70% deep slate left so stonework breathes behind BELLWELL -> 10% right sanctuary window.
+                float curve = Mathf.SmoothStep(0f, 1f, Mathf.Pow(u, 0.85f));
+                float alpha = Mathf.Lerp(0.70f, 0.10f, curve);
                 var c = new Color(ScrimBase.r, ScrimBase.g, ScrimBase.b, alpha);
                 for (int y = 0; y < height; y++)
                     pixels[y * width + x] = c;
@@ -1061,7 +1039,7 @@ namespace DeadCells.MainMenu
                 float v = y / (float)(height - 1);
                 float bottomFade = Mathf.Clamp01(1f - v / 0.28f);
                 float topFade = Mathf.Clamp01((v - 0.76f) / 0.24f);
-                float alpha = bottomFade * bottomFade * 0.60f + topFade * topFade * 0.38f;
+                float alpha = bottomFade * bottomFade * 0.42f + topFade * topFade * 0.28f;
                 var c = new Color(ScrimBase.r, ScrimBase.g, ScrimBase.b, alpha);
                 for (int x = 0; x < width; x++)
                     pixels[y * width + x] = c;

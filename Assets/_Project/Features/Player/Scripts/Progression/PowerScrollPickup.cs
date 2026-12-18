@@ -60,8 +60,16 @@ namespace DeadCells.Player
             if (_icon != null)
                 _icon.localPosition = _iconOrigin + Vector3.up * (0.10f * Mathf.Sin(3f * Time.time));
 
-            if (_focused && MenuPauseState.IsPaused && _prompt != null && _prompt.activeSelf)
-                _prompt.SetActive(false);
+            if (_focused && _prompt != null)
+            {
+                bool shouldShow = !MenuPauseState.IsPaused && !_consumed;
+                if (_prompt.activeSelf != shouldShow)
+                {
+                    if (shouldShow)
+                        RefreshPromptText();
+                    _prompt.SetActive(shouldShow);
+                }
+            }
         }
 
         public bool TryGetDistance(Vector2 position, out float distanceSquared)

@@ -484,8 +484,7 @@ namespace DeadCells.HUD
             frameRect.offsetMin = Vector2.zero;
             frameRect.offsetMax = Vector2.zero;
             var frameImg = frameGo.GetComponent<Image>();
-            GothicUiChrome.ApplyNineSliceFrame(frameImg, Color.white, 2.2f, raycastTarget: false);
-            frameImg.fillCenter = false;
+            GothicUiChrome.ApplyCrispBorderFrame(frameImg, GothicUiChrome.TarnishedGold, 0.34f, fillCenter: false, raycastTarget: false);
 
             GothicUiChrome.EnsureDeadCellsCornerFlourishes(panelTransform, new Color(0.94f, 0.78f, 0.35f, 0.72f), 0.72f);
 

@@ -380,18 +380,20 @@ namespace DeadCells.NhaGiamGiengChuong.Tests.Unit
                 Assert.IsNotNull(stage1Shrine.TriggerZone);
                 Assert.IsTrue(stage1Shrine.TriggerZone.isTrigger);
 
-                // Stage 2: Main_Level.unity -> Stage2_GothicReliquaryAltar at scene root, strictly outside GothicDungeon_Cathedral_W2.
+                // Stage 2: Main_Level.unity -> Stage2_GothicReliquaryAltar at scene root, strictly outside Ossuary_Architecture_W4.
                 Scene stage2 = EditorSceneManager.OpenScene(Stage2ScenePath, OpenSceneMode.Single);
                 GameObject[] stage2Roots = stage2.GetRootGameObjects();
                 Transform altarTr = FindTransformInRoots(stage2Roots, "Stage2_GothicReliquaryAltar");
-                Transform cathedralTr = FindTransformInRoots(stage2Roots, "GothicDungeon_Cathedral_W2");
+                Transform ossuaryTr = FindTransformInRoots(stage2Roots, "Ossuary_Architecture_W4");
+                Transform legacyCathedralTr = FindTransformInRoots(stage2Roots, "GothicDungeon_Cathedral_W2");
 
                 Assert.IsNotNull(altarTr, "Stage 2 (Main_Level) must contain Stage2_GothicReliquaryAltar.");
-                Assert.IsNotNull(cathedralTr, "Stage 2 (Main_Level) must preserve GothicDungeon_Cathedral_W2.");
+                Assert.IsNotNull(ossuaryTr, "Stage 2 (Main_Level) must contain Ossuary_Architecture_W4.");
+                Assert.IsNull(legacyCathedralTr, "Legacy GothicDungeon_Cathedral_W2 must be removed after Wave 4 Ossuary rebuild.");
                 Assert.IsNull(altarTr.parent,
                     "Stage2_GothicReliquaryAltar must reside at the scene root (parent == null).");
-                Assert.IsFalse(altarTr.IsChildOf(cathedralTr),
-                    "Stage2_GothicReliquaryAltar must be strictly outside GothicDungeon_Cathedral_W2.");
+                Assert.IsFalse(altarTr.IsChildOf(ossuaryTr),
+                    "Stage2_GothicReliquaryAltar must be strictly outside Ossuary_Architecture_W4.");
 
                 var stage2Shrine = altarTr.GetComponent<SanctuaryShrine>();
                 Assert.IsNotNull(stage2Shrine, "Stage2_GothicReliquaryAltar must carry SanctuaryShrine.");

@@ -6,7 +6,7 @@ namespace DeadCells.HUD
     [DisallowMultipleComponent]
     public sealed class WeaponSlotView : MonoBehaviour
     {
-        private static readonly Color EmptySilhouetteTint = new Color(0.62f, 0.65f, 0.74f, 0.28f);
+        private static readonly Color EmptySilhouetteTint = new Color(0.62f, 0.65f, 0.74f, 0.45f);
         private static readonly Color OwnedInactiveIconTint = new Color(0.84f, 0.84f, 0.88f, 0.88f);
         private static readonly Color EmptyNameTint = GothicUiChrome.MutedAsh;
 

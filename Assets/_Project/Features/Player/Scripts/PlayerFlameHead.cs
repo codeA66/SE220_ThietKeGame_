@@ -527,7 +527,7 @@ namespace DeadCells.Player
             float breathe = 0.5f + 0.5f * Mathf.Sin(_elapsed * 1.65f * Mathf.PI * 2f);
 
             UpdateSpringTrailBlobs(dt, headWorldPos, facing, velocity, breathe);
-            UpdateMotionStreak(headWorldPos, headDelta, behindBody);
+            UpdateMotionStreak(headWorldPos, headDelta, dt, justAppeared, behindBody);
             UpdateSingleGoldenEye(dt, facing, velocity, breathe, behindBody, isCarryPose);
             UpdateFlameParticles(dt, justAppeared, headWorldPos, facing, velocity, isMoving);
 
@@ -632,7 +632,10 @@ namespace DeadCells.Player
             {
                 _particles[i].Active = false;
                 if (_particleRenderers[i] != null)
+                {
                     _particleRenderers[i].enabled = false;
+                    _particleRenderers[i].transform.localPosition = Vector3.zero;
+                }
             }
         }
 
@@ -737,14 +740,16 @@ namespace DeadCells.Player
             }
         }
 
-        private void UpdateMotionStreak(Vector2 headWorldPos, Vector2 headDelta, bool behindBody)
+        private void UpdateMotionStreak(Vector2 headWorldPos, Vector2 headDelta, float dt, bool justAppeared, bool behindBody)
         {
             if (_motionStreakRenderer == null)
                 return;
 
-            // Authentic HeroHead.hx tailEyeFx streak when head moves swiftly (run, lunge, roll, jump).
+            // Suppress streak on first frame, zero-dt frames, or pure single-frame vertical pose drops
+            // (e.g., Idle -> Roll/Crouch anchor snap) so fxLineWhite never flashes below the body.
             float dist = headDelta.magnitude;
-            if (dist < 0.045f)
+            bool verticalPoseDrop = Mathf.Abs(headDelta.y) > 0.30f && Mathf.Abs(headDelta.x) < 0.15f;
+            if (justAppeared || dt <= 0f || dist < 0.045f || verticalPoseDrop)
             {
                 _motionStreakRenderer.enabled = false;
                 return;
