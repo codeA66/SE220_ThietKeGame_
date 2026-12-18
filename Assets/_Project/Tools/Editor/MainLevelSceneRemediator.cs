@@ -1078,18 +1078,18 @@ namespace DeadCells.Tools.Editor
                 EditorUtility.SetDirty(fillLight);
             }
 
-            // Restrained warm amber-ochre crypt doorway interior fill behind Exit Door (bounds.min.y >= 0.30 >= 0.25)
+            // Restrained warm amber-ochre crypt doorway interior fill behind Exit Door (bounds.min.y = 0.425 >= 0.25)
             // illuminating the stone exit arch & separating the hero's dark silhouette while keeping HDR FlameHead crisp.
             var exitBackGlow = CreateDressingSprite(
                 root,
                 "ExitDoor_BackGlow",
                 fxGlowSprite,
-                new Vector3(108f, 2.15f, 0f),
+                new Vector3(108f, 2.30f, 0f),
                 bgLayerId,
                 -15,
                 exitGlowMat,
                 new Color(0.92f, 0.56f, 0.22f, 0.44f));
-            exitBackGlow.transform.localScale = new Vector3(1.10f, 1.25f, 1f);
+            exitBackGlow.transform.localScale = new Vector3(1.10f, 1.20f, 1f);
             EditorUtility.SetDirty(exitBackGlow.transform);
 
             // Power Scroll emissive halos (Mat_Emissive_Scroll) parented under _icon so Reveal(true) hides them
