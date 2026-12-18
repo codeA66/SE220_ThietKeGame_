@@ -33,7 +33,9 @@ namespace DeadCells.Tools.Editor
         private const string ReliquaryPlinthSpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_StonePlinth.png";
         private const string ReliquaryDaisFallbackSpritePath = "Assets/_Project/Art/Environment/Prison/Sprites/VaultA_AltarDais.png";
         private const string SpriteLitMatPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Sprite-Lit-Default.mat";
+        private const string SpriteUnlitMatPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Sprite-Unlit-Default.mat";
         private const string Stage1ReliquaryName = "I28_ReliquaryShrine_Hub";
+        private const float Stage1Mushroom1DeclippedX = 55.2f;
         private const string PlayerHudPrefabPath = "Assets/_Project/Features/HUD/Prefabs/PlayerHUD.prefab";
         private const string PlayerPrefabPath = "Assets/_Project/Features/Player/Prefabs/Player.prefab";
         private const string MainMenuScenePath = "Assets/_Project/Scenes/MainMenu.unity";
@@ -596,7 +598,7 @@ namespace DeadCells.Tools.Editor
 
             RemediateGameplaySceneForWave1(
                 Stage2ScenePath,
-                upgradeLegacyWorldCanvases: false,
+                upgradeLegacyWorldCanvases: true,
                 remediateDefeatScreen: true,
                 frameSprite,
                 displayFont,
@@ -972,10 +974,16 @@ namespace DeadCells.Tools.Editor
                 }
             }
 
-            // 3. Upgrade legacy non-VaultA world-space PromptIndicator / LoreBanner canvases in-place.
+            // 3. Upgrade legacy non-VaultA world-space PromptIndicator / LoreBanner canvases and TextMesh prompts in-place.
             if (upgradeLegacyWorldCanvases)
             {
                 int upgraded = UpgradeLegacyWorldPromptAndLoreCanvases(roots, frameSprite, displayFont, bodyFont, monoFont);
+                upgraded += UpgradeStarterWeaponAndScrollTextMeshPrompts(roots, frameSprite, displayFont);
+                if (string.Equals(scenePath, Stage1ScenePath, StringComparison.Ordinal) &&
+                    RelocateStage1Mushroom1ClearOfShrine(roots))
+                {
+                    upgraded++;
+                }
                 if (upgraded > 0)
                 {
                     worldCanvasesUpgraded += upgraded;
@@ -1233,6 +1241,274 @@ namespace DeadCells.Tools.Editor
             }
 
             return displayFont;
+        }
+
+        private static int UpgradeStarterWeaponAndScrollTextMeshPrompts(
+            GameObject[] roots,
+            Sprite frameSprite,
+            Font displayFont)
+        {
+            if (roots == null || frameSprite == null)
+                return 0;
+
+            int vfxLayerId = SortingLayerSetup.GetSortingLayerId("VFX");
+            string interactBadge = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Interact);
+            int upgraded = 0;
+
+            for (int r = 0; r < roots.Length; r++)
+            {
+                if (roots[r] == null)
+                    continue;
+
+                StarterWeaponPickup[] weaponPickups = roots[r].GetComponentsInChildren<StarterWeaponPickup>(true);
+                for (int i = 0; i < weaponPickups.Length; i++)
+                {
+                    StarterWeaponPickup pickup = weaponPickups[i];
+                    if (pickup == null)
+                        continue;
+
+                    var so = new SerializedObject(pickup);
+                    GameObject promptGo = so.FindProperty("_prompt")?.objectReferenceValue as GameObject;
+                    if (promptGo == null)
+                        continue;
+
+                    bool changed = false;
+                    Vector3 localPos = promptGo.transform.localPosition;
+                    if (localPos.y < StarterWeaponPickup.MinPromptLocalY)
+                    {
+                        localPos.y = StarterWeaponPickup.MinPromptLocalY;
+                        promptGo.transform.localPosition = localPos;
+                        EditorUtility.SetDirty(promptGo.transform);
+                        changed = true;
+                    }
+
+                    TextMesh tm = promptGo.GetComponentInChildren<TextMesh>(true);
+                    if (tm != null)
+                    {
+                        string normalized = NormalizeHardcodedInteractBadge(tm.text, interactBadge, prependIfMissing: false);
+                        if (!string.Equals(tm.text, normalized, StringComparison.Ordinal))
+                        {
+                            tm.text = normalized;
+                            EditorUtility.SetDirty(tm);
+                            changed = true;
+                        }
+
+                        if (displayFont != null && IsBannedOrMissingFont(tm.font))
+                        {
+                            tm.font = displayFont;
+                            if (tm.TryGetComponent<MeshRenderer>(out var mr) && displayFont.material != null)
+                            {
+                                mr.sharedMaterial = displayFont.material;
+                                EditorUtility.SetDirty(mr);
+                            }
+                            EditorUtility.SetDirty(tm);
+                            changed = true;
+                        }
+
+                        if (EnsureTextMeshVaultABacking(tm, frameSprite, vfxLayerId))
+                            changed = true;
+                    }
+
+                    if (changed)
+                        upgraded++;
+                }
+
+                PowerScrollPickup[] scrollPickups = roots[r].GetComponentsInChildren<PowerScrollPickup>(true);
+                for (int i = 0; i < scrollPickups.Length; i++)
+                {
+                    PowerScrollPickup scroll = scrollPickups[i];
+                    if (scroll == null)
+                        continue;
+
+                    var so = new SerializedObject(scroll);
+                    GameObject promptGo = so.FindProperty("_prompt")?.objectReferenceValue as GameObject;
+                    if (promptGo == null)
+                        continue;
+
+                    TextMesh tm = promptGo.GetComponentInChildren<TextMesh>(true);
+                    if (tm == null)
+                        continue;
+
+                    bool changed = false;
+                    string normalized = NormalizeHardcodedInteractBadge(tm.text, interactBadge, prependIfMissing: true);
+                    if (!string.Equals(tm.text, normalized, StringComparison.Ordinal))
+                    {
+                        tm.text = normalized;
+                        EditorUtility.SetDirty(tm);
+                        changed = true;
+                    }
+
+                    if (displayFont != null && IsBannedOrMissingFont(tm.font))
+                    {
+                        tm.font = displayFont;
+                        if (tm.TryGetComponent<MeshRenderer>(out var mr) && displayFont.material != null)
+                        {
+                            mr.sharedMaterial = displayFont.material;
+                            EditorUtility.SetDirty(mr);
+                        }
+                        EditorUtility.SetDirty(tm);
+                        changed = true;
+                    }
+
+                    if (EnsureTextMeshVaultABacking(tm, frameSprite, vfxLayerId))
+                        changed = true;
+
+                    if (changed)
+                        upgraded++;
+                }
+            }
+
+            return upgraded;
+        }
+
+        public static bool EnsureTextMeshVaultABacking(TextMesh textMesh, Sprite frameSprite, int vfxLayerId)
+        {
+            if (textMesh == null || frameSprite == null)
+                return false;
+
+            bool changed = false;
+            Color boneText = new Color(0.97f, 0.94f, 0.86f, 1f);
+            if (textMesh.color.r < 0.7f && textMesh.color.g < 0.7f && textMesh.color.b < 0.7f)
+            {
+                textMesh.color = boneText;
+                EditorUtility.SetDirty(textMesh);
+                changed = true;
+            }
+
+            var meshRenderer = textMesh.GetComponent<MeshRenderer>();
+            int targetLayerId = vfxLayerId != 0
+                ? vfxLayerId
+                : (meshRenderer != null ? meshRenderer.sortingLayerID : 0);
+            int textOrder = meshRenderer != null ? Mathf.Max(meshRenderer.sortingOrder, 15) : 15;
+            if (meshRenderer != null)
+            {
+                if (targetLayerId != 0 && meshRenderer.sortingLayerID != targetLayerId)
+                {
+                    meshRenderer.sortingLayerID = targetLayerId;
+                    EditorUtility.SetDirty(meshRenderer);
+                    changed = true;
+                }
+                if (meshRenderer.sortingOrder != textOrder)
+                {
+                    meshRenderer.sortingOrder = textOrder;
+                    EditorUtility.SetDirty(meshRenderer);
+                    changed = true;
+                }
+            }
+
+            string text = textMesh.text ?? string.Empty;
+            string[] lines = text.Split('\n');
+            int lineCount = Mathf.Max(1, lines.Length);
+            int maxChars = 1;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                int len = lines[i] != null ? lines[i].TrimEnd('\r').Length : 0;
+                if (len > maxChars)
+                    maxChars = len;
+            }
+
+            float fontSize = textMesh.fontSize > 0 ? textMesh.fontSize : 48f;
+            float charSize = textMesh.characterSize > 0.0001f ? textMesh.characterSize : 0.045f;
+            float unitScale = charSize * (fontSize / 10f);
+            float lineSpacing = Mathf.Max(0.85f, textMesh.lineSpacing);
+            float width = Mathf.Max(1.65f, maxChars * unitScale * 0.56f + 0.42f);
+            float height = Mathf.Max(0.54f, lineCount * unitScale * 1.18f * (lineCount > 1 ? lineSpacing : 1f) + 0.28f);
+
+            float centerY = 0f;
+            switch (textMesh.anchor)
+            {
+                case TextAnchor.LowerLeft:
+                case TextAnchor.LowerCenter:
+                case TextAnchor.LowerRight:
+                    centerY = height * 0.5f - 0.12f;
+                    break;
+                case TextAnchor.UpperLeft:
+                case TextAnchor.UpperCenter:
+                case TextAnchor.UpperRight:
+                    centerY = -(height * 0.5f - 0.12f);
+                    break;
+            }
+
+            Transform staleBorder = textMesh.transform.Find("PromptGoldBorder");
+            if (staleBorder != null)
+            {
+                UnityEngine.Object.DestroyImmediate(staleBorder.gameObject);
+                changed = true;
+            }
+
+            Transform existing = textMesh.transform.Find("PromptBacking");
+            GameObject backingGo;
+            if (existing != null)
+            {
+                backingGo = existing.gameObject;
+            }
+            else
+            {
+                backingGo = new GameObject("PromptBacking");
+                backingGo.transform.SetParent(textMesh.transform, false);
+                changed = true;
+            }
+
+            var sr = backingGo.GetComponent<SpriteRenderer>() ?? backingGo.AddComponent<SpriteRenderer>();
+            Material unlitMat = AssetDatabase.LoadAssetAtPath<Material>(SpriteUnlitMatPath);
+
+            Vector3 targetLocalPos = new Vector3(0f, centerY, 0.01f);
+            if ((backingGo.transform.localPosition - targetLocalPos).sqrMagnitude > 1e-6f ||
+                (backingGo.transform.localScale - Vector3.one).sqrMagnitude > 1e-6f)
+            {
+                backingGo.transform.localPosition = targetLocalPos;
+                backingGo.transform.localRotation = Quaternion.identity;
+                backingGo.transform.localScale = Vector3.one;
+                EditorUtility.SetDirty(backingGo.transform);
+                changed = true;
+            }
+
+            Color panelTint = new Color(0.95f, 0.95f, 0.98f, 0.96f);
+            Vector2 targetSize = new Vector2(width, height);
+            if (sr.sprite != frameSprite ||
+                sr.drawMode != SpriteDrawMode.Sliced ||
+                (sr.size - targetSize).sqrMagnitude > 1e-4f ||
+                sr.color != panelTint ||
+                (targetLayerId != 0 && sr.sortingLayerID != targetLayerId) ||
+                sr.sortingOrder != textOrder - 1 ||
+                (unlitMat != null && sr.sharedMaterial != unlitMat))
+            {
+                sr.sprite = frameSprite;
+                sr.drawMode = SpriteDrawMode.Sliced;
+                sr.size = targetSize;
+                sr.color = panelTint;
+                if (targetLayerId != 0)
+                    sr.sortingLayerID = targetLayerId;
+                sr.sortingOrder = textOrder - 1;
+                if (unlitMat != null)
+                    sr.sharedMaterial = unlitMat;
+                EditorUtility.SetDirty(sr);
+                changed = true;
+            }
+
+            return changed;
+        }
+
+        private static string NormalizeHardcodedInteractBadge(string raw, string badge, bool prependIfMissing)
+        {
+            if (string.IsNullOrEmpty(raw))
+                return prependIfMissing ? badge : string.Empty;
+
+            string updated = raw
+                .Replace("[E / △ / Y]", badge)
+                .Replace("[E/△/Y]", badge)
+                .Replace("[E / Y]", badge)
+                .Replace("[E/Y]", badge);
+
+            if (prependIfMissing &&
+                updated.IndexOf("[E]", StringComparison.Ordinal) < 0 &&
+                updated.IndexOf("[Y]", StringComparison.Ordinal) < 0 &&
+                updated.IndexOf(badge, StringComparison.Ordinal) < 0)
+            {
+                updated = $"{badge} {updated.TrimStart()}";
+            }
+
+            return updated;
         }
 
         [MenuItem("Tools/DeadCells/Wave 2 Visual Studio Remediator")]
@@ -1589,7 +1865,7 @@ namespace DeadCells.Tools.Editor
 
             var trigger = shrineGo.AddComponent<BoxCollider2D>();
             trigger.isTrigger = true;
-            trigger.size = new Vector2(2.6f, 2.2f);
+            trigger.size = new Vector2(3.6f, 2.2f);
             trigger.offset = new Vector2(0f, 1.1f);
 
             int defaultLayerId = SortingLayer.NameToID("Default");
@@ -1623,14 +1899,39 @@ namespace DeadCells.Tools.Editor
                 glowLight,
                 new[] { defaultLayerId, bgLayerId, groundLayerId, actorsLayerId, vfxLayerId });
 
+            string shrineBadge = InputPromptGlyphProvider.FormatKeyBadge(PromptAction.Interact);
             GameObject promptGo = MainLevelSceneRemediator.BuildVaultAWorldPrompt(
                 shrineGo.transform,
                 "PromptIndicator",
-                "[E] Hiến tế 3 Ngọc / 45 Vàng",
+                $"{shrineBadge} Hiến tế 3 Ngọc (2 lượt)\n+12% Máu tối đa · Hồi 35% HP · +1 Bình máu",
                 frameSprite,
                 displayFont,
                 vfxLayerId,
-                new Vector3(0f, 2.25f, 0f));
+                new Vector3(0f, 2.22f, 0f));
+            if (promptGo.transform is RectTransform shrinePromptRect)
+                shrinePromptRect.sizeDelta = new Vector2(476f, 82f);
+            if (promptGo.transform.Find("DarkBacking") == null)
+            {
+                var backingGo = new GameObject("DarkBacking", typeof(RectTransform), typeof(Image));
+                backingGo.transform.SetParent(promptGo.transform, false);
+                backingGo.transform.SetSiblingIndex(0);
+                var backingRect = (RectTransform)backingGo.transform;
+                backingRect.anchorMin = Vector2.zero;
+                backingRect.anchorMax = Vector2.one;
+                backingRect.offsetMin = new Vector2(3f, 3f);
+                backingRect.offsetMax = new Vector2(-3f, -3f);
+                var backingImg = backingGo.GetComponent<Image>();
+                backingImg.color = new Color32(13, 15, 22, 236);
+                backingImg.raycastTarget = false;
+            }
+            Text shrinePromptText = promptGo.GetComponentInChildren<Text>(true);
+            if (shrinePromptText != null)
+            {
+                shrinePromptText.fontSize = 18;
+                shrinePromptText.lineSpacing = 1.12f;
+                shrinePromptText.alignment = TextAnchor.MiddleCenter;
+                EditorUtility.SetDirty(shrinePromptText);
+            }
             promptGo.SetActive(false);
 
             Component shrine = shrineGo.AddComponent(shrineType);
@@ -1657,6 +1958,13 @@ namespace DeadCells.Tools.Editor
             MainLevelSceneRemediator.SetObjectProp(soShrine, "_shrineRenderer", visualSr);
             soShrine.ApplyModifiedPropertiesWithoutUndo();
 
+            // De-clip GlowingMushroom_1 / MushroomHalo_1 / MushroomLight_1 away from I28_ReliquaryShrine_Hub (58.2, 0.0)
+            // onto solid Floor_C [42..56] at x=55.2 (3.0u west of shrine, clear of Art_C_Junk @ 51.5 and Art_G_Barrel @ 60.0).
+            RelocateStage1Mushroom1ClearOfShrine(roots);
+
+            // Upgrade Stage 1 StarterWeaponPickup / PowerScrollPickup TextMesh prompts with dark VaultA backing & height lift.
+            UpgradeStarterWeaponAndScrollTextMeshPrompts(roots, frameSprite, displayFont);
+
             // Verify VaultA scrolls stay flush at exact MapWiringTests coordinates.
             EnsureTransformFlushPosition(roots, "I20_Scroll_VaultA1", new Vector3(199.6f, 29f, 0f));
             EnsureTransformFlushPosition(roots, "I21_Scroll_VaultA2", new Vector3(202.3f, 29f, 0f));
@@ -1666,8 +1974,59 @@ namespace DeadCells.Tools.Editor
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
 
-            Debug.Log($"[Wave3Remediator] Placed '{Stage1ReliquaryName}' in '{Stage1ScenePath}' at (58.2, 0.0).");
+            Debug.Log($"[Wave3Remediator] Placed '{Stage1ReliquaryName}' in '{Stage1ScenePath}' at (58.2, 0.0) and de-clipped GlowingMushroom_1 to x={Stage1Mushroom1DeclippedX:F1}.");
             return 1;
+        }
+
+        private static bool RelocateStage1Mushroom1ClearOfShrine(GameObject[] roots)
+        {
+            bool moved = false;
+            Transform mushroomTr = FindTransformRecursive(roots, "GlowingMushroom_1");
+            bool flipX = true;
+            if (mushroomTr != null)
+            {
+                SpriteRenderer sr = mushroomTr.GetComponent<SpriteRenderer>();
+                if (sr != null)
+                    flipX = sr.flipX;
+
+                Vector3 mPos = mushroomTr.position;
+                if (Mathf.Abs(mPos.x - Stage1Mushroom1DeclippedX) > 1e-4f)
+                {
+                    mPos.x = Stage1Mushroom1DeclippedX;
+                    mushroomTr.position = mPos;
+                    EditorUtility.SetDirty(mushroomTr);
+                    moved = true;
+                }
+            }
+
+            float budX = Stage1Mushroom1DeclippedX + (flipX ? 0.484f : -0.484f);
+            Transform haloTr = FindTransformRecursive(roots, "MushroomHalo_1");
+            if (haloTr != null)
+            {
+                Vector3 hPos = haloTr.position;
+                if (Mathf.Abs(hPos.x - budX) > 1e-4f)
+                {
+                    hPos.x = budX;
+                    haloTr.position = hPos;
+                    EditorUtility.SetDirty(haloTr);
+                    moved = true;
+                }
+            }
+
+            Transform lightTr = FindTransformRecursive(roots, "MushroomLight_1");
+            if (lightTr != null)
+            {
+                Vector3 lPos = lightTr.position;
+                if (Mathf.Abs(lPos.x - budX) > 1e-4f)
+                {
+                    lPos.x = budX;
+                    lightTr.position = lPos;
+                    EditorUtility.SetDirty(lightTr);
+                    moved = true;
+                }
+            }
+
+            return moved;
         }
 
         private static void ConfigureGameplayLightSortingAndShadows(Light2D light, int[] sortingLayerIds)
