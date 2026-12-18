@@ -480,7 +480,7 @@ namespace DeadCells.NhaGiamGiengChuong
 
             if (cardBorder.TryGetComponent(out Image borderImage))
             {
-                borderImage.color = GothicUiChrome.ObsidianPanel;
+                borderImage.color = GothicUiChrome.DeadCellsSlatePanel;
                 borderImage.raycastTarget = true;
             }
 
@@ -533,7 +533,7 @@ namespace DeadCells.NhaGiamGiengChuong
             cardRect.anchoredPosition = Vector2.zero;
             cardRect.sizeDelta = new Vector2(CardWidth, CardHeight);
             var cardBg = cardGo.GetComponent<Image>();
-            cardBg.color = GothicUiChrome.ObsidianPanel;
+            cardBg.color = GothicUiChrome.DeadCellsSlatePanel;
             cardBg.raycastTarget = true;
 
             bool showFullRunRestart = !string.Equals(gameObject.scene.path, RunSession.FirstStagePath, StringComparison.Ordinal);
@@ -554,6 +554,8 @@ namespace DeadCells.NhaGiamGiengChuong
             var frameImage = frameGo.GetComponent<Image>();
             GothicUiChrome.ApplyNineSliceFrame(frameImage, Color.white, pixelsPerUnitMultiplier: 2.2f, raycastTarget: false);
             frameImage.fillCenter = false;
+
+            GothicUiChrome.EnsureDeadCellsCornerFlourishes(cardRoot, new Color(0.94f, 0.78f, 0.35f, 0.72f), 0.65f);
 
             // Header bar (top 78px inside the 1040x620 card)
             var headerGo = new GameObject("PauseHeader", typeof(RectTransform));
@@ -796,7 +798,7 @@ namespace DeadCells.NhaGiamGiengChuong
                 _controlsTabRoot.transform,
                 "ControlsPlate",
                 new Vector2(RightPaneWidth, 444f),
-                GothicUiChrome.ObsidianInset,
+                GothicUiChrome.DeadCellsSlateInset,
                 new Color32(198, 184, 158, 255),
                 ppuMultiplier: 2.8f,
                 raycastTarget: false);
@@ -1109,6 +1111,9 @@ namespace DeadCells.NhaGiamGiengChuong
             labelText.raycastTarget = false;
             AddDropShadow(labelText.gameObject, new Vector2(1.5f, -1.5f), 0.9f);
 
+            Color highlightAccent = isDanger ? GothicUiChrome.DeadCellsBrutality : GothicUiChrome.DeadCellsGold;
+            GothicUiChrome.AttachDeadCellsButtonHighlight(button, highlightAccent, showChevron: true, centeredBar: false);
+
             return button;
         }
 
@@ -1157,9 +1162,10 @@ namespace DeadCells.NhaGiamGiengChuong
             lineRect.sizeDelta = new Vector2(0f, 3f);
 
             underline = lineGo.GetComponent<Image>();
-            underline.color = GothicUiChrome.BrightGold;
+            underline.color = GothicUiChrome.DeadCellsGold;
             underline.raycastTarget = false;
 
+            GothicUiChrome.AttachPointerSelectSync(button);
             return button;
         }
 
