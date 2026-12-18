@@ -14,6 +14,7 @@ namespace DeadCells.Player
         public const int DefaultStartingFlasks = 2;
         public const int UpgradedMaxFlasks = 3;
         public const float DrinkDurationSeconds = 0.35f;
+        public const float BaseHealFraction = 1.0f;
         public const string FullHealthMessage = "Đầy máu";
         public const string EmptyFlaskMessage = "Hết bình máu";
 
@@ -30,6 +31,7 @@ namespace DeadCells.Player
         }
 
         private readonly Health _health;
+        private float _healMultiplier = 1f;
 
         public PlayerFlaskInventory(Health health, int maxFlasks = DefaultStartingFlasks, int? startingFlasks = null)
         {
@@ -42,10 +44,26 @@ namespace DeadCells.Player
         public int MaxFlasks { get; private set; }
         public bool IsDrinking { get; private set; }
         public float DrinkElapsed { get; private set; }
+        public float HealMultiplier => _healMultiplier;
+        public float EffectiveDrinkDurationSeconds =>
+            DrinkDurationSeconds / Mathf.Sqrt(Mathf.Clamp(_healMultiplier, 1f, 2f));
         public float DrinkProgress =>
-            IsDrinking && DrinkDurationSeconds > 0f ? Mathf.Clamp01(DrinkElapsed / DrinkDurationSeconds) : 0f;
+            IsDrinking && EffectiveDrinkDurationSeconds > 0f
+                ? Mathf.Clamp01(DrinkElapsed / EffectiveDrinkDurationSeconds)
+                : 0f;
         public bool IsFull => CurrentFlasks >= MaxFlasks;
         public string LastFeedbackMessage { get; private set; } = string.Empty;
+        public int LastHealedAmount { get; private set; }
+
+        public void SetHealMultiplier(float multiplier)
+        {
+            _healMultiplier = Mathf.Clamp(multiplier, 0.1f, 3f);
+        }
+
+        public int CalculateHealAmount(int maxHealth)
+        {
+            return Mathf.Max(1, Mathf.RoundToInt(Mathf.Max(1, maxHealth) * BaseHealFraction * _healMultiplier));
+        }
 
         public event Action<int, int> Changed;
         public event Action DrinkStarted;
@@ -93,13 +111,23 @@ namespace DeadCells.Player
             if (dt > 0f)
                 DrinkElapsed += dt;
 
-            if (DrinkElapsed < DrinkDurationSeconds - 1e-5f)
+            if (DrinkElapsed < EffectiveDrinkDurationSeconds - 1e-5f)
                 return false;
 
             IsDrinking = false;
             DrinkElapsed = 0f;
             CurrentFlasks = Mathf.Max(0, CurrentFlasks - 1);
-            _health.RestoreFull();
+            int targetHeal = CalculateHealAmount(_health.Max);
+            int missing = Mathf.Max(0, _health.Max - _health.Current);
+            if (targetHeal >= missing)
+            {
+                LastHealedAmount = missing;
+                _health.RestoreFull();
+            }
+            else
+            {
+                LastHealedAmount = _health.Heal(targetHeal);
+            }
             Changed?.Invoke(CurrentFlasks, MaxFlasks);
             DrinkCompleted?.Invoke();
             return true;
