@@ -232,8 +232,7 @@ namespace DeadCells.VFX
             _mesh.Clear();
             _mesh.SetVertices(_vertices);
             _mesh.SetColors(_colors);
-            _mesh.SetTriangles(_triangles, 0);
-            _mesh.RecalculateBounds();
+            _mesh.SetTriangles(_triangles, 0, calculateBounds: true);
         }
 
         private void AddRotatedSquare(Vector2 center, float half, float angleDegrees, Color32 color)

@@ -422,8 +422,7 @@ namespace DeadCells.VFX
             mesh.SetColors(colors);
             if (uvs != null)
                 mesh.SetUVs(0, uvs);
-            mesh.SetTriangles(triangles, 0);
-            mesh.RecalculateBounds();
+            mesh.SetTriangles(triangles, 0, calculateBounds: true);
         }
 
         private static Color32 WithAlpha(Color32 color, float alpha) =>
