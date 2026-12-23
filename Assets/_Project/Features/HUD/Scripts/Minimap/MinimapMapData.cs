@@ -299,6 +299,16 @@ namespace DeadCells.HUD
                     DrawMarker(buffer, width, height, originCellX, originCellY, marker, pulse01);
             }
 
+            RedrawPlayers(buffer, width, height, originCellX, originCellY, markers, pulse01);
+        }
+
+        /// <summary>
+        /// Repaints the opaque, topmost player pixels when only their tint has changed.
+        /// The buffer must already contain the same window, terrain and marker positions.
+        /// </summary>
+        public void RedrawPlayers(Color32[] buffer, int width, int height, int originCellX, int originCellY,
+            IReadOnlyList<MinimapMarker> markers, float pulse01)
+        {
             for (int i = 0; i < markers.Count; i++)
             {
                 MinimapMarker marker = markers[i];

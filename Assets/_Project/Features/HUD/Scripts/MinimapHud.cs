@@ -417,17 +417,19 @@ namespace DeadCells.HUD
                 int originY = playerCell.y - _cornerCells.y / 2;
                 var origin = new Vector2Int(originX, originY);
 
-                bool dirty = !_cornerHasUploaded ||
-                             newlyRevealed > 0 ||
-                             origin != _lastCornerOrigin ||
-                             exploredCount != _lastCornerExploredCount ||
-                             markerHash != _lastCornerMarkerHash ||
-                             pulseBucket != _lastCornerPulseBucket ||
-                             _geometryRevision != _lastCornerGeometryRev;
+                bool contentChanged = !_cornerHasUploaded ||
+                                      newlyRevealed > 0 ||
+                                      origin != _lastCornerOrigin ||
+                                      exploredCount != _lastCornerExploredCount ||
+                                      markerHash != _lastCornerMarkerHash ||
+                                      _geometryRevision != _lastCornerGeometryRev;
 
-                if (dirty)
+                if (contentChanged || pulseBucket != _lastCornerPulseBucket)
                 {
-                    _mapData.RenderWindow(_cornerPixels, _cornerCells.x, _cornerCells.y, originX, originY, _markers, pulseBucket * 0.1f);
+                    if (contentChanged)
+                        _mapData.RenderWindow(_cornerPixels, _cornerCells.x, _cornerCells.y, originX, originY, _markers, pulseBucket * 0.1f);
+                    else
+                        _mapData.RedrawPlayers(_cornerPixels, _cornerCells.x, _cornerCells.y, originX, originY, _markers, pulseBucket * 0.1f);
                     _cornerTexture.SetPixels32(_cornerPixels);
                     _cornerTexture.Apply(false);
                     _view.UpdateCornerTexture(_cornerTexture);
@@ -491,19 +493,21 @@ namespace DeadCells.HUD
             }
 
             var origin = new Vector2Int(_fullOriginX, _fullOriginY);
-            bool dirty = !_fullHasUploaded ||
-                         resized ||
-                         newlyRevealed ||
-                         origin != _lastFullOrigin ||
-                         exploredCount != _lastFullExploredCount ||
-                         markerHash != _lastFullMarkerHash ||
-                         pulseBucket != _lastFullPulseBucket ||
-                         _geometryRevision != _lastFullGeometryRev;
+            bool contentChanged = !_fullHasUploaded ||
+                                  resized ||
+                                  newlyRevealed ||
+                                  origin != _lastFullOrigin ||
+                                  exploredCount != _lastFullExploredCount ||
+                                  markerHash != _lastFullMarkerHash ||
+                                  _geometryRevision != _lastFullGeometryRev;
 
-            if (!dirty)
+            if (!contentChanged && pulseBucket == _lastFullPulseBucket)
                 return;
 
-            _mapData.RenderWindow(_fullPixels, _fullWidth, _fullHeight, _fullOriginX, _fullOriginY, _markers, pulseBucket * 0.1f);
+            if (contentChanged)
+                _mapData.RenderWindow(_fullPixels, _fullWidth, _fullHeight, _fullOriginX, _fullOriginY, _markers, pulseBucket * 0.1f);
+            else
+                _mapData.RedrawPlayers(_fullPixels, _fullWidth, _fullHeight, _fullOriginX, _fullOriginY, _markers, pulseBucket * 0.1f);
             _fullTexture.SetPixels32(_fullPixels);
             _fullTexture.Apply(false);
             _view.UpdateFullTexture(_fullTexture, _fullWidth, _fullHeight);

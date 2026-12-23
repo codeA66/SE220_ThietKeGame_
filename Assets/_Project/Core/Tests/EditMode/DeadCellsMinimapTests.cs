@@ -138,6 +138,33 @@ namespace DeadCells.Core.Tests
         }
 
         [Test]
+        public void RedrawPlayers_MatchesFullRasterAcrossPulseLevelsAndClippedEdges()
+        {
+            var map = new MinimapMapData(1f);
+            map.RevealAround(Vector2.zero, 8f, 8f, (_, _) => MinimapCellKind.Empty);
+            const int width = 11;
+            const int height = 7;
+            var expected = new Color32[width * height];
+            var actual = new Color32[width * height];
+            var markers = new List<MinimapMarker>
+            {
+                new(Vector2.zero, MinimapMarkerKind.Enemy),
+                new(Vector2.zero, MinimapMarkerKind.Player),
+                new(new Vector2(-5, -3), MinimapMarkerKind.Player),
+                new(new Vector2(6, 3), MinimapMarkerKind.Player),
+            };
+
+            map.RenderWindow(actual, width, height, -5, -3, markers, 0f);
+            for (int bucket = 10; bucket >= 0; bucket--)
+            {
+                float pulse = bucket * 0.1f;
+                map.RenderWindow(expected, width, height, -5, -3, markers, pulse);
+                map.RedrawPlayers(actual, width, height, -5, -3, markers, pulse);
+                CollectionAssert.AreEqual(expected, actual);
+            }
+        }
+
+        [Test]
         public void MinimapOverlayView_BuildsCornerAndTogglesFullscreenWithClampedZoom()
         {
             var host = new GameObject("MinimapTestHost");
