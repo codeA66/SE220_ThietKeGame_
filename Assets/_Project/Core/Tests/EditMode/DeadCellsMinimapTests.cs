@@ -27,6 +27,36 @@ namespace DeadCells.Core.Tests
         }
 
         [Test]
+        public void RevealAround_RefreshesAfterTerrainRadiusAndCellChanges()
+        {
+            var map = new MinimapMapData(1f);
+            bool gateClosed = true;
+            MinimapCellKind Corridor(int x, int y) =>
+                y != 0 || (gateClosed && x == 1) ? MinimapCellKind.Solid : MinimapCellKind.Empty;
+
+            var center = new Vector2(0.25f, 0.25f);
+            map.RevealAround(center, 3f, 1f, Corridor);
+            Assert.AreEqual(0, map.RevealAround(new Vector2(0.75f, 0.25f), 3f, 1f, Corridor));
+            Assert.IsFalse(map.IsExplored(2, 0));
+
+            gateClosed = false;
+            map.InvalidateSamples(1, 0, 1, 0);
+            Assert.Greater(map.RevealAround(center, 3f, 1f, Corridor), 0);
+            Assert.IsTrue(map.IsExplored(2, 0));
+
+            map.SetCell(0, 1, MinimapCellKind.Empty);
+            Assert.AreEqual(1, map.RevealAround(center, 3f, 1f, Corridor));
+            map.SetCell(0, 2, MinimapCellKind.Empty);
+            Assert.AreEqual(0, map.RevealAround(center, 3f, 1f, Corridor));
+            Assert.AreEqual(1, map.RevealAround(center, 3f, 2f, Corridor));
+            Assert.IsTrue(map.IsExplored(0, 2));
+
+            Assert.Greater(map.RevealAround(center, 4f, 2f, Corridor), 0);
+            Assert.Greater(map.RevealAround(new Vector2(-0.25f, 0.25f), 4f, 2f, Corridor), 0);
+            Assert.IsTrue(map.IsExplored(-5, 0));
+        }
+
+        [Test]
         public void RevealAround_PersistsExploration_AndDoesNotLeakThroughSolidWalls()
         {
             var map = new MinimapMapData(1f);
