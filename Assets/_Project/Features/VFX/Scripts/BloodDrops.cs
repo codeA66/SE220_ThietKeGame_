@@ -163,7 +163,11 @@ namespace DeadCells.VFX
             }
 
             if (_active.Count > 0)
+            {
+                // A hit can arrive after Update while the previous stains are static.
+                _meshDirty = true;
                 enabled = true;
+            }
         }
 
         private void Update()
@@ -174,6 +178,10 @@ namespace DeadCells.VFX
                 Drop drop = _active[i];
                 drop.Age += dt;
                 drop.StateTime += dt;
+
+                // Check before Fly or Slide can settle the drop so its landing is drawn once.
+                if (drop.State != Stained || drop.StateTime > StainTime)
+                    _meshDirty = true;
 
                 if (drop.State == Flying)
                     Fly(drop, dt);
@@ -192,12 +200,11 @@ namespace DeadCells.VFX
                     _free.Push(drop);
                 }
             }
-            _meshDirty = true;
         }
 
         private void LateUpdate()
         {
-            if (!_meshDirty)
+            if (!_meshDirty && _active.Count > 0)
                 return;
             _meshDirty = false;
             BuildMesh();
