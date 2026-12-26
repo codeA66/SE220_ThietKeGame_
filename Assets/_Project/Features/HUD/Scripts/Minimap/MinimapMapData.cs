@@ -83,6 +83,7 @@ namespace DeadCells.HUD
         private readonly Dictionary<Vector2Int, Chunk> _chunks = new();
         private readonly Queue<Vector2Int> _bfsQueue = new(256);
         private readonly HashSet<Vector2Int> _bfsVisited = new();
+        private (Vector2Int Origin, int RadiusX, int RadiusY)? _lastReveal;
 
         public float CellSize { get; }
         public int ExploredOpenCellCount { get; private set; }
@@ -129,6 +130,7 @@ namespace DeadCells.HUD
         public void SetCell(int cellX, int cellY, MinimapCellKind kind)
         {
             Chunk chunk = GetOrCreateChunk(cellX, cellY, out int localIndex);
+            _lastReveal = null;
             chunk.Kinds[localIndex] = (byte)kind;
             chunk.Sampled[localIndex] = true;
         }
@@ -153,6 +155,7 @@ namespace DeadCells.HUD
         /// </summary>
         public void InvalidateSamples(int minX, int minY, int maxX, int maxY)
         {
+            _lastReveal = null;
             if (minX > maxX)
                 (minX, maxX) = (maxX, minX);
             if (minY > maxY)
@@ -182,6 +185,13 @@ namespace DeadCells.HUD
             Vector2Int origin = WorldToCell(worldCenter);
             int rx = Mathf.Max(1, Mathf.CeilToInt(radiusXUnits / CellSize));
             int ry = Mathf.Max(1, Mathf.CeilToInt(radiusYUnits / CellSize));
+
+            // The flood fill depends only on the rounded window and cached terrain.
+            // SetCell and InvalidateSamples clear this key even if the player stays still.
+            var window = (origin, rx, ry);
+            if (_lastReveal == window)
+                return 0;
+
             float invRxSq = 1f / (rx * rx);
             float invRySq = 1f / (ry * ry);
 
@@ -238,6 +248,7 @@ namespace DeadCells.HUD
                 }
             }
 
+            _lastReveal = window;
             return newlyExplored;
         }
 
