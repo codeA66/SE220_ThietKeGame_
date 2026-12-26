@@ -309,6 +309,11 @@ namespace DeadCells.HUD
         public void RedrawPlayers(Color32[] buffer, int width, int height, int originCellX, int originCellY,
             IReadOnlyList<MinimapMarker> markers, float pulse01)
         {
+            if (buffer == null || width < 0 || height < 0 || (long)width * height > buffer.Length)
+                throw new ArgumentException("Pixel buffer is too small for the requested dimensions.", nameof(buffer));
+            if (width == 0 || height == 0 || markers == null || markers.Count == 0)
+                return;
+
             for (int i = 0; i < markers.Count; i++)
             {
                 MinimapMarker marker = markers[i];

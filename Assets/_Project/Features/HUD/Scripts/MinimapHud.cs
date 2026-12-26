@@ -432,7 +432,8 @@ namespace DeadCells.HUD
                         _mapData.RedrawPlayers(_cornerPixels, _cornerCells.x, _cornerCells.y, originX, originY, _markers, pulseBucket * 0.1f);
                     _cornerTexture.SetPixels32(_cornerPixels);
                     _cornerTexture.Apply(false);
-                    _view.UpdateCornerTexture(_cornerTexture);
+                    if (contentChanged)
+                        _view.UpdateCornerTexture(_cornerTexture);
 
                     _cornerHasUploaded = true;
                     _lastCornerOrigin = origin;
@@ -510,7 +511,8 @@ namespace DeadCells.HUD
                 _mapData.RedrawPlayers(_fullPixels, _fullWidth, _fullHeight, _fullOriginX, _fullOriginY, _markers, pulseBucket * 0.1f);
             _fullTexture.SetPixels32(_fullPixels);
             _fullTexture.Apply(false);
-            _view.UpdateFullTexture(_fullTexture, _fullWidth, _fullHeight);
+            if (contentChanged)
+                _view.UpdateFullTexture(_fullTexture, _fullWidth, _fullHeight);
 
             _fullHasUploaded = true;
             _lastFullOrigin = origin;
