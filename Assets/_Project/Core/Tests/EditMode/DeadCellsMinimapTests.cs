@@ -168,6 +168,66 @@ namespace DeadCells.Core.Tests
         }
 
         [Test]
+        public void RedrawPlayers_MatchesFullRasterAcrossPulseLevelsAndClippedEdges()
+        {
+            var map = new MinimapMapData(1f);
+            map.RevealAround(Vector2.zero, 8f, 8f, (_, _) => MinimapCellKind.Empty);
+            const int width = 11;
+            const int height = 7;
+            var expected = new Color32[width * height];
+            var actual = new Color32[width * height];
+            var markers = new List<MinimapMarker>
+            {
+                new(Vector2.zero, MinimapMarkerKind.Enemy),
+                new(Vector2.zero, MinimapMarkerKind.Player),
+                new(new Vector2(-5, -3), MinimapMarkerKind.Player),
+                new(new Vector2(6, 3), MinimapMarkerKind.Player),
+            };
+
+            map.RenderWindow(actual, width, height, -5, -3, markers, 0f);
+            for (int bucket = 10; bucket >= 0; bucket--)
+            {
+                float pulse = bucket * 0.1f;
+                map.RenderWindow(expected, width, height, -5, -3, markers, pulse);
+                map.RedrawPlayers(actual, width, height, -5, -3, markers, pulse);
+                CollectionAssert.AreEqual(expected, actual);
+            }
+        }
+
+        [Test]
+        public void RedrawPlayers_ValidatesBufferAndIgnoresNullEmptyOrNonPlayerMarkers()
+        {
+            var map = new MinimapMapData(1f);
+            map.RevealAround(Vector2.zero, 4f, 4f, (_, _) => MinimapCellKind.Empty);
+            const int width = 5;
+            const int height = 5;
+            var baseline = new Color32[width * height];
+            var markers = new List<MinimapMarker>
+            {
+                new(Vector2.zero, MinimapMarkerKind.Enemy),
+                new(new Vector2(1, 0), MinimapMarkerKind.Chest),
+            };
+            map.RenderWindow(baseline, width, height, -2, -2, markers, 0f);
+            var actual = (Color32[])baseline.Clone();
+
+            Assert.Throws<System.ArgumentException>(() => map.RedrawPlayers(null, width, height, -2, -2, markers, 0.5f));
+            Assert.Throws<System.ArgumentException>(() => map.RedrawPlayers(new Color32[width * height - 1], width, height, -2, -2, markers, 0.5f));
+            Assert.Throws<System.ArgumentException>(() => map.RedrawPlayers(actual, -1, height, -2, -2, markers, 0.5f));
+            Assert.Throws<System.ArgumentException>(() => map.RedrawPlayers(actual, width, -1, -2, -2, markers, 0.5f));
+
+            Assert.DoesNotThrow(() => map.RedrawPlayers(actual, width, height, -2, -2, null, 0.5f));
+            CollectionAssert.AreEqual(baseline, actual, "Null markers must leave cached pixels untouched.");
+
+            Assert.DoesNotThrow(() => map.RedrawPlayers(actual, width, height, -2, -2, System.Array.Empty<MinimapMarker>(), 0.5f));
+            CollectionAssert.AreEqual(baseline, actual, "Empty markers must leave cached pixels untouched.");
+
+            Assert.DoesNotThrow(() => map.RedrawPlayers(actual, width, height, -2, -2, markers, 0.5f));
+            CollectionAssert.AreEqual(baseline, actual, "Non-player markers must leave cached pixels untouched.");
+
+            Assert.DoesNotThrow(() => map.RedrawPlayers(System.Array.Empty<Color32>(), 0, 0, 0, 0, markers, 0.5f));
+        }
+
+        [Test]
         public void MinimapOverlayView_BuildsCornerAndTogglesFullscreenWithClampedZoom()
         {
             var host = new GameObject("MinimapTestHost");
