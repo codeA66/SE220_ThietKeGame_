@@ -1,8 +1,9 @@
-name: Build Windows x64 (Bellwell — Academic Manual)
+name: Build Windows x64 (Bellwell)
 
-# Strictly non-commercial SE220 academic build workflow.
-# Manual workflow_dispatch only — no automatic tag releases, no WebGL, no GitHub Pages, no itch.io publishing.
+# Academic delivery through GitHub Actions artifacts.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       version_label:
@@ -17,8 +18,8 @@ on:
         type: boolean
 
 concurrency:
-  group: bellwell-win64-${{ github.ref }}
-  cancel-in-progress: false
+  group: bellwell-win64
+  queue: max
 
 permissions:
   contents: read
@@ -28,7 +29,6 @@ jobs:
     name: Resolve Build Version & Unity Credentials
     runs-on: ubuntu-latest
     outputs:
-      configured: ${{ steps.check.outputs.configured }}
       version: ${{ steps.meta.outputs.version }}
       dev_flag: ${{ steps.meta.outputs.dev_flag }}
     steps:
@@ -52,24 +52,29 @@ jobs:
           fi
 
       - name: Check Unity credentials
-        id: check
         env:
           HAS_SA_ID: ${{ secrets.UNITY_SERVICE_ACCOUNT_ID != '' }}
           HAS_SA_SECRET: ${{ secrets.UNITY_SERVICE_ACCOUNT_SECRET != '' }}
           HAS_SERIAL: ${{ secrets.UNITY_LICENSE_SERIAL != '' }}
           HAS_ULF: ${{ secrets.UNITY_LICENSE_FILE_BASE64 != '' }}
         run: |
-          if [ "$HAS_SA_ID" = "true" ] && [ "$HAS_SA_SECRET" = "true" ] && { [ "$HAS_SERIAL" = "true" ] || [ "$HAS_ULF" = "true" ]; }; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "### Windows x64 Build Skipped: Configure UNITY_SERVICE_ACCOUNT_ID, UNITY_SERVICE_ACCOUNT_SECRET, and UNITY_LICENSE_SERIAL (or UNITY_LICENSE_FILE_BASE64)." >> "$GITHUB_STEP_SUMMARY"
+          missing=()
+          if [[ "$HAS_SA_ID" != true ]]; then missing+=(UNITY_SERVICE_ACCOUNT_ID); fi
+          if [[ "$HAS_SA_SECRET" != true ]]; then missing+=(UNITY_SERVICE_ACCOUNT_SECRET); fi
+          if [[ "$HAS_SERIAL" != true && "$HAS_ULF" != true ]]; then
+            missing+=("UNITY_LICENSE_SERIAL or UNITY_LICENSE_FILE_BASE64")
+          fi
+          if (( ${#missing[@]} )); then
+            printf '::error::Missing Unity secret: %s\n' "${missing[@]}"
+            echo '### Windows build blocked by missing Unity credentials' >> "$GITHUB_STEP_SUMMARY"
+            printf -- '- %s\n' "${missing[@]}" >> "$GITHUB_STEP_SUMMARY"
+            echo "[Configure Actions secrets]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/settings/secrets/actions)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
 
   build-win64:
     name: Build Bellwell Windows x64 (Direct3D 11)
     needs: preflight
-    if: needs.preflight.outputs.configured == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -79,6 +84,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           lfs: true
+          persist-credentials: false
 
       - name: Install Unity CLI (Windows)
         shell: pwsh
@@ -107,6 +113,7 @@ jobs:
         run: unity install 6000.6.9f1 --yes --accept-eula
 
       - name: Activate Unity license
+        id: activate
         shell: pwsh
         env:
           UNITY_SERVICE_ACCOUNT_ID: ${{ secrets.UNITY_SERVICE_ACCOUNT_ID }}
@@ -115,9 +122,13 @@ jobs:
           UNITY_LICENSE_FILE_BASE64: ${{ secrets.UNITY_LICENSE_FILE_BASE64 }}
         run: |
           if ($env:UNITY_LICENSE_FILE_BASE64) {
-            [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\unity.ulf", [Convert]::FromBase64String($env:UNITY_LICENSE_FILE_BASE64))
-            unity license activate --file "$env:RUNNER_TEMP\unity.ulf"
-            Remove-Item "$env:RUNNER_TEMP\unity.ulf" -Force -ErrorAction SilentlyContinue
+            $licenseFile = Join-Path $env:RUNNER_TEMP 'unity.ulf'
+            try {
+              [IO.File]::WriteAllBytes($licenseFile, [Convert]::FromBase64String($env:UNITY_LICENSE_FILE_BASE64))
+              unity license activate --file $licenseFile
+            } finally {
+              Remove-Item -LiteralPath $licenseFile -Force -ErrorAction SilentlyContinue
+            }
           } else {
             unity license activate
           }
@@ -140,16 +151,25 @@ jobs:
             --output-path Build/Windows/Bellwell.exe `
             --allow-dirty-build `
             --args $extraArgs
-          Compress-Archive -Path Build/Windows/* -DestinationPath "Bellwell-Win64-v$env:BUILD_VERSION.zip" -Force
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($file in 'Bellwell.exe', 'UnityPlayer.dll', 'Bellwell_Data/globalgamemanagers') {
+            if (-not (Test-Path -LiteralPath "Build/Windows/$file" -PathType Leaf)) {
+              throw "Incomplete Windows player. Missing $file"
+            }
+          }
 
       - name: Upload Bellwell Windows x64 archive artifact
         uses: actions/upload-artifact@v7
         with:
           name: Bellwell-Win64-${{ needs.preflight.outputs.version }}
-          path: Bellwell-Win64-v${{ needs.preflight.outputs.version }}.zip
+          path: |
+            Build/Windows/
+            !Build/Windows/*_BackUpThisFolder_ButDontShipItWithYourGame/
+            !Build/Windows/*_BurstDebugInformation_DoNotShip/
+          if-no-files-found: error
 
       - name: Return Unity license
-        if: always()
+        if: always() && steps.activate.outcome == 'success'
         shell: pwsh
         env:
           UNITY_SERVICE_ACCOUNT_ID: ${{ secrets.UNITY_SERVICE_ACCOUNT_ID }}

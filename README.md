@@ -119,7 +119,7 @@ unity build . --target WebGL \
 ### Hệ thống GitHub Actions (`.github/workflows/`)
 1. **`ci-guardrails.yml`**: Tự động chạy trên mọi Push/PR vào `main` (`< 25s`, không cần license Unity) để bảo vệ `.meta`, GUID, YAML scene/prefab, `.asmdef` DAG và chuẩn Conventional Commits.
 2. **`ci-unity-tests.yml`**: Tự động cài Unity `6000.6.9f1` có cache `Library/` và chạy trọn bộ `EditMode` + `PlayMode` tests khi kho cấu hình đủ GitHub Secrets (`UNITY_SERVICE_ACCOUNT_ID`, `UNITY_SERVICE_ACCOUNT_SECRET`, `UNITY_LICENSE_SERIAL` hoặc `UNITY_LICENSE_FILE_BASE64`).
-3. **`cd-release.yml`**: Khi đẩy tag `v*.*.*` (ví dụ `git tag v0.1.0 && git push origin v0.1.0`) hoặc kích hoạt thủ công `workflow_dispatch`, tự động đóng gói bản **Windows x64 `.zip`** lên **GitHub Releases**, triển khai bản **WebGL** lên **GitHub Pages**, và tùy chọn đẩy lên **itch.io** qua `butler`.
+3. **`cd-release.yml`** tự build Windows x64 khi có commit mới trên `main`, gồm cả merge PR và push trực tiếp. Có thể chạy thủ công bằng **Run workflow**. Tải ZIP `Bellwell-Win64-<version>` ở **Actions → Build Windows x64 (Bellwell) → Artifacts** của lượt chạy. Nếu thiếu secret Unity ở mục 2, bước đầu sẽ báo tên từng mục cần bổ sung.
 
 ---
 
