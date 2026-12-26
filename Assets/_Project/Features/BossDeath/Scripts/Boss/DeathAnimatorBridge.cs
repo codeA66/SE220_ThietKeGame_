@@ -274,6 +274,17 @@ namespace DeadCells.BossDeath
             _spriteRenderer.SetPropertyBlock(_propertyBlock);
         }
 
+        // Changes the speed of the clip already playing, without restarting it (PlayState restarts at frame 0).
+        public void SetAnimSpeed(float speed)
+        {
+            AnimSpeed = Mathf.Max(0.01f, speed);
+            CurrentClipDurationSeconds = _currentClipSpec.BaseDurationSeconds / AnimSpeed;
+            if (_animator != null && _animator.isActiveAndEnabled)
+            {
+                _animator.speed = AnimSpeed;
+            }
+        }
+
         public void Tick(float dt)
         {
             if (dt <= 0f)
