@@ -319,8 +319,7 @@ namespace DeadCells.VFX
             _mesh.Clear();
             _mesh.SetVertices(_vertices);
             _mesh.SetColors(_colors);
-            _mesh.SetTriangles(_triangles, 0);
-            _mesh.RecalculateBounds();
+            _mesh.SetTriangles(_triangles, 0, calculateBounds: true);
         }
 
         // A ribbon from the head back through the recorded trail, tapering to a point and darkening.

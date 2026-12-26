@@ -135,8 +135,7 @@ namespace DeadCells.VFX
             _mesh.Clear();
             _mesh.SetVertices(_vertices);
             _mesh.SetColors(_colors);
-            _mesh.SetTriangles(_triangles, 0);
-            _mesh.RecalculateBounds();
+            _mesh.SetTriangles(_triangles, 0, calculateBounds: true);
         }
 
         private static Color32 Fade(Color32 color, float alpha) =>
